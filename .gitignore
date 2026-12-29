@@ -41,3 +41,5 @@ eval-output/
 
 # Python bytecode from scripts/corpus
 __pycache__/
+# /open's pictures as CI takes them (e2e/zz-open-pictures.spec.ts), before they go to public/open.
+/e2e/open-pictures-snapshots/

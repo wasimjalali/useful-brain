@@ -14,8 +14,9 @@ Demo: landing page
   Expected: what Useful Brain does in one sentence, then Try the demo first, beside the booking and source links. Try the demo is a full page visit to /chat, which signs the visitor in on the demo host. Under it, real screens of the app with made-up companies, people and documents (the footer says so): a cited answer with its passages open, a refusal whose missing document was requested, the To fix list, two documents that disagree and the connectors list with a Google Drive draft waiting. They leave out how long an answer took, because the demo runs no model.
             The Brightwell score comes from one place, `src/components/open/brightwell-score.ts`, with its date and the eval write-up it links to; it isn't the Evals page's historical benchmark.
             The page follows the theme choice, light, dark or system, and its screens with it. On a phone each screen is a narrower capture, so its text is drawn larger (the main one below 768px, the rest below 640px); at 320px their smallest text is still very small, and each picture's alt says what it shows. Below 640px the maker link leaves the header (the footer has it). Nothing shifts as images load, and nothing scrolls sideways from 320px up.
+            The screens' text is drawn in Inter, a free font close to the system font the app uses on a Mac, only while CI takes them (`e2e/zz-open-pictures.spec.ts`, which says how to retake them); the app ships no font for it.
             A shared link shows the title, the description and a picture of the hero (`public/open/share.png`). The picture's address is on the host the visitor asked for, as in the demo's robots.txt.
-  Covered:  src/components/open/open-landing.test.tsx, src/app/open/page.test.ts, src/lib/theme.test.ts, e2e/visual.spec.ts
+  Covered:  src/components/open/open-landing.test.tsx, src/app/open/page.test.ts, src/lib/theme.test.ts, e2e/visual.spec.ts, e2e/zz-open-pictures.spec.ts
 
 Demo: search engines
   Path:     the demo host's /robots.txt and /sitemap.xml
