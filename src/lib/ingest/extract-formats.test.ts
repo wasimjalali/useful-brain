@@ -641,6 +641,14 @@ describe("images and scanned pages go through the vision model", () => {
       content: cells.map(([column, row], index) => paintAt(index, (column * width) / 10, 792 - ((row + 1) * height) / 10, width / 10, height / 10)).join(" "),
     };
   };
+  /** A page of layers drawn over each other, each as so many slices of `width` by `height` pixels. */
+  const slicedLayers = (...layers: [number, number, number][]): PhotoPage => {
+    const slices = layers.flatMap(([count, width, height]) => Array.from({ length: count }, (_, slice) => ({ count, width, height, slice })));
+    return {
+      sizes: slices.map(({ width, height }) => [width, height]),
+      content: slices.map(({ count, slice }, index) => paintAt(index, (slice * 612) / count, 0, 612 / count, 792)).join(" "),
+    };
+  };
   it.each<[string, PhotoPage, [number, number][]]>([
     ["tiles whose last one is left out", columnsOf(1_275, 412, [8, 7]), [[637, 1_648], [637, 1_442]]],
     ["two pictures in strips, one longer", columnsOf(1_000, 100, [13, 15]), [[1_000, 1_300], [1_000, 1_500]]],
@@ -663,6 +671,16 @@ describe("images and scanned pages go through the vision model", () => {
       "a slice whose neighbour doesn't fit beside two large scans",
       { mask: true, sizes: [[3_000, 4_000], [2_800, 3_000], [1_100, 2_800], [800, 2_800]], content: [paintAt(0, 0, 392, 300, 400), paintAt(1, 306, 392, 280, 300), paintAt(2, 0, 0, 110, 280), paintAt(3, 110, 0, 80, 280)].join(" ") },
       [[1_500, 2_000], [1_400, 1_500], [550, 1_400]],
+    ],
+    ["two layers in slices, cut in different places", slicedLayers([4, 600, 3_300], [6, 200, 1_650]), [[1_200, 1_650]]],
+    ["two layers in slices, the coarser one's slices each large enough to read", slicedLayers([3, 400, 1_650], [4, 600, 3_300]), [[1_200, 1_650]]],
+    [
+      "two layers in slices, the coarser one sticking out on the right",
+      {
+        sizes: [...Array<[number, number]>(4).fill([500, 2_600]), ...Array<[number, number]>(4).fill([450, 1_300])],
+        content: [150, 180].flatMap((width, layer) => [0, 1, 2, 3].map((slice) => paintAt(layer * 4 + slice, slice * width, 0, width, 792))).join(" "),
+      },
+      [[1_000, 1_300], [1_800, 1_300]],
     ],
     ["one label over and over", { sizes: [[1_240, 700]], content: Array.from({ length: 32 }, (_, index) => paintAt(0, (index % 4) * 124, 700 - Math.floor(index / 4) * 70, 124, 70)).join(" ") }, [[413, 1_866]]],
   ])("loses nothing of a page of %s", async (_, page, sent) => {

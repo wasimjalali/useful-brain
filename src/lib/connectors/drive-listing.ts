@@ -12,7 +12,7 @@
 import type { DriveFileIssueCode } from "../contracts/drive-connector";
 import type { UploadErrorCode } from "../contracts/sources";
 import { sha256Hex } from "../ingest/digests";
-import { isPdf, PDF_READER } from "../ingest/pdf-reader";
+import { canReadMore, isPdf } from "../ingest/pdf-reader";
 import { isImageFile } from "../ingest/pipe-tables";
 import { fileExtension, MAX_UPLOAD_BYTES, type UploadAcl, type UploadExtension } from "../ingest/upload-validation";
 import { DriveClientError, FOLDER_MIME, SHORTCUT_MIME, type DriveClient, type DriveEntry } from "./drive-client";
@@ -85,10 +85,10 @@ export type DriveDocument = {
   pdfReader: number | null;
 };
 
-/** A version of a PDF that today's reader read, without changing a document. */
+/** A version of a PDF that was read without changing a document. */
 export type PdfRead = { fileId: string; version: string };
-/** One it was tried on. `failedTries` is 0 once it was read, or how many syncs couldn't, for a reason that may pass. */
-export type PdfTry = PdfRead & { failedTries: number; triedAt: number };
+/** One that was tried, by which version of the reader. `failedTries` is 0 once it was read, or how many syncs couldn't, for a reason that may pass. */
+export type PdfTry = PdfRead & { reader: number; failedTries: number; triedAt: number };
 
 export type ListingFailure = {
   ok: false;
@@ -276,8 +276,8 @@ export function leaveOut(plan: DrivePlan, issue: DriveIssue, previous: PlannedFi
  * documents had it: one of those may hold the other's text. `known` holds the files that
  * failed before: one with the same version would fail the same way, so it's
  * left out without being fetched again, unless an admin's own sync says `retry`.
- * A PDF also counts as new to a reader that never tried it (`read` and the
- * document's `pdfReader` say): at most MAX_REREADS of those per sync, the
+ * A PDF also counts as new when today's reader could make more of it than the one
+ * that tried it (`read` and the document's `pdfReader` say): at most MAX_REREADS of those per sync, the
  * longest untried first, and the rest stay as they are until the next one. One
  * that failed in MAX_REREAD_TRIES syncs is left alone, unless `retry`.
  */
@@ -320,9 +320,12 @@ export function planDriveSync(input: {
     const issue = known.get(file.fileId);
     const failed = issue && isVersionOf(file, issue.version) && isPermanentIssue(issue.code) ? { ...issue, name: file.name } : null;
     const tried = tries.get(file.fileId);
-    const isSettled = tried?.version === file.version && (tried.failedTries === 0 || (tried.failedTries >= MAX_REREAD_TRIES && !input.retry));
+    const isSettled =
+      tried?.version === file.version &&
+      !canReadMore(tried.reader, failed?.code ?? null) &&
+      (tried.failedTries === 0 || (tried.failedTries >= MAX_REREAD_TRIES && !input.retry));
     const isUntried =
-      isPdf(file.name) && !isSettled && !(isLive && documents.get(file.fileId)!.pdfReader === PDF_READER);
+      isPdf(file.name) && !isSettled && !(isLive && !canReadMore(documents.get(file.fileId)!.pdfReader, null));
     // A document with the old readers changes either way, so it's read whatever the budget.
     if (!isLive && (!failed || input.retry || (isUntried && previous?.aclMatches === false))) {
       plan.fetch.push({ file, previous });

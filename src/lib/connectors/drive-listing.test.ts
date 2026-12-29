@@ -243,8 +243,8 @@ describe("planDriveSync", () => {
 
   const pdf = (id: string, more: Partial<DriveEntry> = {}) => entry(id, { name: `${id}.pdf`, mimeType: "application/pdf", ...more });
   const versionOf = async (file: DriveEntry) => (await listed({ [ROOT]: [file] })).files[0]!.version;
-  const failedPdf = async (id: string, code: "NO_TEXT" | "IMAGE_TOO_LARGE" = "NO_TEXT") => ({ fileId: id, name: `${id}.pdf`, version: await versionOf(pdf(id)), code });
-  const READ = { failedTries: 0, triedAt: 1 };
+  const failedPdf = async (id: string, code: "NO_TEXT" | "PAGE_UNREADABLE" | "TOO_MANY_PAGES" | "IMAGE_TOO_LARGE" = "NO_TEXT") => ({ fileId: id, name: `${id}.pdf`, version: await versionOf(pdf(id)), code });
+  const READ = { reader: PDF_READER, failedTries: 0, triedAt: 1 };
   const reread = (result: Awaited<ReturnType<typeof plan>>) => result.reread.map(({ file }) => file.fileId);
 
   it("reads PDFs an older reader read again, live or failed, and no other file", async () => {
@@ -271,6 +271,19 @@ describe("planDriveSync", () => {
     expect([reread(byHand), fetched(byHand)]).toEqual([["unread"], ["failed"]]);
   });
 
+  it("reads again what version 2 of the reader refused over pages in slices, once, and none of what it read", async () => {
+    const known = [await failedPdf("sliced", "PAGE_UNREADABLE"), await failedPdf("tiled", "NO_TEXT"), await failedPdf("long", "TOO_MANY_PAGES")];
+    const entries = ["sliced", "tiled", "long", "live", "same"].map((id) => pdf(id));
+    const documents = [{ fileId: "live", pdfReader: 2 }, { fileId: "same" }];
+    const triedBy = async (reader: number) =>
+      plan(entries, documents, known, ENGINEERING, {
+        read: await Promise.all(["sliced", "tiled", "long", "same"].map(async (fileId) => ({ fileId, version: await versionOf(pdf(fileId)), ...READ, reader }))),
+      });
+    const result = await triedBy(2);
+    expect([reread(result), fetched(result), result.issues.map(({ fileId }) => fileId)]).toEqual([["sliced", "tiled"], [], ["long"]]);
+    expect(reread(await triedBy(PDF_READER))).toEqual([]);
+  });
+
   it("reads only so many PDFs again per sync, and leaves the rest as they are", async () => {
     const ids = Array.from({ length: MAX_REREADS + 2 }, (_, index) => `p${String(index).padStart(2, "0")}`);
     const last = ids.at(-1)!;
@@ -282,7 +295,7 @@ describe("planDriveSync", () => {
   it("starts with the PDFs untried longest, and leaves one alone after so many failed tries of this version", async () => {
     const ids = Array.from({ length: MAX_REREADS + 2 }, (_, index) => `p${String(index).padStart(2, "0")}`);
     const read = await Promise.all(
-      ids.slice(0, MAX_REREADS).map(async (fileId, index) => ({ fileId, version: await versionOf(pdf(fileId)), failedTries: 1, triedAt: 100 - index })),
+      ids.slice(0, MAX_REREADS).map(async (fileId, index) => ({ fileId, version: await versionOf(pdf(fileId)), reader: PDF_READER, failedTries: 1, triedAt: 100 - index })),
     );
     const documents = ids.map((fileId) => ({ fileId }));
     const pick = async (tries: typeof read) => reread(await plan(ids.map((id) => pdf(id)), documents, [], ENGINEERING, { read: tries }));

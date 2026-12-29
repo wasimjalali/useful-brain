@@ -165,6 +165,23 @@ function isSamePlace(a: Box, b: Box): boolean {
   return shared > 0 && shared >= MIN_LAYER_OVERLAP * Math.max(size(a), size(b));
 }
 
+/** Whether nothing of `a` sticks out of `b`, but for the gap two pieces may have. */
+const isInside = (a: Box, b: Box) =>
+  a[0] >= b[0] - MAX_STRIP_GAP && a[1] >= b[1] - MAX_STRIP_GAP && a[2] <= b[2] + MAX_STRIP_GAP && a[3] <= b[3] + MAX_STRIP_GAP;
+
+/** The joined pictures that lie inside a sharper one of the same place: layers of one scan, each cut in its own places. */
+function joinedCopies(pictures: Columns<PaintedImage>[]): Set<Columns<PaintedImage>> {
+  const copies = new Set<Columns<PaintedImage>>();
+  const kept: Box[] = [];
+  const joined = pictures.filter((picture) => picture.length > 1).sort((a, b) => bySharpness(a.flat(), b.flat()));
+  for (const picture of joined) {
+    const box = boxOf(picture.flat());
+    if (kept.some((place) => isSamePlace(box, place) && isInside(box, place))) copies.add(picture);
+    else kept.push(box);
+  }
+  return copies;
+}
+
 /** Narrow columns side by side, cut at the same heights, as one picture: a page cut into vertical slices or tiles. */
 function joinSlices(columns: PaintedImage[][]): Columns<PaintedImage>[] {
   const slices = joinPieces(columns.filter(isSlice).sort((a, b) => a[0]!.left - b[0]!.left), (column) => ({
@@ -182,8 +199,9 @@ function joinSlices(columns: PaintedImage[][]): Columns<PaintedImage>[] {
  * the page's largest and any at least a quarter of its size. Columns drawn over the same place are layers of one (a compact
  * scan's text over its colours), and only the sharpest counts. One the page repeats elsewhere counts once.
  * Slices are joined after that, so joining only ever adds to what's read: a slice that was picked is read as part of its
- * whole, and slices too small to pick are read when they're a picture together, if that fits what a page may decode. Null
- * when the picked columns alone are more than that.
+ * whole, and slices too small to pick are read when they're a picture together, if that fits what a page may decode. Only a
+ * joined picture that copies a sharper joined one is left out again. Null when the picked columns alone are more than a
+ * page may decode.
  */
 function picturesToRead(painted: PaintedImage[]): Columns<PaintedImage>[] | null {
   const images = topLayer(painted.filter(({ key }) => key !== null)).sort((a, b) => b.top - a.top);
@@ -219,7 +237,9 @@ function picturesToRead(painted: PaintedImage[]): Columns<PaintedImage>[] | null
     }
   }
   const read = columns.filter((column) => wholes.has(column) || picked.has(column));
-  return [...new Set(read.map((column) => wholes.get(column) ?? [column]))];
+  const pictures = [...new Set(read.map((column) => wholes.get(column) ?? [column]))];
+  const copies = joinedCopies(pictures);
+  return pictures.filter((picture) => !copies.has(picture));
 }
 
 /** How many pictures a page has to read, from what it paints alone. 0 for a page that's more than it may decode. */
