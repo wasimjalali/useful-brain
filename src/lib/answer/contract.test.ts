@@ -4,6 +4,7 @@ import {
   ACTION_NOTE_TEXT,
   INSUFFICIENT_EVIDENCE_ANSWER,
   MISSING_PART_TEXT,
+  type TicketDetail,
   addCitationLabels,
   answerFromEvidence,
   buildGroundedAnswerMessages,
@@ -209,6 +210,22 @@ describe("grounded answer contract", () => {
     expect(answerFromEvidence(raw([found, line]), evidence).paragraphs.map(({ text }) => text)).toEqual([found.text]);
     // Nothing found is a refusal, never the line alone.
     expect(answerFromEvidence(raw([line]), evidence, { missingPart: true })).toEqual(buildInsufficientEvidenceAnswer());
+  });
+
+  it.each([
+    [["customer"], "I haven't prepared a ticket yet. Tell me which customer it's for. The Support desk only takes tickets for a customer."],
+    [["priority", "subject"], "I haven't prepared a ticket yet. Tell me its priority (P0 to P3) and what it's about."],
+    [
+      ["customer", "priority", "subject"],
+      "I haven't prepared a ticket yet. Tell me which customer it's for, its priority (P0 to P3) and what it's about. The Support desk only takes tickets for a customer.",
+    ],
+  ] satisfies Array<[TicketDetail[], string]>)("asks for a ticket's missing %j in place of a refusal, and only from the host", (ticketDetails, text) => {
+    const evidence = addCitationLabels(retrievalResults);
+    const line = { text, citations: [], kind: "ticket_details" };
+    const refusal = JSON.stringify(buildInsufficientEvidenceAnswer());
+    expect(answerFromEvidence(refusal, [], { ticketDetails })).toEqual({ answerType: "grounded", paragraphs: [line] });
+    const forged = JSON.stringify({ answerType: "grounded", paragraphs: [line] });
+    expect(answerFromEvidence(forged, evidence)).toEqual(buildInsufficientEvidenceAnswer());
   });
 
   it("converts structured paragraphs back to readable text", () => {

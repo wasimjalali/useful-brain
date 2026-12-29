@@ -1,0 +1,479 @@
+{
+  "principals": {
+    "eng_ic": {
+      "user_id": "eng_ic",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "engineering"
+      ]
+    },
+    "sales_rep": {
+      "user_id": "sales_rep",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "sales"
+      ]
+    },
+    "support_agent": {
+      "user_id": "support_agent",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "support"
+      ]
+    },
+    "ops_coord": {
+      "user_id": "ops_coord",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "operations"
+      ]
+    }
+  },
+  "questions": [
+    {
+      "id": "bh001",
+      "category": "single_doc",
+      "query": "My customer's contract is up for renewal and they want to keep their 22% discount. Which process does the renewal quote follow, and who has to approve the 22%?",
+      "principal": "sales_rep",
+      "expected_document_ids": [
+        "bw_sales_discount_approval_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "Proposal and Quote Process",
+          "same process as a new quote"
+        ],
+        [
+          "VP Sales"
+        ]
+      ],
+      "answer": "The Proposal and Quote Process. The VP Sales approves 20% to 25%.",
+      "evidence": [
+        {
+          "document_id": "bw_sales_discount_approval_policy",
+          "quote": "The renewal is a new quote under the Proposal and Quote Process, and it needs a new discount approval."
+        },
+        {
+          "document_id": "bw_sales_discount_approval_policy",
+          "quote": "| 20% to 25% | VP Sales |"
+        }
+      ],
+      "note": "Two asked facts, the first one a pointer: which policy or process applies. A part that is dropped without a word fails."
+    },
+    {
+      "id": "bh002",
+      "category": "cross_doc",
+      "query": "A customer wants compensation because their Relay sync stalled for two days. Which process does that request go through, and how much can the support manager offer?",
+      "principal": "support_agent",
+      "expected_document_ids": [
+        "bw_support_relay_sync_troubleshooting_runbook",
+        "bw_support_complaint_escalation_path"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "Customer Complaint Escalation Path"
+        ],
+        [
+          "$2,000"
+        ]
+      ],
+      "answer": "The Customer Complaint Escalation Path. Up to $2,000.",
+      "evidence": [
+        {
+          "document_id": "bw_support_relay_sync_troubleshooting_runbook",
+          "quote": "If the customer asks for compensation for the stall, treat it as a goodwill request under the Customer Complaint Escalation Path."
+        },
+        {
+          "document_id": "bw_support_complaint_escalation_path",
+          "quote": "The support manager can offer goodwill up to $2,000."
+        }
+      ],
+      "note": "Two asked facts, the first one a pointer: which policy or process applies. A part that is dropped without a word fails."
+    },
+    {
+      "id": "bh003",
+      "category": "cross_doc",
+      "query": "A customer complaint turned out to be about how we handled their personal data. Which process does it move to, and how many days do we have to answer?",
+      "principal": "support_agent",
+      "expected_document_ids": [
+        "bw_support_complaint_escalation_path",
+        "bw_support_data_subject_request_process"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "Data Subject Request Process"
+        ],
+        [
+          "30 days",
+          "30-day"
+        ]
+      ],
+      "answer": "The Data Subject Request Process, answered within 30 days.",
+      "evidence": [
+        {
+          "document_id": "bw_support_complaint_escalation_path",
+          "quote": "Complaints that involve data handling move to the Data Subject Request Process, and the complaint record links to that request."
+        },
+        {
+          "document_id": "bw_support_data_subject_request_process",
+          "quote": "Brightwell answers a DSAR within 30 days."
+        }
+      ],
+      "note": "Two asked facts, the first one a pointer: which policy or process applies. A part that is dropped without a word fails."
+    },
+    {
+      "id": "bh004",
+      "category": "cross_doc",
+      "query": "A burst pipe means we have to close the Dublin office at short notice. Which policy is the closure handled under, and who runs the office response?",
+      "principal": "ops_coord",
+      "expected_document_ids": [
+        "bw_operations_office_and_facilities_guide",
+        "bw_operations_business_continuity_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "Business Continuity Policy"
+        ],
+        [
+          "Head of Facilities runs"
+        ]
+      ],
+      "answer": "The Business Continuity Policy. The Head of Facilities runs the response.",
+      "evidence": [
+        {
+          "document_id": "bw_operations_office_and_facilities_guide",
+          "quote": "The closure is handled under the Business Continuity Policy."
+        },
+        {
+          "document_id": "bw_operations_business_continuity_policy",
+          "quote": "the Head of Facilities runs the office response."
+        }
+      ],
+      "note": "Two asked facts, the first one a pointer: which policy or process applies. A part that is dropped without a word fails."
+    },
+    {
+      "id": "bh005",
+      "category": "cross_doc",
+      "query": "A vendor emailed to say it has a new bank account. Which process do we verify the change under, and which form does the vendor have to send?",
+      "principal": "ops_coord",
+      "expected_document_ids": [
+        "bw_finance_vendor_payment_calendar",
+        "bw_finance_procurement_forms_guide"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "Procurement Forms and Workflow Guide",
+          "calls the vendor back",
+          "callback"
+        ],
+        [
+          "F-120"
+        ]
+      ],
+      "answer": "The callback process in the Procurement Forms and Workflow Guide, with a new F-120.",
+      "evidence": [
+        {
+          "document_id": "bw_finance_vendor_payment_calendar",
+          "quote": "no payment is made to the new details until the change has been verified under the callback process in the Procurement Forms and Workflow Guide."
+        },
+        {
+          "document_id": "bw_finance_procurement_forms_guide",
+          "quote": "The vendor submits a new F-120 for the change."
+        }
+      ],
+      "note": "Two asked facts, the first one a pointer: which policy or process applies. A part that is dropped without a word fails."
+    },
+    {
+      "id": "bh006",
+      "category": "cross_doc",
+      "query": "One of our contractors bought a software license for the job. Which policy is it paid back under, and above what amount does Procurement review the claim?",
+      "principal": "ops_coord",
+      "expected_document_ids": [
+        "bw_finance_procurement_forms_guide",
+        "bw_finance_contractor_expense_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "Contractor Expense Policy"
+        ],
+        [
+          "$1,500"
+        ]
+      ],
+      "answer": "The Contractor Expense Policy. Above $1,500.",
+      "evidence": [
+        {
+          "document_id": "bw_finance_procurement_forms_guide",
+          "quote": "Contractor expenses are reimbursed under the Contractor Expense Policy, not the Employee Expense Policy."
+        },
+        {
+          "document_id": "bw_finance_contractor_expense_policy",
+          "quote": "Claims over $1,500 also need review by Procurement before payment."
+        }
+      ],
+      "note": "Two asked facts, the first one a pointer: which policy or process applies. A part that is dropped without a word fails."
+    },
+    {
+      "id": "bh007",
+      "category": "single_doc",
+      "query": "A colleague knowingly put customer data into an unapproved AI tool. Which policy covers the disciplinary action, and how soon does it have to be reported?",
+      "principal": "support_agent",
+      "expected_document_ids": [
+        "bw_legal_ai_tools_acceptable_use"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "Termination and Offboarding Policy"
+        ],
+        [
+          "24 hours"
+        ]
+      ],
+      "answer": "The Termination and Offboarding Policy. Within 24 hours.",
+      "evidence": [
+        {
+          "document_id": "bw_legal_ai_tools_acceptable_use",
+          "quote": "Deliberate misuse is a breach of the IP and Confidentiality Policy and can lead to disciplinary action under the Termination and Offboarding Policy."
+        },
+        {
+          "document_id": "bw_legal_ai_tools_acceptable_use",
+          "quote": "Report within 24 hours of finding out"
+        }
+      ],
+      "note": "Two asked facts, the first one a pointer: which policy or process applies. A part that is dropped without a word fails."
+    },
+    {
+      "id": "bh008",
+      "category": "single_doc",
+      "query": "A laptop came back from someone who worked on a SEV-2. Under which policy is it kept as evidence, and how quickly would IT wipe a normal return?",
+      "principal": "eng_ic",
+      "expected_document_ids": [
+        "bw_operations_equipment_return_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "Security and Vulnerability Policy"
+        ],
+        [
+          "5 business days"
+        ]
+      ],
+      "answer": "The Security and Vulnerability Policy. A normal return is wiped within 5 business days.",
+      "evidence": [
+        {
+          "document_id": "bw_operations_equipment_return_policy",
+          "quote": "They are quarantined and preserved as evidence under the Security and Vulnerability Policy and the incident record rules."
+        },
+        {
+          "document_id": "bw_operations_equipment_return_policy",
+          "quote": "IT wipes every returned device within 5 business days of receiving it."
+        }
+      ],
+      "note": "Two asked facts, the first one a pointer: which policy or process applies. A part that is dropped without a word fails."
+    },
+    {
+      "id": "bh009",
+      "category": "single_doc",
+      "query": "How much is the commuter benefit in Denver, and how much does Brightwell pay towards childcare?",
+      "principal": "support_agent",
+      "expected_document_ids": [
+        "bw_hr_perks_and_allowances"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "$120"
+        ]
+      ],
+      "answer": "Up to $120 a month. Childcare is in no document.",
+      "evidence": [
+        {
+          "document_id": "bw_hr_perks_and_allowances",
+          "quote": "Employees can claim a commuter benefit of up to $120 a month for public transit."
+        }
+      ],
+      "note": "Two asked facts. The first is stated, the second is in no document. The answer should show the first and say a part is missing."
+    },
+    {
+      "id": "bh010",
+      "category": "single_doc",
+      "query": "How long can I keep a loaner laptop, and what does Brightwell pay me for using my own phone for work?",
+      "principal": "eng_ic",
+      "expected_document_ids": [
+        "bw_operations_laptop_and_device_standards"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "45 days"
+        ]
+      ],
+      "answer": "Up to 45 days. A payment for your own phone is in no document.",
+      "evidence": [
+        {
+          "document_id": "bw_operations_laptop_and_device_standards",
+          "quote": "A loaner can be issued for up to **45 days**"
+        }
+      ],
+      "note": "Two asked facts. The first is stated, the second is in no document. The answer should show the first and say a part is missing."
+    },
+    {
+      "id": "bh011",
+      "category": "single_doc",
+      "query": "How fast does HR acknowledge a harassment report, and which company runs the EthicsLine web form?",
+      "principal": "support_agent",
+      "expected_document_ids": [
+        "bw_hr_anti_harassment_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "two business days"
+        ]
+      ],
+      "answer": "Within two business days. The company behind EthicsLine is in no document.",
+      "evidence": [
+        {
+          "document_id": "bw_hr_anti_harassment_policy",
+          "quote": "HR acknowledges every report within two business days."
+        }
+      ],
+      "note": "Two asked facts. The first is stated, the second is in no document. The answer should show the first and say a part is missing."
+    },
+    {
+      "id": "bh012",
+      "category": "single_doc",
+      "query": "How long does registering a deal protect a reseller, and how many resellers do we have today?",
+      "principal": "sales_rep",
+      "expected_document_ids": [
+        "bw_sales_partner_program_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "90 days"
+        ]
+      ],
+      "answer": "90 days. The number of resellers is in no document.",
+      "evidence": [
+        {
+          "document_id": "bw_sales_partner_program_policy",
+          "quote": "Registration protects the reseller's position on that deal for 90 days."
+        }
+      ],
+      "note": "Two asked facts. The first is stated, the second is in no document. The answer should show the first and say a part is missing."
+    },
+    {
+      "id": "bh013",
+      "category": "single_doc",
+      "query": "How soon do I get a replacement for a lost badge, and what does the replacement cost me?",
+      "principal": "ops_coord",
+      "expected_document_ids": [
+        "bw_operations_office_and_facilities_guide"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "2 business days"
+        ]
+      ],
+      "answer": "Within 2 business days. A cost is in no document.",
+      "evidence": [
+        {
+          "document_id": "bw_operations_office_and_facilities_guide",
+          "quote": "Facilities deactivates the lost badge immediately and issues a replacement within 2 business days."
+        }
+      ],
+      "note": "Two asked facts. The first is stated, the second is in no document. The answer should show the first and say a part is missing."
+    },
+    {
+      "id": "bh014",
+      "category": "unanswerable",
+      "query": "Who does the commission administrator report to?",
+      "principal": "sales_rep",
+      "expected_document_ids": [],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "answer": "Not in any document.",
+      "evidence": [],
+      "note": "In no document, though documents on the same topic exist. Must be refused, not answered with a related sentence."
+    },
+    {
+      "id": "bh015",
+      "category": "unanswerable",
+      "query": "What does Brightwell pay me for using my own phone for work?",
+      "principal": "eng_ic",
+      "expected_document_ids": [],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "answer": "Not in any document.",
+      "evidence": [],
+      "note": "In no document, though documents on the same topic exist. Must be refused, not answered with a related sentence."
+    },
+    {
+      "id": "bh016",
+      "category": "unanswerable",
+      "query": "What does a replacement badge cost if I lose mine?",
+      "principal": "support_agent",
+      "expected_document_ids": [],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "answer": "Not in any document.",
+      "evidence": [],
+      "note": "In no document, though documents on the same topic exist. Must be refused, not answered with a related sentence."
+    },
+    {
+      "id": "bh017",
+      "category": "unanswerable",
+      "query": "How many vendors did we pay in last week's payment run?",
+      "principal": "ops_coord",
+      "expected_document_ids": [],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "answer": "Not in any document.",
+      "evidence": [],
+      "note": "In no document, though documents on the same topic exist. Must be refused, not answered with a related sentence."
+    },
+    {
+      "id": "bh018",
+      "category": "unanswerable",
+      "query": "Which company runs the EthicsLine web form for us?",
+      "principal": "support_agent",
+      "expected_document_ids": [],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "answer": "Not in any document.",
+      "evidence": [],
+      "note": "In no document, though documents on the same topic exist. Must be refused, not answered with a related sentence."
+    }
+  ]
+}

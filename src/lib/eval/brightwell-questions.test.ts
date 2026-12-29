@@ -9,6 +9,7 @@ import {
   BRIGHTWELL_PARTIAL_FILE,
   BRIGHTWELL_TUNING_FILE,
   BRIGHTWELL_TWO_DOCUMENT_FILE,
+  BRIGHTWELL_WHOLE_FILE,
   LOCKED_FLOORS,
   LOCKED_SET_SIZE,
   loadBrightwellQuestions,
@@ -21,7 +22,8 @@ const locked = loadBrightwellQuestions(BRIGHTWELL_LOCKED_FILE).questions;
 const tuning = loadBrightwellQuestions(BRIGHTWELL_TUNING_FILE).questions;
 const twoDocument = loadBrightwellQuestions(BRIGHTWELL_TWO_DOCUMENT_FILE).questions;
 const partial = loadBrightwellQuestions(BRIGHTWELL_PARTIAL_FILE).questions;
-const all = [...locked, ...tuning, ...twoDocument, ...partial];
+const whole = loadBrightwellQuestions(BRIGHTWELL_WHOLE_FILE).questions;
+const all = [...locked, ...tuning, ...twoDocument, ...partial, ...whole];
 
 const FORMATS_FOR: Partial<Record<BrightwellQuestion["category"], BrightwellFormat[]>> = {
   table: ["csv", "xlsx"],
@@ -100,6 +102,17 @@ describe("Brightwell question sets", () => {
       if (question.category !== "single_doc") continue;
       expect(question.expectedFacts, question.questionId).toHaveLength(2);
       question.expectedFacts!.forEach((spellings, part) =>
+        expect(statesFact(question.evidence[part].quote, spellings), `${question.questionId}: ${spellings[0]}`).toBe(true),
+      );
+    }
+  });
+
+  it("keeps the whole-answer questions apart from every other set, with each expected fact in its own quote", () => {
+    const others = [...locked, ...tuning, ...twoDocument, ...partial].flatMap(({ questionId, query }) => [questionId, flat(query).toLowerCase()]);
+    for (const question of whole) {
+      expect(others, question.questionId).not.toContain(question.questionId);
+      expect(others, question.questionId).not.toContain(flat(question.query).toLowerCase());
+      (question.expectedFacts ?? []).forEach((spellings, part) =>
         expect(statesFact(question.evidence[part].quote, spellings), `${question.questionId}: ${spellings[0]}`).toBe(true),
       );
     }

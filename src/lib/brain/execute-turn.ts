@@ -557,6 +557,7 @@ async function executeTurnFull(
             rawModelJson,
             actionNote,
             missingPart: result.missingPart,
+            ticketDetails: result.ticketDetails,
             evidence: storedEvidence,
             answerModel: result.model,
             embeddingModel: EMBEDDING_MODEL,

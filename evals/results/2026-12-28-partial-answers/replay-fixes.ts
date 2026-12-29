@@ -71,7 +71,10 @@ async function covered(code: Code, trace: Trace, raw: string): Promise<string> {
     citationLabel, documentId, section, chunkId: `${documentId}__${citationLabel}`, source: documents.get(documentId)!.source, text: passage(documentId, section), score: 0.9,
   })) as unknown as CitedRetrievalResult[];
   const run = async () => ({ choices: [{ message: { role: "assistant", content: raw }, finish_reason: "stop" }] });
-  return (await code.createWorkersAiCoveragePass({ run })({ question: trace.question, draft: trace.beforeCover, evidence })) ?? "nothing added";
+  // A string or null until 2026-12-29, then an object with it.
+  const reply: unknown = await code.createWorkersAiCoveragePass({ run })({ question: trace.question, draft: trace.beforeCover, evidence });
+  const additions = typeof reply === "object" && reply !== null ? (reply as { additions: string | null }).additions : (reply as string | null);
+  return additions ?? "nothing added";
 }
 
 async function main() {

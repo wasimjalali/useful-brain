@@ -178,7 +178,7 @@ describe("early paragraphs", () => {
       extra: {
         coverAnswerParts: async () => {
           shownBeforeCoverage.push(...seen);
-          return `${REMOTE}[2]`;
+          return { additions: `${REMOTE}[2]`, missing: false };
         },
       },
     });
@@ -212,7 +212,7 @@ describe("early paragraphs", () => {
 
     const covered = await run([search(), table], {
       question: "How many days in Denver and in Dublin?",
-      extra: { coverAnswerParts: async () => null },
+      extra: { coverAnswerParts: async () => ({ additions: null, missing: false }) },
     });
     expect(covered.shown).toEqual([]);
   });
@@ -346,7 +346,7 @@ describe("early paragraphs", () => {
       const script = () => [search(), { text: pieces(draft, 1 + next(40)) }];
       const options = {
         question: next(2) ? "How long is parental leave and what does remote work need?" : undefined,
-        extra: { coverAnswerParts: async () => added, repairGroundedAnswer: async () => `${REMOTE}[2]` },
+        extra: { coverAnswerParts: async () => ({ additions: added, missing: false }), repairGroundedAnswer: async () => `${REMOTE}[2]` },
       };
       const on = await run(script(), options);
       expect(on.stored.paragraphs.slice(0, on.shown.length), draft).toEqual(on.shown);

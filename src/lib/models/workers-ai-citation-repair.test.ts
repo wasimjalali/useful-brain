@@ -280,7 +280,7 @@ describe("Workers AI citation repair", () => {
         evidence,
         signal: controller.signal,
       }),
-    ).resolves.toBeNull();
+    ).resolves.toMatchObject({ additions: null });
     expect(seen[0]?.signal).toBe(controller.signal);
   });
 
@@ -453,7 +453,7 @@ describe("Workers AI citation repair", () => {
         draft: "P1 tickets have a first-response target of 1 hour.[1]",
         evidence: twoDocEvidence,
       }),
-    ).resolves.toBe("ESC-3 complaints are owned by the VP of Support. [2]");
+    ).resolves.toMatchObject({ additions: "ESC-3 complaints are owned by the VP of Support. [2]" });
     expect(run).toHaveBeenCalledWith(
       CHAT_MODEL_ID,
       expect.objectContaining({ stream: false, temperature: 0 }),
@@ -497,7 +497,7 @@ describe("Workers AI citation repair", () => {
         draft: "P1 tickets have a first-response target of 1 hour.[1]",
         evidence: twinEvidence,
       }),
-    ).resolves.toBe("P1 tickets have a first-response target of 1 hour. [2]");
+    ).resolves.toMatchObject({ additions: "P1 tickets have a first-response target of 1 hour. [2]" });
   });
 
   const PRESS_RELEASE =
@@ -531,7 +531,18 @@ describe("Workers AI citation repair", () => {
           { ...evidence[0], citationLabel: "[2]", source: "brand-usage.md", section: "Partner Use of the Marks", text: pressRelease },
         ],
       }),
-    ).resolves.toBe(`${pressRelease} [2]`);
+    ).resolves.toMatchObject({ additions: `${pressRelease} [2]` });
+  });
+
+  it.each([
+    [false, "every asked fact is stated", { quotes: [], unanswered: [] }],
+    [true, "a fact is still open after its quotes", { quotes: [], unanswered: ["the gym allowance"] }],
+    [true, "it doesn't say", { quotes: [] }],
+  ])("reports missing %s when %s", async (missing, _label, reply) => {
+    const run = vi.fn().mockResolvedValue({ choices: [{ message: { role: "assistant", content: JSON.stringify(reply) } }] });
+    await expect(
+      createWorkersAiCoveragePass({ run })({ question: "What is the P1 target and the gym allowance?", draft: "None. [1]", evidence }),
+    ).resolves.toEqual({ additions: null, missing });
   });
 
   it("returns a repeated new quote once", async () => {
@@ -568,7 +579,7 @@ describe("Workers AI citation repair", () => {
         draft: "P1 tickets have a first-response target of 1 hour.[1]",
         evidence: twoDocEvidence,
       }),
-    ).resolves.toBe("ESC-3 complaints are owned by the VP of Support. [2]");
+    ).resolves.toMatchObject({ additions: "ESC-3 complaints are owned by the VP of Support. [2]" });
   });
 
   it("recovers the quotes object when the model narrates before the JSON", async () => {
@@ -591,7 +602,7 @@ describe("Workers AI citation repair", () => {
         draft: "Something unrelated.[1]",
         evidence,
       }),
-    ).resolves.toBe("P1 tickets have a first-response target of 1 hour. [1]");
+    ).resolves.toMatchObject({ additions: "P1 tickets have a first-response target of 1 hour. [1]" });
   });
 
   it("returns no coverage additions for non-verbatim quotes", async () => {
@@ -617,7 +628,7 @@ describe("Workers AI citation repair", () => {
         draft: "Something else entirely.[1]",
         evidence,
       }),
-    ).resolves.toBeNull();
+    ).resolves.toMatchObject({ additions: null });
   });
 
   it("never repairs or extracts a prohibited health claim", async () => {
@@ -691,8 +702,8 @@ function quotesResponse(quotes: Array<{ quote: string; citation: string }>) {
 // Truncated extraction (finish_reason "length", empty content). Failure
 // modes:
 // 1. it reads as "no quotes" (null), indistinguishable from a real answer;
-// 2. citation repair caches it, so a later strict retry or abstention
-//    recheck in the same run replays the truncation instead of retrying;
+// 2. citation repair caches it, so a later strict retry in
+//    the same run replays the truncation instead of retrying;
 // 3. the warning leaks evidence or reasoning text into logs;
 // 4. a truncated response that did write content is treated as truncated.
 describe("truncated extraction", () => {
@@ -715,7 +726,7 @@ describe("truncated extraction", () => {
 
     await expect(repair(input)).rejects.toBeInstanceOf(ExtractionTruncatedError);
     expect(extractionCache.size).toBe(0);
-    await expect(repair({ ...input, lexicalFallback: false })).rejects.toBeInstanceOf(
+    await expect(repair(input)).rejects.toBeInstanceOf(
       ExtractionTruncatedError,
     );
     // The second pass asked the provider again instead of replaying.
@@ -865,7 +876,7 @@ describe("truncated extraction", () => {
 });
 
 describe("run-local extraction reuse", () => {
-  it("reuses one extraction across a strict rejection and a non-lexical abstention recheck", async () => {
+  it("reuses one extraction across a strict and an unfiltered pass", async () => {
     const run = vi.fn().mockResolvedValue(
       quotesResponse([
         { quote: "Export stalls page the on-call engineer.", citation: "[1]" },
@@ -877,7 +888,7 @@ describe("run-local extraction reuse", () => {
     const question = "What does error code ERR-7702 indicate?";
 
     // The strict pass rejects the quote for missing the identifier; the
-    // abstention recheck applies no token filter to the same extraction and
+    // other pass applies no token filter to the same extraction and
     // accepts it. Both reads come from one provider call.
     await expect(
       repair({
@@ -892,7 +903,6 @@ describe("run-local extraction reuse", () => {
       repair({
         question,
         evidence: identifierEvidence,
-        lexicalFallback: false,
         extractionCache,
         noteModelCall,
       }),
@@ -937,7 +947,7 @@ describe("run-local extraction reuse", () => {
       repair({
         question: "What does error code ERR-7702 indicate?",
         evidence: identifierEvidence,
-        lexicalFallback: false,
+        strictTokens: ["ERR-7702"],
         extractionCache,
       }),
     ).resolves.toBeNull();
@@ -945,7 +955,7 @@ describe("run-local extraction reuse", () => {
       repair({
         question: "What does error code ERR-7702 indicate?",
         evidence: identifierEvidence,
-        lexicalFallback: false,
+        strictTokens: ["ERR-7702"],
         extractionCache,
       }),
     ).resolves.toBeNull();
@@ -968,7 +978,6 @@ describe("run-local extraction reuse", () => {
       repair({
         question: "What does error code ERR-7702 indicate?",
         evidence: identifierEvidence,
-        lexicalFallback: false,
         extractionCache,
       }),
     ).rejects.toThrow("workers ai unavailable");
@@ -976,7 +985,6 @@ describe("run-local extraction reuse", () => {
       repair({
         question: "What does error code ERR-7702 indicate?",
         evidence: identifierEvidence,
-        lexicalFallback: false,
         extractionCache,
       }),
     ).resolves.toBe("Export stalls page the on-call engineer. [1]");
@@ -989,11 +997,10 @@ describe("run-local extraction reuse", () => {
     const extractionCache = new Map<string, unknown>();
     const question = "What is the P1 response target and who owns ESC-3 complaints?";
 
-    await repair({ question, evidence: twoDocumentEvidence, lexicalFallback: false, extractionCache });
+    await repair({ question, evidence: twoDocumentEvidence, extractionCache });
     await repair({
       question,
       evidence: [...twoDocumentEvidence].reverse(),
-      lexicalFallback: false,
       extractionCache,
     });
     expect(run).toHaveBeenCalledTimes(2);
@@ -1022,7 +1029,6 @@ describe("run-local extraction reuse", () => {
         question: "What does error code ERR-7702 indicate?",
         evidence: identifierEvidence,
         signal: first.signal,
-        lexicalFallback: false,
         extractionCache,
       }),
     ).rejects.toMatchObject({ name: "AbortError" });
@@ -1030,7 +1036,6 @@ describe("run-local extraction reuse", () => {
       repair({
         question: "What does error code ERR-7702 indicate?",
         evidence: identifierEvidence,
-        lexicalFallback: false,
         extractionCache,
       }),
     ).resolves.toBe("Export stalls page the on-call engineer. [1]");

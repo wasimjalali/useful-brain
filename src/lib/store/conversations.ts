@@ -4,6 +4,7 @@ import type { TokenUsage } from "../models/token-usage";
 import {
   type CitedRetrievalResult,
   type StructuredGroundedAnswer,
+  type TicketDetail,
   answerFromEvidence,
   buildInsufficientEvidenceAnswer,
   structuredAnswerToText,
@@ -97,6 +98,8 @@ export type CompleteTurnInput = {
   actionNote?: boolean;
   /** Host-set when the run found only part of what was asked. */
   missingPart?: boolean;
+  /** Host-set when a ticket was asked for and these details are missing. */
+  ticketDetails?: TicketDetail[];
   ownerPrincipalId: string;
   requestId: string;
   rawModelJson: string;
@@ -820,6 +823,7 @@ export async function completeTurn(
   const structured = answerFromEvidence(input.rawModelJson, input.evidence, {
     actionNote: input.actionNote,
     missingPart: input.missingPart,
+    ticketDetails: input.ticketDetails,
   });
   const content = structuredAnswerToText(structured);
   const completionDigest = await sha256Hex(

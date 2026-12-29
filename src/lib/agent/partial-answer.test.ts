@@ -1,4 +1,5 @@
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
+import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { describe, expect, it, vi } from "vitest";
 
 import { BRIGHTWELL_TUNING_FILE, BRIGHTWELL_TWO_DOCUMENT_FILE, loadBrightwellQuestions } from "../eval/brightwell-questions";
@@ -6,7 +7,7 @@ import type { SearchHit } from "../retrieve/types";
 import { AGENT_BUDGETS } from "./budgets";
 import { BRAIN_KNOWLEDGE_UNAVAILABLE, BRAIN_NOT_ENOUGH_EVIDENCE } from "./host-grounding";
 import { askedFactCount } from "./partial-answer";
-import { runKnowledgeAgent, type AgentRuntime } from "./run";
+import { runKnowledgeAgent, type AgentRuntime, type AnswerCoverage } from "./run";
 
 const NDA = "An NDA must be signed before any confidential information is shared with an outside party.";
 const TERM = "Each NDA has a fixed term of three years from signature.";
@@ -32,7 +33,7 @@ const hits: SearchHit[] = PASSAGES.map((content, index) => ({
   },
 }));
 
-async function ask(draft: string, options: { question?: string; searches?: number; failAt?: number; early?: string[] } = {}) {
+async function ask(draft: string, options: { question?: string; searches?: number; failAt?: number; early?: string[]; coverage?: AnswerCoverage; tools?: AgentTool[] } = {}) {
   const faux = fauxProvider({ provider: "partial-answer-faux" });
   faux.setResponses([
     ...Array.from({ length: options.searches ?? AGENT_BUDGETS.maxSearchKnowledge + 1 }, (_, index) =>
@@ -41,6 +42,7 @@ async function ask(draft: string, options: { question?: string; searches?: numbe
     fauxAssistantMessage([fauxText(draft)], { stopReason: "stop" }),
   ]);
   const hostPass = vi.fn().mockResolvedValue(`${NDA}[1]`);
+  const cover = vi.fn().mockResolvedValue(options.coverage ?? { additions: null, missing: false });
   let searched = 0;
   const result = await runKnowledgeAgent({
     question: options.question ?? THREE_PARTS,
@@ -62,20 +64,22 @@ async function ask(draft: string, options: { question?: string; searches?: numbe
       stream: ((model, context, streamOptions) =>
         faux.provider.streamSimple(model, context, streamOptions)) as AgentRuntime["stream"],
       repairGroundedAnswer: hostPass,
-      coverAnswerParts: hostPass,
+      coverAnswerParts: cover,
     },
+    extraTools: options.tools,
     onParagraph: options.early && (({ text }) => options.early!.push(text)),
   });
-  return { result, hostPass };
+  return { result, hostPass, cover };
 }
 
 describe("a capped turn that found part of the question", () => {
   it("keeps the model's cited paragraphs as written and says a part is missing", async () => {
-    const { result, hostPass } = await ask(`${NDA} [1]\n\n${TERM} [2]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`);
+    const { result, hostPass, cover } = await ask(`${NDA} [1]\n\n${TERM} [2]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`);
     expect(result.finalResponse).toBe(`${NDA} [1]\n\n${TERM} [2]`);
     expect(result.missingPart).toBe(true);
     expect(result.refusalReason).toBeUndefined();
     expect(hostPass).not.toHaveBeenCalled();
+    expect(cover).not.toHaveBeenCalled();
   });
 
   it("leaves out a paragraph that fails grounding when two others hold", async () => {
@@ -109,10 +113,11 @@ describe("a capped turn that found part of the question", () => {
     ["one exact paragraph and one without a citation", `${NDA} [1]\n\n${TERM}\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`],
     ["one exact paragraph and one with the wrong citation", `${NDA} [1]\n\n${TERM} [1]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`],
   ])("still refuses the whole answer for %s", async (_label, draft) => {
-    const { result, hostPass } = await ask(draft);
+    const { result, hostPass, cover } = await ask(draft);
     expect(result.finalResponse).toBe(BRAIN_NOT_ENOUGH_EVIDENCE);
     expect(result.missingPart).toBe(false);
     expect(hostPass).not.toHaveBeenCalled();
+    expect(cover).not.toHaveBeenCalled();
   });
 
   it("still refuses when the question asks fewer than three facts", async () => {
@@ -140,6 +145,90 @@ describe("a capped turn that found part of the question", () => {
     expect(early).toEqual([NDA, TERM]);
     expect(result.earlyParagraphs).toBe(2);
     expect(result.missingPart).toBe(true);
+  });
+});
+
+describe("a turn with searches left that found part of the question", () => {
+  const TWO_PARTS = "Do they need to sign an NDA first, and how quickly does Legal answer on the press release?";
+  const PARTIAL = `${NDA} [1]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`;
+
+  it("says a part is missing when the draft does, though the citation passes drop that sentence", async () => {
+    const { result, hostPass } = await ask(PARTIAL, { question: TWO_PARTS, searches: 1 });
+    expect(result.finalResponse).toBe(`${NDA}[1][3]`);
+    expect(result.missingPart).toBe(true);
+    expect(result.refusalReason).toBeUndefined();
+    expect(hostPass).not.toHaveBeenCalled();
+  });
+
+  it("says so in an answer that showed its paragraphs early", async () => {
+    const early: string[] = [];
+    const { result } = await ask(PARTIAL, { question: TWO_PARTS, searches: 1, early });
+    expect(early).toEqual([NDA]);
+    expect(result.missingPart).toBe(true);
+  });
+
+  it.each([
+    ["doesn't once the coverage pass found the part", { additions: `${TERM} [2]`, missing: false }, TERM, false],
+    ["still does when the coverage pass added something else", { additions: `${TERM} [2]`, missing: true }, TERM, true],
+    ["still does when what the coverage pass found fails grounding", { additions: "Legal answers in a day. [2]", missing: false }, NDA, true],
+  ])("%s", async (_label, coverage, shown, missingPart) => {
+    const { result, cover } = await ask(PARTIAL, { question: TWO_PARTS, searches: 1, coverage });
+    expect(cover).toHaveBeenCalledTimes(1);
+    expect(result.finalResponse).toContain(shown);
+    expect(result.missingPart).toBe(missingPart);
+  });
+
+  it("never says so from the coverage pass alone: the draft answered every part it saw", async () => {
+    const { result } = await ask(`${NDA} [1]`, { question: TWO_PARTS, searches: 1, coverage: { additions: null, missing: true } });
+    expect(result.missingPart).toBe(false);
+  });
+
+  it("stays a refusal when nothing in the draft holds up, or the draft is only a refusal", async () => {
+    for (const draft of [BRAIN_NOT_ENOUGH_EVIDENCE, "The documents do not mention press releases."]) {
+      const { result } = await ask(draft, { question: TWO_PARTS, searches: 1 });
+      expect(result.finalResponse).toBe(BRAIN_NOT_ENOUGH_EVIDENCE);
+      expect(result.missingPart).toBe(false);
+    }
+  });
+});
+
+describe("a ticket that can't be proposed yet", () => {
+  const createTicket = { name: "create_ticket", label: "Create ticket", description: "", parameters: {}, execute: vi.fn() } as unknown as AgentTool;
+  const ASK = { question: "Create a ticket: my badge doesn't open the door", searches: 1, tools: [createTicket] };
+
+  it("asks for the details the draft names, with no quote, repair or coverage pass", async () => {
+    const { result, hostPass, cover } = await ask("Ticket details missing: priority, customer.", ASK);
+    expect(result.ticketDetails).toEqual(["customer", "priority"]);
+    expect(result.refusalReason).toBeUndefined();
+    expect(result.pendingApproval).toBe(false);
+    expect(createTicket.execute).not.toHaveBeenCalled();
+    expect(hostPass).not.toHaveBeenCalled();
+    expect(cover).not.toHaveBeenCalled();
+  });
+
+  it("asks without a search too, since the reply states no company fact", async () => {
+    expect((await ask("Ticket details missing: customer", { ...ASK, searches: 0 })).result.ticketDetails).toEqual(["customer"]);
+  });
+
+  it("keeps the answer to another question in the same message", async () => {
+    const { result } = await ask(`${TERM} [2]\n\nTicket details missing: customer`, ASK);
+    expect(result.finalResponse).toBe(`${TERM} [2]`);
+    expect(result.ticketDetails).toEqual(["customer"]);
+  });
+
+  it.each([
+    ["a detail tickets don't have", "Ticket details missing: customer, phone number", ASK],
+    ["words of its own after the list", "Ticket details missing: customer. Try the front desk.", ASK],
+    ["an empty list", "Ticket details missing:", ASK],
+    ["no ticket tool in this turn", "Ticket details missing: customer", { ...ASK, tools: [] }],
+  ])("isn't asked for %s", async (_label, draft, options) => {
+    expect((await ask(draft, options)).result.ticketDetails).toBeUndefined();
+  });
+
+  it("is unavailable when a search failed", async () => {
+    const { result } = await ask("Ticket details missing: customer", { ...ASK, failAt: 1 });
+    expect(result.finalResponse).toBe(BRAIN_KNOWLEDGE_UNAVAILABLE);
+    expect(result.ticketDetails).toBeUndefined();
   });
 });
 
