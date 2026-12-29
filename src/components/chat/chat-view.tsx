@@ -822,7 +822,7 @@ function ChatView({
               }
             : undefined
         }
-        onSubmit={(value) => void chat.submit(value)}
+        onSubmit={(value, repeatOf) => void chat.submit(value, { repeatOf })}
         pendingQuestion={chat.pendingQuestion}
         placeholder={placeholder}
         scope={

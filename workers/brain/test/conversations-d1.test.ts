@@ -14,6 +14,7 @@ import {
   loadReplay,
   persistThenRelease,
 } from "../../../src/lib/store/conversations";
+import { aborted } from "./aborted";
 import { seedPrincipals } from "./seed";
 
 describe("operations conversation snapshots", () => {
@@ -21,6 +22,7 @@ describe("operations conversation snapshots", () => {
     await seedPrincipals();
     let cancelled = false;
     let released = false;
+    const modelAsked = Promise.withResolvers<void>();
     const turn = executeTurn({
       operations: env.OPERATIONS_DB,
       principal: {
@@ -41,8 +43,9 @@ describe("operations conversation snapshots", () => {
         },
       }),
       ai: {
-        run: async () => {
-          await new Promise((resolve) => setTimeout(resolve, 350));
+        run: async (_model, _input, options) => {
+          modelAsked.resolve();
+          await aborted(options?.signal);
           return {
             choices: [
               {
@@ -55,7 +58,7 @@ describe("operations conversation snapshots", () => {
       },
     });
     const rejected = expect(turn).rejects.toBeInstanceOf(WorkerCancelledError);
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await modelAsked.promise;
     cancelled = true;
     await rejected;
 

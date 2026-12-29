@@ -22,7 +22,9 @@ Shell: open the workspace
             A chat name too long for its row fades out at the row's end, with no "...". While the row's menu button shows
             (hover, keyboard focus in the row, menu open), the name ends before the button, and so does an answering
             chat's dot. A name that fits doesn't fade or move, the row keeps its height, and a screen reader gets the
-            whole name. The open chat's row keeps its edge and shows the focus ring over it.
+            whole name. The open chat's row keeps its edge and shows the focus ring over it. A new chat is named
+            at once exactly as it's stored (a long first question: its first 59 characters and "…", faded like any
+            other), so a reload doesn't change it.
             A crash inside the evidence panel, search or Settings closes that overlay with a toast and leaves the page
             working; so does a failed load of search's or Settings' code, and the next open loads it again. A crash
             anywhere else shows a short "Something went wrong" page with Reload, never the raw error.
@@ -91,7 +93,9 @@ Shell: delete a chat from the rail
             only when the toast ends (it times out after 7 seconds, not counting time the pointer or focus is on it, or
             is dismissed, or the page goes away: a reload or closing the tab ends it at once, and the request goes out
             with keepalive, so it finishes after the tab is gone; only a crash or no connection at that moment keeps
-            the chat). Undo puts it back where it was and reopens it if it was open. Focus moves to the next chat, or
+            the chat). For 15 seconds after it's sent, a reload in the same tab leaves the chat out of the rail even if
+            its list was read before the delete landed. So a delete that fails after the reload leaves the chat hidden
+            until the next load at least 15 seconds after it was sent. Undo puts it back where it was and reopens it if it was open. Focus moves to the next chat, or
             to New chat after the last one; if the open chat was deleted, to the new chat's question field. Cmd+Z
             (Ctrl+Z off the Mac) undoes the newest delete, from that field too while it's empty. In a field with text,
             and in any other field, it stays the field's own. After Undo focus is on the chat it brought back, unless

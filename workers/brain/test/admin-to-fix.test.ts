@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ToFixItem, ToFixOverdue, ToFixQuestion, ToFixResponse, ToFixSummaryResponse } from "../../../src/lib/contracts/to-fix";
 import { loadQuestionGroups } from "../../../src/lib/store/to-fix";
@@ -71,6 +71,12 @@ const close = async (item: ToFixQuestion, outcome: string) => {
   expect(response.status).toBe(200);
   return (await response.json()) as { closed: boolean };
 };
+
+/** Stops the clock, so a run that starts just before midnight UTC stays on one day. */
+const stopClock = () => vi.useFakeTimers({ toFake: ["Date"] });
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("questions to fix", () => {
   it("reads each bad answer's own question, not every answer again", async () => {
@@ -244,6 +250,7 @@ describe("overdue documents", () => {
     const summary = (await (await call("/admin/to-fix/summary", admin)).json()) as ToFixSummaryResponse;
     expect(summary).toEqual({ questions: 0, documents: 2, conflicts: 0 });
     // Due today isn't overdue.
+    stopClock();
     await setReviewBy(HANDBOOK, new Date().toISOString().slice(0, 10));
     expect((await overdue()).map((item) => item.id)).toEqual([VENDORS]);
 
