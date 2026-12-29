@@ -533,12 +533,15 @@ function ChatView({
     window.history.replaceState(null, "", `${window.location.pathname}${next ? `?${next}` : ""}`);
   }
 
-  // The panel state lives in the URL without navigating.
+  // The panel state lives in the URL without navigating. While a page is on its way the address is still the one being
+  // left, and this write would cancel it (Ask about this from an open reader): it waits.
+  const { switching } = shell;
   const readerTurn = reader?.turnId ? turns.find((turn) => turn.id === reader.turnId) : undefined;
   const readerMessage = readerTurn ? messageIdOf(readerTurn) : null;
   // A citation with a highlight is its own place in the document; without one, the section is what a reload opens at.
   const highlighted = reader?.view?.sections.some((section) => section.marks.some((mark) => mark.citation === reader.activeN));
   useEffect(() => {
+    if (switching) return;
     const next = applyEvidenceUrl(window.location.search, {
       evidence: panel.open,
       doc: panel.open && reader ? reader.documentId : null,
@@ -550,7 +553,7 @@ function ChatView({
     if (target !== `${window.location.pathname}${window.location.search}`) {
       window.history.replaceState(null, "", target);
     }
-  }, [highlighted, panel.open, reader, readerMessage]);
+  }, [highlighted, panel.open, reader, readerMessage, switching]);
 
   // A new answer takes over an open panel.
   const lastEvidenceId = evidenceTurns[evidenceTurns.length - 1]?.id ?? null;

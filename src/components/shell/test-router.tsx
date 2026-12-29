@@ -1,15 +1,15 @@
 import { act } from "@testing-library/react";
-import { createContext, startTransition, use, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, startTransition, use, useCallback, useContext, useEffect, useInsertionEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { vi } from "vitest";
 
 /**
  * A stand-in for Next's app router, for tests that switch pages: `vi.mock("next/navigation", () => import(".../test-router"))`
  * and render <TestApp>. Like Next, it switches in a transition, keeps a visited page's elements until a refresh, keeps
- * one instance of a page while only its query or address changes, and follows history.pushState and replaceState without changing the page. Back brings the
- * entry's own page and drops a switch still on its way.
+ * one instance of a page while only its query or address changes, and follows history.pushState and replaceState without
+ * changing the page: either drops a switch still on its way, as Back does, which brings the entry's own page.
  */
 type Page = ReactNode | Promise<ReactNode>;
-type Location = { url: string; page: string };
+type Location = { url: string; page: string; pushed?: boolean };
 
 const Router = createContext<{ url: string; push: (href: string) => void; refresh: () => void } | null>(null);
 
@@ -59,6 +59,12 @@ export function TestApp({
 
   // What each history entry shows: like Next, the page on screen when it was made, then the pushed page once it commits.
   const shown = useRef({ page: start });
+  // Like Next, the address follows a pushed page only once it commits, before any of its effects run. The address New
+  // chat already moved to gets no second entry.
+  useInsertionEffect(() => {
+    if (!location.pushed || `${window.location.pathname}${window.location.search}` === location.url) return;
+    History.prototype.pushState.call(window.history, { page: location.page }, "", location.url);
+  }, [location]);
   useEffect(() => {
     shown.current = { page: location.page };
     // The prototype's: the page's own replaceState below also moves the address.
@@ -69,7 +75,7 @@ export function TestApp({
   useEffect(() => {
     window.history.replaceState(shown.current, "", start);
     const follow = (url?: string | URL | null) => {
-      if (url) startTransition(() => setLocation((current) => ({ ...current, url: String(url) })));
+      if (url) startTransition(() => setLocation({ page: shown.current.page, url: String(url) }));
     };
     const back = (event: PopStateEvent) => {
       const url = `${window.location.pathname}${window.location.search}`;
@@ -93,11 +99,7 @@ export function TestApp({
   }, [start]);
 
   const push = useCallback((href: string) => {
-    startTransition(() => {
-      // The address New chat already moved to gets no second entry.
-      if (`${window.location.pathname}${window.location.search}` !== href) window.history.pushState(null, "", href);
-      setLocation({ url: href, page: href });
-    });
+    startTransition(() => setLocation({ url: href, page: href, pushed: true }));
   }, []);
   useEffect(() => {
     testRouter.push = push;
