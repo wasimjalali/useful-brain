@@ -1,7 +1,7 @@
 """Silent losses per recorded run: python3 count.py   (reads runs/ beside it and the question files; prints counts.txt)
 
 A turn is a silent loss when it's answered, an asked fact isn't stated (or the question has a part no document answers), and it has
-no missing-part line. Every answer was also read by hand. "Only a document": every fact shown, an expected document not cited."""
+no missing-part line. Every answer to the new questions was also read by hand. "Only a document": every fact shown, an expected document not cited."""
 import glob, gzip, json, os, re
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, "../../..")

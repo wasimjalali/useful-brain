@@ -13,7 +13,9 @@ it still happen on `main`, and would that fix help?
 **A silent loss:** an asked part is neither answered nor said to be missing, and the answer isn't a refusal. An answer that shows the
 two figures a result comes from, without the result, counts.
 
-**The rule, set before the new questions ran:** 5 or fewer of 60, stop. 6 or more, build a fix.
+**The rule:** 5 or fewer of 60, stop. 6 or more, build a fix. The two agents on this work agreed it in their build thread before the new
+questions ran. It wasn't written on GitHub. It replaced the definition on #442, which had up to 10 new questions, 3 runs before and 3 after a fix,
+2 locked runs, and a gate on more complete answers.
 
 ## What ran
 
@@ -44,8 +46,9 @@ Every answer to the new questions was read by hand. The key gives the same 11.
   manager, the answer quotes "after 10 minutes" and "within a further 10 minutes", and never says 20.
 - **bs014 has the same gap in all 3 runs, and bs011 in 1,** but there the model said a part wasn't found.
 - **The older questions: 2 silent losses in 246 turns.** 204 of those have something to answer; the other 42 must be refused, and were.
-  - bh003, run 1: search never returned the passage that names the process. The draft gave another process and its deadline. A search had
-    been blocked by the cap, so the coverage pass didn't run.
+  - bh003, run 1: search returned passages that name the Data Subject Request Process and its 30 days (Privacy Policy, Support SLA Policy), but not
+    the sentence that sends data complaints there. The draft gave another process and its deadline. A search had been blocked by the cap, so the
+    coverage pass didn't run.
   - bh002, run 2: search never returned the passage that names the process. The coverage pass ran and reported nothing missing.
 - **Three more fails there are complete answers.** b2037 (runs 1 and 2) and bh006 (run 1) take a part from another document that states it, which their key
   doesn't accept.
@@ -56,9 +59,13 @@ Every answer to the new questions was read by hand. The key gives the same 11.
 nothing to tell the coverage pass. Joined lead-ins, the case the fix was meant for, lost nothing in these runs: when a draft joined one to its item
 (bh006 run 2, bs003 run 3), quote salvage kept both facts.
 
+**Where the checks did drop an asked part, the coverage pass put it back without being told.** That happened in two other turns: the 14 days in bs001
+run 2 and the $260 hotel cap in bp003 run 1, both in tables the checks refused.
+
 ## Where we left our own rule
 
-11 is over 5, so by the rule we'd have built a fix. We decided not to, after seeing the result:
+11 is over 5, so by the rule we'd have built a fix. We decided not to, after seeing the result. With no fix there was nothing to measure
+after, so the "after" and locked runs in #442's definition didn't happen either. The reasons:
 
 - All 11 are one thing, a sum the answer doesn't do. The reader wants "20 minutes". A line saying a part wasn't found, under the two figures
   it comes from, isn't that.
@@ -81,7 +88,7 @@ nothing to tell the coverage pass. Joined lead-ins, the case the fix was meant f
 
 - The new questions aim at known weak spots. 11 of 60 isn't how often real questions lose a part.
 - The 5 worked-out questions are additions and one multiplication. Other sums weren't tried.
-- The 2 older losses come from search, which nothing here changes.
+- Of the 2 older losses, bh002 comes from search and bh003 from search and the draft. Nothing here changes either.
 - One model wrote the questions, read the answers and wrote this.
 - `main` has moved since `9df83be0`. These numbers are for that commit.
 - In bs010 run 2 the missing-part line stands under an answer that shows both parts. The rule it quotes is for leavers, and the question is about a contractor.
@@ -94,6 +101,7 @@ git worktree add --detach $W/brain-base3 9df83be0
 git -C $W/brain-base3 apply --index "$PWD/$D/trace-combined.patch"
 git -C $W/brain-base3 commit -m "test: log drafts and replies" -m "Verified: nothing, a local throwaway commit"
 $D/run.sh $W/brain-base3 base3 whole:1 two:1 partial:1       # then :2 and :3
-HARNESS=<checkout of 784cc944> $D/run.sh $W/brain-base3 base3 silent:1 silent:2 silent:3
+# HARNESS holds the new questions: a checkout of main once #535 is merged, or of `git fetch origin pull/535/head`
+HARNESS=<that checkout> $D/run.sh $W/brain-base3 base3 silent:1 silent:2 silent:3
 python3 evals/results/2026-12-29-silent-losses/count.py      # counts.txt, from the stored runs, no model
 ```
