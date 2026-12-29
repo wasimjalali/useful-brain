@@ -55,3 +55,17 @@ describe("what every Brightwell document says, quoted sentence by sentence", () 
     expect(sentences).toBeGreaterThan(5000);
   });
 });
+
+// Uploads may hold 1 MB. A pattern that rescans a line from every bracket takes minutes here, and times the test out.
+it.each(["[", "[^", "<a ", "[a](", "¹ "])("reads a long line of unclosed %j once", async (opening) => {
+  const text = `You may carry over 5 days.\n${opening.repeat(Math.ceil(300_000 / opening.length))}`;
+  const answer: StoredAnswer = {
+    id: "a",
+    paragraphs: [{ text: "You may carry over 5 days.", citations: ["[1]"] }],
+    evidence: [
+      { chunk_id: "c", section: "Leave", text: "You may carry over 5 days.", citation_label: "[1]", document_id: "d", generation_id: "g-cited" },
+    ],
+  };
+  const reader = { userId: "u", roles: [], departments: [] };
+  expect((await loadChangedSources(corpusOf("d", `${text}\nMore.`, text), reader, [answer])).size).toBe(0);
+});
