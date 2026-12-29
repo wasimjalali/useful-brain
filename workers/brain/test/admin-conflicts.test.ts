@@ -88,6 +88,8 @@ beforeAll(async () => {
   cookies = await personaCookies();
   admin = cookies["member-jordan"];
   activeId = (await seedCorpus()).generationId;
+  // A document past its review date would add its own row to To fix.
+  await env.CORPUS_DB.prepare("UPDATE document_catalog SET review_by = NULL").run();
 });
 
 beforeEach(async () => {

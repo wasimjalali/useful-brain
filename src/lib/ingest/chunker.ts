@@ -105,11 +105,15 @@ function splitTokenSpans(
   return parts;
 }
 
-function splitSections(content: string): Array<[string, string, number]> {
+/** What the text under no heading is filed under. */
+export const NO_HEADING = "Body";
+
+/** Each section as its heading, its text and where that text starts. */
+export function splitSections(content: string): Array<[string, string, number]> {
   const headingRe = /^(#{1,6})\s+(.+)$/gm;
   const matches = [...content.matchAll(headingRe)];
   if (matches.length === 0) {
-    return [["Body", content, 0]];
+    return [[NO_HEADING, content, 0]];
   }
   const sections: Array<[string, string, number]> = [];
   const first = matches[0];
@@ -117,7 +121,7 @@ function splitSections(content: string): Array<[string, string, number]> {
   if (firstIndex > 0) {
     const preamble = content.slice(0, firstIndex);
     if (preamble.trim()) {
-      sections.push(["Body", preamble, 0]);
+      sections.push([NO_HEADING, preamble, 0]);
     }
   }
   for (let i = 0; i < matches.length; i += 1) {

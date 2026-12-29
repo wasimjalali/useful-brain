@@ -14,8 +14,8 @@ const corpusOf = (id: string, live: string, cited: string | null) =>
       bind: () => ({
         all: async () => ({
           results: [
-            { document_id: id, generation_ids: '["g-live"]', is_live: 1, body: live },
-            ...(cited === null ? [] : [{ document_id: id, generation_ids: '["g-cited"]', is_live: 0, body: cited }]),
+            { document_id: id, generation_ids: '["g-live"]', is_live: 1, same_file: "[]", body: live },
+            ...(cited === null ? [] : [{ document_id: id, generation_ids: '["g-cited"]', is_live: 0, same_file: "[]", body: cited }]),
           ],
         }),
       }),

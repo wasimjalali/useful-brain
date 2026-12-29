@@ -1485,8 +1485,9 @@ describe("changing a document through the draft", () => {
     const setReviewBy = (id: string, date: string | null) =>
       env.CORPUS_DB.prepare("UPDATE document_catalog SET review_by = ? WHERE document_id = ? AND generation_id = ?").bind(date, id, activeId).run();
     // Not due yet, then due today: nothing to say.
-    expect((await reviewed("doc-public-handbook")).status).toBe(400);
     stopClock();
+    await setReviewBy("doc-public-handbook", new Date(Date.now() + 86_400_000).toISOString().slice(0, 10));
+    expect((await reviewed("doc-public-handbook")).status).toBe(400);
     const today = new Date().toISOString().slice(0, 10);
     await setReviewBy("doc-public-handbook", today);
     expect((await reviewed("doc-public-handbook")).status).toBe(400);

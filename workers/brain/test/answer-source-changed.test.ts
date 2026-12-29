@@ -151,6 +151,7 @@ describe("a stored answer whose cited text is no longer live", () => {
     ["a figure that ends the passage changed", "Carry-over limit in days: 5", "Carry-over limit in days: 8", "Carry-over limit in days: 5"],
     ["a figure that opens the passage changed", "5 days may be carried over.", "8 days may be carried over.", "5 days may be carried over."],
     ["one item per line, and a line got a condition", "Carry-over: 5 days\nSick leave: 10 days", "Carry-over: 5 days with approval\nSick leave: 10 days", "Carry-over: 5 days"],
+    ["one bold label per line, and a line got a condition", "**Carry-over:** 5 days\n**Sick leave:** 10 days", "**Carry-over:** 5 days only with approval\n**Sick leave:** 10 days", "**Carry-over:** 5 days\n**Sick leave:** 10 days"],
     ["a condition was added as a list under it", "You may carry over 5 days.", "You may carry over 5 days.\n\n- only with written approval", "You may carry over 5 days."],
     ["a list item got a nested condition", "- You may carry over 5 days.\n- Ask HR.", "- You may carry over 5 days.\n  - only with written approval\n- Ask HR.", "You may carry over 5 days."],
     ["a mailbox size that opens a line changed", "Each mailbox holds at most\n1.5 GB of mail.", "Each mailbox holds at most\n2.5 GB of mail.", "Each mailbox holds at most 1.5 GB of mail."],
@@ -198,6 +199,61 @@ describe("a stored answer whose cited text is no longer live", () => {
     const chat = await answered([{ text: quote, citations: ["[1]"] }], undefined, then);
     await goLive(section(now), travel());
     expect(await changed(chat)).toEqual([undefined]);
+  });
+
+  const code = (name: string, impact: string) => `## ${name}\n\n- **Impact:** ${impact}\n- **Owner:** Platform.`;
+  const codes = (...sections: string[]) => leave(["# Error codes", ...sections].join("\n\n"));
+  it.each([
+    ["the cited section states another value", codes(code("Paid leave", "Low."), code("HUB-102", "Critical.")), [LEAVE]],
+    ["only another section states another value", codes(code("Paid leave", "Critical."), code("HUB-102", "Low.")), undefined],
+    ["the sections changed places", codes(code("HUB-102", "Critical."), code("Paid leave", "Critical.")), undefined],
+    ["the cited section is gone", codes(code("HUB-102", "Critical.")), [LEAVE]],
+    ["the cited section has another name", codes(code("HUB-101", "Critical."), code("HUB-102", "Critical.")), [LEAVE]],
+  ])("looks for a short fact in its own section only: %s", async (_, now, expected) => {
+    const cited = code("Paid leave", "Critical.");
+    original = await goLive(codes(cited, code("HUB-102", "Critical.")), travel());
+    const chat = await answered([{ text: "**Impact:** Critical.", citations: ["[1]"] }], undefined, cited.slice(cited.indexOf("-")));
+    await goLive(now, travel());
+    expect(await changed(chat)).toEqual([expected]);
+    // The passage says as much once the cited version's text is gone.
+    await env.CORPUS_DB.prepare(`DELETE FROM document_bodies WHERE generation_id = ?`).bind(original).run();
+    expect(await changed(chat)).toEqual([expected]);
+  });
+
+  it.each([
+    ["the cited section states another value", "Low", "Critical", [LEAVE]],
+    ["only another section states another value", "Critical", "Low", undefined],
+  ])("looks for each of several short facts without a full stop in its own section: %s", async (_, first, second, expected) => {
+    const facts = (impact: string) => `**Impact:** ${impact}\n**Owner:** Platform team on call in Dublin`;
+    const doc = (one: string, two: string) => codes(`## Paid leave\n\n${facts(one)}`, `## HUB-102\n\n${facts(two)}`);
+    original = await goLive(doc("Critical", "Critical"), travel());
+    const chat = await answered([{ text: facts("Critical"), citations: ["[1]"] }], undefined, facts("Critical"));
+    await goLive(doc(first, second), travel());
+    expect(await changed(chat)).toEqual([expected]);
+  });
+
+  it.each([
+    ["says nothing when the same file was only read again", "a1", "a1", undefined],
+    ["names the document when its file changed", "a1", "b2", [LEAVE]],
+    ["still compares two manual replacements, which record no file version", "", "", [LEAVE]],
+    ["still compares a document that records no file version", undefined, undefined, [LEAVE]],
+  ])("%s", async (_, then, now, expected) => {
+    const file = (sentence: string, sha?: string) =>
+      leave(leaveBody(sentence), sha === undefined ? {} : { metadata: { source_sha: sha } });
+    original = await goLive(file(SENTENCE, then), travel());
+    const chat = await answered([QUOTED]);
+    await goLive(file("New parents get at most ten.", now), travel());
+    expect(await changed(chat)).toEqual([expected]);
+  });
+
+  it("judges each answer by the file version it cited", async () => {
+    const file = (sentence: string, sha: string) => leave(leaveBody(sentence), { metadata: { source_sha: sha } });
+    original = await goLive(file(SENTENCE, "a1"), travel());
+    const chat = await answered([QUOTED]);
+    original = await goLive(file(SENTENCE, "b2"), travel());
+    await answered([QUOTED], chat);
+    await goLive(file("New parents get at most ten.", "b2"), travel());
+    expect(await changed(chat)).toEqual([[LEAVE], undefined]);
   });
 
   it("reads a text that several cited versions share from D1 once", async () => {
