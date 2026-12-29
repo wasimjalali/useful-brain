@@ -29,7 +29,7 @@ Shell: open the workspace
             A crash inside the evidence panel, search or Settings closes that overlay with a toast and leaves the page
             working; so does a failed load of search's or Settings' code, and the next open loads it again. A crash
             anywhere else shows a short "Something went wrong" page with Reload, never the raw error.
-  Covered:  src/components/shell/app-shell.test.tsx, src/components/shell/rail.test.tsx, src/lib/chat/groups.test.ts, src/components/shell/panel-grip.test.ts,
+  Covered:  src/components/shell/app-shell.test.tsx, src/components/shell/rail.test.tsx, src/components/shell/rail-parts.test.tsx, src/lib/chat/groups.test.ts, src/components/shell/panel-grip.test.ts,
             src/components/shell/lazy-overlays.test.tsx, src/app/shell-data.test.ts, src/proxy.test.ts, src/app/error.test.tsx, src/components/chat/chat-view.test.tsx, src/components/chat/evidence/document-panel.test.tsx, src/components/library/library-client.test.tsx,
             e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
 
