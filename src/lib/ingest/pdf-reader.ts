@@ -7,7 +7,11 @@ import { fileExtension } from "./upload-validation";
  */
 export const PDF_READER = 3;
 
-/** What this version or a later one read is as good as what today's would. Version 3 joins slices and tiles: a page of them was refused. */
+/**
+ * What this version or a later one read isn't read again. Version 3 joins slices and tiles. Version 2 refused most such
+ * pages, but read large slices one by one and left small ones out beside typed pages. Those PDFs keep that text until the
+ * file changes: version 2 was live without the joining for only a few hours, and reading every live scan again is paid.
+ */
 const WHOLE_READER = 2;
 
 /** What a page in slices or tiles was refused with: unreadable, or no text when they're small. */
