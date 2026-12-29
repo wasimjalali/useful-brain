@@ -1,0 +1,19 @@
+diff --git a/src/lib/brain/execute-turn.ts b/src/lib/brain/execute-turn.ts
+index 59be7e53..77fc9ba4 100644
+--- a/src/lib/brain/execute-turn.ts
++++ b/src/lib/brain/execute-turn.ts
+@@ -336,7 +336,13 @@ async function executeTurnFull(
+         input.assumedPrincipal,
+       );
+       events.emit({ kind: "done" });
+-      return onParagraph ? { ...response, earlyParagraphs: shownEarly } : response;
++      const evalTrace = {
++        modelCalls: Reflect.get(tokenMeter, "calls"),
++        ...tokenMeter.totals(),
++        brainMs: Date.now() - turnStartedAt,
++        searches: searches.map((search) => ({ query: search.query, hits: search.hits, ms: search.endedAt - search.startedAt })),
++      };
++      return { ...(onParagraph ? { ...response, earlyParagraphs: shownEarly } : response), evalTrace } as typeof response;
+     } catch (error) {
+       events.emit({ kind: "failed" });
+       throw error;

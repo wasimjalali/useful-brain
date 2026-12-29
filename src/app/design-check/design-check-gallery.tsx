@@ -185,9 +185,9 @@ const MODEL_CONFIG: SettingsModelConfig = {
   rerankerModel: "@cf/baai/bge-reranker-base",
   retrieval: "Hybrid, keyword and vector",
   passagesPerAnswer: 8,
-  rerankFloor: 0.05,
+  rerankFloor: 0.035,
   activeGeneration: "g-c305cf57",
-  configVersion: "real-stack|300/30|0.70/0.30|emb-@cf/baai/bge-m3|kw6|kr3|cb0.05|rr20|@cf/baai/bge-reranker-base|floor0.05|top8|fts-stopword-or-v1",
+  configVersion: "real-stack|300/30|0.70/0.30|emb-@cf/baai/bge-m3|kw6|kr3|cb0.05|rr20|@cf/baai/bge-reranker-base|floor0.035|top8|tc4|fts-stopword-or-v1",
 };
 
 // The rows mapAdminSettings can produce: built-in Uploads, the Support desk action, GitHub and Google Drive. None is
