@@ -601,8 +601,8 @@ describe("the token endpoint", () => {
     ["another shape", { grant_type: "refresh_token", refresh_token: "a:b:c" }],
     ["a very long token", { grant_type: "refresh_token", refresh_token: `${"a".repeat(300)}${unknown}` }],
     ["another grant type", { grant_type: "client_credentials" }],
-    ["an empty grant type beside a token", { grant_type: "", token: unknown }],
     ["an empty token", { token: "" }],
+    ["an empty grant type and no token", { grant_type: "" }],
     ["nothing", {}],
   ])("answers invalid_grant for %s with no stored grant, before it resolves the app", async (_name, fields) => {
     const fetched = vi.spyOn(globalThis, "fetch");
@@ -646,6 +646,56 @@ describe("the token endpoint", () => {
       expect(response.status).toBe(200);
       expect(await response.text()).toBe("");
     }
+  });
+
+  it("looks an access token given back up on its own, with or without its grant", async () => {
+    const { app } = await connect("member-maya");
+    const { access_token, refresh_token } = app.saved!;
+    const client_id = app.client!.client_id;
+    const key = `token:${access_token.split(":").slice(0, 2).join(":")}:${await sha256Hex(access_token)}`;
+    const record = (await env.OAUTH_KV.get(key))!;
+    expect((await form({ token: refresh_token!, client_id })).status).toBe(200);
+    await env.OAUTH_KV.put(key, record);
+    expect((await callMcp(access_token)).status).toBe(200);
+
+    const fetched = vi.spyOn(globalThis, "fetch");
+    expect((await form({ token: access_token, client_id: APP })).status).toBe(400);
+    expect(fetched).not.toHaveBeenCalled();
+    expect((await form({ token: access_token, client_id })).status).toBe(200);
+    expect((await callMcp(access_token)).status).toBe(401);
+  });
+
+  it("takes a token back when the grant type is sent empty", async () => {
+    const { app } = await connect("member-maya");
+    const { access_token, refresh_token } = app.saved!;
+    expect((await form({ grant_type: "", token: refresh_token!, client_id: app.client!.client_id })).status).toBe(200);
+    expect((await callMcp(access_token)).status).toBe(401);
+  });
+
+  it("keeps the previous refresh token until its replacement is used, and takes it back", async () => {
+    const { app } = await connect("member-maya");
+    const { access_token, refresh_token } = app.saved!;
+    expect((await refresh(app, refresh_token)).status).toBe(200);
+    const retried = await refresh(app, refresh_token);
+    expect(retried.status).toBe(200);
+    const latest = (await retried.json()) as OAuthTokens;
+    expect((await form({ token: refresh_token!, client_id: app.client!.client_id })).status).toBe(200);
+    expect((await callMcp(access_token)).status).toBe(401);
+    expect((await refresh(app, latest.refresh_token)).status).toBe(400);
+  });
+
+  it("sends an app in a browser the same headers whoever answers, the library or Brain", async () => {
+    const { app } = await connect("member-maya");
+    const fields = { token: app.saved!.refresh_token!, client_id: app.client!.client_id };
+    const origin = "https://claude.ai";
+    const shared = (response: Response) => [...response.headers].filter(([name]) => name === "vary" || name.startsWith("access-control-"));
+    const library = await form(fields, { origin });
+    const gone = await form(fields, { origin });
+    const refused = await form({ grant_type: "refresh_token", refresh_token: unknown }, { origin });
+    expect([library.status, gone.status, refused.status]).toEqual([200, 200, 400]);
+    expect(library.headers.get("access-control-allow-origin")).toBe(origin);
+    expect(shared(gone)).toEqual(shared(library));
+    expect(shared(refused)).toEqual(shared(library));
   });
 
   it("takes an access token back on its own and leaves the connection", async () => {

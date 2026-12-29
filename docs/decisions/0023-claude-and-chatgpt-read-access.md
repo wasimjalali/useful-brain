@@ -37,7 +37,7 @@ Checked in its 1.5.0 source:
 
 - The text of documents people open goes to Anthropic or OpenAI. The consent page and Settings say so.
 - 60 lookups a minute per person. Past it the app is told to wait.
-- The token endpoint has no per-address limit, because Claude and ChatGPT call it for everyone from shared addresses. A code or token with no stored grant costs one KV read; one in another shape costs none.
+- The token endpoint has no per-address limit, because Claude and ChatGPT call it for everyone from shared addresses. A code or token with no stored grant costs one KV read, or two when it's a token given back; one in another shape costs none.
 - A flood of registrations can use up the hour's 30. Apps with a published identity, as Claude and ChatGPT have, don't register and still connect.
 - An app that drops its own tokens stays listed until the person disconnects it or 30 days pass.
 - The MCP versions served are 2025-03-26 to 2025-11-25. Newer clients fall back to them.

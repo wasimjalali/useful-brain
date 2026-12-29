@@ -8,6 +8,7 @@ import {
   OAuthResourceServer,
   type AuthRequest,
   type Grant,
+  type Token,
 } from "@cloudflare/workers-oauth-provider";
 
 import type { DirectoryRecord } from "../../../../src/lib/auth/principal";
@@ -147,8 +148,8 @@ async function checkTokenRequest(request: Request, store: KVNamespace): Promise<
   } catch {
     return refused();
   }
-  // No grant type means the app is giving a token back.
-  const givenBack = !form.has("grant_type");
+  // No grant type, or an empty one, means the app is giving a token back.
+  const givenBack = !form.get("grant_type");
   const field = givenBack ? "token" : { authorization_code: "code", refresh_token: "refresh_token" }[String(form.get("grant_type"))];
   const credential = field && form.get(field);
   if (!credential) {
@@ -156,23 +157,33 @@ async function checkTokenRequest(request: Request, store: KVNamespace): Promise<
   }
   const gone = () => (givenBack ? new Response(null) : refused());
   const issued = ISSUED.exec(String(credential));
-  const key = issued && `${issued[1]}:${issued[2]}`;
-  const grant = key && (await store.get<Grant>(`grant:${key}`, "json"));
-  if (!grant) {
+  if (!issued) {
     return gone();
   }
+  const key = `${issued[1]}:${issued[2]}`;
   const hash = await sha256Hex(String(credential));
-  const live =
-    field === "code"
-      ? grant.authCodeId === hash
-      : grant.refreshTokenId === hash ||
-        grant.previousRefreshTokenId === hash ||
-        // Only giving back takes an access token, which has its own key.
-        (givenBack && (await store.get(`token:${key}:${hash}`)) !== null);
+  const grant = await store.get<Grant>(`grant:${key}`, "json");
+  const hashes = field === "code" ? [grant?.authCodeId] : [grant?.refreshTokenId, grant?.previousRefreshTokenId];
+  // Only giving back takes an access token. It has its own key, so it's looked up on its own.
+  const live = hashes.includes(hash) ? grant : givenBack && (await store.get<Token>(`token:${key}:${hash}`, "json"))?.grant;
   if (!live) {
     return gone();
   }
-  return namedApp(request, form) === grant.clientId ? bounded : refused();
+  return namedApp(request, form) === live.clientId ? bounded : refused();
+}
+
+/** The headers the library puts on its own answers, so an app running in a browser can read ours too. */
+function readableByApp(response: Response, request: Request): Response {
+  const origin = request.headers.get("origin");
+  if (origin) {
+    response.headers.set("access-control-allow-origin", origin);
+    response.headers.set("access-control-allow-methods", "*");
+    response.headers.set("access-control-allow-headers", "Authorization, *");
+    response.headers.set("access-control-max-age", "86400");
+    response.headers.set("access-control-expose-headers", "WWW-Authenticate, Retry-After");
+    response.headers.set("vary", "Origin");
+  }
+  return response;
 }
 
 /**
@@ -207,7 +218,11 @@ export async function handleConnectedAppsProtocol(input: {
   const ctx = {} as ExecutionContext;
   if (path !== PATHS.mcp && path !== PATHS.resource) {
     const next = path === PATHS.token && request.method === "POST" ? await checkTokenRequest(request, runtime.env.OAUTH_KV) : request;
-    return done(next instanceof Response ? next : await withLibraryWarnings(requestId, () => server.fetch(next, runtime.env, ctx)));
+    return done(
+      next instanceof Response
+        ? readableByApp(next, request)
+        : await withLibraryWarnings(requestId, () => server.fetch(next, runtime.env, ctx)),
+    );
   }
   const origin = request.headers.get("origin");
   if (path === PATHS.mcp && origin && origin !== runtime.origin && !ALLOWED_ORIGINS.includes(origin)) {
