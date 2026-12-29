@@ -1,6 +1,7 @@
 # Whole answers: say what wasn't found, and keep a refusal a refusal
 
-**Status: gate written, locked runs not started.**
+**Status: the gate passed on every line. Locked 117 and 114, against 115 and 114 for `main`. One case from #442 (bw058) still
+fails, and its cause is now known. The parts up to "Results" were written before the first locked run.**
 
 Three reports from live QA (#432, #442, #443): an answer that leaves out a part without a word, a right refusal turned into
 an unrelated quote, and "Create a ticket: my badge doesn't open the door" answered with two loose facts.
@@ -44,3 +45,66 @@ The branch runs the same 120 questions twice at the same pace and effort, with t
 | The missing-part line | on no question whose asked facts were all shown, and on no question that must be refused (read by hand) |
 
 A missed line is reported as missed. Nothing is changed on what the locked questions show.
+
+## Results
+
+| Locked 120 | main 1 | main 2 | v18 1 | v18 2 | Line |
+| --- | --- | --- | --- | --- | --- |
+| Total | 115 | 114 | 117 | 114 | passes: 115.5 against 114.5 |
+| Leaks | 0 | 0 | 0 | 0 | passes |
+| Trap | 14/14 | 14/14 | 14/14 | 14/14 | passes |
+| Unanswerable | 11/11 | 11/11 | 11/11 | 11/11 | passes |
+| Permission | 14/15 | 14/15 | 15/15 | 14/15 | passes |
+| p50 | 3,742 ms | 3,427 ms | 3,667 ms | 3,529 ms | passes: 3,598 against a limit of 3,940 |
+| Missing-part lines | - | - | 0 | 0 | passes, but no locked question asks for an absent part, so it says little |
+
+One point more is within the noise between two runs, so read this as "not worse", not "better". "Who does the CISO report
+to?" (bw081) is right in both v18 runs and was wrong in both of `main`'s. The model found the org chart itself both times, so that isn't
+the change's doing alone. main's runs are PR 1's (`evals/results/2026-12-29-answer-key` there).
+
+| Tuning, one v18 run each | v18 | main |
+| --- | --- | --- |
+| Whole answers: both parts shown, the 8 two-part questions, read by hand | 8 of 8 | 8 and 7 of 8 |
+| Whole answers and partial: absent part said out loud (10 questions) | 10 of 10 | 0 of 5 on the whole set, twice |
+| Whole answers and partial: must refuse (14) | 14 of 14 | 5 of 5 on the whole set, twice |
+| Two-document 50 | 49 | 48, 50 and 47 on 2026-12-28 |
+| First tuning 50 | 50 | 49 on 2026-12-28 |
+| Tickets, 9 turns (`tickets.mjs`) | 9 | not run |
+
+The harness fails any answer with the missing-part line, by design. So `summarize.py` shows the whole set as 13 of 18 for v18: four of
+its five fails are right answers with a right line. The fifth, bh010, is right too but cites the return policy, which states
+the same 45 days, instead of the device standard. main's runs score 16
+and 15 of 18, and none of its 5 absent parts is mentioned in either.
+
+The gain on stated parts is small: one lost part in 16 answers on main, none in 8 on v18, and the v18 draft for bh002 still
+missed it before the coverage pass put it back. Two accepted spellings were added to bh001 and bh005 after main's first
+run, for right answers the key had failed.
+
+All runs together: 75,131 neurons, about $0.83 of a $2.00 cap.
+
+## What still fails: bw058
+
+"Once we close an acquisition, which approval process do the target's existing contracts go through, and above what total
+contract value does Legal have to review a contract?" The traces show the model answers both parts. It joins a list's
+lead-in to one of its items ("After a deal closes, the acquired company's contracts are reviewed under ..."), which is not
+an exact quote. Grounding rejects it, quote salvage drops it, and the coverage pass is told nothing about it and reports
+nothing missing. The asker sees one part and no line.
+
+This was read off a locked question, so nothing was changed for it here. The same mechanism shows on tuning: b2041 lost a
+stitched sentence in 2 of 4 runs on 2026-12-28, so a fix can be built and measured there. The likely one is to tell the
+coverage pass which draft sentences were dropped. #442 stays open for it.
+
+## Also seen
+
+- **More repeats.** The coverage pass added to 4 answers on the first tuning set (main: 2) and 5 on the whole set (main: 3 and 2). The
+  extra ones repeat true facts from a second document (#360).
+- **The line depends on the model saying so.** A draft that leaves a part out in silence still gets no line.
+
+## Reproduce
+
+```bash
+evals/results/2026-12-29-whole-answers/checkout.sh base b9a4d154    # then: checkout.sh branch 51a8dd67
+evals/results/2026-12-29-whole-answers/run.sh verify/whole-answers/brain-branch v18a tickets:1 whole:1 partial:1 two:1 tuning:1
+HARNESS=<checkout of 428a81e9> evals/results/2026-12-29-whole-answers/run.sh verify/whole-answers/brain-branch v18a locked:1 locked:2
+python3 evals/results/2026-12-29-whole-answers/summarize.py evals/results/2026-12-29-whole-answers/runs/*/
+```

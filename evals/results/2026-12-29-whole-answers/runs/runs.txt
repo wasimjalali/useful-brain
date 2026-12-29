@@ -1,0 +1,9 @@
+base-whole-1 commit=f46c9292 started=2026-12-29T01:49:52Z ended=2026-12-29T01:54:27Z finished
+base-whole-2 commit=f46c9292 started=2026-12-29T01:54:27Z ended=2026-12-29T01:57:22Z finished
+v18a-tickets-1 commit=80e68de1 {"good":9,"total":9}
+v18a-whole-1 brain=80e68de1 harness=80e68de1 started=2026-12-29T02:59:15Z ended=2026-12-29T03:02:17Z finished
+v18a-partial-1 brain=80e68de1 harness=80e68de1 started=2026-12-29T03:02:17Z ended=2026-12-29T03:04:32Z finished
+v18a-two-1 brain=80e68de1 harness=80e68de1 started=2026-12-29T03:44:58Z ended=2026-12-29T03:53:19Z finished
+v18a-tuning-1 brain=80e68de1 harness=80e68de1 started=2026-12-29T03:53:19Z ended=2026-12-29T04:01:35Z finished
+v18a-locked-1 brain=80e68de1 harness=428a81e9 started=2026-12-29T04:01:59Z ended=2026-12-29T04:22:05Z finished
+v18a-locked-2 brain=80e68de1 harness=428a81e9 started=2026-12-29T04:22:05Z ended=2026-12-29T04:42:05Z finished
