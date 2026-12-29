@@ -636,6 +636,9 @@ async function executeTurnFull(
               ? "PROVIDER_TEMPORARY"
               : "INTERNAL_ERROR",
         now: Date.now(),
+        modelRun: tokenMeter.ran
+          ? { answerModel: resultModelId(runtime), tokenUsage: tokenMeter.totals() }
+          : undefined,
       }).catch(() => undefined),
       stageWrites,
     ]);

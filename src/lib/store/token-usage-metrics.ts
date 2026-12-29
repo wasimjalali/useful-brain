@@ -30,7 +30,7 @@ function add(totals: TokenTotals, row: TokenUsageRow): void {
   totals.reasoningTokens += row.reasoning_tokens ?? 0;
 }
 
-/** Pure: rows are this week's completed answers. An answer counts once it reported input and output. */
+/** Pure: rows are this week's completed answers and failed turns that called a model. An answer counts once it reported input and output. */
 export function computeTokenUsage(rows: TokenUsageRow[], now: number): OverviewTokenUsage {
   const start = weekStart(now);
   const daily = Array.from({ length: DAYS }, (_, index) => ({
@@ -78,7 +78,8 @@ export async function loadTokenUsage(
               m.input_tokens AS input_tokens, m.output_tokens AS output_tokens,
               m.cached_tokens AS cached_tokens, m.reasoning_tokens AS reasoning_tokens
        FROM messages m
-       WHERE m.role = 'assistant' AND m.status = 'completed'
+       WHERE m.role = 'assistant'
+         AND (m.status = 'completed' OR (m.status = 'failed' AND m.answer_model IS NOT NULL))
          AND m.created_at >= ? AND m.created_at <= ?
          AND (? IS NULL OR m.conversation_id IN (SELECT id FROM conversations WHERE owner_principal_id = ?))`,
     )

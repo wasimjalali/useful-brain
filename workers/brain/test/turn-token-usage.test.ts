@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { executeTurn } from "../../../src/lib/brain/execute-turn";
+import { loadTokenUsage } from "../../../src/lib/store/token-usage-metrics";
 import { MAYA, recordingLock, seedChatCorpus } from "./chat-helpers";
 import { seedPersonas, seedPrincipals } from "./seed";
 
@@ -139,6 +140,53 @@ describe("token usage per answer", () => {
       input_tokens: null,
       output_tokens: null,
     });
+  });
+
+  it("keeps the tokens of a turn that failed after a model call, and nothing for one that failed before", async () => {
+    const usageNow = () => loadTokenUsage(env.OPERATIONS_DB, Date.now(), MAYA.id);
+    const before = await usageNow();
+
+    // The turn lock is taken, so this one fails before any model call.
+    const busy = () => ({
+      acquire: async () => ({ ok: false as const }),
+      cancelled: async () => false,
+      release: async () => ({ ok: true as const }),
+    });
+    await expect(
+      turn("tokens-failed-before", { ai: workersAi(undefined), lockFor: busy as never }),
+    ).rejects.toThrow();
+    expect(await usageNow()).toEqual(before);
+
+    // The first call searches; the drafting call after it fails.
+    const ai = workersAi({ prompt_tokens: 100, completion_tokens: 10 });
+    const run = async (model: string, input: Record<string, unknown>) => {
+      if ("messages" in input && ai.chatCalls() === 1) {
+        throw new Error("3040: Capacity temporarily exceeded, please try again.");
+      }
+      return ai.run(model, input);
+    };
+    await expect(turn("tokens-failed-after", { ai: { run } })).rejects.toThrow();
+    const after = await usageNow();
+    const model = "@cf/deepseek-ai/deepseek-v4.1-flash-1214";
+    const inputOf = (usage: typeof after) => usage.byModel.find((row) => row.model === model)?.inputTokens ?? 0;
+    expect(inputOf(after) - inputOf(before)).toBe(100);
+    expect(after.unreported).toBe(before.unreported);
+  });
+
+  it("counts a turn whose model calls all errored as unreported, never as free", async () => {
+    const usageNow = () => loadTokenUsage(env.OPERATIONS_DB, Date.now(), MAYA.id);
+    const before = await usageNow();
+    const ai = workersAi(undefined);
+    const run = async (model: string, input: Record<string, unknown>) => {
+      if ("messages" in input) {
+        throw new Error("3040: Capacity temporarily exceeded, please try again.");
+      }
+      return ai.run(model, input);
+    };
+    await expect(turn("tokens-all-calls-errored", { ai: { run } })).rejects.toThrow();
+    const after = await usageNow();
+    expect(after.unreported).toBe(before.unreported + 1);
+    expect(after.byModel).toEqual(before.byModel);
   });
 
   it("answers through the gateway on vertex-gateway, with Workers AI left to retrieval", async () => {
