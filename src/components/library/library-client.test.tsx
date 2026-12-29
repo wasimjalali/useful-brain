@@ -42,7 +42,7 @@ import { actionSuccess } from "@/lib/rag/app-errors";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
 import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
-import { NEW_CHAT, readDraft, writeDraft } from "@/components/chat/drafts";
+import { NEW_CHAT, draftRepeatOf, readDraft, writeDraft } from "@/components/chat/drafts";
 import { warmLateParts } from "@/components/chat/late-parts";
 
 import { LibraryClient } from "./library-client";
@@ -455,11 +455,12 @@ describe("Your requests", () => {
     resolvedAt: null,
     unseen: false,
     followUpIn: null,
+    messageId: null,
     ...over,
   });
   const resolvedAt = Date.UTC(2026, 11, 3, 10);
   const requests = [
-    request("a", { question: "Can Contractors  take leave?", status: "answered", resolvedAt, unseen: true }),
+    request("a", { question: "Can Contractors  take leave?", status: "answered", resolvedAt, unseen: true, messageId: "m-a" }),
     request("b"),
     request("c", { status: "declined", resolvedAt: Date.UTC(2026, 11, 2) }),
   ];
@@ -503,17 +504,20 @@ describe("Your requests", () => {
     renderLibrary(<LibraryClient documents={documents} requests={requests} />);
     fireEvent.click(screen.getByRole("button", { name: /^Ask again: Can Contractors/ }));
     expect(readDraft(NEW_CHAT)).toBe("Can Contractors  take leave?");
+    // Its answer is in another chat, so a new one can't name it.
+    expect(draftRepeatOf(NEW_CHAT, "Can Contractors  take leave?")).toBeUndefined();
     expect(push).toHaveBeenCalledWith("/chat");
   });
 
-  it("Ask again takes a follow-up back to its own chat, and leaves a new chat's draft alone", () => {
+  it("Ask again takes a follow-up back to its own chat with the answer it repeats, and leaves a new chat's draft alone", () => {
     nav.search = "view=requests";
     markOutcomesSeenAction.mockResolvedValue(actionSuccess(null));
     writeDraft(NEW_CHAT, "");
-    const followUp = request("d", { question: "And for Dublin?", status: "answered", resolvedAt, followUpIn: "conv-1" });
+    const followUp = request("d", { question: "And for Dublin?", status: "answered", resolvedAt, followUpIn: "conv-1", messageId: "m-d" });
     renderLibrary(<LibraryClient documents={documents} requests={[followUp]} />);
     fireEvent.click(screen.getByRole("button", { name: "Ask again: And for Dublin?" }));
     expect(readDraft("conv-1")).toBe("And for Dublin?");
+    expect(draftRepeatOf("conv-1", "And for Dublin?")).toBe("m-d");
     expect(readDraft(NEW_CHAT)).toBe("");
     expect(push).toHaveBeenCalledWith("/chat/conv-1");
   });
