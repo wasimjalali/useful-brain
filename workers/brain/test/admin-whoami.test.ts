@@ -150,7 +150,7 @@ describe("GET /config", () => {
       embedding: "@cf/baai/bge-m3",
       reranker: "@cf/baai/bge-reranker-base",
     });
-    expect(body.retrieval).toMatchObject({ mode: "keyword", passages: 8, rerankFloor: 0.05 });
+    expect(body.retrieval).toMatchObject({ mode: "keyword", passages: 8, rerankFloor: 0.035 });
     // The same version an answer records, reasoning effort included.
     expect(body.retrieval.configVersion).toMatch(/^real-stack\|.*\|effort-high$/);
     expect(body.activeGenerationId).toBe(generationId);
