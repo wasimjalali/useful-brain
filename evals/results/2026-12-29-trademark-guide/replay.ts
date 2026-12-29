@@ -192,7 +192,7 @@ function targetsOf(corpus: Corpus, question: Question): { targets: Target[]; unm
 }
 
 /** About what one search puts in front of the model: the hits as src/lib/agent/search-knowledge.ts writes them. */
-function evidenceTokens(corpus: Corpus, ids: string[]): number {
+export function evidenceTokens(corpus: Corpus, ids: string[]): number {
   const hits = ids.map((id, index) => {
     const chunk = corpus.chunks.get(id)!;
     const label = `[${index + 1}]`;
