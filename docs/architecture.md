@@ -17,7 +17,7 @@ Storage and services:
 - **Vectorize**: a rebuildable projection of corpus chunks, filtered by generation and `acl_group`.
 - **R2**: uploaded source files. **Queues and Workflows**: ingestion and approval resume.
 - **Workers AI**: chat (DeepSeek V4.1 Flash), embeddings (BGE-M3) and reranking (BGE reranker base). Choices and evidence: [model-selection-report.md](model-selection-report.md) and `evals/`.
-- **KV** (`OAUTH_KV`, not bound anywhere yet): sign-in codes, hashed tokens and app registrations for connected apps. It never decides access: D1 does, on every request.
+- **KV** (`OAUTH_KV`, bound on staging only): sign-in codes, hashed tokens and app registrations for connected apps. It never decides access: D1 does, on every request.
 - **Pi Agent Core** (`@earendil-works/pi-agent-core`): owns the model and tool loop. Cloudflare services give it durability.
 
 Migrations: `migrations/corpus/` and `migrations/operations/`, forward-only, one history per database.
