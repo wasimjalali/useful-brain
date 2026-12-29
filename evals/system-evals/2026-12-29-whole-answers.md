@@ -109,7 +109,7 @@ Both reviews passed the head and named three edge cases, none seen in a recorded
 - A follow-up that still lacks a ticket detail gets the reply again, also when the model copies the host's own sentence.
 - In a question with several parts, an exact fact the draft left uncited is cited and shown with the line. It was refused whole.
 
-`replay-review-fixes.ts` runs all 1,343 recorded drafts, 742 with their coverage reply, through the measured code and the new code:
+`replay-review-fixes.ts` ran the 1,343 drafts recorded by then, 742 with their coverage reply, through the measured code and the new code:
 no answer differs.
 
 ## The combined code, gate written before its run
@@ -146,9 +146,23 @@ No score of the earlier runs changes under the final key. The run cost $0.12, so
 `facts_kept_beside_failed_search`. The harness now stops on such a turn; that check came after this run and changes no answer.
 
 **What fails:** bw058, bw060, bw077, bw081, bw086. bw058 is above. bw081 was refused here, right in both v18 runs before, and wrong in both of
-`main`'s. bw086 passed in `main`'s two runs and failed in 2 of 3 on v18: the 2027 holiday table spans two passages, the model cites one, and
-the citation repair returns 3 of its 6 rows without saying so. This change doesn't touch the repair, but one run can't show whether the
-new prompt makes that citation more likely.
+`main`'s. bw086 showed 3 of 6 rows here and in the
+second v18 run; its cause and fix are below.
+
+## Tables with a wrong delimiter row, fixed after the run (#480)
+
+**The 115 was measured before this fix**, and stays the published score. No paid run followed it.
+
+- **Cause:** both failing bw086 drafts copy the right header and all 6 rows, but put a 5-cell delimiter row (`|---|`) under 6 columns.
+  That is no table in Markdown, so grounding refused the draft and the citation repair kept at most 3 rows as quotes. An earlier version of this
+  text blamed the citation of one passage. That was wrong: a passing run cites the same single passage.
+- **How often:** 8 of 43 tables in the traced locked runs on v17, 7 of 17 on v18. The numbers are small, but v18 may make it more likely.
+- **Fix:** when only the number of cells in the delimiter row is wrong, it's written again from the header before any check. Header, rows and
+  citations pass the same exact checks as before.
+- **Replay, no model:** of all 1,953 recorded drafts, 20 answers change. Each was read against its passage: the same facts and citations as shown
+  then, now as a table with its header, and in bw086 all 6 rows instead of 3, in both failing runs. All 20 pass the current key, and one
+  passage of the cited document holds each table. For bw086 the header comes from the passage before it, which both runs had retrieved.
+  No refusal, trap or permission question changes. Output: `replay-table-delimiters.txt`.
 
 ## Reproduce
 

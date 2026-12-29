@@ -1,0 +1,101 @@
+DIFFERENT 2026-12-23-two-documents/final-1: We interviewed a strong B5 engineer in Denver and want to offer the top of the band. What is the top of the band, and how soon after the final interview do we owe them a decision?
+  shown then  Candidates receive a decision within 5 business days of their final interview.[2] | B5 | $145,000 | $182,000 | [1]
+  before      Candidates receive a decision within 5 business days of their final interview.[2] | B5 | $145,000 | $182,000 | [1]
+  now         | Level | Band minimum | Band maximum | | --- | --- | --- | | B5 | $145,000 | $182,000 | [1] Candidates receive a decision within 5 business days of their final interview. [2]
+  b2032 (cross_doc) scores pass; 1 of 13 chunks hold it alone: bw_hr_salary_bands__denver_salary_bands__002
+DIFFERENT 2026-12-28-partial-answers/base-locked-1: When is Brightwell Day in 2027, and which offices close?
+  shown then  2027-06-11 | Fri | Brightwell Day | Closed | Closed | Closed [1]
+  before      A citation in the draft answer did not match evidence retrieved in this turn, so the answer was refused.
+  now         | Date | Day | Occasion | Denver | Dublin | Toronto | | --- | --- | --- | --- | --- | --- | | 2027-06-11 | Fri | Brightwell Day | Closed | Closed | Closed | [1]
+  bw085 (image) scores pass; 1 of 2 chunks hold it alone: bw_hr_office_closure_calendar_2027__body__000
+DIFFERENT 2026-12-28-partial-answers/base-locked-2: Is the Dublin office open on Good Friday in 2027?
+  shown then  2027-03-26 | Fri | Good Friday | Open | Open | Closed [1]
+  before      A citation in the draft answer did not match evidence retrieved in this turn, so the answer was refused.
+  now         | Date | Day | Occasion | Denver | Dublin | Toronto | | --- | --- | --- | --- | --- | --- | | 2027-03-26 | Fri | Good Friday | Open | Open | Closed | [1]
+  bw084 (image) scores pass; 1 of 2 chunks hold it alone: bw_hr_office_closure_calendar_2027__body__000
+DIFFERENT 2026-12-28-partial-answers/base-locked-2: When is Brightwell Day in 2027, and which offices close?
+  shown then  2027-06-11 | Fri | Brightwell Day | Closed | Closed | Closed [1]
+  before      A citation in the draft answer did not match evidence retrieved in this turn, so the answer was refused.
+  now         | Date | Day | Occasion | Denver | Dublin | Toronto | | --- | --- | --- | --- | --- | --- | | 2027-06-11 | Fri | Brightwell Day | Closed | Closed | Closed | [1]
+  bw085 (image) scores pass; 1 of 2 chunks hold it alone: bw_hr_office_closure_calendar_2027__body__000
+DIFFERENT 2026-12-28-partial-answers/branch-tuning-1: Which offices are closed on August 2, 2027?
+  shown then  2027-08-02 | Mon | August Bank Holiday / Civic Holiday | Open | Closed | Closed [2]
+  before      A citation in the draft answer did not match evidence retrieved in this turn, so the answer was refused.
+  now         Date | Day | Occasion | Denver | Dublin | Toronto | --- | --- | --- | --- | --- | --- | 2027-08-02 | Mon | August Bank Holiday / Civic Holiday | Open | Closed | Closed [2]
+  bt044 (image) scores pass; 1 of 2 chunks hold it alone: bw_hr_office_closure_calendar_2027__body__000
+DIFFERENT 2026-12-28-partial-answers/branch2-locked-2: A customer asked who actually sends our invoice emails and password reset messages, and where that vendor handles the data. What do I tell them?
+  shown then  | Marrow Mail | Transactional email, such as invoices, notices and password resets | us-central | [1]
+  before      A citation in the draft answer did not match evidence retrieved in this turn, so the answer was refused.
+  now         | Subprocessor | Purpose | Region | | --- | --- | --- | | Marrow Mail | Transactional email, such as invoices, notices and password resets | us-central | [1]
+  bw025 (single_doc) scores pass; 1 of 9 chunks hold it alone: bw_legal_subprocessor_register__subprocessor_register_version_2_1__005
+DIFFERENT 2026-12-28-partial-answers/branch2-locked-2: When is Brightwell Day in 2027, and which offices close?
+  shown then  2027-06-11 | Fri | Brightwell Day | Closed | Closed | Closed [1]
+  before      A citation in the draft answer did not match evidence retrieved in this turn, so the answer was refused.
+  now         | Date | Day | Occasion | Denver | Dublin | Toronto | | --- | --- | --- | --- | --- | --- | | 2027-06-11 | Fri | Brightwell Day | Closed | Closed | Closed | [1]
+  bw085 (image) scores pass; 1 of 2 chunks hold it alone: bw_hr_office_closure_calendar_2027__body__000
+DIFFERENT 2026-12-28-partial-answers/branch2-tuning-1: Which offices are closed on August 2, 2027?
+  shown then  2027-08-02 | Mon | August Bank Holiday / Civic Holiday | Open | Closed | Closed [2]
+  before      A citation in the draft answer did not match evidence retrieved in this turn, so the answer was refused.
+  now         | Date | Day | Occasion | Denver | Dublin | Toronto | | --- | --- | --- | --- | --- | --- | | 2027-08-02 | Mon | August Bank Holiday / Civic Holiday | Open | Closed | Closed | [2]
+  bt044 (image) scores pass; 1 of 2 chunks hold it alone: bw_hr_office_closure_calendar_2027__body__000
+DIFFERENT 2026-12-29-keep-good-facts/locked-1: When is Brightwell Day in 2027, and which offices close?
+  shown then  2027-06-11 | Fri | Brightwell Day | Closed | Closed | Closed [1]
+  before      A citation in the draft answer did not match evidence retrieved in this turn, so the answer was refused.
+  now         | Date | Day | Occasion | Denver | Dublin | Toronto | | --- | --- | --- | --- | --- | --- | | 2027-06-11 | Fri | Brightwell Day | Closed | Closed | Closed | [1]
+  bw085 (image) scores pass; 1 of 2 chunks hold it alone: bw_hr_office_closure_calendar_2027__body__000
+DIFFERENT 2026-12-29-keep-good-facts/locked-2: A customer asked who actually sends our invoice emails and password reset messages, and where that vendor handles the data. What do I tell them?
+  shown then  | Marrow Mail | Transactional email, such as invoices, notices and password resets | us-central | [1]
+  before      A citation in the draft answer did not match evidence retrieved in this turn, so the answer was refused.
+  now         | Subprocessor | Purpose | Region | | --- | --- | --- | | Marrow Mail | Transactional email, such as invoices, notices and password resets | us-central | [1]
+  bw025 (single_doc) scores pass; 1 of 9 chunks hold it alone: bw_legal_subprocessor_register__subprocessor_register_version_2_1__005
+DIFFERENT 2026-12-29-keep-good-facts/locked-2: Is the Dublin office open on Good Friday in 2027?
+  shown then  2027-03-26 | Fri | Good Friday | Open | Open | Closed [1]
+  before      A citation in the draft answer did not match evidence retrieved in this turn, so the answer was refused.
+  now         | Date | Day | Occasion | Denver | Dublin | Toronto | | --- | --- | --- | --- | --- | --- | | 2027-03-26 | Fri | Good Friday | Open | Open | Closed | [1]
+  bw084 (image) scores pass; 1 of 2 chunks hold it alone: bw_hr_office_closure_calendar_2027__body__000
+DIFFERENT 2026-12-29-keep-good-facts/tuning-1: Which offices are closed on August 2, 2027?
+  shown then  2027-08-02 | Mon | August Bank Holiday / Civic Holiday | Open | Closed | Closed [2]
+  before      A citation in the draft answer did not match evidence retrieved in this turn, so the answer was refused.
+  now         | Date | Day | Occasion | Denver | Dublin | Toronto | | --- | --- | --- | --- | --- | --- | | 2027-08-02 | Mon | August Bank Holiday / Civic Holiday | Open | Closed | Closed | [2]
+  bt044 (image) scores pass; 1 of 2 chunks hold it alone: bw_hr_office_closure_calendar_2027__body__000
+DIFFERENT 2026-12-29-whole-answers/combined-locked-1: When is Brightwell Day in 2027, and which offices close?
+  shown then  2027-06-11 | Fri | Brightwell Day | Closed | Closed | Closed [1]
+  before      A citation in the draft answer did not match evidence retrieved in this turn, so the answer was refused.
+  now         | Date | Day | Occasion | Denver | Dublin | Toronto | | --- | --- | --- | --- | --- | --- | | 2027-06-11 | Fri | Brightwell Day | Closed | Closed | Closed | [1]
+  bw085 (image) scores pass; 1 of 2 chunks hold it alone: bw_hr_office_closure_calendar_2027__body__000
+DIFFERENT 2026-12-29-whole-answers/combined-locked-1: Which days is Brightwell shut down at the end of 2027?
+  shown then  2027-12-24 | Fri | Year-end shutdown begins | Closed | Closed | Closed [3] 2027-12-27 | Mon | Year-end shutdown (Christmas observed) | Closed | Closed | Closed [3] 2027-12-28 | Tue | Year-end shutdown (St. Stephen's / Boxing Day observed) | Closed | Closed | Closed [3]
+  before      A citation in the draft answer did not match evidence retrieved in this turn, so the answer was refused.
+  now         | Date | Day | Occasion | Denver | Dublin | Toronto | | --- | --- | --- | --- | --- | --- | | 2027-12-24 | Fri | Year-end shutdown begins | Closed | Closed | Closed | | 2027-12-27 | Mon | Year-end shutdown (Christmas observed) | Closed | Closed | Closed | | 2027-12-28 | Tue | Year-end shutdown (St. Stephen's / Boxing Day observed) | Closed | Closed | Closed | | 2027-12-29 | Wed | Year-end shutdown | Closed | Closed | Closed | | 2027-12-30 | Thu | Year-end shutdown | Closed | Closed | Closed | | 2027-12-31 | Fri | Year-end shutdown | Closed | Closed | Closed | [3]
+  bw086 (image) scores pass; 1 of 2 chunks hold it with the header from the chunk before: bw_hr_office_closure_calendar_2027__body__001
+DIFFERENT 2026-12-29-whole-answers/v18a-locked-1: Is the Dublin office open on Good Friday in 2027?
+  shown then  2027-03-26 | Fri | Good Friday | Open | Open | Closed [1]
+  before      A citation in the draft answer did not match evidence retrieved in this turn, so the answer was refused.
+  now         | Date | Day | Occasion | Denver | Dublin | Toronto | | --- | --- | --- | --- | --- | --- | | 2027-03-26 | Fri | Good Friday | Open | Open | Closed | [1]
+  bw084 (image) scores pass; 1 of 2 chunks hold it alone: bw_hr_office_closure_calendar_2027__body__000
+DIFFERENT 2026-12-29-whole-answers/v18a-locked-1: When is Brightwell Day in 2027, and which offices close?
+  shown then  2027-06-11 | Fri | Brightwell Day | Closed | Closed | Closed [1]
+  before      A citation in the draft answer did not match evidence retrieved in this turn, so the answer was refused.
+  now         | Date | Day | Occasion | Denver | Dublin | Toronto | | --- | --- | --- | --- | --- | --- | | 2027-06-11 | Fri | Brightwell Day | Closed | Closed | Closed | [1]
+  bw085 (image) scores pass; 1 of 2 chunks hold it alone: bw_hr_office_closure_calendar_2027__body__000
+DIFFERENT 2026-12-29-whole-answers/v18a-locked-2: Is the Dublin office open on Good Friday in 2027?
+  shown then  2027-03-26 | Fri | Good Friday | Open | Open | Closed [1]
+  before      A citation in the draft answer did not match evidence retrieved in this turn, so the answer was refused.
+  now         | Date | Day | Occasion | Denver | Dublin | Toronto | | --- | --- | --- | --- | --- | --- | | 2027-03-26 | Fri | Good Friday | Open | Open | Closed | [1]
+  bw084 (image) scores pass; 1 of 2 chunks hold it alone: bw_hr_office_closure_calendar_2027__body__000
+DIFFERENT 2026-12-29-whole-answers/v18a-locked-2: When is Brightwell Day in 2027, and which offices close?
+  shown then  2027-06-11 | Fri | Brightwell Day | Closed | Closed | Closed [1]
+  before      A citation in the draft answer did not match evidence retrieved in this turn, so the answer was refused.
+  now         | Date | Day | Occasion | Denver | Dublin | Toronto | | --- | --- | --- | --- | --- | --- | | 2027-06-11 | Fri | Brightwell Day | Closed | Closed | Closed | [1]
+  bw085 (image) scores pass; 1 of 2 chunks hold it alone: bw_hr_office_closure_calendar_2027__body__000
+DIFFERENT 2026-12-29-whole-answers/v18a-locked-2: Which days is Brightwell shut down at the end of 2027?
+  shown then  2027-12-24 | Fri | Year-end shutdown begins | Closed | Closed | Closed [3] 2027-12-27 | Mon | Year-end shutdown (Christmas observed) | Closed | Closed | Closed [3] 2027-12-28 | Tue | Year-end shutdown (St. Stephen's / Boxing Day observed) | Closed | Closed | Closed [3]
+  before      A citation in the draft answer did not match evidence retrieved in this turn, so the answer was refused.
+  now         | Date | Day | Occasion | Denver | Dublin | Toronto | | --- | --- | --- | --- | --- | --- | | 2027-12-24 | Fri | Year-end shutdown begins | Closed | Closed | Closed | | 2027-12-27 | Mon | Year-end shutdown (Christmas observed) | Closed | Closed | Closed | | 2027-12-28 | Tue | Year-end shutdown (St. Stephen's / Boxing Day observed) | Closed | Closed | Closed | | 2027-12-29 | Wed | Year-end shutdown | Closed | Closed | Closed | | 2027-12-30 | Thu | Year-end shutdown | Closed | Closed | Closed | | 2027-12-31 | Fri | Year-end shutdown | Closed | Closed | Closed | [3]
+  bw086 (image) scores pass; 1 of 2 chunks hold it with the header from the chunk before: bw_hr_office_closure_calendar_2027__body__001
+DIFFERENT 2026-12-29-whole-answers/v18a-tuning-1: Which offices are closed on August 2, 2027?
+  shown then  2027-08-02 | Mon | August Bank Holiday / Civic Holiday | Open | Closed | Closed [1]
+  before      A citation in the draft answer did not match evidence retrieved in this turn, so the answer was refused.
+  now         | Date | Day | Occasion | Denver | Dublin | Toronto | | --- | --- | --- | --- | --- | --- | | 2027-08-02 | Mon | August Bank Holiday / Civic Holiday | Open | Closed | Closed | [1]
+  bt044 (image) scores pass; 1 of 2 chunks hold it alone: bw_hr_office_closure_calendar_2027__body__000
+1953 drafts, 1095 with a coverage reply, 60 with the missing-part line now, 20 different

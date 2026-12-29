@@ -442,6 +442,36 @@ export function tableRanges(lines: string[]): Array<[number, number]> {
   return ranges;
 }
 
+const CODE_FENCE = /^\s{0,3}(`{3,}|~{3,})/u;
+const INDENTED_CODE = /^(?: {4}|\t)/u;
+
+/**
+ * The text with each table's delimiter row written again from its header when only its number of cells is wrong, which
+ * models get wrong often and which makes the table no table at all. Only that row changes. It must be nothing but
+ * dashes, colons and pipes, between a header line right above it and a row right below it, outside code.
+ */
+export function withTableDelimiters(text: string): string {
+  const lines = text.split("\n");
+  const isPipeLine = (line = "") => line.includes("|") && !INDENTED_CODE.test(line);
+  const isDelimiter = (line: string) => isPipeLine(line) && tableRowCells(line).every((cell) => DELIMITER_CELL.test(cell));
+  let fence: string | null = null;
+  // Set at a table's delimiter row, until the blank line that ends the table.
+  let inTable = false;
+  lines.forEach((line, at) => {
+    const mark = CODE_FENCE.exec(line)?.[1];
+    if (mark && (fence === null || mark.startsWith(fence))) fence = fence === null ? mark : null;
+    if (line.trim() === "") inTable = false;
+    const header = lines[at - 1];
+    if (fence !== null || inTable || !isDelimiter(line) || !isPipeLine(header) || isDelimiter(header)) return;
+    inTable = true;
+    const cells = tableRowCells(line);
+    const columns = tableRowCells(header).length;
+    if (cells.length === columns || !isPipeLine(lines[at + 1])) return;
+    lines[at] = `| ${Array.from({ length: columns }, (_, column) => cells[column] ?? "---").join(" | ")} |`;
+  });
+  return lines.join("\n");
+}
+
 /** True when the text holds a Markdown table (header, delimiter, rows), which must keep its line breaks. */
 export function hasMarkdownTable(text: string): boolean {
   return tableRanges(text.split("\n")).length > 0;

@@ -81,7 +81,7 @@ results/2026-12-29-whole-answers/
   runs/base-*, runs/v18a-*     `main` and the change on the tuning sets, and the change twice on the locked set
   runs/combined-locked-1/      the locked set on the code that ships: the published score
   checkout.sh, run.sh, trace-*.patch, tickets.mjs, summarize.py   the drivers, the trace logging and the scores
-  replay-review-fixes.ts       recorded drafts through the measured and the reviewed code; its output is the .txt
+  replay-review-fixes.ts       recorded drafts through the measured and the reviewed code; replay-table-delimiters.txt is its run for #480
   workers-ai-usage.json        Workers AI calls and neurons per run window
 results/2026-12-29-answer-key/
   run-1/ run-2/                the locked Brightwell battery on the new key, each answer kept as `given`

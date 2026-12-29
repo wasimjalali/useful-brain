@@ -14,7 +14,7 @@ import type { Model, StreamFunction } from "@earendil-works/pi-ai";
 
 import type { Principal } from "../acl/access";
 import { PROMPT_VERSION, type CitedRetrievalResult, type TicketDetail } from "../answer/contract";
-import { answerFromEvidence, type GroundedAnswerParagraph } from "../answer/contract";
+import { answerFromEvidence, withTableDelimiters, type GroundedAnswerParagraph } from "../answer/contract";
 import { needsInForceRule } from "../answer/in-force";
 import { structuredJsonFromGroundedProse } from "../answer/prose-to-structured";
 import { EarlyParagraphs, type ProseCheck } from "./early-paragraphs";
@@ -703,8 +703,10 @@ export async function runKnowledgeAgent(input: {
   await input.onCheckingCitations?.();
   const transcript = toTranscript(agent.state.messages);
   const lastAssistant = [...transcript].reverse().find((message) => message.role === "assistant");
+  // Early paragraphs need no such fix of their own: a draft shows none from its first pipe on, so a table is only ever
+  // shown from the finished answer.
   const wholeDraft =
-    typeof lastAssistant?.content === "string" ? lastAssistant.content : BRAIN_MUST_RETRIEVE;
+    typeof lastAssistant?.content === "string" ? withTableDelimiters(lastAssistant.content) : BRAIN_MUST_RETRIEVE;
   // Asked for a ticket it may not propose yet, the model names what is missing. The host writes that sentence, so it
   // leaves the draft here, and the rest is checked like any other draft but never repaired or added to.
   const ticketAsk =

@@ -201,6 +201,20 @@ describe("early paragraphs", () => {
     expect(atEnd).toEqual([]);
   });
 
+  it("shows and stores a table whole when only its delimiter row has the wrong number of cells", async () => {
+    const written = (delimiter: string, rows = "Denver | 12\nDublin | 14") => `${LEAVE} [1]\n\nRegion | Days\n${delimiter}\n${rows}\n[3]`;
+    for (const early of [true, false]) {
+      const { result, shown } = await run([search(), { text: pieces(written("|---|")) }], { early });
+      expect(result.finalResponse).toBe(written("| --- | --- |"));
+      if (early) expect(shown.at(-1)?.text).toBe("Region | Days\n| --- | --- |\nDenver | 12\nDublin | 14");
+    }
+    // The rows still have to be the passage's, cell by cell.
+    for (const rows of ["Denver | 12\nDublin | 15", "Denver | 12 | open\nDublin | 14"]) {
+      const { result } = await run([search(), { text: pieces(written("|---|", rows)) }]);
+      expect(result.finalResponse).not.toContain("---");
+    }
+  });
+
   it("holds a table back while anything may still join it, and shows it once the answer is final", async () => {
     let atEnd = -1;
     let count = 0;
