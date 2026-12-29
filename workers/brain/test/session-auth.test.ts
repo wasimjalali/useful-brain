@@ -1,7 +1,9 @@
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { authenticateAccount } from "../../../src/lib/auth/session-account";
+import { AuthInvalidCredentialsError } from "../../../src/lib/auth/session-errors";
 import worker from "../src";
 import { seedPasswordUser, seedPrincipals } from "./seed";
 
@@ -73,6 +75,42 @@ describe("email/password sessions", () => {
     expect(wrong.status).toBe(401);
     const login = await post("/auth/login", { email: "pat@example.com", password: "correct-horse" });
     expect(login.status).toBe(200);
+  });
+
+  it("takes the same steps for every email a wrong password comes with", async () => {
+    await seedPasswordUser("steps-known@example.com", "correct-horse");
+    await seedPasswordUser("steps-removed@example.com", "correct-horse");
+    await seedPasswordUser("steps-no-hash@example.com", "correct-horse");
+    await env.OPERATIONS_DB.batch([
+      env.OPERATIONS_DB.prepare(`UPDATE auth_users SET disabled_at = 1 WHERE email = 'steps-removed@example.com'`),
+      env.OPERATIONS_DB.prepare(`UPDATE auth_users SET password_hash = 'disabled' WHERE email = 'steps-no-hash@example.com'`),
+    ]);
+    const prepare = vi.spyOn(env.OPERATIONS_DB, "prepare");
+    const derive = vi.spyOn(crypto.subtle, "deriveBits");
+    try {
+      const steps = async (email: string) => {
+        prepare.mockClear();
+        derive.mockClear();
+        await expect(
+          authenticateAccount(env.OPERATIONS_DB, { email, password: "not-the-password" }),
+        ).rejects.toThrow(AuthInvalidCredentialsError);
+        return {
+          queries: prepare.mock.calls.map(([sql]) => sql),
+          keys: derive.mock.calls.map(([algorithm, , bits]) => {
+            const { iterations, salt } = algorithm as unknown as { iterations: number; salt: Uint8Array };
+            return { iterations, salt: salt.byteLength, bits };
+          }),
+        };
+      };
+      const known = await steps("steps-known@example.com");
+      expect(known.keys).toEqual([{ iterations: 100_000, salt: 16, bits: 256 }]);
+      for (const email of ["steps-nobody@example.com", "steps-removed@example.com", "steps-no-hash@example.com"]) {
+        expect(await steps(email), email).toEqual(known);
+      }
+    } finally {
+      prepare.mockRestore();
+      derive.mockRestore();
+    }
   });
 
   it("refuses a removed account like an unknown one, and a session that outlived the removal gets 401", async () => {
