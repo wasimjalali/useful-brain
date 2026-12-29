@@ -46,6 +46,7 @@ const open = (name: string | RegExp) => act(async () => void fireEvent.click(wit
 
 beforeEach(() => {
   takeRefresh("/nowhere");
+  window.sessionStorage.clear();
   refreshed.mockClear();
   fullLoad.mockClear();
   clearViewport();

@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   useTransition,
   type ReactNode,
 } from "react";
@@ -54,6 +55,33 @@ const RAIL_WIDTH = 258;
 /** How long a switch may take before a skeleton replaces the page being left. Most switches never get here. */
 export const SLOW_PAGE_MS = 400;
 
+/** How long after a delete is sent a reload leaves the chat out: its list may have been read before the delete landed. */
+const DELETE_SETTLE_MS = 15_000;
+const SENT_DELETES = "ub-sent-chat-deletes";
+
+/** The chats this tab sent for deletion a moment ago, each with when. */
+function sentDeletes(): { id: string; at: number }[] {
+  try {
+    const stored: { id: string; at: number }[] = JSON.parse(window.sessionStorage.getItem(SENT_DELETES) ?? "[]");
+    return stored.filter((item) => Date.now() - item.at < DELETE_SETTLE_MS);
+  } catch (error) {
+    console.error("sent_deletes_read_failed", error);
+    return [];
+  }
+}
+
+/** Remembers a chat as just sent for deletion, or forgets it. Storage being off never stops the delete. */
+function noteSentDelete(id: string, sent: boolean): void {
+  const others = sentDeletes().filter((item) => item.id !== id);
+  try {
+    window.sessionStorage.setItem(SENT_DELETES, JSON.stringify(sent ? [...others, { id, at: Date.now() }] : others));
+  } catch (error) {
+    console.error("sent_deletes_write_failed", error);
+  }
+}
+
+const noSubscription = () => () => {};
+
 const railLinks = () => [...document.querySelectorAll<HTMLElement>("#app-rail a")];
 
 export type AppShellProps = {
@@ -89,6 +117,15 @@ export function AppShell({
 
   const [conversations, setConversations] = useState(initialConversations);
   const [conversationError, setConversationError] = useState<string | null>(null);
+  // A reload sends a waiting delete (toasts.tsx) while the new page reads the list, so the list can still hold the
+  // chat. It's dropped once, in the browser: the server renders without this tab's storage.
+  const inBrowser = useSyncExternalStore(noSubscription, () => true, () => false);
+  const [droppedSent, setDroppedSent] = useState(false);
+  if (inBrowser && !droppedSent) {
+    setDroppedSent(true);
+    const gone = new Set(sentDeletes().map((item) => item.id));
+    if (gone.size > 0) setConversations((current) => current.filter((conversation) => !gone.has(conversation.id)));
+  }
   const [newChatNonce, setNewChatNonce] = useState(0);
   // Search while it's open, and the question it opened to look for, if any.
   const [search, setSearch] = useState<{ documentsFor?: string } | null>(null);
@@ -334,6 +371,7 @@ export function AppShell({
         navigate("/chat");
       }
       const fail = (message: string) => {
+        noteSentDelete(id, false);
         restore();
         setConversationError(message);
       };
@@ -352,6 +390,7 @@ export function AppShell({
           if (reopen) navigate(`/chat/${id}`);
         },
         onDone: () => {
+          noteSentDelete(id, true);
           const sent = deleteConversation(id).then(
             (result) => {
               if (result.ok) markPagesChanged();

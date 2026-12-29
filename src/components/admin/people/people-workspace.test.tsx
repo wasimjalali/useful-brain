@@ -137,7 +137,9 @@ describe("PeopleWorkspace", () => {
     const actions = mountWith();
     pickRole("Jordan Ellis", "Member");
     expect(actions.setRole).not.toHaveBeenCalled();
-    expect(screen.getByRole("alertdialog", { name: "Remove Jordan's admin role?" })).toBeInTheDocument();
+    expect(screen.getByRole("alertdialog", { name: "Remove Jordan's admin role?" })).toHaveTextContent(
+      "What they can read stays the same. Open invites they sent close too.",
+    );
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Remove admin" }));
     });
@@ -150,7 +152,7 @@ describe("PeopleWorkspace", () => {
     openMore("Priya Shah");
     fireEvent.click(screen.getByRole("menuitem", { name: "Remove" }));
     const dialog = screen.getByRole("alertdialog", { name: "Remove Priya Shah?" });
-    expect(dialog).toHaveTextContent("Priya loses access. Past chats and activity stay.");
+    expect(dialog).toHaveTextContent("Priya loses access. Past chats and activity stay. Open invites they sent close too.");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(actions.removePerson).not.toHaveBeenCalled();
     openMore("Priya Shah");
