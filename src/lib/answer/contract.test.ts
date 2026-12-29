@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { appendSearchHit, createLedger, markersValidForLedger } from "../agent/host-grounding";
 import {
   ACTION_NOTE_TEXT,
   INSUFFICIENT_EVIDENCE_ANSWER,
@@ -14,6 +15,7 @@ import {
   structuredAnswerToText,
   withTableDelimiters,
 } from "./contract";
+import { structuredJsonFromGroundedProse } from "./prose-to-structured";
 
 const retrievalResults = [
   {
@@ -437,6 +439,39 @@ describe("citation completion", () => {
   });
 });
 
+describe("a table with a citation after its header row", () => {
+  const SOURCE = "| Region | Days | State |\n|---|---|---|\n| Denver | 12 | open |\n| Austin | 9 | closed |";
+  const evidence = addCitationLabels([
+    { rank: 1, score: 0.9, chunkId: "offices__days__001", documentId: "offices", source: "offices.md", section: "Closed days", text: SOURCE, tokenEstimate: 30 },
+  ]);
+  const ledger = createLedger();
+  appendSearchHit(ledger, { ...evidence[0], documentId: "offices", version: null });
+  /** What a draft shows once the grounding gate lets it through. */
+  const shown = (draft: string) => {
+    const text = withTableDelimiters(draft);
+    expect(markersValidForLedger(text, ledger)).toBe(true);
+    return answerFromEvidence(structuredJsonFromGroundedProse(text, evidence), evidence).paragraphs;
+  };
+
+  // Austin isn't the source's first row: header and row run together must not pass as copied prose.
+  it.each([
+    ["a right delimiter row", "| --- | --- | --- |"],
+    ["a delimiter row with a cell too few", "|---|---|"],
+    ["a delimiter row that counts the citation", "|---|---|---|---|"],
+  ])("is one grounded table with %s", (_name, delimiter) => {
+    expect(shown(`| Region | Days | State | [1]\n${delimiter}\n| Austin | 9 | closed |`)).toEqual([
+      { text: "| Region | Days | State |\n| --- | --- | --- |\n| Austin | 9 | closed |", citations: ["[1]"] },
+    ]);
+  });
+
+  it.each([
+    ["with outer pipes", "| Region | Days | [1] |\n|---|---|---|\n| Austin | 9 | |"],
+    ["without outer pipes", "Region | Days | [1]\n---|---|---\nAustin | 9 | [1]"],
+  ])("drops a citation column of its own %s", (_name, draft) => {
+    expect(shown(draft)).toEqual([{ text: "| Region | Days |\n| --- | --- |\n| Austin | 9 |", citations: ["[1]"] }]);
+  });
+});
+
 describe("a delimiter row with the wrong number of cells", () => {
   const ROW = "| Denver | 12 | open |";
   const table = (delimiter: string) => `Closed days:\n\n| Region | Days | State |\n${delimiter}\n${ROW}\n[3]`;
@@ -464,6 +499,8 @@ describe("a delimiter row with the wrong number of cells", () => {
     ["a row of dashes with a word in it", table("|---|none|")],
     ["a row of empty cells", table("| | |")],
     ["a delimiter row that carries a citation", table("|---|---| [3]")],
+    ["a right delimiter row under a header with a citation after it", `| Region | Days | State | [1]\n|---|---|---|\n${ROW}`],
+    ["a citation column the delimiter row counts", "| Region | Days | [1] |\n|---|---|---|\n| Denver | 12 | |"],
     ["no row under it", "| Region | Days | State |\n|---|---|\n\nDone."],
     ["no header above it", `|---|---|\n${ROW}`],
     ["a header that isn't right above it", `| Region | Days | State |\n\n|---|---|\n${ROW}`],

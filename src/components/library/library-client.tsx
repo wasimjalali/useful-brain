@@ -141,9 +141,11 @@ export function LibraryClient({
       {view === "requests" ? (
         <div className="px-12 pt-3 pb-8">
           <YourRequests
-            onAskAgain={({ question, followUpIn }) => {
-              // A follow-up goes back to its chat: on its own, "And for Dublin?" can't be answered.
-              writeDraft(followUpIn ?? NEW_CHAT, question);
+            onAskAgain={({ question, followUpIn, messageId }) => {
+              // A follow-up goes back to its chat: on its own, "And for Dublin?" can't be answered. It names the
+              // answer it repeats, so sent unchanged it's read where it was first asked.
+              if (followUpIn) writeDraft(followUpIn, question, messageId ?? undefined);
+              else writeDraft(NEW_CHAT, question);
               shell.navigate(followUpIn ? `/chat/${encodeURIComponent(followUpIn)}` : "/chat");
             }}
             requests={requests}

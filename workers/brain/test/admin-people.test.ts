@@ -586,12 +586,14 @@ describe("remove and re-enable", () => {
 });
 
 describe("open invites", () => {
-  async function issue(email: string, role = "manager", department = "finance") {
-    const response = await send("POST", "/admin/invites", cookies["member-jordan"], { email, role, department });
+  async function issue(email: string, role = "manager", department = "finance", cookie = cookies["member-jordan"]) {
+    const response = await send("POST", "/admin/invites", cookie, { email, role, department });
     expect(response.status).toBe(201);
     const body = (await response.json()) as { url: string };
     return { response, token: body.url.split("/").pop()! };
   }
+  const accept = (token: string) =>
+    send("POST", "/auth/invite/accept", undefined, { token, name: "Invited Person", password: "correct horse battery" });
   async function openInvite(email: string) {
     const body = (await (await get("/admin/invites", cookies["member-jordan"])).json()) as OpenInvitesResponse;
     return body.invites.find((invite) => invite.email === email);
@@ -630,6 +632,42 @@ describe("open invites", () => {
     expect(revoke.status).toBe(409);
     expect(await revoke.json()).toMatchObject({ reason: "invite_closed" });
     expect(await auditRows(revoke)).toEqual([]);
+  });
+
+  for (const [change, method, action, body] of [
+    ["removing a person", "POST", "remove", {}],
+    ["making an admin a member", "PUT", "role", { role: "member" }],
+  ] as const) {
+    it(`${change} closes the open invites they sent, and only those`, async () => {
+      const sender = await newMember(["admin", "standard"]);
+      const theirs = `${action}.open@brightwell.example`;
+      const joined = `${action}.joined@brightwell.example`;
+      const others = `${action}.others@brightwell.example`;
+      const open = await issue(theirs, "manager", "finance", sender.cookie);
+      const used = await issue(joined, "manager", "finance", sender.cookie);
+      expect((await accept(used.token)).status).toBe(201);
+      const other = await issue(others);
+
+      const changed = await send(method, `/admin/people/${sender.id}/${action}`, cookies["member-jordan"], body);
+      expect(await changed.json()).toEqual({ changed: true });
+
+      expect((await accept(open.token)).status).toBe(400);
+      expect(await openInvite(theirs)).toBeUndefined();
+      const kept = await env.OPERATIONS_DB.prepare(`SELECT accepted_at FROM invites WHERE email = ?`).bind(joined).first<{ accepted_at: number | null }>();
+      expect(kept?.accepted_at).toEqual(expect.any(Number));
+      expect((await accept(other.token)).status).toBe(201);
+      // The email is free again for a fresh invite.
+      expect((await accept((await issue(theirs)).token)).status).toBe(201);
+    });
+  }
+
+  it("a refused removal or role change leaves the sender's invites open", async () => {
+    const { token } = await issue("refused.change@brightwell.example");
+    // An actor who isn't an admin: the guard refuses, so nothing in the batch may be written.
+    const context = { actorId: "member-maya", requestId: "req-refused-change" };
+    expect(await removePerson(env.OPERATIONS_DB, "member-jordan", context)).toEqual({ status: "forbidden" });
+    expect(await setPersonRole(env.OPERATIONS_DB, { personId: "member-jordan", role: "member" }, context)).toEqual({ status: "forbidden" });
+    expect((await accept(token)).status).toBe(201);
   });
 
   it("a new link replaces the old one, which stops working", async () => {

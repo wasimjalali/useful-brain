@@ -3,8 +3,9 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { executeTurn, type ExecuteTurnInput } from "../../../src/lib/brain/execute-turn";
 import { runViewAsTurn } from "../../../src/lib/brain/view-as-turn";
-import { turnChannelName, type TurnEvent } from "../../../src/lib/cf/turn-events";
+import { turnChannelName, type TurnEvent, type TurnEventStep } from "../../../src/lib/cf/turn-events";
 import type { WorkersAiRunner } from "../../../src/lib/embeddings/workers-ai-embed";
+import { aborted } from "./aborted";
 import { MAYA, call, seedChatCorpus } from "./chat-helpers";
 import { seedPersonas, seedPrincipals, type PersonaId } from "./seed";
 
@@ -36,7 +37,13 @@ function deps(requestId: string, earlyParagraphs: ExecuteTurnInput["earlyParagra
     operations: env.OPERATIONS_DB,
     corpus: env.CORPUS_DB,
     lockFor: (id: string) => env.CONVERSATION.getByName(id),
-    eventsFor: (id: string) => env.CONVERSATION.getByName(turnChannelName(MAYA.id, id)),
+    eventsFor: (id: string) => ({
+      publish: async (step: TurnEventStep) => {
+        const published = await env.CONVERSATION.getByName(turnChannelName(MAYA.id, id)).publish(step);
+        if (step.kind === "paragraph") firstParagraph(id).resolve();
+        return published;
+      },
+    }),
     principal: MAYA,
     firstSearch: "model" as const,
     earlyParagraphs,
@@ -44,13 +51,13 @@ function deps(requestId: string, earlyParagraphs: ExecuteTurnInput["earlyParagra
   };
 }
 
-type Reply = { call?: string; text?: string; breakOff?: boolean; before?: () => Promise<void> };
+type Reply = { call?: string; text?: string; breakOff?: boolean; before?: (signal?: AbortSignal) => Promise<void> };
 
 /** A Workers AI binding: chat replies in order, streamed when asked to; no vectors; a reranker that keeps everything. */
 function binding(replies: Reply[], onEvidence?: (text: string) => void): WorkersAiRunner {
   let next = 0;
   return {
-    run: async (_model, input) => {
+    run: async (_model, input, options) => {
       const messages = input.messages as Array<{ role: string; content?: string }> | undefined;
       if (!messages) {
         if (Array.isArray(input.contexts)) return { response: input.contexts.map((_, id) => ({ id, score: 0.9 })) };
@@ -72,7 +79,7 @@ function binding(replies: Reply[], onEvidence?: (text: string) => void): Workers
             controller.enqueue(encoder.encode(`data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`));
           for (const piece of reply.text?.match(/[\s\S]{1,9}/gu) ?? []) send({ content: piece });
           if (toolCalls) send({ tool_calls: toolCalls });
-          await reply.before?.();
+          await reply.before?.(options?.signal);
           if (!reply.breakOff) {
             send({}, toolCalls ? "tool_calls" : "stop");
             controller.enqueue(encoder.encode("data: [DONE]\n\n"));
@@ -89,13 +96,12 @@ const eventsOf = (requestId: string, after = 0): Promise<TurnEvent[]> =>
 const paragraphsOf = (events: TurnEvent[]) =>
   events.flatMap((event) => (event.kind === "paragraph" ? [{ text: event.text, citations: event.citations }] : []));
 
-/** Waits until the turn's channel holds a paragraph: the turn sends it while the model is still writing. */
-async function paragraphArrives(requestId: string): Promise<void> {
-  for (let i = 0; i < 200; i += 1) {
-    if (paragraphsOf(await eventsOf(requestId)).length > 0) return;
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-  throw new Error("no paragraph arrived while the model was writing");
+const firstParagraphs = new Map<string, PromiseWithResolvers<void>>();
+/** Settles when the turn's channel holds a paragraph: the turn sends it while the model is still writing. */
+function firstParagraph(requestId: string): PromiseWithResolvers<void> {
+  const first = firstParagraphs.get(requestId) ?? Promise.withResolvers<void>();
+  firstParagraphs.set(requestId, first);
+  return first;
 }
 
 const draft = () => `${passage.sentence}${passage.label}\n\n${passage.second}${passage.secondLabel}`;
@@ -104,7 +110,7 @@ describe("early paragraphs on a stored turn", () => {
   it("sends the first paragraph while the model writes the second; the stored answer starts with it", async () => {
     const answer = await executeTurn({
       ...deps("ep-live", "on"),
-      ai: binding([{ call: QUESTION }, { text: draft(), before: () => paragraphArrives("ep-live") }]),
+      ai: binding([{ call: QUESTION }, { text: draft(), before: () => firstParagraph("ep-live").promise }]),
       question: QUESTION,
     });
     const events = await eventsOf("ep-live");
@@ -150,13 +156,13 @@ describe("early paragraphs on a stored turn", () => {
         { call: QUESTION },
         {
           text: `${passage.sentence}${passage.label}\n\n${passage.second}`,
-          before: async () => {
-            await paragraphArrives("ep-stop");
+          before: async (signal) => {
+            await firstParagraph("ep-stop").promise;
             const started = (await eventsOf("ep-stop"))[0] as { conversationId: string };
             const lock = env.CONVERSATION.getByName(started.conversationId);
             await lock.cancel((await lock.status()).runId!);
-            // Past the turn's cancellation poll.
-            await new Promise((resolve) => setTimeout(resolve, 400));
+            // The turn has seen the Stop.
+            await aborted(signal);
           },
         },
       ]),

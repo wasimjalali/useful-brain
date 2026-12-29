@@ -26,6 +26,7 @@ import { CitationChip } from "@/ui/citation-chip";
 import { Highlight } from "@/ui/highlight";
 import { ScrollPane } from "@/ui/scroll-pane";
 import { Skeleton } from "@/ui/skeleton";
+import { Tip } from "@/ui/tip";
 import type { ReaderDocumentView, ReaderMarkView, ReaderSectionView } from "@/lib/contracts/chat-view";
 
 import { isImageFile, pipeTables } from "@/lib/ingest/pipe-tables";
@@ -291,7 +292,7 @@ export type DocumentReaderProps = {
   /** Expanded, the reader takes the stage's place and shows the details column. Omit to offer no expand. */
   expanded?: boolean;
   onExpandedChange?: (expanded: boolean) => void;
-  /** Starts a chat scoped to this document (shown expanded). */
+  /** Starts a chat scoped to this document (shown expanded, and where there's no expand to offer). */
   onAsk?: () => void;
   onCopyLink?: () => void;
   /** Admin-only extras for the details column (the Index disclosure). */
@@ -323,6 +324,7 @@ export function DocumentReader({
   onClose,
 }: DocumentReaderProps) {
   const pane = useRef<HTMLDivElement>(null);
+  const article = useRef<HTMLElement>(null);
   const [current, setCurrent] = useState(0);
   const titleId = useId();
   const ready = !loading && !unavailable;
@@ -338,6 +340,11 @@ export function DocumentReader({
     if (target) scrollToStart(target);
     setCurrent(index);
   }
+
+  // A sheet focuses its first button, whose hint would open by itself and take the first Escape: focus the text.
+  useEffect(() => {
+    if (article.current?.closest("[role='dialog']")) article.current.focus({ preventScroll: true });
+  }, []);
 
   // Scrollspy: the current section is the last one whose top has passed near the top of the view.
   useEffect(() => {
@@ -390,29 +397,46 @@ export function DocumentReader({
     <Inspector label="Document">
       <div className="ub-reader" data-expanded={expanded ? "true" : undefined} ref={pane}>
         <InspectorHeader className={`gap-1 ${onBack ? "pl-2.5" : "pl-5"} ${expanded ? "ub-reader-head-rule" : ""}`}>
-          {onBack ? <InspectorAction icon={ArrowLeftIcon} label="Back to evidence" onClick={onBack} /> : null}
+          {onBack ? (
+            <Tip text="Back to evidence">
+              <InspectorAction icon={ArrowLeftIcon} label="Back to evidence" onClick={onBack} />
+            </Tip>
+          ) : null}
           <span className="min-w-0 flex-1 truncate text-sm leading-5 font-semibold text-foreground">{doc.title}</span>
           <InspectorActions className="gap-1">
-            {expanded && onAsk ? (
+            {onAsk && expanded ? (
               <Button icon={<MessageSquareIcon className="size-4" />} onClick={onAsk} size={32}>
                 Ask about this
               </Button>
+            ) : onAsk && !onExpandedChange ? (
+              // The sheet is narrow: a glyph leaves the title its room.
+              <Tip text="Ask about this">
+                <IconButton aria-label="Ask about this" onClick={onAsk}>
+                  <MessageSquareIcon className="size-4" />
+                </IconButton>
+              </Tip>
             ) : null}
             {ready && doc.sections.length > 1 ? <ReaderContents entries={entries} onPick={goTo} /> : null}
             {onExpandedChange ? (
               expanded ? (
-                <InspectorAction icon={Minimize2Icon} label="Collapse" onClick={() => onExpandedChange(false)} />
+                <Tip text="Collapse">
+                  <InspectorAction icon={Minimize2Icon} label="Collapse" onClick={() => onExpandedChange(false)} />
+                </Tip>
               ) : (
-                <InspectorAction icon={Maximize2Icon} label="Expand" onClick={() => onExpandedChange(true)} />
+                <Tip text="Expand">
+                  <InspectorAction icon={Maximize2Icon} label="Expand" onClick={() => onExpandedChange(true)} />
+                </Tip>
               )
             ) : null}
             {onCopyLink || doc.originalHref ? (
               <DropdownMenu modal={false}>
-                <DropdownMenuTrigger asChild>
-                  <IconButton aria-label="More">
-                    <EllipsisIcon className="size-4" />
-                  </IconButton>
-                </DropdownMenuTrigger>
+                <Tip text="More">
+                  <DropdownMenuTrigger asChild>
+                    <IconButton aria-label="More">
+                      <EllipsisIcon className="size-4" />
+                    </IconButton>
+                  </DropdownMenuTrigger>
+                </Tip>
                 <DropdownMenuContent align="end">
                   {onCopyLink ? (
                     <DropdownMenuItem onSelect={onCopyLink}>
@@ -432,7 +456,9 @@ export function DocumentReader({
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : null}
-            <InspectorClose label="Close document" onClick={onClose} />
+            <Tip text="Close document">
+              <InspectorClose label="Close document" onClick={onClose} />
+            </Tip>
           </InspectorActions>
         </InspectorHeader>
 
@@ -440,7 +466,7 @@ export function DocumentReader({
           <div className="ub-reader-text">
             <ScrollPane className="flex-1">
               {/* Focusable so the keyboard can scroll the text: a document with no citations has nothing else to focus. */}
-              <article aria-labelledby={titleId} className="ub-reader-article focus-visible:-outline-offset-2" tabIndex={0}>
+              <article aria-labelledby={titleId} className="ub-reader-article focus-visible:-outline-offset-2" ref={article} tabIndex={0}>
                 <div className="flex flex-col items-start gap-2.5">
                   <h2 className="ub-reader-title" id={titleId}>
                     {doc.title}

@@ -56,6 +56,20 @@ it("a question typed while a new chat's first answer starts moves to that chat's
   writeDraft("c5", "");
 });
 
+it("a draft that repeats an answer doesn't name it once it moves to another chat", () => {
+  const onSubmit = vi.fn();
+  const workspace = (draftKey: string) => (
+    <ChatWorkspace draftKey={draftKey} hasTurns live={null} onSubmit={onSubmit} pendingQuestion={null} placeholder="Ask" ready startedAt={null} suggestions={[]} title="">
+      {null}
+    </ChatWorkspace>
+  );
+  writeDraft("c5", "And for Dublin?", "m-old");
+  const { rerender } = render(workspace("c5"));
+  rerender(workspace("c6"));
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  expect(onSubmit.mock.calls).toEqual([["And for Dublin?", undefined]]);
+});
+
 /** A workspace whose sends start an answer, as the chat page does: the first one moves the composer to the dock. */
 function LiveWorkspace({ hasTurns = false, onSubmit }: { hasTurns?: boolean; onSubmit: (value: string) => void }) {
   const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);

@@ -20,7 +20,7 @@ import { fuseCandidates, selectRerankHead, simpleRerank } from "./fusion";
 import { queryLooksLiteral, rescoreLocally } from "./keyword-score";
 import { applyRelevanceFloor, rerankWithHeading, type Reranker } from "./rerank";
 import { expandParent } from "./parent-off";
-import type { BestBelowFloor, ChunkRecord, SearchHit, SearchResponse, ScoredChunk } from "./types";
+import type { BestBelowFloor, ChunkRecord, OnSearchStage, SearchHit, SearchResponse, ScoredChunk } from "./types";
 
 export type CorpusSql = {
   prepare(query: string): {
@@ -130,6 +130,11 @@ export class CloudflareKnowledgePipeline {
     documentId?: string;
     /** Leave private documents out before fusion, even the asker's own: the text is for other people to read. */
     withoutPrivate?: boolean;
+    /**
+     * The keyword query and the embedding start early and run alongside other
+     * work; each is reported when the search has nothing left to do but wait for it.
+     */
+    onStage?: OnSearchStage;
   }): Promise<SearchResponse> {
     input.signal?.throwIfAborted();
     const fingerprint: RetrievalFingerprint = this.input.fingerprint ?? REAL_STACK_FINGERPRINT;
@@ -193,6 +198,7 @@ export class CloudflareKnowledgePipeline {
           }))
           .catch((embeddingError: unknown) => ({ embeddingError }))
       : null;
+    input.onStage?.("d1_load");
     const shapes = await memoizedAclShapes(this.input.db, generationId, this.aclShapes);
     const aclKeys = await enumerateAllowedAclGroups(
       acl,
@@ -201,6 +207,7 @@ export class CloudflareKnowledgePipeline {
     if (embeddingSettled && this.input.vectorize && aclKeys.length > 0) {
       const vectorQuery = await buildVectorizeQuery({ generationId, aclGroupKeys: aclKeys });
       try {
+        input.onStage?.("embed");
         const embedding = await embeddingSettled;
         if ("embeddingError" in embedding) {
           throw embedding.embeddingError;
@@ -216,6 +223,7 @@ export class CloudflareKnowledgePipeline {
         // keyword-only: the cancellation propagates instead.
         input.signal?.throwIfAborted();
         if (queryEmbedding[0]) {
+          input.onStage?.("vectorize");
           const vectorResult = await this.input.vectorize.query(queryEmbedding[0], {
             topK: fetchLimit,
             namespace: vectorQuery.namespace,
@@ -240,6 +248,7 @@ export class CloudflareKnowledgePipeline {
         vectorMatches.length = 0;
       }
     }
+    input.onStage?.("d1_load");
     const vectorChunkIds = await loadVectorChunkIds(
       this.input.db,
       generationId,
@@ -252,6 +261,7 @@ export class CloudflareKnowledgePipeline {
       }
       return { chunkId, score: match.score };
     });
+    input.onStage?.("keyword");
     const rows = await keywordRows;
     if ("keywordError" in rows) {
       throw rows.keywordError;
@@ -259,6 +269,7 @@ export class CloudflareKnowledgePipeline {
     input.signal?.throwIfAborted();
     const keywordHits = rows.results.map((row) => ({ chunkId: row.chunk_id, score: 0 }));
     const candidateIds = [...new Set([...vectorHits, ...keywordHits].map((hit) => hit.chunkId))].sort();
+    input.onStage?.("d1_load");
     const loaded = await loadChunks(this.input.db, candidateIds);
     const { allowed: aclAllowed } = filterChunks(input.principal, loaded);
     const allowed = aclAllowed.filter(
@@ -287,6 +298,7 @@ export class CloudflareKnowledgePipeline {
         : fingerprint.keywordWeight,
       keywordRescue: fingerprint.keywordRescue ?? 0,
     });
+    input.onStage?.("rerank");
     const { kept: reranked, bestBelowFloor } = await rerankMerged(
       query,
       merged,
@@ -295,6 +307,7 @@ export class CloudflareKnowledgePipeline {
       input.signal,
     );
     const final = reranked.slice(0, topK);
+    input.onStage?.("d1_load");
     const continued = await loadTableContinuations({
       db: this.input.db,
       generationId,
@@ -326,6 +339,7 @@ export class CloudflareKnowledgePipeline {
         },
       };
     });
+    input.onStage?.(null);
     return {
       hits,
       trace: {

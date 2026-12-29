@@ -1,0 +1,7 @@
+9x Once we close an acquisition, which approval process do the target's existing contracts go through, and above what total contract value does Legal have to review a contract?
+  quote   4. **Contracts and vendors:** the acquired company's contracts are reviewed under the Contract Review and Approval process, and its vendors under the Purchasing and Vendor Policy.
+  chunks  bw_executive_merger_and_acquisition_approval_policy__integration_and_post_deal__005
+2x A customer is seeing the broker TLS handshake error in Relay. What impact level does the error reference give it, and how many customers had a stalled sync the last time it caused an outage in September 2026?
+  quote   - **Impact:** Critical. Relay cannot deliver sync events to Hub, and syncs stop for every customer that uses that broker.
+  chunks  bw_engineering_hub_error_code_reference__e4417_message_broker_tls_handshake_failed__020
+1111 replies, 124 quotes accepted before, 0 of them refused now, 11 newly accepted (2 different)

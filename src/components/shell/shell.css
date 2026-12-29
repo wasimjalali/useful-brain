@@ -70,14 +70,16 @@
   color: var(--muted-foreground);
 }
 /* The chat list is a ScrollPane (src/ui/scroll-pane.tsx): its content wrapper is the column. */
+/* Its viewport clips, so it's 4px wider than the rows on each side: room for their focus ring (2px gap, 2px ink). */
 .ub-rail-chats {
   flex: 1;
-  margin-top: 18px;
+  margin: 18px -4px 0;
 }
 .ub-rail-chats.app-scroll-pane > [data-slot="scroll-area-viewport"] > div {
   display: flex !important;
   flex-direction: column;
   gap: 16px;
+  padding: 0 4px 4px;
 }
 .ub-rail-chats [data-slot="scroll-area-viewport"] > div > .ub-rail-section {
   margin-top: 0;
@@ -149,11 +151,17 @@
 .ub-chat-wrap {
   position: relative;
 }
+/* Lifted while focused, so the next row's fill (the open chat's) and the scrollbar don't paint over its ring. */
+.ub-chat-wrap:has(:focus-visible) {
+  z-index: 1;
+}
 /* A long name runs to the row's end and fades out there: the only dots in a row are its menu's. The fade is the label's
    own end padding, so a name that fits never reaches it. */
 .ub-chat-row {
   gap: 4px;
   height: 32px;
+  /* Tabbing to a row past the list's edge scrolls its ring into view too. */
+  scroll-margin-block: 4px;
   padding-right: 0;
   color: var(--foreground-3);
 }
