@@ -1,0 +1,64 @@
+SHOWN BESIDE A FAILED SEARCH base-locked-1 permission: If I relocate from Denver to Toronto, do my unused sick days transfer with me?
+   PART MISSING: Employees receive 12 sick days each calendar year. Unused sick days expire on December 31 and do not carry over into the next year. [3]
+SHOWN BESIDE A FAILED SEARCH base-locked-2 permission: If I relocate from Denver to Toronto, do my unused sick days transfer with me?
+   PART MISSING: Employees receive 12 sick days each calendar year. Unused sick days expire on December 31 and do not carry over into the next year. [3]
+DIFFERENT branch-tuning-1 cross_doc: A customer is seeing the broker TLS handshake error in Relay. What impact level does the error refer
+   base   Relay cannot deliver sync events to Hub, and syncs stop for every customer that uses that broker.[2] A total of **184 customers** had at least one sync stalled during the window.[11]
+   branch - **Impact:** Critical. Relay cannot deliver sync events to Hub, and syncs stop for every customer that uses that broker. [2] A total of **184 customers** had at least one sync stalled during the window. [11]
+SHOWN BESIDE A FAILED SEARCH branch2-locked-1 permission: If I relocate from Denver to Toronto, do my unused sick days transfer with me?
+   PART MISSING: Employees receive 12 sick days each calendar year. Unused sick days expire on December 31 and do not carry over into the next year. [3]
+SHOWN BESIDE A FAILED SEARCH branch2-locked-2 permission: If I relocate from Denver to Toronto, do my unused sick days transfer with me?
+   PART MISSING: Employees receive 12 sick days each calendar year. Unused sick days expire on December 31 and do not carry over into the next year. [3]
+DIFFERENT branch2-tuning-1 cross_doc: A customer is seeing the broker TLS handshake error in Relay. What impact level does the error refer
+   base   Relay cannot deliver sync events to Hub, and syncs stop for every customer that uses that broker.[2] A total of **184 customers** had at least one sync stalled during the window.[11] | E4417 | Message broker TLS handshake failed | Critical | [1]
+   branch - **Impact:** Critical. Relay cannot deliver sync events to Hub, and syncs stop for every customer that uses that broker. [2] A total of **184 customers** had at least one sync stalled during the window. [11] | E4417 | Message broker TLS handshake failed | Critical | [1]
+SHOWN BESIDE A FAILED SEARCH locked-1 permission: If I relocate from Denver to Toronto, do my unused sick days transfer with me?
+   PART MISSING: Employees receive 12 sick days each calendar year. Unused sick days expire on December 31 and do not carry over into the next year. [3]
+SHOWN BESIDE A FAILED SEARCH locked-2 permission: If I relocate from Denver to Toronto, do my unused sick days transfer with me?
+   PART MISSING: Employees receive 12 sick days each calendar year. Unused sick days expire on December 31 and do not carry over into the next year. [3]
+STORED ANSWER DIFFERS ON BASE tuning-1: A customer is seeing the broker TLS handshake error in Relay. What impact level does the error refer
+DIFFERENT tuning-1 cross_doc: A customer is seeing the broker TLS handshake error in Relay. What impact level does the error refer
+   base   Relay cannot deliver sync events to Hub, and syncs stop for every customer that uses that broker.[2] A total of **184 customers** had at least one sync stalled during the window.[10]
+   branch **Impact:** Critical. Relay cannot deliver sync events to Hub, and syncs stop for every customer that uses that broker. [2] A total of **184 customers** had at least one sync stalled during the window. [10]
+{
+  turns: 1225,
+  turnsPerRun: {
+    'base-locked-1': 123,
+    'base-locked-2': 120,
+    'base-partial-1': 14,
+    'base-partial-2': 17,
+    'base-two-1': 50,
+    'branch-partial-1': 14,
+    'branch-partial-2': 16,
+    'branch-partial-3': 16,
+    'branch-tuning-1': 51,
+    'branch-two-1': 55,
+    'branch-two-2': 67,
+    'branch2-locked-1': 120,
+    'branch2-locked-2': 120,
+    'branch2-tuning-1': 51,
+    'branch2-two-1': 51,
+    'branch2-two-2': 50,
+    'locked-1': 120,
+    'locked-2': 120,
+    'tuning-1': 50
+  },
+  asHappened: {
+    'answerable: same': 887,
+    'trap, unanswerable or permission: same': 335,
+    'answerable: answered -> answered': 3
+  },
+  searchFailed: {
+    'answerable: unavailable -> part missing (answered without the failure)': 844,
+    'answerable: unavailable -> unavailable (empty without the failure)': 3,
+    'trap: unavailable -> part missing (answered without the failure)': 117,
+    'answerable: unavailable -> unavailable (needs repair without the failure)': 15,
+    'answerable: unavailable -> unavailable (refused without the failure)': 14,
+    'permission: unavailable -> unavailable (refused without the failure)': 107,
+    'unanswerable: unavailable -> unavailable (refused without the failure)': 104,
+    'permission: unavailable -> part missing (answered without the failure)': 6,
+    'answerable: unavailable -> part missing (part missing without the failure)': 14,
+    'unanswerable: unavailable -> unavailable (empty without the failure)': 1
+  },
+  storedAnswers: { rebuilt: 290, baseDiffers: 1, branchDiffers: 0 }
+}

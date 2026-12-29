@@ -19,7 +19,7 @@ import { needsInForceRule } from "../answer/in-force";
 import { structuredJsonFromGroundedProse } from "../answer/prose-to-structured";
 import { EarlyParagraphs, type ProseCheck } from "./early-paragraphs";
 import { ExtractionTruncatedError } from "./extraction-truncated";
-import { foundBeforeMissingPart } from "./partial-answer";
+import { foundBeforeMissingPart, statesCitedFact } from "./partial-answer";
 import { hintedUncitedDocuments } from "./pointer-completion";
 import type { KnowledgePipeline } from "../retrieve/pipeline";
 import { mutatingIdempotencyKey } from "./approvals";
@@ -75,7 +75,7 @@ export type KnowledgeRunResult = {
   earlyParagraphs: number;
   /** Why an insufficient-evidence answer was kept despite retrieved evidence. */
   refusalReason?: "model_abstained" | "model_abstained_with_evidence" | "search_cap_invalid_draft";
-  /** The answer holds what the model found before the search cap, and part of the question wasn't found. */
+  /** The answer holds what the model found before the search cap or beside a failed search, and a part may be missing. */
   missingPart: boolean;
 };
 
@@ -522,7 +522,7 @@ export async function runKnowledgeAgent(input: {
   /**
    * The checks a finished answer must pass, for a draft still being written: grounding over this run's transcript,
    * then the paragraphs it is stored as. Null when this model call may show nothing early: no evidence yet, a search
-   * that failed (the turn will be unavailable) or a search the cap blocked (the draft may become a refusal).
+   * that failed (the turn may be unavailable) or a search the cap blocked (the draft may become a refusal).
    */
   const earlyCheck = (messages: AgentMessage[]): ProseCheck | null => {
     if (
@@ -798,13 +798,11 @@ export async function runKnowledgeAgent(input: {
   }
 
   // A search that failed this turn (a backend error caught by the tool, or
-  // a tool that threw) makes the outcome unavailable whatever the draft
-  // says, so no repair or coverage model call is spent on it. This fails
-  // closed on purpose, even when another search in the same turn grounded a
-  // valid draft: the failed search may have held the evidence for another
-  // part of the question (a second hop) or a fact that would change the
-  // answer, so a cited draft beside it cannot be trusted as complete. The
-  // client retries the turn instead. A call the search budget softly blocked
+  // a tool that threw) is not proof that nothing exists, so the turn is never
+  // a refusal and no repair or coverage model call is spent on it. It may
+  // have held another part of the answer: cited facts the other searches
+  // already gave are kept with the missing-part line (keepsFound below), and
+  // without one the turn is unavailable. A call the search budget softly blocked
   // is a cap, not a failed search: it never ran, so it is left out and the
   // answer rests on the searches that did. Tool-call ids come from the model
   // and can repeat, so a call is left out only when exactly one result
@@ -1039,18 +1037,26 @@ export async function runKnowledgeAgent(input: {
     budgetErrorMessage = "interactive wall time budget exhausted";
   }
 
+  // Not beside a proposed action: the failed search may have held the rule that decides it.
+  const keepsFound =
+    searchFailed && !pendingApproval && answerProse(grounded) && statesCitedFact(grounded, evidence);
+  const unavailable = Boolean(budgetErrorMessage) || (searchFailed && !keepsFound);
   const aborted =
     Boolean(agent.state.errorMessage) ||
     Boolean(budgetErrorMessage) ||
     input.abort?.signal.aborted === true ||
     wall.aborted;
+  if (keepsFound && !aborted) {
+    // The turn doesn't fail any more, so this is the only record that a search did.
+    console.warn("facts_kept_beside_failed_search");
+  }
   if (early && early.released.length > 0 && !aborted && !searchFailed) {
     early.assertKept(answerParagraphs(grounded ?? "", evidence) ?? []);
   }
 
   return {
     finalResponse:
-      (budgetErrorMessage || searchFailed ? BRAIN_KNOWLEDGE_UNAVAILABLE : grounded) ??
+      (unavailable ? BRAIN_KNOWLEDGE_UNAVAILABLE : grounded) ??
       BRAIN_MUST_RETRIEVE,
     messages:
       input.captureMessages === false
@@ -1068,7 +1074,7 @@ export async function runKnowledgeAgent(input: {
     extractionTruncatedCount,
     earlyParagraphs: early?.released.length ?? 0,
     refusalReason: searchFailed ? undefined : refusalReason,
-    missingPart: missingPart && !budgetErrorMessage && !searchFailed,
+    missingPart: (missingPart || keepsFound) && !unavailable,
   };
 }
 

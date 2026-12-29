@@ -152,6 +152,18 @@ function expectRowsOfChunk(chunk: string, rows: string[], ranges: SentenceRange[
   }
 }
 
+describe("findRelianceSentences on a short fact line", () => {
+  const ENTRY = "- **Fee:** None.\n- **Tier:** Gold.";
+
+  it("lands on the whole line", () => {
+    expect(picked(ENTRY, "Fee: None.")).toEqual(["- **Fee:** None."]);
+  });
+
+  it("picks nothing when the passage holds the line twice", () => {
+    expect(picked(`${ENTRY}\n\nFrom 2027:\n\n${ENTRY}`, "Fee: None.")).toEqual([]);
+  });
+});
+
 describe("findRelianceSentences over generated tables", () => {
   it("returns only real rows of the chunk, never overlapping, and exactly the rows the answer used when they are the only fit", () => {
     for (let seed = 1; seed <= 1500; seed += 1) {

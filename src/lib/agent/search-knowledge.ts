@@ -101,7 +101,8 @@ export function createSearchKnowledgeTool(input: {
           throw error;
         }
         // The host, not the model, decides what a failed search means: the
-        // turn ends unavailable, never as a refusal written around the error.
+        // turn keeps only facts another search gave, or ends unavailable, never
+        // as a refusal written around the error.
         ledger.searchError = true;
         return {
           content: [
