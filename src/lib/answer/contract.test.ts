@@ -12,8 +12,11 @@ import {
   formatEvidenceForPrompt,
   parseStructuredGroundedAnswer,
   structuredAnswerToText,
+  paragraphClaims,
+  tableRanges,
   withTableDelimiters,
 } from "./contract";
+import { structuredJsonFromGroundedProse } from "./prose-to-structured";
 
 const retrievalResults = [
   {
@@ -437,6 +440,36 @@ describe("citation completion", () => {
   });
 });
 
+describe("a table with a citation after its header row", () => {
+  const SOURCE = "| Region | Days | State |\n|---|---|---|\n| Denver | 12 | open |\n| Austin | 9 | closed |";
+  const evidence = addCitationLabels([
+    { rank: 1, score: 0.9, chunkId: "offices__days__001", documentId: "offices", source: "offices.md", section: "Closed days", text: SOURCE, tokenEstimate: 30 },
+  ]);
+  const shown = (text: string) => answerFromEvidence(structuredJsonFromGroundedProse(withTableDelimiters(text), evidence), evidence);
+
+  it.each([
+    ["a right delimiter row", "| --- | --- | --- |"],
+    ["a delimiter row with the wrong number of cells", "|---|---|"],
+  ])("is one grounded table with %s", (_name, delimiter) => {
+    const text = withTableDelimiters(`| Region | Days | State | [1]\n${delimiter}\n| Denver | 12 | open |`);
+    expect(tableRanges(text.split("\n"))).toEqual([[0, 3]]);
+    expect(paragraphClaims(text)).toEqual([{ kind: "table", header: ["region", "days", "state"], rows: [["denver", "12", "open"]] }]);
+    expect(shown(text)).toEqual({
+      answerType: "grounded",
+      paragraphs: [{ text: "| Region | Days | State |\n| --- | --- | --- |\n| Denver | 12 | open |", citations: ["[1]"] }],
+    });
+  });
+
+  it("still counts a citation column of its own", () => {
+    for (const header of ["| Region | Days | [1] |", "| Region | Days | [1]", "Region | Days | [1]"]) {
+      expect(tableRanges([header, "|---|---|---|", "| Denver | 12 | |"])).toEqual([[0, 3]]);
+    }
+    expect(shown("| Region | Days | [1] |\n|---|---|---|\n| Denver | 12 | |").paragraphs).toEqual([
+      { text: "| Region | Days |\n| --- | --- |\n| Denver | 12 |", citations: ["[1]"] },
+    ]);
+  });
+});
+
 describe("a delimiter row with the wrong number of cells", () => {
   const ROW = "| Denver | 12 | open |";
   const table = (delimiter: string) => `Closed days:\n\n| Region | Days | State |\n${delimiter}\n${ROW}\n[3]`;
@@ -464,6 +497,9 @@ describe("a delimiter row with the wrong number of cells", () => {
     ["a row of dashes with a word in it", table("|---|none|")],
     ["a row of empty cells", table("| | |")],
     ["a delimiter row that carries a citation", table("|---|---| [3]")],
+    ["a right delimiter row under a header with a citation after it", `| Region | Days | State | [1]\n|---|---|---|\n${ROW}`],
+    ["a citation column the delimiter row counts", "| Region | Days | [1] |\n|---|---|---|\n| Denver | 12 | |"],
+    ["a citation column without outer pipes", "Region | Days | [1]\n---|---|---\nDenver | 12 | [1]"],
     ["no row under it", "| Region | Days | State |\n|---|---|\n\nDone."],
     ["no header above it", `|---|---|\n${ROW}`],
     ["a header that isn't right above it", `| Region | Days | State |\n\n|---|---|\n${ROW}`],

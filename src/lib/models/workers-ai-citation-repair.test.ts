@@ -514,6 +514,64 @@ describe("Workers AI citation repair", () => {
     expect(passageAboutQuestion(question, { section, source: "policy.md", text })).toBe(about);
   });
 
+  describe("a quoted line too short for sentence matching", () => {
+    const LINE = "- **Impact:** Critical. Relay cannot deliver sync events to Hub.";
+    const passage = (index: number, text: string): CitedRetrievalResult => ({
+      ...evidence[0],
+      rank: index,
+      chunkId: `relay-errors__codes__00${index - 1}`,
+      source: "relay-errors.md",
+      section: "RLY-4102",
+      text,
+      citationLabel: `[${index}]`,
+      documentId: "relay-errors",
+    });
+    const items = [
+      passage(1, `Impact: Low. Relay retries sync events.\n\nRelay error RLY-4102 has an impact on Hub.\n${LINE}\n- **Owner:** Platform.`),
+      passage(2, "Relay error RLY-4205 has an impact on Hub.\n- **Impact:** Low.\n- **Owner:** Support."),
+      passage(4, "Impact: Low. Relay retries sync events.\n\nRelay error RLY-4300 has an impact on Hub."),
+    ];
+    const question = "What is the impact of Relay error RLY-4102 on Hub?";
+    const passes = {
+      repair: (quote: string, citation: string) =>
+        createWorkersAiCitationRepair({ run: vi.fn().mockResolvedValue(quotesResponse([{ quote, citation }])) })({
+          question,
+          evidence: items,
+          // Only the model's own quote counts, never the word-overlap fallback.
+          strictTokens: ["impact"],
+        }),
+      coverage: async (quote: string, citation: string) =>
+        (
+          await createWorkersAiCoveragePass({ run: vi.fn().mockResolvedValue(quotesResponse([{ quote, citation }])) })({
+            question,
+            draft: "Relay error RLY-4102 has an impact on Hub. [1]",
+            evidence: items,
+          })
+        ).additions,
+    };
+
+    it.each(["repair", "coverage"] as const)("is accepted by the %s pass from its own passage only", async (pass) => {
+      await expect(passes[pass](LINE, "[1]")).resolves.toBe(`${LINE} [1]`);
+      await expect(passes[pass](LINE, "[2]")).resolves.toBeNull();
+      await expect(passes[pass]("- **Impact:** Critical.", "[1]")).resolves.toBeNull();
+    });
+
+    it("counts a passage's first line only when nothing was cut above it", async () => {
+      const first = "Impact: Low. Relay retries sync events.";
+      await expect(passes.coverage(first, "[1]")).resolves.toBe(`${first} [1]`);
+      await expect(passes.coverage(first, "[4]")).resolves.toBeNull();
+    });
+
+    it("is refused when it makes a health claim", async () => {
+      const claim = "- **Impact:** Cures headaches.";
+      const run = vi.fn().mockResolvedValue(quotesResponse([{ quote: claim, citation: "[1]" }]));
+      const cover = createWorkersAiCoveragePass({ run });
+      await expect(
+        cover({ question, draft: "", evidence: [passage(1, `Relay error RLY-4102 on Hub.\n${claim}\n- **Owner:** Platform.`)] }),
+      ).resolves.toMatchObject({ additions: null });
+    });
+  });
+
   it("leaves out a quote from a passage about something else", async () => {
     const redlines = "Legal reviews redlines and returns them within 3 business days.";
     const pressRelease = "Legal aims to respond to a press release within 5 business days.";

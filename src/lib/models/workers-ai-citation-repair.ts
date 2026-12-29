@@ -1,6 +1,8 @@
 import {
   formatEvidenceForPrompt,
   normalizeSupportText,
+  previousChunkPassages,
+  quotesFactLine,
   textSupportedByPassages,
   type CitedRetrievalResult,
 } from "../answer/contract";
@@ -308,7 +310,9 @@ function parseExactQuoteItems(
       quote &&
       passage &&
       !containsProhibitedHealthClaim(quote) &&
-      textSupportedByPassages(quote, [passage.text])
+      (textSupportedByPassages(quote, [passage.text]) ||
+        // "Impact: Critical." is too short for that check, so it has to be a whole line of the passage it cites.
+        quotesFactLine(quote, [passage.text], previousChunkPassages([passage], evidence)))
     ) {
       accepted.push({ quote, citation });
     }
