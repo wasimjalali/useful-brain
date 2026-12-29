@@ -15,8 +15,15 @@ A turn may search four times. When it wanted more, its draft counted only if eve
 
 ## What follows
 
-- A question for one or two facts still gets the whole refusal when a part is missing.
+- After the search cap, a question for one or two facts still gets the whole refusal when a part is missing.
 - The check compares words, not meaning. One fact can still count as two: two documents saying it in different words, a bold heading and its sentence, a table header and one row, two pieces of one sentence, or the same words in another order.
 - A partial answer offers no document request and doesn't put the question in To fix. #407 keeps a question that was refused earlier listed after a partial answer, so it merges first or together with this.
 - The gate missed one line (unanswerable 10/11 in one of two runs), and Wasim's yes covers that.
 - What was measured, and what couldn't be, is in the [write-up](../../evals/system-evals/2026-12-28-partial-answers.md).
+
+## Amended 2026-12-29 (#463, #475)
+
+The rules above for three asked facts and two found paragraphs now hold only after the search cap. The same last paragraph also ends these answers:
+
+- **A turn with searches left (#475):** its draft ends by saying there isn't enough evidence, and at least one cited paragraph passes the checks, whatever the number of asked facts. The line goes when the coverage pass adds a checked passage, leaves nothing unanswered and had no quote dropped. A draft that leaves a part out without saying so gets no line.
+- **A turn with a failed search (#463):** one cited fact is enough. With no cited fact, or with a ticket proposed, the turn is unavailable. The turn's diagnostics say `searchFailed`, and the eval harness stops on it instead of scoring the answer.

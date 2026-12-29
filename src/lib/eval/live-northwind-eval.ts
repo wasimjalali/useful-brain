@@ -429,13 +429,16 @@ export function confirmedPipelineVersion(
 }
 
 /**
- * Stops on an answer given after one of its model calls failed. Brain keeps the draft or the refusal when a repair or
- * coverage call fails, so a rate limit there would be scored as a weak answer.
+ * Stops on an answer given after one of its model calls or searches failed. Brain keeps the draft or the refusal when a repair or
+ * coverage call fails, and the cited facts it has when a search fails, so an outage there would be scored as a weak answer.
  */
-export function assertNoFailedModelCalls(questionId: string, response: GroundedAnswerResponse): void {
-  if (response.failedModelCalls) {
+export function assertNoFailedCalls(questionId: string, response: GroundedAnswerResponse): void {
+  const failed = response.failedModelCalls
+    ? `${response.failedModelCalls} model call(s) failed`
+    : response.searchFailed && "a search failed";
+  if (failed) {
     throw new Error(
-      `${questionId}: ${response.failedModelCalls} model call(s) failed inside the turn, so it wasn't scored. Workers AI may be rate limiting: wait a minute, then run it again (with --resume where the eval has it)`,
+      `${questionId}: ${failed} inside the turn, so it wasn't scored. Workers AI may be rate limiting: wait a minute, then run it again (with --resume where the eval has it)`,
     );
   }
 }
@@ -572,7 +575,7 @@ export async function runLiveLayer(
       );
     }
     pipelineVersion = confirmedPipelineVersion(question.questionId, response, expectedModel, pipelineVersion, config.reasoningEffort);
-    assertNoFailedModelCalls(question.questionId, response);
+    assertNoFailedCalls(question.questionId, response);
     const scored = score(question, toEvalAnswer(response));
     results.push(scored);
     writeJson(paths.checkpoint, {

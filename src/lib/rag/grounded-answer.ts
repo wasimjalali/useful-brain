@@ -47,6 +47,8 @@ export type GroundedAnswerResponse = {
   extractionTruncatedCount?: number;
   /** Chat calls that failed (a rate limit, say) behind an answer that was still given. */
   failedModelCalls?: number;
+  /** A search failed behind an answer that kept the facts the others found. */
+  searchFailed?: true;
   /** Why an insufficient-evidence answer was kept despite retrieved evidence. */
   refusalReason?: string;
   /** Unsaved turns only: the paragraphs shown before the answer was finished, and how long after the turn began. */

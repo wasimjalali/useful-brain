@@ -116,7 +116,7 @@ npx jiti src/lib/eval/live-brightwell-eval.ts --live http://127.0.0.1:8789 --exp
 
 `--effort high|low|none` runs the production model at that reasoning effort, on a loopback Brain only. Each effort writes its own files, the recorded pipeline version ends in `effort-<value>`, and a turn whose Brain doesn't confirm the effort stops the run.
 
-`--pace <seconds>` is the least time between two turn starts. Workers AI allows 20 requests a minute per account and model, and a turn makes about 3, so use `--pace 10`. A turn that stays unavailable, or that had a model call fail inside it, stops the run unscored: wait a minute, then add `--resume`. Don't combine a paced run with `--score-unavailable`. The follow-up eval takes both flags but can't resume.
+`--pace <seconds>` is the least time between two turn starts. Workers AI allows 20 requests a minute per account and model, and a turn makes about 3, so use `--pace 10`. A turn that stays unavailable, or that had a model call or a search fail inside it, stops the run unscored: wait a minute, then add `--resume`. Don't combine a paced run with `--score-unavailable`. The follow-up eval takes both flags but can't resume.
 
 `--questions content/brightwell/tuning-two-document-questions.json` asks the 50 tuning questions that need two documents (`b2001` to `b2050`), with one expected fact per asked part. `tuning-partial-questions.json` asks 14 with three asked facts each (`bp001` to `bp014`): 5 with one fact missing from the corpus, 9 that must refuse. `tuning-whole-questions.json` asks 18 (`bh001` to `bh018`): 8 for a process and one of its facts, 5 with one absent part, 5 single absent facts. An answer that says part of the question wasn't found (`missingPart` in the results) never passes.
 

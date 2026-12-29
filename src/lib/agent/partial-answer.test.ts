@@ -293,6 +293,7 @@ describe("a turn with one failed search beside others that worked", () => {
     warn.mockRestore();
     expect(result.finalResponse).toBe(kept);
     expect(result.missingPart).toBe(true);
+    expect(result.searchFailed).toBe(true);
     expect(result.aborted).toBe(false);
     expect(result.refusalReason).toBeUndefined();
     expect(hostPass).not.toHaveBeenCalled();

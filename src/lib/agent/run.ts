@@ -78,6 +78,8 @@ export type KnowledgeRunResult = {
   refusalReason?: "model_abstained" | "model_abstained_with_evidence" | "search_cap_invalid_draft";
   /** The answer holds what the model found, and part of the question wasn't found or a search failed. */
   missingPart: boolean;
+  /** A search failed this turn, so what it answers may be incomplete. */
+  searchFailed: boolean;
   /** A ticket was asked for and none proposed, because these details are missing. */
   ticketDetails?: TicketDetail[];
 };
@@ -1024,7 +1026,7 @@ export async function runKnowledgeAgent(input: {
     input.abort?.signal.aborted === true ||
     wall.aborted;
   if (keepsFound && !aborted) {
-    // The turn doesn't fail any more, so this is the only record that a search did.
+    // The turn doesn't fail any more, so this is the only record in the logs that a search did.
     console.warn("facts_kept_beside_failed_search");
   }
   if (early && early.released.length > 0 && !aborted && !searchFailed) {
@@ -1052,6 +1054,7 @@ export async function runKnowledgeAgent(input: {
     earlyParagraphs: early?.released.length ?? 0,
     refusalReason: searchFailed || ticketAsk ? undefined : refusalReason,
     missingPart: (missingPart || keepsFound) && !unavailable,
+    searchFailed,
     ...(ticketAsk && !unavailable ? { ticketDetails: ticketAsk.details } : {}),
   };
 }

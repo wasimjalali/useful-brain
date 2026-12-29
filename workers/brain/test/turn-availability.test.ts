@@ -545,6 +545,29 @@ describe("persisted turns that hit a backend failure", () => {
     expect(await workerErrorResponse(caught, "req-eph").json()).not.toHaveProperty("turn");
   });
 
+  it.each([
+    ["an unsaved", ephemeralTurn],
+    ["a saved", persistedTurn],
+  ])("reports the failed search behind %s answer that kept its cited fact, so an eval doesn't score it", async (_name, turn) => {
+    await seedPrincipals();
+    const ask = (id: string, ftsFailures: number) =>
+      turn({
+        requestId: `req-kept-${turn.name}-${id}`,
+        corpus: corpusDatabase({ ftsFailures }),
+        run: aiStub({
+          chatReplies: [
+            toolCallReply("search_knowledge", { query: "refund window" }, "call-1"),
+            toolCallReply("search_knowledge", { query: "refund policy" }, "call-2"),
+            { choices: [{ finish_reason: "stop", message: { content: `${chunkRow.content} [1]` } }] },
+          ],
+        }),
+      });
+    const kept = await ask("failed", 1);
+    expect(kept.structuredAnswer.paragraphs.at(-1)?.kind).toBe("missing_part");
+    expect(kept.searchFailed).toBe(true);
+    expect(await ask("clean", 0)).not.toHaveProperty("searchFailed");
+  });
+
   it("records no approval when a search failed before a ticket proposal", async () => {
     await seedPrincipals();
     const ticket = {
