@@ -13,11 +13,11 @@ const isTextList = (value: unknown): value is string[] =>
 export function parseAskInput(body: unknown): AskInput | null {
   if (!body || typeof body !== "object" || Array.isArray(body)) return null;
   const record = body as Record<string, unknown>;
-  const known = ["question", "conversationId", "requestId", "assumePrincipal", "scopeDocumentId", "assumePrincipalId", "retryOfMessageId"];
+  const known = ["question", "conversationId", "requestId", "assumePrincipal", "scopeDocumentId", "assumePrincipalId", "retryOfMessageId", "repeatOfMessageId"];
   if (!Object.keys(record).every((key) => known.includes(key))) return null;
-  const { question, conversationId, requestId, assumePrincipal, scopeDocumentId, assumePrincipalId, retryOfMessageId } = record;
+  const { question, conversationId, requestId, assumePrincipal, scopeDocumentId, assumePrincipalId, retryOfMessageId, repeatOfMessageId } = record;
   if (!isText(question) || !isText(requestId) || !(conversationId === null || isText(conversationId))) return null;
-  for (const optional of [scopeDocumentId, assumePrincipalId, retryOfMessageId]) {
+  for (const optional of [scopeDocumentId, assumePrincipalId, retryOfMessageId, repeatOfMessageId]) {
     if (optional !== undefined && !isText(optional)) return null;
   }
   let assumed: AskInput["assumePrincipal"];
@@ -37,5 +37,6 @@ export function parseAskInput(body: unknown): AskInput | null {
     ...(scopeDocumentId !== undefined ? { scopeDocumentId: scopeDocumentId as string } : {}),
     ...(assumePrincipalId !== undefined ? { assumePrincipalId: assumePrincipalId as string } : {}),
     ...(retryOfMessageId !== undefined ? { retryOfMessageId: retryOfMessageId as string } : {}),
+    ...(repeatOfMessageId !== undefined ? { repeatOfMessageId: repeatOfMessageId as string } : {}),
   };
 }

@@ -102,7 +102,7 @@ import {
 import { REAL_STACK_FINGERPRINT } from "../../../src/lib/retrieve/fingerprint";
 import { ConversationRunLock } from "./conversation-lock";
 import { latestUnseenOutcomeAt } from "../../../src/lib/store/document-requests";
-import { handleChatRoute, pendingTurnProgress, resolveTurnRetry } from "./routes/chat";
+import { handleChatRoute, pendingTurnProgress, resolveTurnRepeat, resolveTurnRetry } from "./routes/chat";
 import { handleTurnEventsRoute } from "./routes/turn-events";
 import { handleAdminChangesRoute } from "./routes/admin-changes";
 import { handleAdminConnectorsRoute } from "./routes/admin-connectors";
@@ -799,6 +799,7 @@ const brainWorker = {
           evalModel?: unknown;
           evalReasoningEffort?: unknown;
           retryOfMessageId?: unknown;
+          repeatOfMessageId?: unknown;
         };
         try {
           body = (await request.json()) as typeof body;
@@ -811,8 +812,18 @@ const brainWorker = {
           body.retryOfMessageId === undefined
             ? null
             : await resolveTurnRetry(env, principal, body.retryOfMessageId, body.requestId);
-        const question = retry
-          ? retry.question
+        if (retry && body.repeatOfMessageId !== undefined) {
+          throw new WorkerValidationError();
+        }
+        // Asking an answered question again: a new turn, read where the saved
+        // question stands. Any question text sent with it is ignored.
+        const repeat =
+          body.repeatOfMessageId === undefined
+            ? null
+            : await resolveTurnRepeat(env, principal, body.repeatOfMessageId, body.conversationId);
+        const saved = retry ?? repeat;
+        const question = saved
+          ? saved.question
           : typeof body.question === "string"
             ? body.question.trim()
             : "";
@@ -843,7 +854,7 @@ const brainWorker = {
           // in loopback mode and ignored in session mode.
           requireAdmin(principal);
           if (
-            retry ||
+            saved ||
             body.evalModel !== undefined ||
             body.evalReasoningEffort !== undefined ||
             body.persistConversation === true
@@ -901,8 +912,8 @@ const brainWorker = {
           throw error;
         }
         const turnRequestId = parseBoundedId(body.requestId ?? requestId, "request id");
-        const conversationId = retry
-          ? retry.conversationId
+        const conversationId = saved
+          ? saved.conversationId
           : body.conversationId
             ? parseBoundedId(body.conversationId, "conversation id")
             : undefined;
@@ -915,8 +926,11 @@ const brainWorker = {
           question,
           conversationId,
           reuseUserMessageId: retry?.userMessageId,
+          repeatOfUserMessageId: saved?.repeatOfUserMessageId,
+          // Both are read where the saved question stands; a failed repeat keeps the original's place.
+          historyBeforeUserMessageId: saved?.repeatOfUserMessageId ?? retry?.userMessageId,
           requestId: turnRequestId,
-          persistConversation: retry ? true : body.persistConversation,
+          persistConversation: saved ? true : body.persistConversation,
         });
         writeOperationalLog({
           requestId,

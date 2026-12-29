@@ -141,6 +141,26 @@ describe("open requests", () => {
     expect((await own(maya))[0].followUpIn).toBeNull();
   });
 
+  it("shows what the original was asked after when a question was asked again later in the chat", async () => {
+    const at = Date.now() - 1000;
+    const copy = await refuse("member-maya", "And for part-timers?", at);
+    await env.OPERATIONS_DB.batch([
+      ...[
+        ["leave", "How much leave do I get?", at - 30],
+        ["original", "And for part-timers?", at - 20],
+        ["travel", "What can I spend on travel?", at - 10],
+      ].map(([id, content, created]) =>
+        env.OPERATIONS_DB.prepare(
+          `INSERT INTO messages (id, conversation_id, role, content, status, created_at, updated_at)
+           VALUES (?, ?, 'user', ?, 'completed', ?, ?)`,
+        ).bind(`${copy}-${id}`, `conv-${copy}`, content, created, created),
+      ),
+      env.OPERATIONS_DB.prepare(`UPDATE messages SET parent_user_message_id = ? WHERE id = ?`).bind(`${copy}-original`, `${copy}-q`),
+    ]);
+    await askFrom(maya, copy);
+    expect((await open()).groups).toMatchObject([{ wordings: ["And for part-timers?"], askedAfter: ["How much leave do I get?"] }]);
+  });
+
   it("says when a draft is open", async () => {
     expect((await open()).draftOpen).toBe(false);
     await env.CORPUS_DB.batch([
