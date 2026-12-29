@@ -14,6 +14,13 @@ Auth: sign in
             src/lib/auth/sign-in-guard.test.ts, src/app/api/auth/guarded-routes.test.ts, src/lib/cf/wrangler-config.test.ts,
             src/app/login/page.test.tsx, src/app/auth-branding.test.ts
 
+Auth: connect an app
+  Path:     /oauth/authorize, opened by Claude, ChatGPT or another app
+  Selector: heading "Connect this app?", buttons "Connect app" ("Connecting" while it runs) and "Cancel"
+  Expected: a signed-out person signs in first and comes back to the same request; sign-in returns nowhere else. The page shows the app's name, who publishes it or that the name can't be checked, the host it goes back to (with a warning for an app on this computer), the account, what the app can do and that the text it opens goes to the app's company. Nothing is connected until Connect app, every time. Cancel goes back to the app with a refusal. A request that isn't valid, or arrives while it's off, says so and never sends anyone on. Another site can't frame the page or answer for the person, and an answer from another account than the one shown is refused.
+  Covered:  src/app/oauth/authorize/page.test.tsx, src/app/api/connected-apps/decision/route.test.ts, src/proxy.test.ts,
+            src/lib/auth/return-path.test.ts, src/components/auth/auth-form.test.tsx, workers/brain/test/connected-apps.test.ts
+
 Auth: invite only
   Path:     /login
   Selector: text "No account yet? Ask your admin for an invite."

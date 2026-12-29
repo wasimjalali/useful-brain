@@ -39,6 +39,7 @@ import {
 } from "../../../src/lib/store/principal-directory";
 import { evaluateToolPolicy, type ApprovalBinding } from "../../../src/lib/agent/policy";
 import { SUPPORT_DESK_CONNECTOR_ID, type BrainConfig } from "../../../src/lib/contracts/brain-config";
+import { CONNECTED_APPS_ID } from "../../../src/lib/contracts/connected-apps";
 import {
   EvalModelOverrideForbidden,
   EvalModelOverrideInvalid,
@@ -106,6 +107,9 @@ import { handleChatRoute, pendingTurnProgress, resolveTurnRepeat, resolveTurnRet
 import { handleTurnEventsRoute } from "./routes/turn-events";
 import { handleAdminChangesRoute } from "./routes/admin-changes";
 import { handleAdminConnectorsRoute } from "./routes/admin-connectors";
+import { handleConnectedAppsRoute } from "./routes/connected-apps";
+import { connectedAppsRuntime, type ConnectedAppsEnv } from "./connected-apps/config";
+import { handleConnectedAppsProtocol } from "./connected-apps/oauth";
 import { handleAdminDriveRoute, runDriveMaintenance, type DriveEnv } from "./routes/admin-drive";
 import { handleAdminGithubRoute } from "./routes/admin-github";
 import { handleAdminPeopleRoute } from "./routes/admin-people";
@@ -126,7 +130,7 @@ import {
 
 export { ConversationRunLock, ApprovalWorkflow };
 
-export type BrainEnv = ChatBackendEnv & {
+export type BrainEnv = ChatBackendEnv & Pick<ConnectedAppsEnv, "PUBLIC_ORIGIN" | "OAUTH_KV"> & {
   /** Who makes the first search of a conversation's first question: model (unset) or host. */
   FIRST_SEARCH?: string;
   /** Whether the asker sees each paragraph once it is checked: off or on. */
@@ -367,6 +371,13 @@ const brainWorker = {
         return workspaceResponse;
       }
 
+      // Before identity: apps carry their own tokens here, and a session cookie counts for nothing.
+      const connectedApps = connectedAppsRuntime(env);
+      const protocolResponse = await handleConnectedAppsProtocol({ request, path, runtime: connectedApps, requestId, started });
+      if (protocolResponse) {
+        return protocolResponse;
+      }
+
       if (path === "/auth/demo" && request.method === "POST") {
         operation = "auth-demo";
         if (!demo) {
@@ -499,6 +510,19 @@ const brainWorker = {
         return libraryResponse;
       }
 
+      const connectedAppsResponse = await handleConnectedAppsRoute({
+        request,
+        path,
+        env,
+        runtime: connectedApps,
+        principal,
+        requestId,
+        started,
+      });
+      if (connectedAppsResponse) {
+        return connectedAppsResponse;
+      }
+
       const ticketResponse = await handleTicketRoute({
         request,
         path,
@@ -525,12 +549,13 @@ const brainWorker = {
         // Wired only when policy allows it and the durable approval-resume dispatcher can execute it. The demo binds
         // no approval workflow, so Support desk isn't connected there.
         const deskWired = !demo && ticketPolicy.action !== "deny" && DURABLE_RESUME_TOOLS.has("create_ticket");
-        const [activeId, github, driveFolders, deskState] = await Promise.all([
+        const [activeId, github, driveFolders, deskState, appsState] = await Promise.all([
           env.CORPUS_DB ? activeGenerationId(env.CORPUS_DB as SqlExecutor) : null,
           // GitHub is wired through the admin GitHub routes, which the demo doesn't serve.
           env.CORPUS_DB && !demo ? getGithubConnector(env.CORPUS_DB as SqlExecutor) : null,
           env.CORPUS_DB && !demo ? listDriveFolders(env.CORPUS_DB as SqlExecutor) : [],
           deskWired ? connectorStatus(env.OPERATIONS_DB as OperationsDatabase, SUPPORT_DESK_CONNECTOR_ID) : null,
+          connectedApps ? connectorStatus(env.OPERATIONS_DB as OperationsDatabase, CONNECTED_APPS_ID) : null,
         ]);
         // Exactly the rows Settings shows, in its order.
         const connectors: BrainConfig["connectors"] = [
@@ -553,6 +578,10 @@ const brainWorker = {
             status: driveFolders.some((folder) => folder.state !== "disconnected") ? "connected" : "not_connected",
             connectable: Boolean(env.CORPUS_DB) && !demo,
           },
+          // No row where it can't run: the demo, and an environment with no token store yet.
+          ...(appsState === null
+            ? []
+            : [{ id: CONNECTED_APPS_ID, kind: "apps", status: appsState === "active" ? "on" : "off" } as const]),
         ];
         writeOperationalLog({
           requestId,

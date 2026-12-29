@@ -1,3 +1,5 @@
+import type { CONNECTED_APPS_ID } from "./connected-apps";
+
 /** The connector state row `create_ticket` writes through: Settings' Support desk. */
 export const SUPPORT_DESK_CONNECTOR_ID = "support-desk";
 
@@ -17,7 +19,9 @@ export type BrainConfigConnector =
     }
   | { id: "github"; kind: "github"; status: "connected" | "needs_token" | "not_connected"; connectable: boolean }
   /** `connected` while at least one Drive folder is connected or paused. */
-  | { id: "google-drive"; kind: "google-drive"; status: "connected" | "not_connected"; connectable: boolean };
+  | { id: "google-drive"; kind: "google-drive"; status: "connected" | "not_connected"; connectable: boolean }
+  /** Claude and ChatGPT, for the whole workspace. Sent only where they can run. */
+  | { id: typeof CONNECTED_APPS_ID; kind: "apps"; status: "on" | "off" };
 
 /** Brain `GET /config` (admin only): the live model stack, retrieval profile, generation and connectors. */
 export type BrainConfig = {

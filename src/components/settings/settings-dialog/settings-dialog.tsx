@@ -101,6 +101,10 @@ type SettingsProps = {
   onSaveWorkspace?: (branding: WorkspaceBranding) => Promise<string | null>;
   /** Admins only: revokes or restores Support desk and resolves to an error message, or null once its row shows the change. */
   onSetSupportDesk?: (status: "active" | "revoked") => Promise<string | null>;
+  /** Admins only: turns Claude and ChatGPT on or off, the same way. */
+  onSetConnectedApps?: (status: "active" | "revoked") => Promise<string | null>;
+  /** The person's own connected apps, at the end of Account. It reads its own data. */
+  connectedApps?: ReactNode;
   initialSection?: SettingsSection;
   isAdmin: boolean;
   onClose: () => void;
@@ -228,6 +232,8 @@ function SettingsBody({
   onRetryAdmin,
   onSaveWorkspace,
   onSetSupportDesk,
+  onSetConnectedApps,
+  connectedApps,
   isAdmin,
   onSignOut,
 }: SettingsProps & { section: SettingsSection }) {
@@ -309,6 +315,7 @@ function SettingsBody({
             </Mono>
           </SettingsRow>
         </SettingsGroup>
+        {connectedApps}
       </>
     );
   }
@@ -352,7 +359,15 @@ function SettingsBody({
   }
 
   if (section === "connectors" && admin) {
-    return <ConnectorsSection connectors={connectors ?? []} onPanel={setPanel} onSetSupportDesk={onSetSupportDesk} panel={panel} />;
+    return (
+      <ConnectorsSection
+        connectors={connectors ?? []}
+        onPanel={setPanel}
+        onSetConnectedApps={onSetConnectedApps}
+        onSetSupportDesk={onSetSupportDesk}
+        panel={panel}
+      />
+    );
   }
 
   return null;

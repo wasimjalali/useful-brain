@@ -1,7 +1,7 @@
 import Image from "next/image";
 import type { ReactNode } from "react";
 
-import { LifeBuoyIcon, UploadIcon } from "@/components/icons";
+import { LifeBuoyIcon, PlugIcon, UploadIcon } from "@/components/icons";
 import type { BrainConfigConnector } from "@/lib/contracts/brain-config";
 
 /** GitHub's own mark (primer/octicons, mark-github-24, MIT), in ink: its brand rules allow only black or white. */
@@ -21,6 +21,8 @@ const LOGOS: Record<ConnectorId, ReactNode> = {
   github: <GithubMark />,
   // Google's own file (drive_2026, gstatic.com), in its own colors.
   "google-drive": <Image alt="" height={20} loading="eager" src="/brand/google-drive.svg" unoptimized width={20} />,
+  // Two makers in one row, so neither one's mark.
+  "connected-apps": <PlugIcon className="size-4.5" />,
 };
 
 /** A connector's logo, or its icon when it's built in, on a tile. Decorative: its name is always beside it. */

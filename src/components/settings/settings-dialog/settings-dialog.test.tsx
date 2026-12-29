@@ -240,6 +240,45 @@ describe("SettingsDialog", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Couldn't change Support desk. Try again.");
   });
 
+  it("turns Claude and ChatGPT on in one click, and off only after saying what that ends", async () => {
+    const onSetConnectedApps = vi.fn(async () => null);
+    const apps = (status: "on" | "off") => ({
+      id: "connected-apps" as const,
+      name: "Claude and ChatGPT",
+      description: "The text of documents they open goes to that app's company.",
+      status,
+    });
+    const dialog = (status: "on" | "off") => (
+      <SettingsDialog
+        account={account}
+        connectors={[apps(status), desk("connected")]}
+        initialSection="connectors"
+        isAdmin
+        onClose={vi.fn()}
+        onSetConnectedApps={onSetConnectedApps}
+        onSetSupportDesk={vi.fn()}
+        onSignOut={vi.fn()}
+      />
+    );
+    const { rerender } = render(dialog("off"));
+    expect(screen.getByText("Off")).toBeInTheDocument();
+    expect(screen.getByText("The text of documents they open goes to that app's company.")).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
+    });
+    expect(onSetConnectedApps).toHaveBeenCalledExactlyOnceWith("active");
+    rerender(dialog("on"));
+    const button = screen.getByRole("button", { name: "Turn off" });
+    expect(button).toHaveFocus();
+    fireEvent.click(button);
+    expect(screen.getByRole("alertdialog", { name: "Turn off Claude and ChatGPT?" })).toHaveTextContent("Every connected app loses access at once.");
+    expect(onSetConnectedApps).toHaveBeenCalledOnce();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Turn off access" }));
+    });
+    expect(onSetConnectedApps).toHaveBeenLastCalledWith("revoked");
+  });
+
   it("offers no Support desk control when it isn't wired or there's no handler", () => {
     setup({ isAdmin: true, connectors: [desk("not_connected")], onSetSupportDesk: vi.fn(), initialSection: "connectors" });
     expect(screen.queryByRole("button", { name: /Revoke|Restore/ })).toBeNull();
