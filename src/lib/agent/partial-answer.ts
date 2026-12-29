@@ -63,6 +63,10 @@ export function draftSaysPartMissing(draft: string): boolean {
   return paragraphs.length > 1 && modelSignalsInsufficientEvidence(paragraphs.at(-1));
 }
 
+export function withoutLastParagraph(draft: string): string {
+  return draft.trim().split(/\n\s*\n/u).slice(0, -1).join("\n\n");
+}
+
 /** Ends in a colon or a question mark, inside bold or quotes too. */
 const LEADS_IN_RE = /[:?][^\p{L}\p{N}]*$/u;
 

@@ -19,7 +19,7 @@ import { needsInForceRule } from "../answer/in-force";
 import { structuredJsonFromGroundedProse } from "../answer/prose-to-structured";
 import { EarlyParagraphs, type ProseCheck } from "./early-paragraphs";
 import { ExtractionTruncatedError } from "./extraction-truncated";
-import { draftSaysPartMissing, foundBeforeMissingPart } from "./partial-answer";
+import { draftSaysPartMissing, foundBeforeMissingPart, withoutLastParagraph } from "./partial-answer";
 import { missingTicketDetails, TICKET_DETAILS_PREFIX } from "./ticket-details";
 import { hintedUncitedDocuments } from "./pointer-completion";
 import type { KnowledgePipeline } from "../retrieve/pipeline";
@@ -752,7 +752,11 @@ export async function runKnowledgeAgent(input: {
   // sentences are verbatim ledger evidence is repaired deterministically
   // before any refusal or model-repair decision.
   if (grounded === BRAIN_INVALID_CITATION && evidence.length > 0 && !refusalFinal) {
-    const completed = completeProseCitations(rawFinal, evidenceLedger);
+    // Without a citation, a draft that ends by saying a part is missing would count as a refusal whole: that sentence
+    // never passes, so the facts before it are completed on their own. Not for one asked fact, where it is the answer.
+    const partial =
+      citedMarkerIndexes(rawFinal).length === 0 && isMultiPartQuestion(input.question) && draftSaysPartMissing(rawFinal);
+    const completed = completeProseCitations(partial ? withoutLastParagraph(rawFinal) : rawFinal, evidenceLedger);
     if (completed !== rawFinal) {
       grounded = enforce(completed);
     }

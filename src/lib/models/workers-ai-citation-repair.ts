@@ -371,7 +371,7 @@ function identifiers(text: string): Set<string> {
  * a quote the draft already states under the same label is dropped, and so is
  * one from a passage about something else (`passageAboutQuestion`). `missing`
  * is the model's own list of what is still unanswered, or true when its reply
- * can't be read: quotes were asked for because a part may be missing.
+ * can't be read or one of its quotes was dropped as inexact or off topic.
  */
 export function createWorkersAiCoveragePass(
   ai: WorkersAiChatRunner,
@@ -398,8 +398,14 @@ export function createWorkersAiCoveragePass(
       .map((part) => part.text)
       .join("")
       .trim();
-    const unanswered = parseQuotesObject(raw)?.unanswered;
-    const missing = !Array.isArray(unanswered) || unanswered.length > 0;
+    const byLabel = new Map(evidence.map((item) => [item.citationLabel, item]));
+    const usable = parseExactQuoteItems(raw, evidence).filter((item) =>
+      passageAboutQuestion(question, byLabel.get(item.citation)!),
+    );
+    const reply = parseQuotesObject(raw);
+    // The model's list counts all its quotes as shown, so one that is dropped here may be the open part.
+    const missing =
+      !Array.isArray(reply?.unanswered) || reply.unanswered.length > 0 || usable.length < reply.quotes.length;
     // A quote is a duplicate only when a draft paragraph already carries both
     // its text and its label. The same sentence under a new label (an owner
     // policy stating exactly what the cited process document states) adds
@@ -408,9 +414,8 @@ export function createWorkersAiCoveragePass(
       text: normalizeSupportText(paragraph),
       labels: new Set(paragraph.match(/\[\d{1,2}\]/g) ?? []),
     }));
-    const byLabel = new Map(evidence.map((item) => [item.citationLabel, item]));
     const seen = new Set<string>();
-    const additions = parseExactQuoteItems(raw, evidence)
+    const additions = usable
       .filter((item) => {
         // The model can return the same new quote twice; keep it once.
         const key = `${normalizeSupportText(item.quote)} ${item.citation}`;
@@ -428,7 +433,6 @@ export function createWorkersAiCoveragePass(
               paragraph.text.includes(normalizeSupportText(item.quote)),
           ),
       )
-      .filter((item) => passageAboutQuestion(question, byLabel.get(item.citation)!))
       .map((item) => `${item.quote} ${item.citation}`);
     return { additions: additions.length > 0 ? additions.join("\n\n") : null, missing };
   };

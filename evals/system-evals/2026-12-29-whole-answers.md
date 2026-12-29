@@ -73,12 +73,12 @@ the change's doing alone. main's runs are PR 1's (`evals/results/2026-12-29-answ
 
 The harness fails any answer with the missing-part line, by design. So `summarize.py` shows the whole set as 13 of 18 for v18: four of
 its five fails are right answers with a right line. The fifth, bh010, is right too but cites the return policy, which states
-the same 45 days, instead of the device standard. main's runs score 16
-and 15 of 18, and none of its 5 absent parts is mentioned in either.
+the same 45 days, instead of the device standard. main's runs
+scored 16 and 15 of 18, and none of its 5 absent parts is mentioned in either.
 
 The gain on stated parts is small: one lost part in 16 answers on main, none in 8 on v18, and the v18 draft for bh002 still
 missed it before the coverage pass put it back. Two accepted spellings were added to bh001 and bh005 after main's first
-run, for right answers the key had failed.
+run, for right answers the key had failed. v18 was scored with them. With them main is at 17 and 16.
 
 All runs together: 75,131 neurons, about $0.83 of a $2.00 cap.
 
@@ -99,6 +99,17 @@ coverage pass which draft sentences were dropped. #442 stays open for it.
 - **More repeats.** The coverage pass added to 4 answers on the first tuning set (main: 2) and 5 on the whole set (main: 3 and 2). The
   extra ones repeat true facts from a second document (#360).
 - **The line depends on the model saying so.** A draft that leaves a part out in silence still gets no line.
+
+## Changes after review
+
+Both reviews passed the head and named three edge cases, none seen in a recorded run:
+
+- The line stays when one of the coverage pass's quotes was dropped as inexact or off topic: that quote may have been the open part.
+- A follow-up that still lacks a ticket detail gets the reply again, also when the model copies the host's own sentence.
+- In a question with several parts, an exact fact the draft left uncited is cited and shown with the line. It was refused whole.
+
+`replay-review-fixes.ts` runs all 1,343 recorded drafts, 742 with their coverage reply, through the measured code and the new code:
+no answer differs.
 
 ## Reproduce
 

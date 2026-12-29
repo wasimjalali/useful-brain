@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { BRIGHTWELL_TUNING_FILE, BRIGHTWELL_TWO_DOCUMENT_FILE, loadBrightwellQuestions } from "../eval/brightwell-questions";
 import type { SearchHit } from "../retrieve/types";
+import { TICKET_DETAILS, ticketDetailsText } from "../answer/contract";
 import { AGENT_BUDGETS } from "./budgets";
 import { BRAIN_KNOWLEDGE_UNAVAILABLE, BRAIN_NOT_ENOUGH_EVIDENCE } from "./host-grounding";
 import { askedFactCount } from "./partial-answer";
@@ -33,7 +34,7 @@ const hits: SearchHit[] = PASSAGES.map((content, index) => ({
   },
 }));
 
-async function ask(draft: string, options: { question?: string; searches?: number; failAt?: number; early?: string[]; coverage?: AnswerCoverage; tools?: AgentTool[] } = {}) {
+async function ask(draft: string, options: { question?: string; searches?: number; failAt?: number; early?: string[]; coverage?: AnswerCoverage; tools?: AgentTool[]; history?: string[] } = {}) {
   const faux = fauxProvider({ provider: "partial-answer-faux" });
   faux.setResponses([
     ...Array.from({ length: options.searches ?? AGENT_BUDGETS.maxSearchKnowledge + 1 }, (_, index) =>
@@ -67,6 +68,10 @@ async function ask(draft: string, options: { question?: string; searches?: numbe
       coverAnswerParts: cover,
     },
     extraTools: options.tools,
+    priorMessages: options.history && [
+      { role: "user", content: options.history[0], timestamp: 0 },
+      fauxAssistantMessage([fauxText(options.history[1])], { stopReason: "stop" }),
+    ],
     onParagraph: options.early && (({ text }) => options.early!.push(text)),
   });
   return { result, hostPass, cover };
@@ -178,6 +183,20 @@ describe("a turn with searches left that found part of the question", () => {
     expect(result.missingPart).toBe(missingPart);
   });
 
+  it("cites an exact fact the draft left uncited, and still says a part is missing", async () => {
+    const { result, hostPass } = await ask(`${TERM}\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`, { question: TWO_PARTS, searches: 1 });
+    expect(result.finalResponse).toBe(`${TERM}[2][4]`);
+    expect(result.missingPart).toBe(true);
+    expect(result.refusalReason).toBeUndefined();
+    expect(hostPass).not.toHaveBeenCalled();
+  });
+
+  it("keeps the refusal of a question with one asked fact beside an uncited quote", async () => {
+    const { result } = await ask(`${TERM}\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`, { question: "How quickly does Legal answer?", searches: 1 });
+    expect(result.finalResponse).toBe(BRAIN_NOT_ENOUGH_EVIDENCE);
+    expect(result.missingPart).toBe(false);
+  });
+
   it("never says so from the coverage pass alone: the draft answered every part it saw", async () => {
     const { result } = await ask(`${NDA} [1]`, { question: TWO_PARTS, searches: 1, coverage: { additions: null, missing: true } });
     expect(result.missingPart).toBe(false);
@@ -210,6 +229,20 @@ describe("a ticket that can't be proposed yet", () => {
     expect((await ask("Ticket details missing: customer", { ...ASK, searches: 0 })).result.ticketDetails).toEqual(["customer"]);
   });
 
+  // A follow-up's history holds the host's own sentence, so the model may copy it.
+  it("asks again when a follow-up still lacks a detail and the draft copies the host's sentence", async () => {
+    const lists = [1, 2, 3, 4, 5, 6, 7].map((bits) => TICKET_DETAILS.filter((_, at) => bits & (1 << at)));
+    for (const details of lists) {
+      const { result, hostPass } = await ask(ticketDetailsText(details), {
+        ...ASK,
+        question: "It's for Harbor Freight Lines",
+        history: [ASK.question, ticketDetailsText(["customer", "priority"])],
+      });
+      expect(result.ticketDetails).toEqual(details);
+      expect(hostPass).not.toHaveBeenCalled();
+    }
+  });
+
   it("keeps the answer to another question in the same message", async () => {
     const { result } = await ask(`${TERM} [2]\n\nTicket details missing: customer`, ASK);
     expect(result.finalResponse).toBe(`${TERM} [2]`);
@@ -220,6 +253,7 @@ describe("a ticket that can't be proposed yet", () => {
     ["a detail tickets don't have", "Ticket details missing: customer, phone number", ASK],
     ["words of its own after the list", "Ticket details missing: customer. Try the front desk.", ASK],
     ["an empty list", "Ticket details missing:", ASK],
+    ["a changed copy of the host's sentence", `${ticketDetailsText(["customer"])} Call the front desk.`, ASK],
     ["no ticket tool in this turn", "Ticket details missing: customer", { ...ASK, tools: [] }],
   ])("isn't asked for %s", async (_label, draft, options) => {
     expect((await ask(draft, options)).result.ticketDetails).toBeUndefined();

@@ -545,6 +545,28 @@ describe("Workers AI citation repair", () => {
     ).resolves.toEqual({ additions: null, missing });
   });
 
+  // The model lists what its own quotes leave open, and the host may drop those quotes.
+  it.each([
+    [true, "isn't an exact copy", "Every P1 ticket gets a gym pass.", "[1]"],
+    [true, "is about something else", "Backups are kept for 30 nights.", "[2]"],
+    [false, "is already in the draft", "P2 tickets have a target of 4 hours.", "[3]"],
+  ])("reports missing %s when a quote %s, though the model lists nothing open", async (missing, _label, quote, citation) => {
+    const kept = "P1 tickets have a first-response target of 1 hour.";
+    const reply = { quotes: [{ quote: kept, citation: "[1]" }, { quote, citation }], unanswered: [] };
+    const run = vi.fn().mockResolvedValue({ choices: [{ message: { role: "assistant", content: JSON.stringify(reply) } }] });
+    await expect(
+      createWorkersAiCoveragePass({ run })({
+        question: "What are the P1 and P2 ticket targets, and what is the gym allowance?",
+        draft: "P2 tickets have a target of 4 hours. [3]",
+        evidence: [
+          evidence[0],
+          { ...evidence[0], citationLabel: "[2]", source: "storage.md", section: "Nightly", text: "Backups are kept for 30 nights." },
+          { ...evidence[0], citationLabel: "[3]", text: "P2 tickets have a target of 4 hours." },
+        ],
+      }),
+    ).resolves.toEqual({ additions: `${kept} [1]`, missing });
+  });
+
   it("returns a repeated new quote once", async () => {
     const twoDocEvidence: CitedRetrievalResult[] = [
       evidence[0],
