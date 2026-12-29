@@ -43,10 +43,10 @@ export type EvalRunQueue = { send(message: EvalRunMessage, options?: { delaySeco
  */
 export const EVAL_STEP_DELAY_SECONDS = 15;
 
-/** How often one question is asked while its turn has a failed model call. The queue's own retries must allow it. */
+/** How often one question is asked while its turn has a failed model call or search. The queue's own retries must allow it. */
 export const EVAL_QUESTION_TRIES = 3;
 
-/** The most extra asks a whole run spends on failed calls, about $0.04. Past it, a failed turn isn't asked again. */
+/** The most extra asks a whole run spends on failed calls and searches, about $0.04. Past it, a failed turn isn't asked again. */
 export const EVAL_EXTRA_ASKS_PER_RUN = 20;
 
 export type EvalTurnDeps = Omit<
@@ -147,7 +147,9 @@ async function answerQuestion(
   clock: () => number,
 ): Promise<{ result: StoredEvalCase; answerModel: string | null }> {
   // A refused or errored model call (chat, embedding or rerank) leaves a turn without its answer, or with a weaker
-  // one. Neither is scored. A call that ran into our own deadline is: a person would get the same slow turn.
+  // one. Neither is scored, and nor is an answer that came back with a failed search, the search's own time limit
+  // included: slow infrastructure can't be told from a slow search yet. A model call that ran into our own deadline
+  // is scored: a person would get the same slow turn.
   const base = { id: question.id, category: question.category };
   const started = clock();
   const meter = new TokenMeter();
@@ -161,7 +163,7 @@ async function answerQuestion(
       requestId: `eval-${input.runId}-${question.id}`,
       persistConversation: false,
     });
-    const score = meter.serviceFailures > 0 ? null : scoreAskedQuestion(question, answer);
+    const score = meter.serviceFailures > 0 || answer.searchFailed ? null : scoreAskedQuestion(question, answer);
     return {
       result: {
         ...base,
@@ -187,12 +189,12 @@ async function answerQuestion(
  * Answers one question of a running run, stores it and queues the step after it. The run answers as the admin who
  * started it, with the rights they have now.
  *
- * A turn with a failed model call isn't stored: "ask_again" has the caller put the same delivery back on the queue.
+ * A turn with a failed model call, or an answer with a failed search, isn't stored: "ask_again" has the caller put the same delivery back on the queue.
  * After EVAL_QUESTION_TRIES deliveries, or once the run has spent EVAL_EXTRA_ASKS_PER_RUN, it's stored as unchecked.
  *
  * A step delivered again after its answer is stored asks nothing. When that's the run's last answer so far, it queues
  * the next step once more, because the first delivery may have failed to. A second step for one question is harmless:
- * it stores one answer, and only a failed model call has a question asked more than once.
+ * it stores one answer, and only a failed model call or search has a question asked more than once.
  *
  * The run stops if its starter is no longer an admin, or if the library, what they can read, the prompt, the retrieval
  * settings, the answer model or its reasoning effort changed, so a completed run always asked one set of questions of

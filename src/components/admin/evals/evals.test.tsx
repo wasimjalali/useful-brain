@@ -271,7 +271,7 @@ describe("RunReport", () => {
   });
 
   it("lists what couldn't be checked apart from the failures", () => {
-    render(<RunReport detail={detail({ unchecked: [item("eval-06", { reason: "A model call failed, so this answer wasn't scored." })] })} history={[]} latest />);
+    render(<RunReport detail={detail({ unchecked: [item("eval-06", { reason: "A model call or a search failed, so this question wasn't scored." })] })} history={[]} latest />);
     const unchecked = screen.getByRole("list", { name: "Couldn't be checked" });
     expect(within(unchecked).getByText("Question eval-06")).toBeInTheDocument();
     expect(within(unchecked).queryByText("Failed")).not.toBeInTheDocument();

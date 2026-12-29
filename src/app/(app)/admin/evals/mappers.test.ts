@@ -42,7 +42,7 @@ const run = (over: Partial<EvalRunListItem> = {}): EvalRunListItem => ({
   ...over,
 });
 
-describe("questions a failed model call left unchecked", () => {
+describe("questions a failed model call or search left unchecked", () => {
   const partly = run({ scored: 8, unchecked: 2, previousId: "eval-0" });
   const before = run({ id: "eval-0", passed: 9 });
 
@@ -67,7 +67,7 @@ describe("questions a failed model call left unchecked", () => {
     expect(view.headline).toBe("8 of 8 passed, 2 couldn't be checked");
     expect(view.fullCheck).toBe("7 of 8");
     expect(view.change?.text).toBe("No change in the questions both runs checked, compared with the run of");
-    expect(view.unchecked[0]).toMatchObject({ meta: "One document", reason: "A model call failed, so this question wasn't scored." });
+    expect(view.unchecked[0]).toMatchObject({ meta: "One document", reason: "A model call or a search failed, so this question wasn't scored." });
   });
 
   it("leave nothing to score or compare when every visible one is unchecked or hidden", () => {
