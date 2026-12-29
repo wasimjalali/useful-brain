@@ -103,7 +103,6 @@ function run(id: string, passed: number, finishedAt: number): EvalRunListItem {
     startedBy: "Jordan Ellis",
     total: 99,
     done: 99,
-    scored: 99,
     passed,
     expectedSources: 88,
     expectedCited: passed - 11,

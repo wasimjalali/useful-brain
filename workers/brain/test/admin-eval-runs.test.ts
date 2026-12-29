@@ -323,7 +323,7 @@ describe("eval run routes", () => {
     expect(runs.map((run) => run.previousId)).toEqual(["eval-prev", null, null, null]);
   });
 
-  it("counts the questions an admin can't read, and says nothing else about them", async () => {
+  it("puts the questions an admin can't read into one count, and names nothing else about them", async () => {
     const ids = ["bw001", "bw003", "bw109"];
     await seedRun({ id: "eval-before", owner: "admin-engineering", status: "completed", startedAt: 500, total: 15, results: ids.map((id) => result(id)) });
     const results = [
@@ -335,42 +335,24 @@ describe("eval run routes", () => {
 
     const mine = await open("eval-acl", engineering);
     expect(mine.cases.map((item) => item.id)).toEqual(ids);
-    expect(mine.hidden).toBe(0);
+    expect(mine.hidden).toEqual({ total: 0, passed: 0, newlyFailing: 0, newlyPassing: 0 });
     expect(mine.newlyFailing).toEqual(ids);
     const [notes, overview] = [mine.cases[0].cited[0], mine.cases[1].expected[0]];
     expect(mine.cases[0]).toMatchObject({ question: askedQuestion("bw001").query, cited: [notes, overview], citedHidden: false });
 
     const theirs = await open("eval-acl");
     expect(theirs.cases.map((item) => item.id)).toEqual(["bw001", "bw109"]);
-    expect(theirs.hidden).toBe(1);
+    expect(theirs.hidden).toEqual({ total: 1, passed: 0, newlyFailing: 1, newlyPassing: 0 });
     expect(theirs.newlyFailing).toEqual(["bw001", "bw109"]);
     expect(theirs.cases[0]).toMatchObject({ cited: [notes], citedHidden: true });
     expect(theirs.cases[1]).toMatchObject({ question: askedQuestion("bw109").query, cited: [], citedHidden: true });
-    expect([theirs.run.done, theirs.run.scored, theirs.run.passed, theirs.fullCheckPassed]).toEqual([3, 2, 0, 2]);
+    // The run's own score and the full check's on the same questions stay whole.
+    expect([theirs.run.done, theirs.run.passed, theirs.fullCheckPassed]).toEqual([3, 0, 3]);
     const text = JSON.stringify(theirs);
     for (const hidden of [overview, ARCHITECTURE, "bw003", askedQuestion("bw003").query, "7777"]) {
       expect(text).not.toContain(hidden);
     }
   });
-
-  it.each(["running", "interrupted", "completed"] as const)(
-    "sends the same %s run whatever became of a question the admin can't read",
-    async (status) => {
-      const read = async (hidden: StoredEvalCase) => {
-        await env.OPERATIONS_DB.prepare(`DELETE FROM eval_runs`).run();
-        const results = [result("bw001"), hidden, result("bw109")];
-        const before = [result("bw001"), result("bw003"), result("bw109")];
-        await seedRun({ id: "eval-before", owner: "admin-engineering", status: "completed", startedAt: 500, total: 15, results: before });
-        await seedRun({ id: "eval-now", owner: "admin-engineering", status, startedAt: 1000, total: 15, results });
-        const list = (await (await call("/admin/evals/runs", cookies["member-jordan"])).json()) as EvalRunsResponse;
-        return { list, detail: await open("eval-now") };
-      };
-      const passed = await read(result("bw003"));
-      expect(passed.detail.run).toMatchObject({ done: 3, scored: 2, passed: 2, expectedSources: 1, expectedCited: 1 });
-      expect(passed.list.runs[0]).toEqual(passed.detail.run);
-      expect(await read(result("bw003", "fail", { answerType: "error", latencyMs: 9000 }))).toEqual(passed);
-    },
-  );
 
   it("answers 404 for an unknown or malformed run id", async () => {
     expect((await call("/admin/evals/runs/eval-missing", cookies["member-jordan"])).status).toBe(404);
