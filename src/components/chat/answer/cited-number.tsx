@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { CitationChip } from "@/ui/citation-chip";
+import { keyboardFocus } from "@/ui/keyboard-focus";
 
 import { useCitationBinding } from "../evidence/citation-link";
 import { prefetchQuoteCard, QuoteCard } from "./late-quote-card";
@@ -13,15 +14,6 @@ export const QUOTE_CLOSE_MS = 140;
 
 /** Closes the quote card that's open now, if one is. Moving to another number swaps the cards without a new wait. */
 let closeOpenCard: (() => void) | null = null;
-
-function keyboardFocus(element: Element): boolean {
-  try {
-    return element.matches(":focus-visible");
-  } catch {
-    // An engine without :focus-visible: treat every focus as the keyboard's, so the card still opens for it.
-    return true;
-  }
-}
 
 /**
  * A citation number in an answer: a small outlined superscript. Hovering or focusing it opens a quote card under it

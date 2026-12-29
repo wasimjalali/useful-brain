@@ -121,15 +121,13 @@ export function TableRow({ tall = false, className, ...rest }: ComponentProps<"t
   );
 }
 
-/** A one-line cell that truncates. Plain text gets a hover hint with the full text; `title` sets one for anything. */
-export function TableCell({
-  children,
-  title,
-  className,
-  ...rest
-}: ComponentProps<"td"> & { title?: string }) {
+/**
+ * A one-line cell that truncates. Plain text gets a hover hint with the full text. Only plain text does, so the hint
+ * never remounts a control or stateful child, and there's no native `title` attribute.
+ */
+export function TableCell({ children, className, ...rest }: Omit<ComponentProps<"td">, "title">) {
   return (
-    <TextTip text={title ?? (typeof children === "string" ? children : undefined)}>
+    <TextTip text={typeof children === "string" ? children : undefined}>
       <BaseTableCell className={cn("min-w-0 truncate p-0 text-[13px] leading-5", className)} role="cell" {...rest}>
         {children}
       </BaseTableCell>

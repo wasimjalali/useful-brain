@@ -12,6 +12,8 @@ import {
 
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
+import { keyboardFocus } from "./keyboard-focus";
+
 // One Radix provider for a whole table (or any tree) instead of one per hint. A Tip outside one still works: it brings
 // its own, so a test render of a single part needs no setup.
 const SharedProvider = createContext(false);
@@ -32,7 +34,16 @@ function Hint({ children, text }: { children: ReactElement; text: string }) {
   const shared = useContext(SharedProvider);
   const hint = (
     <Tooltip>
-      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipTrigger
+        asChild
+        // Radix opens on any focus. A click, or a menu handing focus back after a mouse pick, isn't a request for the
+        // hint, and an open one takes the next Escape. A prevented focus event is one Radix leaves alone.
+        onFocus={(event) => {
+          if (!keyboardFocus(event.currentTarget)) event.preventDefault();
+        }}
+      >
+        {children}
+      </TooltipTrigger>
       <TooltipContent className="max-w-sm wrap-anywhere">{text}</TooltipContent>
     </Tooltip>
   );
@@ -41,7 +52,7 @@ function Hint({ children, text }: { children: ReactElement; text: string }) {
 
 /**
  * A hover hint for one element on the base's Radix tooltip, in place of the native `title` attribute: it opens on
- * hover or focus and the text is announced as the element's description while it shows. With no text it renders the
+ * hover or keyboard focus and the text is announced as the element's description while it shows. With no text it renders the
  * child alone. Use it on controls (an icon button says what it does); for text that may be cut off, use TextTip.
  */
 export function Tip({ children, text }: { children: ReactElement; text: string | null | undefined }) {

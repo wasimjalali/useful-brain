@@ -242,12 +242,12 @@ describe("SearchField", () => {
 });
 
 describe("TableCell", () => {
-  it("exposes the full text via a tooltip, with an explicit override", async () => {
+  it("exposes the full text via a tooltip", async () => {
     render(
       <Table columns="1fr" label="t">
         <TableRow>
           <TableCell>Long text</TableCell>
-          <TableCell title="Full">short</TableCell>
+          <TableCell>short</TableCell>
         </TableRow>
       </Table>,
     );
@@ -258,7 +258,7 @@ describe("TableCell", () => {
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
     hover(() => screen.getByRole("cell", { name: "short" }));
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Full");
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("short");
   });
 
   it("waits the full delay on every hint, not just the first, as the pointer moves down a column", () => {
