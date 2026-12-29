@@ -376,7 +376,7 @@ function identifiers(text: string): Set<string> {
  * Second-pass coverage for multi-part questions: returns extra verbatim
  * "quote [n]" paragraphs for asked facts the draft did not answer. Quotes
  * must copy an evidence Text field exactly and carry that field's label;
- * a quote already stated from the same section is dropped, and so is
+ * a quote the draft already states under the same label is dropped, and so is
  * one from a passage about something else (`passageAboutQuestion`). `missing`
  * is the model's own list of what is still unanswered, or true when its reply
  * can't be read or one of its quotes was dropped as inexact or off topic.
@@ -414,28 +414,34 @@ export function createWorkersAiCoveragePass(
     // The model's list counts all its quotes as shown, so one that is dropped here may be the open part.
     const missing =
       !Array.isArray(reply?.unanswered) || reply.unanswered.length > 0 || usable.length < reply.quotes.length;
-    // A quote is a duplicate only when a paragraph already carries its words and cites the section it's from: chunks
-    // overlap, so one sentence can come back under two labels. The same sentence from another document (an owner
-    // policy stating exactly what the cited process document states) adds that citation and is kept, and so is one
-    // from another section, where the same words can be about something else ("Impact: Critical.").
-    const words = (text: string) => ` ${normalizeSupportText(text)} `;
-    const sectionOf = (label: string) => {
-      const passage = byLabel.get(label);
-      return passage ? JSON.stringify([passage.documentId ?? passage.source, passage.section]) : label;
-    };
-    const shown = draft.split(/\n\s*\n/).map((paragraph) => ({
-      words: words(paragraph),
-      sections: new Set((paragraph.match(/\[\d{1,2}\]/g) ?? []).map(sectionOf)),
+    // A quote is a duplicate only when a draft paragraph already carries both
+    // its text and its label. The same sentence under a new label (an owner
+    // policy stating exactly what the cited process document states) adds
+    // that citation and is kept.
+    const draftParagraphs = draft.split(/\n\s*\n/).map((paragraph) => ({
+      text: normalizeSupportText(paragraph),
+      labels: new Set(paragraph.match(/\[\d{1,2}\]/g) ?? []),
     }));
-    const additions: string[] = [];
-    for (const { quote, citation } of usable) {
-      const section = sectionOf(citation);
-      if (shown.some((paragraph) => paragraph.sections.has(section) && paragraph.words.includes(words(quote)))) {
-        continue;
-      }
-      shown.push({ words: words(quote), sections: new Set([section]) });
-      additions.push(`${quote} ${citation}`);
-    }
+    const seen = new Set<string>();
+    const additions = usable
+      .filter((item) => {
+        // The model can return the same new quote twice; keep it once.
+        const key = `${normalizeSupportText(item.quote)} ${item.citation}`;
+        if (seen.has(key)) {
+          return false;
+        }
+        seen.add(key);
+        return true;
+      })
+      .filter(
+        (item) =>
+          !draftParagraphs.some(
+            (paragraph) =>
+              paragraph.labels.has(item.citation) &&
+              paragraph.text.includes(normalizeSupportText(item.quote)),
+          ),
+      )
+      .map((item) => `${item.quote} ${item.citation}`);
     return { additions: additions.length > 0 ? additions.join("\n\n") : null, missing };
   };
 }

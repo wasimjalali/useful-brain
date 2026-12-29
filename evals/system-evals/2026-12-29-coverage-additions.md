@@ -1,7 +1,7 @@
 # What the coverage pass adds, and which parts still go missing
 
-**One small rule passed, two ideas didn't. Free replay, no model call.** Of 1,953 recorded turns, 2 answers change: each loses a sentence it
-showed twice. No rule tested here catches the wrong additions, so #360 and #495 aren't solved. The published score stays 115 of 120.
+**No app code changes.** Free replay of 1,953 recorded turns, no model call. No rule tested catches the wrong additions. One rule stops a repeat in 2
+answers, but it can hide a second fact in a document without headings, so it isn't built. The published score stays 115 of 120.
 
 After an answer passes its checks, the coverage pass asks the model for exact quotes on parts the draft missed.
 
@@ -12,7 +12,7 @@ After an answer passes its checks, the coverage pass asks the model for exact qu
 - **#448, first bullet:** should quote salvage accept words that only stand in a section's heading, as the other checks do?
 - **For #442:** which tuning answers still lose an asked part, and where?
 
-**The gate, from the task before the replay:** a rule ships if it drops wrong or repeated additions and no right one, and no locked answer gets
+**The gate, from the task before the replay:** a rule can ship if it drops wrong or repeated additions and no right one, and no locked answer gets
 worse. The salvage change ships if no answer gets worse and at least one gets better.
 
 ## What was labelled
@@ -42,7 +42,7 @@ or a citation lost.
 | The same as the first, for every quote | 1 | 16 | 3 | 64 | 9, all bw058 |
 | Its figures are all in the answer and it has no new word of the question (the 2026-12-28 rule) | 0 | 18 | 0 | 2 | 0 |
 | Its words are anywhere in the answer | 0 | 4 | 0 | 0 | 0 |
-| **Its words are in a paragraph that cites the same section of the same document** | 0 | 2 | 0 | 0 | 0 |
+| Its words are in a paragraph that cites the same section of the same document | 0 | 2 | 0 | 0 | 0 |
 
 - **#495's rule fails.** It drops no wrong addition. On tuning it would drop "Denver and other US locations: $0.65 per mile" (b2033), a right
   answer. The locked check agrees: bw058 passes only through a line from a section called "Integration and Post-Deal". The recorded wrong
@@ -51,19 +51,28 @@ or a citation lost.
   removed this rule on 2026-12-28.
 - **Words anywhere** drops two more repeats than the last rule, both on bh001. Each is the only citation of the section it's from, so they stay.
 
-## What changed
+## The same-section rule: tried, not built
 
-The last rule. Chunks overlap, so one sentence can stand in two of them and come back under two labels. `main` compared labels, so b2019 showed "Brightwell
-answers a request within 30 days." again right under a paragraph that starts with it. Now a quote is left out when a
-paragraph already has its words and cites its section. The same words from another document or another section are still added: under two
-errors, "Impact: Critical." is two facts.
+The last rule met the gate on the recorded turns. Chunks overlap, so one sentence can stand in two of them and come back under two labels. `main` compares
+labels, so b2019 shows "Brightwell answers a request within 30 days." again right under a paragraph that starts with it. With the
+rule (`same-section-rule.patch`), 2 of 1,953 answers change, both b2019 on 2026-12-23, and each loses only that repeat.
 
-This is a small gain: 2 answers, both from 2026-12-23, and none in the newer runs.
+**Why it isn't built:** both reviews of #523 found a case the recorded turns don't have. Text under no heading is filed as one section, "Body", so
+there "same section" means anywhere in the document. 12 corpus documents are like that, the travel policy and the employee handbook among them.
+One reviewer's example is a file with two plain-text headings, "E1 Broker handshake error" and "E2 Queue storage error", each over the line
+"Impact: Critical. Sync stops for every customer." Asked for both, the draft cites E1's line and the coverage pass returns E2's. `main` adds it. The rule drops it, and nothing says a
+part is missing.
+
+A stricter version, which drops a quote only when it lies in the text two chunks share, keeps E2 and gives the same 2 changes (run by a reviewer). It's more
+code than 2 answers in 1,953 are worth.
+
+**So #360 and #495 close without a rule.** On today's code no addition is from a wrong process and one wrong one is shown, and no rule
+here catches it without losing right answers. #360 can be reopened if it's seen again. #495's fault has no recorded case, and the rule it proposes breaks right answers.
 
 ## Headings in quote salvage: no change
 
 With headings accepted (`heading-salvage.patch`), 0 of 1,953 answers change. Salvage run on every draft, needed or not, gives the same text
-too. Nothing gets better, so the code stays as it is. **Recommendation:** close that bullet of #448. A heading alone states no fact, which is why salvage leaves it out.
+too. Nothing gets better, so the code stays as it is. That answers the first bullet of #448. A heading alone states no fact, which is why salvage leaves it out.
 
 ## Which parts still go missing (for #442)
 
@@ -100,9 +109,10 @@ the second document. The first tuning set has no written facts, so its multi-par
 D=evals/results/2026-12-29-coverage-additions
 git worktree add --detach verify/before 9df83be0
 git worktree add --detach verify/heading 9df83be0 && git -C verify/heading apply "$PWD/$D/heading-salvage.patch"
-npx jiti $D/replay.ts verify/before verify/main.jsonl       # also: verify/heading verify/heading.jsonl, and . verify/after.jsonl
+git worktree add --detach verify/section 9df83be0 && git -C verify/section apply "$PWD/$D/same-section-rule.patch"
+npx jiti $D/replay.ts verify/before verify/main.jsonl       # the same for verify/heading and verify/section
 python3 $D/make-labels.py verify/main.jsonl                 # labels.json
 npx jiti $D/check-rules.ts verify/main.jsonl                # rules.txt
 npx jiti $D/lost-parts.ts verify/main.jsonl verify/heading  # lost-parts.txt
-python3 $D/compare.py verify/main.jsonl verify/after.jsonl  # changes-same-section.txt, and changes-heading-salvage.txt
+python3 $D/compare.py verify/main.jsonl verify/section.jsonl  # changes-same-section.txt, and verify/heading.jsonl for changes-heading-salvage.txt
 ```
