@@ -119,7 +119,8 @@ export async function pendingTurnProgress(
  * the caller does not own (same answer for both). A message the caller owns
  * that has not failed is a 400. The question is the saved user message; the
  * conversation is the original one. `repeatOfUserMessageId` is set when the
- * failed turn was itself a question asked again.
+ * failed turn was itself a question asked again. `scopeDocumentId` is the
+ * document the question was asked about; the caller checks it can still be read.
  */
 export async function resolveTurnRetry(
   env: ChatRouteEnv,
@@ -127,7 +128,13 @@ export async function resolveTurnRetry(
   retryOfMessageId: unknown,
   /** The retry's own request id: its replay is not a duplicate of itself. */
   requestId?: unknown,
-): Promise<{ question: string; conversationId: string; userMessageId: string; repeatOfUserMessageId?: string }> {
+): Promise<{
+  question: string;
+  conversationId: string;
+  userMessageId: string;
+  repeatOfUserMessageId?: string;
+  scopeDocumentId?: string;
+}> {
   if (typeof retryOfMessageId !== "string") {
     throw new WorkerValidationError();
   }
@@ -135,6 +142,7 @@ export async function resolveTurnRetry(
   const row = await operations(env)
     .prepare(
       `SELECT a.status, a.conversation_id, a.parent_user_message_id, u.content, u.parent_user_message_id AS repeat_of,
+              u.scope_document_id,
               EXISTS (
                 SELECT 1 FROM messages n
                 WHERE n.parent_user_message_id = a.parent_user_message_id AND n.role = 'assistant'
@@ -156,6 +164,7 @@ export async function resolveTurnRetry(
       parent_user_message_id: string | null;
       content: string | null;
       repeat_of: string | null;
+      scope_document_id: string | null;
       superseded: number;
     }>();
   if (!row) {
@@ -170,6 +179,7 @@ export async function resolveTurnRetry(
     conversationId: row.conversation_id,
     userMessageId: row.parent_user_message_id,
     repeatOfUserMessageId: row.repeat_of ?? undefined,
+    scopeDocumentId: row.scope_document_id ?? undefined,
   };
 }
 
@@ -177,14 +187,15 @@ export async function resolveTurnRetry(
  * Resolves POST /turns { repeatOfMessageId, conversationId }: an answered question asked again at the end of its chat.
  * 404 for a message that isn't an assistant message of this conversation and this person (same answer for all), 400
  * for one that isn't completed. The question is the saved one. `repeatOfUserMessageId` is the user message whose place
- * in the chat the question is read in: the first one, when the named turn was itself asked again.
+ * in the chat the question is read in: the first one, when the named turn was itself asked again. `scopeDocumentId` is
+ * the document the question was asked about; the caller checks it can still be read.
  */
 export async function resolveTurnRepeat(
   env: ChatRouteEnv,
   principal: DirectoryRecord,
   repeatOfMessageId: unknown,
   conversationIdInput: unknown,
-): Promise<{ question: string; conversationId: string; repeatOfUserMessageId: string }> {
+): Promise<{ question: string; conversationId: string; repeatOfUserMessageId: string; scopeDocumentId?: string }> {
   if (typeof repeatOfMessageId !== "string" || typeof conversationIdInput !== "string") {
     throw new WorkerValidationError();
   }
@@ -192,7 +203,7 @@ export async function resolveTurnRepeat(
   const conversationId = parseBoundedId(conversationIdInput, "conversation id");
   const row = await operations(env)
     .prepare(
-      `SELECT a.status, u.content, COALESCE(u.parent_user_message_id, u.id) AS repeat_of
+      `SELECT a.status, u.content, COALESCE(u.parent_user_message_id, u.id) AS repeat_of, u.scope_document_id
        FROM messages a
        JOIN conversations c ON c.id = a.conversation_id AND c.owner_principal_id = ?
        JOIN messages u
@@ -200,14 +211,19 @@ export async function resolveTurnRepeat(
        WHERE a.id = ? AND a.conversation_id = ? AND a.role = 'assistant'`,
     )
     .bind(principal.id, messageId, conversationId)
-    .first<{ status: string; content: string; repeat_of: string }>();
+    .first<{ status: string; content: string; repeat_of: string; scope_document_id: string | null }>();
   if (!row) {
     throw new WorkerNotFoundError();
   }
   if (row.status !== "completed") {
     throw new WorkerValidationError();
   }
-  return { question: row.content, conversationId, repeatOfUserMessageId: row.repeat_of };
+  return {
+    question: row.content,
+    conversationId,
+    repeatOfUserMessageId: row.repeat_of,
+    scopeDocumentId: row.scope_document_id ?? undefined,
+  };
 }
 
 type ChatRouteContext = {

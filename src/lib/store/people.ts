@@ -308,7 +308,17 @@ function refused(reason: PeopleChangeReason | "stale"): PeopleChangeOutcome {
   return { status: "refused", reason };
 }
 
-/** Makes someone an admin or a member. Never yourself, never the last enabled admin. Admin adds no read rights. */
+/** Closes the open invites a person sent, the way a revoke does: the row goes and the email is free again. Accepted ones stay. */
+function closeSentInvites(db: OperationsDatabase, personId: string, when: SqlCondition) {
+  return db
+    .prepare(`DELETE FROM invites WHERE created_by = ? AND accepted_at IS NULL AND ${when.sql}`)
+    .bind(personId, ...when.params);
+}
+
+/**
+ * Makes someone an admin or a member. Never yourself, never the last enabled admin. Admin adds no read rights.
+ * Making them a member also closes the open invites they sent.
+ */
 export async function setPersonRole(
   db: OperationsDatabase,
   input: { personId: string; role: "admin" | "member" },
@@ -341,15 +351,20 @@ export async function setPersonRole(
     guard,
     context.now,
   );
-  const write =
+  const writes =
     role === "admin"
-      ? db
-          .prepare(`INSERT INTO roles (principal_id, role) SELECT ?, '${ADMIN_ROLE}' WHERE ${audit.ifAudited.sql}`)
-          .bind(personId, ...audit.ifAudited.params)
-      : db
-          .prepare(`DELETE FROM roles WHERE principal_id = ? AND role = '${ADMIN_ROLE}' AND ${audit.ifAudited.sql}`)
-          .bind(personId, ...audit.ifAudited.params);
-  if (audited(await db.batch([audit.statement, write]))) {
+      ? [
+          db
+            .prepare(`INSERT INTO roles (principal_id, role) SELECT ?, '${ADMIN_ROLE}' WHERE ${audit.ifAudited.sql}`)
+            .bind(personId, ...audit.ifAudited.params),
+        ]
+      : [
+          db
+            .prepare(`DELETE FROM roles WHERE principal_id = ? AND role = '${ADMIN_ROLE}' AND ${audit.ifAudited.sql}`)
+            .bind(personId, ...audit.ifAudited.params),
+          closeSentInvites(db, personId, audit.ifAudited),
+        ];
+  if (audited(await db.batch([audit.statement, ...writes]))) {
     return { status: "changed" };
   }
   const state = await personState(db, personId, actorId);
@@ -431,8 +446,8 @@ export async function setPersonAccess(
 }
 
 /**
- * Removes a person: they can't sign in, and their sessions and connected apps end now. Their grants, chats
- * and activity stay, so re-enabling restores them as they were. Never yourself, never
+ * Removes a person: they can't sign in, and their sessions, connected apps and open invites they sent end now.
+ * Their grants, chats and activity stay, so re-enabling restores them as they were. Never yourself, never
  * the last enabled admin.
  */
 export async function removePerson(
@@ -474,6 +489,7 @@ export async function removePerson(
       .prepare(`UPDATE auth_users SET disabled_at = ?, disabled_by = ?, updated_at = ? WHERE id = ? AND ${ok.sql}`)
       .bind(now, actorId, now, personId, ...ok.params),
     db.prepare(`DELETE FROM auth_sessions WHERE user_id = ? AND ${ok.sql}`).bind(personId, ...ok.params),
+    closeSentInvites(db, personId, ok),
   ]);
   if (audited(results)) {
     return { status: "changed" };

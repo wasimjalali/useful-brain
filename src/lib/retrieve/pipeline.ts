@@ -12,7 +12,7 @@ import type { FakeEmbeddingProvider } from "./fake-embed";
 import { detectConflicts, expandParent } from "./parent-off";
 import { applyRelevanceFloor, rerankWithHeading, type Reranker } from "./rerank";
 import type { MemoryChunkStore } from "./memory-store";
-import { MAX_CANDIDATE_LIMIT, MAX_QUERY_LENGTH, MAX_TOP_K, type SearchHit, type SearchResponse, type ScoredChunk } from "./types";
+import { MAX_CANDIDATE_LIMIT, MAX_QUERY_LENGTH, MAX_TOP_K, type OnSearchStage, type SearchHit, type SearchResponse, type ScoredChunk } from "./types";
 
 export type KnowledgePipelineOptions = {
   store: MemoryChunkStore;
@@ -43,6 +43,8 @@ export class KnowledgePipeline {
     topK?: number;
     candidateLimit?: number;
     signal?: AbortSignal;
+    /** Reported by the Cloudflare pipeline only: this one waits on no service. */
+    onStage?: OnSearchStage;
   }): Promise<SearchResponse> {
     input.signal?.throwIfAborted();
     const topK = Math.max(1, Math.min(input.topK ?? 8, MAX_TOP_K));

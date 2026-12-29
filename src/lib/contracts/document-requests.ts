@@ -24,6 +24,8 @@ export type OwnRequest = {
    * chat. Null for a first question, a Library request and a deleted chat.
    */
   followUpIn: string | null;
+  /** The answer it was made from, for asking again in `followUpIn`. Null for a Library request and a deleted chat. */
+  messageId: string | null;
 };
 
 /** GET /document-requests: the caller's own requests only, the latest news first. */

@@ -21,7 +21,7 @@ import { EmptyState } from "./answer/empty-state";
 import { StatusLine } from "./answer/status-line";
 import { UserBubble } from "./answer/user-bubble";
 import { ChatComposer } from "./chat-composer";
-import { readDraft, writeDraft } from "./drafts";
+import { draftRepeatOf, readDraft, writeDraft } from "./drafts";
 import { LiveAnswer } from "./late-parts";
 import type { LiveTurn } from "./live-turn";
 import { withoutControls } from "./question-text";
@@ -49,7 +49,8 @@ type ChatWorkspaceProps = {
   suggestions: SuggestionView[];
   /** How many documents the asker can read, named in a new chat. Left out when it isn't known. */
   documents?: number;
-  onSubmit: (value: string) => void;
+  /** `repeatOf` is the answer whose question this asks again, unchanged. */
+  onSubmit: (value: string, repeatOf?: string) => void;
   onStop?: () => void;
   pendingQuestion: string | null;
   /** The running turn's live steps, or null before the server takes the send. */
@@ -120,12 +121,12 @@ export function ChatWorkspace({
     fieldRef.current?.focus({ preventScroll: true });
   }, [blank]);
 
-  function send(value = question) {
-    const next = withoutControls(value).trim();
+  function send() {
+    const next = withoutControls(question).trim();
     if (!next || !ready || pendingQuestion) {
       return;
     }
-    onSubmit(next);
+    onSubmit(next, draftKey ? draftRepeatOf(draftKey, question) : undefined);
     setQuestion("");
     setSends((n) => n + 1);
     setFocusRequest((n) => n + 1);
@@ -142,7 +143,7 @@ export function ChatWorkspace({
       disabled={!ready}
       fieldRef={fieldRef}
       onChange={setQuestion}
-      onSend={() => send()}
+      onSend={send}
       onStop={onStop}
       pending={pendingQuestion !== null}
       placeholder={placeholder}

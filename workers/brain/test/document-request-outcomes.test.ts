@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ConversationView } from "../../../src/lib/contracts/chat";
 import type { OwnRequestsResponse } from "../../../src/lib/contracts/document-requests";
@@ -73,10 +73,9 @@ async function refuse(owner: PersonaId, question: string, at = Date.now() - 1000
   return id;
 }
 
-/** The smallest wait that puts the next server time after `at`: outcomes and refusals are ordered by the clock. */
-async function after(at: number): Promise<void> {
-  while (Date.now() <= at) await new Promise((done) => setTimeout(done, 1));
-}
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("open requests", () => {
   it("lists chat and Library requests however old, one group per question, each in its own words", async () => {
@@ -139,6 +138,16 @@ describe("open requests", () => {
     expect((await own(priya))[0].followUpIn).toBeNull();
     expect((await call(`/conversations/conv-${first}`, maya, { method: "DELETE" })).status).toBe(200);
     expect((await own(maya))[0].followUpIn).toBeNull();
+  });
+
+  it("names the answer each request was made from, to its asker, until the chat is deleted", async () => {
+    const id = await refuse("member-maya", "And for Dublin?");
+    await askFrom(maya, id);
+    expect((await own(maya))[0].messageId).toBe(id);
+    await askLibrary(priya, "And for Dublin?");
+    expect((await own(priya))[0].messageId).toBeNull();
+    expect((await call(`/conversations/conv-${id}`, maya, { method: "DELETE" })).status).toBe(200);
+    expect((await own(maya))[0].messageId).toBeNull();
   });
 
   it("shows what the original was asked after when a question was asked again later in the chat", async () => {
@@ -229,16 +238,20 @@ describe("resolving", () => {
 
 describe("the asker's side", () => {
   it("shows the dot until the outcome was on screen, to that person only, and keeps one that came later", async () => {
+    // Outcomes are ordered by the clock, so each one gets its own millisecond.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const tick = () => vi.setSystemTime(Date.now() + 1);
     await askLibrary(maya, "First");
     await askLibrary(maya, "Second");
     await askLibrary(priya, "First");
     expect(await unseenAt(maya)).toBeNull();
     const { groups } = await open();
+    tick();
     await resolve(groups.find((group) => group.wordings[0] === "First")!.ids);
     const shown = (await own(maya))[0];
     expect(await unseenAt(maya)).toBe(shown.resolvedAt);
 
-    await after(shown.resolvedAt!);
+    tick();
     await resolve(groups.find((group) => group.wordings[0] === "Second")!.ids);
     await json("/document-requests/seen", maya, { through: shown.resolvedAt });
     expect((await own(maya)).map((request) => [request.question, request.unseen])).toEqual([["Second", true], ["First", false]]);

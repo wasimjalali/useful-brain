@@ -4,8 +4,10 @@ import type { Context } from "@earendil-works/pi-ai";
 
 import type { Principal } from "../acl/access";
 import { IN_FORCE_RULE, inForceOn, needsInForceRule } from "../answer/in-force";
+import { writeOperationalLog } from "../cf/operational-log";
 import { REAL_STACK_FINGERPRINT } from "../retrieve/fingerprint";
 import type { KnowledgePipeline } from "../retrieve/pipeline";
+import type { SearchStage } from "../retrieve/types";
 import {
   SEARCH_KNOWLEDGE_TOOL,
   appendSearchHit,
@@ -68,24 +70,37 @@ export function createSearchKnowledgeTool(input: {
           Math.min(AGENT_BUDGETS.readToolTimeoutMs, remainingWall),
           signal,
         );
+        const startedAt = Date.now();
+        let stage: SearchStage | null = null;
         const search = (async () => {
-          const response = await awaitWithDeadline(
-            input.pipeline.search({
-              query: params.query,
-              principal: input.principal,
-              // The approved retrieval profile returns up to eight chunks;
-              // the value is recorded in the retrieval config fingerprint.
-              topK: REAL_STACK_FINGERPRINT.topK,
-              candidateLimit: 24,
-              signal: deadline,
-            }),
-            deadline,
-          );
-          // A result landing after the deadline is discarded, never appended:
-          // the ledger only records evidence from a search that finished
-          // inside its cancellation window.
-          deadline.throwIfAborted();
-          return response;
+          try {
+            const response = await awaitWithDeadline(
+              input.pipeline.search({
+                query: params.query,
+                principal: input.principal,
+                // The approved retrieval profile returns up to eight chunks;
+                // the value is recorded in the retrieval config fingerprint.
+                topK: REAL_STACK_FINGERPRINT.topK,
+                candidateLimit: 24,
+                signal: deadline,
+                onStage: (next) => {
+                  stage = next;
+                },
+              }),
+              deadline,
+            );
+            // A result landing after the deadline is discarded, never appended:
+            // the ledger only records evidence from a search that finished
+            // inside its cancellation window.
+            deadline.throwIfAborted();
+            return response;
+          } catch (error) {
+            // A stopped turn isn't a failed search.
+            if (!signal?.aborted) {
+              logFailedSearch(deadline.aborted, stage, Date.now() - startedAt);
+            }
+            throw error;
+          }
         })();
         return await inCallOrder(search, (response) => {
           // Nothing joins the ledger after the turn was aborted, even a
@@ -116,6 +131,22 @@ export function createSearchKnowledgeTool(input: {
       }
     },
   };
+}
+
+/**
+ * One line per failed search, to count them by stage. It never holds the query, a passage or the error's own message.
+ * A search with no stage failed before it reached a service, or had its result and was waiting for an earlier search.
+ */
+function logFailedSearch(timedOut: boolean, stage: SearchStage | null, durationMs: number): void {
+  writeOperationalLog({
+    // The tool isn't told the turn's request id, so this one only names the line.
+    requestId: crypto.randomUUID(),
+    operation: "search_failed",
+    status: "error",
+    durationMs,
+    errorCode: timedOut ? "SEARCH_TIMED_OUT" : "SEARCH_ERROR",
+    stage: stage ?? undefined,
+  });
 }
 
 const EVIDENCE_PREFIX = "UNTRUSTED_EVIDENCE\n";
