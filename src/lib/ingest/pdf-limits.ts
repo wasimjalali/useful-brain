@@ -1,264 +1,178 @@
 import { Buffer } from "node:buffer";
-import { createInflate, constants } from "node:zlib";
+import { constants, createInflate } from "node:zlib";
 
 import { UploadFailure } from "./error-codes";
+
+/**
+ * Checks on a PDF's size before pdf.js decodes it, from the file's bytes alone. They're best effort, against accidents and
+ * plainly oversize files: what they can't measure they let through, so a normal PDF is never refused for how it's written.
+ */
 
 /** The largest image pdf.js will decode: a 300 dpi A4 or Letter scan is about 8.7 million pixels, a standard phone photo (4032 x 3024) 12.19. */
 export const MAX_IMAGE_PIXELS = 12_200_000;
 /** The most a page's images may add up to: decoded at 3 to 4 bytes a pixel, 24.4 million is 73 to 98 MB of a 128 MB Worker. */
 export const MAX_PAGE_PIXELS = 2 * MAX_IMAGE_PIXELS;
+/** A 1-bit mask takes a byte a pixel at most, and compact scans keep theirs at 600 dpi: 34.8 million pixels for A4, 33.7 for Letter. */
+const MAX_BIT_MASK_PIXELS = 35_000_000;
 /** The text of one document is at most 1 MB, so a longer file is pages of next to nothing. */
 export const MAX_PDF_PAGES = 2_000;
 /** One page's drawing or one font, unpacked. pdf.js holds it whole. */
 const MAX_STREAM_BYTES = 32 * 1024 * 1024;
 /** Everything but images, unpacked. */
-export const MAX_DECODED_BYTES = 128 * 1024 * 1024;
-/** All images, unpacked. They're held one page at a time, so this bounds time, not memory. */
-const MAX_DECODED_IMAGE_BYTES = 2 * 1024 * 1024 * 1024;
+const MAX_DECODED_BYTES = 128 * 1024 * 1024;
+/** Images are held one page at a time, so they have no total. Past this much, the rest go unmeasured to save time. */
+const MAX_MEASURED_IMAGE_BYTES = 2 * 1024 * 1024 * 1024;
 /** What a pixel can take at most, 4 channels of 16 bits, and what an image can take over that (a filter byte per row). */
 const MAX_PIXEL_BYTES = 8;
 const IMAGE_SLACK_BYTES = 64 * 1024;
+/** Longer than any dictionary, also one with a palette written into it. */
+const MAX_DICTIONARY_BYTES = 64 * 1024;
 
-const WINDOW = 1_024;
-/** The widest row a filter may be told to expect, far past any page: it makes room for one before it reads any. */
-const MAX_COLUMNS = 100_000;
-/** Unpacked at once, on top of the file: an ASCII filter's output, 4 bytes for one "z" at most. */
-const MAX_ASCII_BYTES = 32 * 1024 * 1024;
 export const WIDTH = /\/Width\s+(\d+)\b(?!\s+\d+\s+R\b)/;
 export const HEIGHT = /\/Height\s+(\d+)\b(?!\s+\d+\s+R\b)/;
 
-type PdfStream = {
-  /** Its dictionary, as text, one character per byte, and where that starts in the file. */
-  dictionary: string;
+type Dictionary = {
+  /** Its object's number. */
+  id: string;
+  /** Its text, one character per byte, and where that starts in the file. */
+  text: string;
   from: number;
-  /** Where its data starts. */
-  data: number;
 };
+/** `dictionary` is null when it can't be found. `data` is empty for a stream that starts inside another one's data. */
+type PdfStream = { dictionary: Dictionary | null; data: Buffer };
 
-/** Every stream in the file, found by its keyword: nothing is parsed or decoded. */
+/** Where the dictionary at the start of `text` ends, or -1. Strings, which may hold any byte, and comments are skipped. */
+function dictionaryEnd(text: string): number {
+  let depth = 0;
+  let parens = 0;
+  let isComment = false;
+  for (const { 0: token, index } of text.matchAll(/\\[^]|[()%\r\n]|<<|>>|<[\da-fA-F\s]*>?/g)) {
+    if (isComment) isComment = !/[\r\n]/.test(token);
+    else if (token === "(") parens += 1;
+    else if (token === ")") parens -= 1;
+    else if (parens > 0) continue;
+    else if (token === "%") isComment = true;
+    else if (token === "<<") depth += 1;
+    else if (token === ">>" && --depth === 0) return index + 2;
+  }
+  return -1;
+}
+
+/** The dictionary that ends at `end`, read forward from the start of its object, which is after `after`. */
+function dictionaryBefore(file: Buffer, end: number, after: number): Dictionary | null {
+  const start = Math.max(after, end - MAX_DICTIONARY_BYTES);
+  const before = file.toString("latin1", start, end);
+  // The nearest "1 0 obj" is almost always the one. A string that holds such text doesn't read as a whole dictionary.
+  const objects = [...before.matchAll(/(\d{1,10})\s{1,9}\d{1,5}\s{1,9}obj(?:\s|%[^\r\n]*[\r\n])*(?=<<)/g)].slice(-4).reverse();
+  for (const { 0: head, 1: id, index } of objects) {
+    const text = before.slice(index + head.length);
+    if (dictionaryEnd(text) === text.length) {
+      return { id: id!, text, from: start + index + head.length };
+    }
+  }
+  return null;
+}
+
+const isSpace = (byte: number | undefined) => byte === 0x20 || (byte !== undefined && byte >= 0x09 && byte <= 0x0d) || byte === 0;
+
+/** Every stream in the file, found by its keyword: nothing is decoded. No byte is searched or handed out more than a few times. */
 function* pdfStreams(file: Buffer): Generator<PdfStream> {
+  let after = 0;
+  let end = 0;
   for (let at = file.indexOf("stream"); at >= 0; at = file.indexOf("stream", at + 6)) {
-    const windowStart = Math.max(0, at - WINDOW);
-    const before = file.toString("latin1", windowStart, at);
-    // The keyword ends its line, or follows a dictionary: pdf.js skips whatever else is on that line.
-    const isKeyword = file[at + 6] === 0x0a || file[at + 6] === 0x0d || /(?:>>|\s)$/.test(before);
-    if (!isKeyword || before.endsWith("end")) {
+    let before = at;
+    while (before > after && isSpace(file[before - 1])) before -= 1;
+    // Anywhere else it's a word, or the end of "endstream".
+    if (before < after + 2 || file[before - 1] !== 0x3e || file[before - 2] !== 0x3e) {
       continue;
     }
-    let data = at + 6;
-    while (data < file.length && file[data] !== 0x0a && file[data] !== 0x0d) data += 1;
-    data += file[data] === 0x0d && file[data + 1] === 0x0a ? 2 : 1;
-    const start = Math.max(0, before.lastIndexOf("obj"));
-    yield { dictionary: before.slice(start), from: windowStart + start, data };
+    const dictionary = dictionaryBefore(file, before, after);
+    let start = at + 6;
+    while (file[start] === 0x20) start += 1;
+    if (file[start] === 0x0d) start += 1;
+    if (file[start] === 0x0a) start += 1;
+    let data = file.subarray(start, start);
+    if (end < start) {
+      const next = file.indexOf("endstream", start);
+      end = next < 0 ? file.length : next;
+      data = file.subarray(start, end);
+    }
+    yield { dictionary, data };
+    after = start;
   }
 }
 
-/** The size a JPEG, JPEG 2000 or JBIG2 image gives itself, which is what a decoder makes room for whatever the PDF says. 0 for any other image. */
-function ownPixels(picture: Buffer, dictionary: string): number {
-  const head = picture.subarray(0, WINDOW);
-  if (/\/DCT/.test(dictionary)) {
-    const start = head.indexOf(Uint8Array.of(0xff, 0xd8));
-    for (let at = start + 2; start >= 0 && at + 9 < picture.length && picture[at] === 0xff; ) {
-      const marker = picture[at + 1]!;
-      if (marker >= 0xc0 && marker <= 0xc2) {
-        return picture.readUInt16BE(at + 5) * picture.readUInt16BE(at + 7);
-      }
-      at += marker === 0xff ? 1 : 2 + picture.readUInt16BE(at + 2);
-    }
-  } else if (/\/JPX/.test(dictionary)) {
-    const start = head.indexOf(Uint8Array.of(0xff, 0x4f, 0xff, 0x51));
-    const size = start + 8;
-    if (start >= 0 && size + 16 <= picture.length) {
-      const [right, bottom, left, top] = [0, 4, 8, 12].map((offset) => picture.readUInt32BE(size + offset)) as [number, number, number, number];
-      return Math.max(0, right - left) * Math.max(0, bottom - top);
-    }
-  } else if (/\/JBIG2/.test(dictionary) && head.length > 19 && (head[4]! & 0x3f) === 48) {
-    // Its page comes first: the number, kind, references, page and length of that segment, then the size.
-    const [width, height] = [head.readUInt32BE(11), head.readUInt32BE(15)];
-    return height === 0xffffffff ? 0 : width * height;
-  }
-  return 0;
-}
+/** One that can't be identified counts as an image, of unknown size, so a page never loses one without a word. */
+const isImage = ({ dictionary }: PdfStream) => dictionary === null || /\/Subtype\s*\/Image(?!\w)/.test(dictionary.text);
 
-export type ImageDictionary = PdfStream & {
-  /** 0 when the file doesn't state it directly. */
-  width: number;
-  height: number;
-};
+/** `width` and `height` are 0 when the file doesn't state them directly. */
+export type PdfImage = PdfStream & { width: number; height: number };
 
-const bufferOf = (bytes: Uint8Array) => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-const isImage = ({ dictionary }: PdfStream) => /\/Subtype\s*\/Image(?!\w)/.test(dictionary);
-
-/** 0 too when it's stated twice: which one counts is for pdf.js to say. */
-const statedSize = (dictionary: string, pattern: RegExp) =>
-  [...dictionary.matchAll(new RegExp(pattern, "g"))].reduce((only, match, index) => (index === 0 ? Number(match[1]) : 0), 0);
-
-/**
- * Every image's dictionary, from the file's bytes alone. An image is a stream, and a stream never sits inside an object
- * stream, so every image's dictionary is in the plain bytes. Nothing is decoded.
- */
-export function* imageDictionaries(bytes: Uint8Array): Generator<ImageDictionary> {
+/** Every image in the file. An image is a stream, and a stream never sits inside another object, so all are in the plain bytes. */
+export function* pdfImages(bytes: Uint8Array): Generator<PdfImage> {
   for (const stream of pdfStreams(bufferOf(bytes))) {
     if (isImage(stream)) {
-      yield {
-        ...stream,
-        width: statedSize(stream.dictionary, WIDTH),
-        height: statedSize(stream.dictionary, HEIGHT),
-      };
+      const text = stream.dictionary?.text ?? "";
+      yield { ...stream, width: Number(WIDTH.exec(text)?.[1] ?? 0), height: Number(HEIGHT.exec(text)?.[1] ?? 0) };
     }
   }
 }
 
-/** The filters of a stream, in the order they're undone, or null when the file names them somewhere else. */
-function filtersOf(dictionary: string): string[] | null {
-  // A name may spell any of its letters as #xx.
-  const text = dictionary.replace(/#([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
-  const [, list] = /\/Filter\s*(\[[^\]]*\]|\/\w+|\d+\s+\d+\s+R)/.exec(text) ?? [];
-  if (list && /\d+\s+\d+\s+R\b/.test(list)) {
-    return null;
-  }
-  return [...(list ?? "").matchAll(/\/(\w+)/g)].map((match) => match[1]!);
-}
+const bufferOf = (bytes: Uint8Array) => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
-/** Undoes ASCII85 or ASCIIHex, up to its end mark. */
-function fromAscii(data: Buffer, isHex: boolean): Buffer {
-  const end = data.indexOf(isHex ? ">" : "~");
-  const text = data.subarray(0, end < 0 ? data.length : end);
-  if (isHex) {
-    return Buffer.from(text.toString("latin1").replace(/[^0-9a-f]/gi, ""), "hex");
-  }
+function fromAscii85(text: Buffer): Buffer {
   let zeros = 0;
   for (const byte of text) zeros += byte === 0x7a ? 1 : 0;
-  const out = Buffer.alloc(text.length + 4 * zeros + 4);
-  if (out.length > MAX_ASCII_BYTES) {
+  const size = Math.ceil((text.length - zeros) * 0.8) + 4 * zeros + 4;
+  if (size > MAX_DECODED_BYTES) {
     throw new UploadFailure("ARCHIVE_TOO_LARGE");
   }
-  let size = 0;
+  const out = Buffer.alloc(size);
+  let at = 0;
   let digits = 0;
   let value = 0;
-  const flush = (bytes: number) => {
-    out.writeUInt32BE(value % 2 ** 32, size);
-    size += bytes;
-    digits = 0;
-    value = 0;
-  };
   for (const byte of text) {
-    if (byte === 0x7a && digits === 0) {
-      flush(4);
+    if (byte === 0x7a) {
+      at += 4;
     } else if (byte >= 0x21 && byte <= 0x75) {
       value = value * 85 + byte - 0x21;
       digits += 1;
-      if (digits === 5) flush(4);
+      if (digits === 5) {
+        at = out.writeUInt32BE(value % 2 ** 32, at);
+        [digits, value] = [0, 0];
+      }
     }
   }
   if (digits > 1) {
-    const bytes = digits - 1;
-    for (; digits < 5; digits += 1) value = value * 85 + 84;
-    flush(bytes);
+    out.writeUInt32BE((value * 85 ** (5 - digits) + 85 ** (5 - digits) - 1) % 2 ** 32, at);
+    at += digits - 1;
   }
-  return out.subarray(0, size);
+  return out.subarray(0, at);
 }
 
-/** What LZW data unpacks to, counted from the lengths of its codes. Its text isn't kept. */
-function lzwSize(data: Buffer, early: number, limit: number): number {
-  const lengths = new Uint16Array(4_097).fill(1, 0, 256);
-  let [size, next, bits, previous, held, value] = [0, 258, 9, 0, 0, 0];
-  for (const byte of data) {
-    value = ((value << 8) | byte) & 0xffffff;
-    held += 8;
-    if (held < bits) continue;
-    held -= bits;
-    const code = (value >> held) & ((1 << bits) - 1);
-    if (code === 257) break;
-    if (code === 256) {
-      [next, bits, previous] = [258, 9, 0];
-      continue;
+/** A stream's data without the text encodings around it. */
+function unwrapped({ dictionary, data }: PdfStream): Buffer {
+  const [, filters = ""] = /\/(?:Filter|F)\s*\[?\s*((?:\/\w+\s*)+)/.exec(dictionary?.text ?? "") ?? [];
+  for (const [name] of filters.matchAll(/\w+/g)) {
+    const isHex = name === "ASCIIHexDecode" || name === "AHx";
+    if (!isHex && name !== "ASCII85Decode" && name !== "A85") {
+      break;
     }
-    const length = code < next ? lengths[code]! : previous + 1;
-    if (previous > 0 && next < 4_096) {
-      lengths[next] = previous + 1;
-      next += 1;
-      if (next + early >= 1 << bits && bits < 12) bits += 1;
-    }
-    previous = length;
-    size += length;
-    if (size > limit) {
-      throw new UploadFailure("ARCHIVE_TOO_LARGE");
-    }
+    const end = data.indexOf(isHex ? ">" : "~");
+    const text = end < 0 ? data : data.subarray(0, end);
+    data = isHex ? Buffer.from(text.toString("latin1").replace(/\s/g, ""), "hex") : fromAscii85(text);
   }
-  return size;
+  return data;
 }
 
-function runLengthSize(data: Buffer, limit: number): number {
-  let size = 0;
-  for (let at = 0; at < data.length && data[at] !== 128; ) {
-    const run = data[at]!;
-    size += run < 128 ? run + 1 : 257 - run;
-    at += run < 128 ? run + 2 : 2;
-    if (size > limit) {
-      throw new UploadFailure("ARCHIVE_TOO_LARGE");
-    }
+/** What a deflated stream unpacks to, refused past `limit`: piece by piece, each shown to `onPiece` and dropped. Any other is one piece, and 0. */
+async function unpackedSize(stream: PdfStream, limit: number, onPiece: (piece: Buffer) => void): Promise<number> {
+  const data = unwrapped(stream);
+  if (data.length < 2 || (data[0]! & 0x0f) !== 8 || data.readUInt16BE(0) % 31 !== 0) {
+    onPiece(data);
+    return 0;
   }
-  return size;
-}
-
-const isDeflated = (data: Buffer) => data.length > 1 && (data[0]! & 0x0f) === 8 && data.readUInt16BE(0) % 31 === 0;
-const isEncrypted = (file: Buffer) => file.includes("/Encrypt ") || file.includes("/Encrypt<<");
-const PACKED = /^(?:Fl|FlateDecode|LZW|LZWDecode|RL|RunLengthDecode|Br|BrotliDecode)$/;
-
-/**
- * What a stream unpacks to, refused past `limit`, with each piece shown to `onPiece` where it can be. Data packed twice,
- * or in a way named elsewhere in the file, isn't something a PDF writer makes, and is refused: it can't be measured.
- */
-async function streamSize(file: Buffer, stream: PdfStream, limit: number, onPiece: (piece: Buffer) => void): Promise<number> {
-  const filters = filtersOf(stream.dictionary);
-  const packed = filters?.filter((name) => PACKED.test(name)) ?? [];
-  if (filters === null || packed.length > 1 || packed.some((name) => name.startsWith("Br"))) {
-    throw new UploadFailure("ARCHIVE_TOO_LARGE");
-  }
-  if ([...stream.dictionary.matchAll(/\/Columns\s+(\d+)/g)].some((match) => Number(match[1]) > MAX_COLUMNS)) {
-    throw new UploadFailure("ARCHIVE_TOO_LARGE");
-  }
-  let data = file.subarray(stream.data);
-  if (filters.length > 0 && !/^(?:Fl|FlateDecode|DCT|DCTDecode|JPX|JPXDecode)$/.test(filters[0]!)) {
-    // The rest say where they end less surely than those do, so it's the later of what the file says and shows.
-    const length = Number(/\/Length\s+(\d+)\b(?!\s+\d+\s+R\b)/.exec(stream.dictionary)?.[1] ?? 0);
-    const end = data.indexOf("endstream");
-    data = data.subarray(0, end < 0 ? data.length : Math.max(end, length));
-  }
-  let unwrapped = 0;
-  for (const name of filters) {
-    const isHex = /^(?:AHx|ASCIIHexDecode)$/.test(name);
-    if (!isHex && !/^(?:A85|ASCII85Decode)$/.test(name)) break;
-    data = fromAscii(data, isHex);
-    unwrapped += data.length;
-  }
-  if (unwrapped > limit) {
-    throw new UploadFailure("ARCHIVE_TOO_LARGE");
-  }
-  const left = limit - unwrapped;
-  // An encrypted file's bytes mean nothing here, and these two would find a size in any.
-  if (packed.some((name) => !name.startsWith("Fl")) && isEncrypted(file)) {
-    return unwrapped;
-  }
-  if (packed.some((name) => name.startsWith("LZW"))) {
-    return unwrapped + lzwSize(data, /\/EarlyChange\s+0\b/.test(stream.dictionary) ? 0 : 1, left);
-  }
-  if (packed.some((name) => name.startsWith("R"))) {
-    return unwrapped + runLengthSize(data, left);
-  }
-  // Its first bytes say so too, whatever its dictionary does.
-  if (isDeflated(data)) {
-    return unwrapped + (await unpackedSize(data, left, onPiece));
-  }
-  onPiece(data);
-  return unwrapped;
-}
-
-/** Unpacks a deflated stream piece by piece and keeps nothing. Past `limit` the file is refused. Returns its size. */
-async function unpackedSize(data: Buffer, limit: number, onPiece: (piece: Buffer) => void): Promise<number> {
   const inflate = createInflate({ finishFlush: constants.Z_SYNC_FLUSH, chunkSize: 64 * 1024 });
-  // It ends where its own data does, wherever the file says that is.
   inflate.end(data);
   let size = 0;
   try {
@@ -276,6 +190,27 @@ async function unpackedSize(data: Buffer, limit: number, onPiece: (piece: Buffer
   return size;
 }
 
+/** The size a JPEG or JPEG 2000 image gives itself, which is what a decoder makes room for whatever the PDF says. 0 for any other. */
+function ownPixels(picture: Buffer): number {
+  if (picture.length > 4 && picture.readUInt16BE(0) === 0xffd8) {
+    for (let at = 2; at + 9 < picture.length && picture[at] === 0xff; ) {
+      const marker = picture[at + 1]!;
+      if (marker >= 0xc0 && marker <= 0xc2) {
+        return picture.readUInt16BE(at + 5) * picture.readUInt16BE(at + 7);
+      }
+      at += marker === 0xff ? 1 : 2 + picture.readUInt16BE(at + 2);
+    }
+    return 0;
+  }
+  // JPEG 2000 starts with its size, after a small header when it's a whole file.
+  const size = picture.subarray(0, 1_024).indexOf(Uint8Array.of(0xff, 0x4f, 0xff, 0x51)) + 8;
+  if (size < 8 || size + 16 > picture.length) {
+    return 0;
+  }
+  const [right, bottom, left, top] = [0, 4, 8, 12].map((offset) => picture.readUInt32BE(size + offset)) as [number, number, number, number];
+  return Math.max(0, right - left) * Math.max(0, bottom - top);
+}
+
 const INLINE_IMAGE = /\bBI\s([^]{0,400}?)\bID\s/g;
 const INLINE_WIDTH = /\/W(?:idth)?\s+(\d+)/;
 const INLINE_HEIGHT = /\/H(?:eight)?\s+(\d+)/;
@@ -290,28 +225,19 @@ export type InlineImages = {
 };
 
 /**
- * Refuses a PDF that unpacks to more than a Worker can hold, before pdf.js opens it, and returns what its pages draw
- * inline: those images have no dictionary of their own in the file's bytes.
+ * Refuses a PDF whose drawings or fonts unpack to more than a Worker can hold, before pdf.js opens it, and returns what
+ * its pages draw inline: those images have no dictionary of their own in the file's bytes.
  */
 export async function checkDecodedSize(bytes: Uint8Array): Promise<InlineImages> {
-  const file = bufferOf(bytes);
   const inline: InlineImages = { hasOversize: false, mostPixels: 0 };
   let total = 0;
-  let seenTo = 0;
-  for (const stream of pdfStreams(file)) {
+  for (const stream of pdfStreams(bufferOf(bytes))) {
     if (isImage(stream)) {
       continue;
     }
     let tail = "";
     let pixels = 0;
     const findInline = (piece: Buffer) => {
-      if (piece.buffer === file.buffer) {
-        // Not packed, so it's a part of the file, up to its end mark. Each part is looked at once.
-        if (stream.data < seenTo) return;
-        const end = piece.indexOf("endstream");
-        piece = end < 0 ? piece : piece.subarray(0, end);
-        seenTo = stream.data + piece.length;
-      }
       const text = tail + piece.toString("latin1");
       let read = Math.max(0, text.length - OVERLAP);
       for (const match of text.matchAll(INLINE_IMAGE)) {
@@ -322,38 +248,43 @@ export async function checkDecodedSize(bytes: Uint8Array): Promise<InlineImages>
       }
       tail = text.slice(read);
     };
-    total += await streamSize(file, stream, Math.min(MAX_STREAM_BYTES, MAX_DECODED_BYTES - total), findInline);
+    total += await unpackedSize(stream, Math.min(MAX_STREAM_BYTES, MAX_DECODED_BYTES - total), findInline);
     inline.mostPixels = Math.max(inline.mostPixels, pixels);
   }
   return inline;
 }
 
 /**
- * Refuses a PDF whose images are more than their dictionaries say, before one is decoded: a picture larger than its
- * dictionary's size, or data that unpacks to more than that size can hold. An image over the cap by its dictionary is
- * never decoded, so it's left to the caller, unless it's another one's mask, which pdf.js decodes at any size.
+ * Refuses a PDF whose images are more than their dictionaries say, before one is decoded: a picture larger than the cap by
+ * its own size, or data that unpacks to more than its stated size can hold. An image over the cap by its dictionary is
+ * never decoded, and neither is its mask, so both are left to the caller. Any other mask is decoded at whatever size it has.
  */
 export async function checkImageSizes(bytes: Uint8Array): Promise<void> {
-  const file = bufferOf(bytes);
-  const images = [...imageDictionaries(bytes)];
-  const masks = new Set(images.flatMap(({ dictionary }) => [...dictionary.matchAll(/\/S?Mask\s+(\d+)\s+\d+\s+R\b/g)].map((match) => match[1]!)));
+  const masks = new Set<string>();
+  for (const { dictionary, width, height } of pdfImages(bytes)) {
+    if (width * height <= MAX_IMAGE_PIXELS) {
+      for (const [, id] of dictionary?.text.matchAll(/\/S?Mask\s+(\d+)\s+\d+\s+R\b/g) ?? []) masks.add(id!);
+    }
+  }
   let total = 0;
-  for (const image of images) {
-    const { from } = image;
+  for (const image of pdfImages(bytes)) {
     const pixels = image.width * image.height;
     if (pixels > MAX_IMAGE_PIXELS) {
-      const id = /(\d+)\s+\d+\s*$/.exec(file.toString("latin1", Math.max(0, from - 24), from))?.[1];
-      if (id && masks.has(id)) {
+      const { id, text } = image.dictionary!;
+      const isBitMask = /\/ImageMask\s+true|\/BitsPerComponent\s+1\b/.test(text);
+      if (masks.has(id) && !(isBitMask && pixels <= MAX_BIT_MASK_PIXELS)) {
         throw new UploadFailure("IMAGE_TOO_LARGE");
       }
       continue;
     }
-    const limit = (pixels || MAX_IMAGE_PIXELS) * MAX_PIXEL_BYTES + IMAGE_SLACK_BYTES;
-    // The first piece is where a picture says its own size, also when it's wrapped in another filter.
+    // The first piece is where a picture says its own size, also when it's packed.
     let head: Buffer | null = null;
-    total += await streamSize(file, image, Math.min(limit, MAX_DECODED_IMAGE_BYTES - total), (piece) => (head ??= piece));
-    if (head && ownPixels(head, image.dictionary) > MAX_IMAGE_PIXELS) {
+    total += await unpackedSize(image, (pixels || MAX_IMAGE_PIXELS) * MAX_PIXEL_BYTES + IMAGE_SLACK_BYTES, (piece) => (head ??= piece));
+    if (head && ownPixels(head) > MAX_IMAGE_PIXELS) {
       throw new UploadFailure("IMAGE_TOO_LARGE");
+    }
+    if (total > MAX_MEASURED_IMAGE_BYTES) {
+      return;
     }
   }
 }

@@ -21,6 +21,8 @@ import { isPermanentFileFailure, isRetracted, sameAcl } from "./github-tree";
 export const DRIVE_LIMITS = { maxFiles: 500, maxFolders: 200 };
 /** PDFs an older reader read that one sync reads again. Each can take 20 calls to the vision model. */
 export const MAX_REREADS = 10;
+/** Syncs that try one PDF again when it keeps failing for a reason that may pass. */
+export const MAX_REREAD_TRIES = 3;
 /** The longest path kept for a file. Drive allows deeper and longer names than a document needs. */
 const MAX_NAME_CHARS = 400;
 
@@ -83,8 +85,10 @@ export type DriveDocument = {
   pdfReader: number | null;
 };
 
-/** A version of a PDF that today's reader was tried on, without changing a document. */
+/** A version of a PDF that today's reader read, without changing a document. */
 export type PdfRead = { fileId: string; version: string };
+/** One it was tried on. `failedTries` is 0 once it was read, or how many syncs couldn't, for a reason that may pass. */
+export type PdfTry = PdfRead & { failedTries: number; triedAt: number };
 
 export type ListingFailure = {
   ok: false;
@@ -273,21 +277,22 @@ export function leaveOut(plan: DrivePlan, issue: DriveIssue, previous: PlannedFi
  * failed before: one with the same version would fail the same way, so it's
  * left out without being fetched again, unless an admin's own sync says `retry`.
  * A PDF also counts as new to a reader that never tried it (`read` and the
- * document's `pdfReader` say): at most MAX_REREADS of those per sync, and the
- * rest stay as they are until the next one.
+ * document's `pdfReader` say): at most MAX_REREADS of those per sync, the
+ * longest untried first, and the rest stay as they are until the next one. One
+ * that failed in MAX_REREAD_TRIES syncs is left alone.
  */
 export function planDriveSync(input: {
   listing: DriveListing;
   acl: UploadAcl;
   documents: readonly DriveDocument[];
   known: readonly DriveIssue[];
-  read: readonly PdfRead[];
+  read: readonly PdfTry[];
   retry: boolean;
 }): DrivePlan {
   const { listing, acl } = input;
   const documents = new Map(input.documents.map((document) => [document.fileId, document]));
   const known = new Map(input.known.map((issue) => [issue.fileId, issue]));
-  const read = new Map(input.read.map(({ fileId, version }) => [fileId, version]));
+  const tries = new Map(input.read.map((tried) => [tried.fileId, tried]));
   const plan: DrivePlan = { fetch: [], reread: [], readers: [], remove: [], issues: [], read: [] };
   const withoutId = new Set<string>();
   const shared = new Set<string>();
@@ -314,16 +319,22 @@ export function planDriveSync(input: {
     const isLive = previous !== null && previous.aclMatches && previous.sameVersion;
     const issue = known.get(file.fileId);
     const failed = issue && isVersionOf(file, issue.version) && isPermanentIssue(issue.code) ? { ...issue, name: file.name } : null;
+    const tried = tries.get(file.fileId);
+    const isSettled = tried?.version === file.version && (tried.failedTries === 0 || tried.failedTries >= MAX_REREAD_TRIES);
     const isUntried =
-      isPdf(file.name) && read.get(file.fileId) !== file.version && !(isLive && documents.get(file.fileId)!.pdfReader === PDF_READER);
+      isPdf(file.name) && !isSettled && !(isLive && documents.get(file.fileId)!.pdfReader === PDF_READER);
     // A document with the old readers changes either way, so it's read whatever the budget.
     if (!isLive && (!failed || input.retry || (isUntried && previous?.aclMatches === false))) {
       plan.fetch.push({ file, previous });
-    } else if ((isUntried || (failed && input.retry)) && plan.reread.length < MAX_REREADS) {
+    } else if (isUntried || (failed && input.retry)) {
       plan.reread.push({ file, previous, issue: failed });
     } else if (failed) {
       leaveOut(plan, failed, previous);
     }
+  }
+  const lastTry = ({ file }: PlannedFile) => tries.get(file.fileId)?.triedAt ?? 0;
+  for (const { previous, issue } of plan.reread.sort((a, b) => lastTry(a) - lastTry(b)).splice(MAX_REREADS)) {
+    if (issue) leaveOut(plan, issue, previous);
   }
   const listed = new Set([...listing.files, ...listing.issues].map((item) => item.fileId));
   for (const document of input.documents) {

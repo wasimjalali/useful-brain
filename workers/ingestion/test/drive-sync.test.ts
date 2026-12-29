@@ -2,6 +2,7 @@ import { introspectWorkflowInstance } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { MAX_REREAD_TRIES } from "../../../src/lib/connectors/drive-listing";
 import { driveSyncErrorMessage } from "../../../src/lib/contracts/drive-connector";
 import { PDF_READER } from "../../../src/lib/ingest/pdf-reader";
 import { syncedSourceAclCheck } from "../../../src/lib/ingest/synced-source-checks";
@@ -13,7 +14,10 @@ import {
   autoPromoteDraft,
   connectDriveFolder,
   driveFileIssues,
+  drivePdfReads,
   getDriveFolder,
+  recordDriveResult,
+  recordFailedPdfTry,
   requestDriveSync,
   setDriveAutoPublish,
   setDriveFolderState,
@@ -561,7 +565,7 @@ describe("PDFs an older reader read", () => {
     if (now.original) await env.SOURCES.put(syncedObjectKey(folderId, JSON.parse(metadata).source_sha), now.original);
     return live;
   }
-  const reads = async () => (await env.CORPUS_DB.prepare("SELECT file_id, reader FROM drive_pdf_reads").all()).results;
+  const reads = async () => (await env.CORPUS_DB.prepare("SELECT file_id, reader, failed_tries FROM drive_pdf_reads").all()).results;
 
   it("brings in the text one missed with the next hourly check, without asking Drive for the file", async () => {
     await liveLease({ body: "Only the cover sheet." });
@@ -581,7 +585,7 @@ describe("PDFs an older reader read", () => {
     const id = await queue();
     expect(await run(id)).toBe("no_changes");
     expect((await syncRow(id)).generation_id).toBeNull();
-    expect(await reads()).toEqual([{ file_id: LEASE, reader: PDF_READER }]);
+    expect(await reads()).toEqual([{ file_id: LEASE, reader: PDF_READER, failed_tries: 0 }]);
   });
 
   it("brings in one that failed before, by itself", async () => {
@@ -686,10 +690,43 @@ describe("PDFs an older reader read", () => {
     };
     expect(await runDriveSyncJob(host, step as never, id, "test")).toBe("succeeded");
     expect((await syncRow(id)).changes.map(({ kind, name }) => `${kind} ${name}`)).toEqual(["removed Engineering/Deploys.md"]);
-    expect(await reads()).toEqual([]);
+    // The try is counted, and one it had no time for isn't a try.
+    expect(await reads()).toEqual(tries ? [{ file_id: LEASE, reader: PDF_READER, failed_tries: 1 }] : []);
     expect(readFile).toHaveBeenCalledTimes(tries);
     // A read that failed is in the log.
     expect(consoleLines.filter((line) => line.includes("drive-reread"))).toHaveLength(tries);
+  });
+
+  it("counts a failed try once per sync, stops after three, and starts over for a new version or once it was read", async () => {
+    const attempt = (syncId: string, version = "v1") => recordFailedPdfTry(db(), { syncId, folderId, file: { fileId: LEASE, version } });
+    const tries = async () => (await drivePdfReads(db(), folderId)).map(({ failedTries }) => failedTries);
+    await attempt("ds-1");
+    await attempt("ds-1");
+    expect(await tries()).toEqual([1]);
+    await attempt("ds-2");
+    await attempt("ds-3");
+    expect(await tries()).toEqual([MAX_REREAD_TRIES]);
+    await attempt("ds-4", "v2");
+    expect(await tries()).toEqual([1]);
+    const syncId = await queue();
+    await recordDriveResult(db(), { syncId, folderId, changes: [], issues: [], read: [{ fileId: LEASE, version: "v2" }] });
+    await attempt("ds-5", "v2");
+    expect(await tries()).toEqual([0]);
+  });
+
+  it("stops reading one that keeps failing after three syncs, and leaves it live", async () => {
+    const live = await liveLease();
+    const readFile = vi.fn(() => Promise.reject(new Error("vision model returned no text")));
+    const host = { db: db(), sources: env.SOURCES, serviceAccountKey: key, readFile } as unknown as DriveSyncHost;
+    const step = {
+      sleep: async () => {},
+      do: async (_name: string, _config: unknown, work: (ctx: { attempt: number }) => Promise<unknown>) => work({ attempt: 1 }),
+    };
+    for (let hour = 0; hour < MAX_REREAD_TRIES + 2; hour += 1) {
+      expect(await runDriveSyncJob(host, step as never, await queue(), "test")).toBe("no_changes");
+    }
+    expect(readFile).toHaveBeenCalledTimes(MAX_REREAD_TRIES);
+    expect(await activeGenerationId(db())).toBe(live);
   });
 });
 

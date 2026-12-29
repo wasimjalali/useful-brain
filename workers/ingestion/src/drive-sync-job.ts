@@ -55,6 +55,7 @@ import {
   liveBody,
   otherFolderIds,
   recordDriveResult,
+  recordFailedPdfTry,
   renameDriveFolder,
   tidyDriveSyncs,
   type DriveSync,
@@ -389,14 +390,14 @@ const changesNothing = (plan: DrivePlan) => plan.fetch.length + plan.readers.len
 const rereadKey = ({ fileId, version }: DriveFile) => `${fileId} ${version}`;
 
 /** The plan once its PDFs were read again: the changed ones are indexed, the rest leave the live documents alone. */
-function settleRereads(plan: DrivePlan, rereads: ReadonlyMap<string, Reread>): DrivePlan {
-  const withResult = (result?: Reread) => plan.reread.filter(({ file }) => rereads.get(rereadKey(file)) === result);
+function settleRereads(plan: DrivePlan, rereads: ReadonlyMap<string, Reread | null>): DrivePlan {
+  const withResult = (result: Reread | null) => plan.reread.filter(({ file }) => (rereads.get(rereadKey(file)) ?? null) === result);
   return {
     ...plan,
     fetch: [...plan.fetch, ...withResult("changed")],
     reread: [],
     // One that couldn't be read this time is still what it was before.
-    issues: [...plan.issues, ...withResult(undefined).flatMap(({ issue }) => (issue ? [issue] : []))],
+    issues: [...plan.issues, ...withResult(null).flatMap(({ issue }) => (issue ? [issue] : []))],
     read: [...plan.read, ...withResult("same").map(({ file }) => ({ fileId: file.fileId, version: file.version }))],
   };
 }
@@ -450,7 +451,7 @@ export async function runDriveSyncJob(host: DriveSyncHost, step: WorkflowStep, s
   };
   /**
    * Reads one PDF again, in a step of its own: one can take minutes and most of a Worker's memory. When it can't be read
-   * this time, or time is short, the folder's own changes don't wait for it: it stays as it is, and the next sync tries again.
+   * this time, or time is short, the folder's own changes don't wait for it: it stays as it is, and a later sync tries again.
    */
   const reread = async (name: string, base: string | null, planned: PlannedFile): Promise<Reread | null> => {
     try {
@@ -461,6 +462,11 @@ export async function runDriveSyncJob(host: DriveSyncHost, step: WorkflowStep, s
         throw error;
       }
       writeOperationalLog({ requestId: crypto.randomUUID(), operation: "drive-reread", status: "error", durationMs: 0, errorCode: code });
+      const { fileId, version } = planned.file;
+      await step.do(`${name}-failed`, STEP_CONFIG, async () => {
+        await recordFailedPdfTry(host.db, { syncId, folderId, file: { fileId, version } });
+        return { recorded: true };
+      });
       return null;
     }
   };
@@ -489,8 +495,8 @@ export async function runDriveSyncJob(host: DriveSyncHost, step: WorkflowStep, s
 
     let listed = await list(0);
     let plan = listed.plan;
-    /** Kept from round to round, so none is read twice. */
-    const rereads = new Map<string, Reread>();
+    /** Kept from round to round, so none is tried twice. */
+    const rereads = new Map<string, Reread | null>();
     for (let round = 1; ; round += 1) {
       if (changesNothing(listed.plan) && listed.plan.reread.length === 0) {
         return await endWithoutChanges(listed.plan);
@@ -509,10 +515,7 @@ export async function runDriveSyncJob(host: DriveSyncHost, step: WorkflowStep, s
         if (moved || failures.has(planned.file.fileId) || rereads.has(key)) {
           continue;
         }
-        const result = await reread(`drive-reread-${round}-${index}`, listed.base, planned);
-        if (result !== null) {
-          rereads.set(key, result);
-        }
+        rereads.set(key, await reread(`drive-reread-${round}-${index}`, listed.base, planned));
       }
       const again = await list(round);
       // One undelivered file can be that file's own fault. When it's all of several, Drive was down, so nothing changes.

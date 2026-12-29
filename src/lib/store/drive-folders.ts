@@ -8,7 +8,7 @@
  */
 
 import type { DriveChange, DriveFolderAction, DriveFolderState } from "../contracts/drive-connector";
-import type { DriveDocument, DriveIssue, DriveIssueCode, PdfRead } from "../connectors/drive-listing";
+import type { DriveDocument, DriveIssue, DriveIssueCode, PdfRead, PdfTry } from "../connectors/drive-listing";
 import { PDF_READER } from "../ingest/pdf-reader";
 import type { UploadAcl } from "../ingest/upload-validation";
 import { adminAuditStatement, audited, type SqlCondition } from "./admin-audit";
@@ -490,12 +490,30 @@ export async function driveFileIssues(db: SqlExecutor, id: string): Promise<Driv
 }
 
 /** The folder's PDFs today's reader was tried on without changing a document. */
-export async function drivePdfReads(db: SqlExecutor, id: string): Promise<PdfRead[]> {
+export async function drivePdfReads(db: SqlExecutor, id: string): Promise<PdfTry[]> {
   const rows = await db
-    .prepare(`SELECT file_id, version FROM drive_pdf_reads WHERE drive_folder_id = ? AND reader = ?`)
+    .prepare(`SELECT file_id, version, failed_tries, tried_at FROM drive_pdf_reads WHERE drive_folder_id = ? AND reader = ?`)
     .bind(id, PDF_READER)
-    .all<{ file_id: string; version: string }>();
-  return rows.results.map((row) => ({ fileId: row.file_id, version: row.version }));
+    .all<{ file_id: string; version: string; failed_tries: number; tried_at: number }>();
+  return rows.results.map((row) => ({ fileId: row.file_id, version: row.version, failedTries: row.failed_tries, triedAt: row.tried_at }));
+}
+
+/** Counts a sync's try of a PDF that failed for a reason that may pass, at once: the sync itself may still fail. */
+export async function recordFailedPdfTry(
+  db: SqlExecutor,
+  input: { syncId: string; folderId: string; file: PdfRead; now?: number },
+): Promise<void> {
+  const isSame = "version = excluded.version AND reader = excluded.reader";
+  await db
+    .prepare(
+      `INSERT INTO drive_pdf_reads (drive_folder_id, file_id, version, reader, failed_tries, tried_at, sync_id) VALUES (?, ?, ?, ?, 1, ?, ?)
+       ON CONFLICT (drive_folder_id, file_id) DO UPDATE SET
+         failed_tries = CASE WHEN ${isSame} THEN failed_tries + (sync_id <> excluded.sync_id) ELSE 1 END,
+         version = excluded.version, reader = excluded.reader, tried_at = excluded.tried_at, sync_id = excluded.sync_id
+       WHERE NOT (${isSame} AND failed_tries = 0)`,
+    )
+    .bind(input.folderId, input.file.fileId, input.file.version, PDF_READER, input.now ?? Date.now(), input.syncId)
+    .run();
 }
 
 /** The text of a live document. */
@@ -541,11 +559,12 @@ export async function recordDriveResult(
       .bind(input.folderId, now, JSON.stringify(input.issues), input.syncId),
     db
       .prepare(
-        `INSERT INTO drive_pdf_reads (drive_folder_id, file_id, version, reader)
-         SELECT ?, value ->> 'fileId', value ->> 'version', ? FROM json_each(?) WHERE ${live}
-         ON CONFLICT (drive_folder_id, file_id) DO UPDATE SET version = excluded.version, reader = excluded.reader`,
+        `INSERT INTO drive_pdf_reads (drive_folder_id, file_id, version, reader, failed_tries, tried_at, sync_id)
+         SELECT ?, value ->> 'fileId', value ->> 'version', ?, 0, ?, ? FROM json_each(?) WHERE ${live}
+         ON CONFLICT (drive_folder_id, file_id) DO UPDATE SET version = excluded.version, reader = excluded.reader,
+           failed_tries = 0, tried_at = excluded.tried_at, sync_id = excluded.sync_id`,
       )
-      .bind(input.folderId, PDF_READER, JSON.stringify(input.read), input.syncId),
+      .bind(input.folderId, PDF_READER, now, input.syncId, JSON.stringify(input.read), input.syncId),
   ]);
 }
 

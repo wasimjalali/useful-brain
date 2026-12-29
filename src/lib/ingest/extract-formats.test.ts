@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import type { WorkersAiRunner } from "../embeddings/workers-ai-embed";
 import { UploadFailure } from "./error-codes";
 import { extractUploadText, MAX_IMAGE_BYTES, MAX_SCANNED_PAGES } from "./extract";
-import { MAX_PDF_PAGES } from "./pdf-limits";
+import { checkDecodedSize, checkImageSizes, MAX_PDF_PAGES } from "./pdf-limits";
 import { csvRecords, parseCsv } from "./tabular";
 import { encodePng, VISION_MODEL } from "./vision";
 import { imagePdf } from "../../test/pdf-fixtures";
@@ -331,28 +331,39 @@ describe("images and scanned pages go through the vision model", () => {
     expect(calls).toEqual([]);
   });
 
-  type PhotoPage = { side?: number; text?: string; copies?: number; sizes?: [number, number][]; mask?: boolean; broken?: boolean; content?: string };
+  type PhotoPage = { side?: number; text?: string; copies?: number; sizes?: [number, number][]; mask?: boolean; broken?: boolean; content?: string; colorSpace?: string; softMask?: boolean; layout?: "strips" | "sideways"; shades?: number[] };
   /**
    * Pages that each may paint deflated images (one of `side` pixels, `copies` different ones, or one per width and height in `sizes`; grey, or an all-ink
-   * 1-bit ImageMask) and a line of text; small next to their pixel count.
+   * 1-bit ImageMask) and a line of text; small next to their pixel count. They cover the page, or share it as strips of `sizes`.
    */
   function photoPdf(pages: PhotoPage[]): Uint8Array {
     const parts: Buffer[] = [];
     const objects: (string | [string, Buffer])[] = ["<</Type/Catalog/Pages 2 0 R>>", "", "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"];
     const kids: string[] = [];
-    for (const { side = 0, text, copies = side ? 1 : 0, sizes = Array<[number, number]>(copies).fill([side, side]), mask, broken, content: raw = "" } of pages) {
+    for (const { side = 0, text, copies = side ? 1 : 0, sizes = Array<[number, number]>(copies).fill([side, side]), mask, broken, content: raw = "", colorSpace = "/DeviceGray", softMask, layout, shades } of pages) {
       const id = objects.length + 1;
       kids.push(`${id} 0 R`);
       const names = sizes.map((_, index) => `/Im${index}`);
-      const paint = names.map((name) => `q 612 0 0 792 0 0 cm ${name} Do Q`).join(" ");
+      const rows = sizes.reduce((sum, [, height]) => sum + height, 0);
+      const paint = names
+        .map((name, index) => {
+          const [above, own] = [sizes.slice(0, index), sizes.slice(index, index + 1)].map((part) => part.reduce((sum, [, height]) => sum + height / rows, 0)) as [number, number];
+          if (!layout) return `q 612 0 0 792 0 0 cm ${name} Do Q`;
+          if (layout === "sideways") return `q 0 792 ${-612 * own} 0 ${612 * (above + own)} 0 cm ${name} Do Q`;
+          // From the last strip up, as some scanners write them.
+          return `q 612 0 0 792 0 0 cm 1 0 0 ${own} 0 ${(1 - above - own).toFixed(6)} cm ${name} Do Q`;
+        })
+        .reverse()
+        .join(" ");
       const content = [raw, paint, text ? `BT /F1 10 Tf 20 20 Td (${text}) Tj ET` : ""].join(" ");
       const images = `/XObject<<${names.map((name, index) => `${name} ${id + 2 + index} 0 R`).join("")}>>`;
       objects.push(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents ${id + 1} 0 R/Resources<</Font<</F1 3 0 R>>${images}>>>>`);
       objects.push(`<</Length ${content.length}>>stream\n${content}\nendstream`);
-      for (const [width, height] of sizes) {
-        const pixels = deflateSync(Buffer.alloc((mask ? Math.ceil(width / 8) : width) * height, mask ? 0 : 0x80));
-        const kind = mask ? "/ImageMask true/BitsPerComponent 1" : `/ColorSpace/DeviceGray${broken ? "" : "/BitsPerComponent 8"}`;
+      for (const [index, [width, height]] of sizes.entries()) {
+        const pixels = deflateSync(Buffer.alloc((mask ? Math.ceil(width / 8) : width) * height, shades?.[index] ?? (mask ? 0 : 0x80)));
+        const kind = mask ? "/ImageMask true/BitsPerComponent 1" : `/ColorSpace${colorSpace}${broken ? "" : "/BitsPerComponent 8"}${softMask ? `/SMask ${objects.length + 2} 0 R` : ""}`;
         objects.push([`<</Type/XObject/Subtype/Image/Width ${width}/Height ${height}${kind}/Filter/FlateDecode/Length ${pixels.length}>>stream\n`, pixels]);
+        if (softMask) objects.push([`<</Type/XObject/Subtype/Image/Width ${width}/Height ${height}/ColorSpace/DeviceGray/BitsPerComponent 8/Filter/FlateDecode/Length ${pixels.length}>>stream\n`, pixels]);
       }
     }
     objects[1] = `<</Type/Pages/Kids[${kids.join(" ")}]/Count ${pages.length}>>`;
@@ -480,7 +491,11 @@ describe("images and scanned pages go through the vision model", () => {
     `q 612 0 0 792 0 0 cm BI /W ${width} /H ${height} /CS /G /BPC 8 /F /AHx ID ${"80".repeat(width * drawn)}> EI Q`;
 
   it.each<[string, PhotoPage[], number]>([
-    ["cut into strips", [{ sizes: [[600, 100], [600, 101], [600, 102]] }], 3],
+    ["cut into two strips", [{ layout: "strips", sizes: [[1_000, 700], [1_000, 700]] }], 1],
+    ["cut into two uneven strips, the last too short to be a scan", [{ layout: "strips", sizes: [[1_000, 1_300], [1_000, 30]] }], 1],
+    ["cut into strips that are each too short to be one", [{ layout: "strips", sizes: Array(12).fill([600, 60]) }], 1],
+    ["on two pages of 26 strips", Array(2).fill({ layout: "strips", sizes: Array(26).fill([1_700, 85]) }), 2],
+    ["in two parts of different widths", [{ sizes: [[1_000, 700], [900, 700]] }], 2],
     ["over a smaller background", [{ sizes: [[220, 220], [900, 900], [210, 210]] }], 1],
     ["drawn inline", [{ content: inlineImage(220, 220) }], 1],
   ])("reads a scan %s", async (_, pages, images) => {
@@ -488,6 +503,32 @@ describe("images and scanned pages go through the vision model", () => {
     const { text } = await extractUploadText("scan.pdf", photoPdf([{ text: TYPED }, ...pages]), ai);
     expect(text).toBe([TYPED, ...Array(images).fill("TRANSCRIBED")].join("\n\n"));
     expect(calls).toHaveLength(images);
+  });
+
+  it.each(["strips", "sideways"] as const)("joins the strips of a page in order, top to bottom, whatever order they're painted in (%s)", async (layout) => {
+    const { ai, calls } = fakeVision();
+    const page: PhotoPage = { layout, mask: true, sizes: [[240, 200], [240, 210], [240, 20]], shades: [0, 0xff, 0] };
+    expect((await extractUploadText("scan.pdf", photoPdf([page]), ai)).text).toBe("TRANSCRIBED");
+    const shade = async (row: number) => (await greyRow(calls[0]!.image, row))[0];
+    expect(await Promise.all([0, 199, 200, 409, 410, 429].map(shade))).toEqual([0, 0, 255, 255, 0, 0]);
+  });
+
+  it.each<[string, [number, number][]]>([
+    ["two equal strips", [[1_000, 700], [1_000, 700]]],
+    ["a short last strip", [[1_000, 1_300], [1_000, 30]]],
+    ["26 strips", Array(26).fill([1_000, 50])],
+  ])("sends every row of a page in %s to the model", async (_, sizes) => {
+    const { ai, calls } = fakeVision();
+    await extractUploadText("scan.pdf", photoPdf([{ layout: "strips", sizes }]), ai);
+    const png = Buffer.from(calls[0]!.image.slice("data:image/png;base64,".length), "base64");
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1_000, sizes.reduce((rows, [, height]) => rows + height, 0)]);
+  });
+
+  it("refuses a page whose strips add up to more than a page may decode, before any model call", async () => {
+    const { ai, calls } = fakeVision();
+    const pdf = photoPdf([{ text: TYPED }, { layout: "strips", mask: true, sizes: Array(3).fill([5_000, 2_000]) }]);
+    expect(await failureOf(() => extractUploadText("scan.pdf", pdf, ai))).toBe("IMAGE_TOO_LARGE");
+    expect(calls).toEqual([]);
   });
 
   it.each<[string, string, PhotoPage]>([
@@ -526,8 +567,6 @@ describe("images and scanned pages go through the vision model", () => {
     ["image data larger than its stated size", "ARCHIVE_TOO_LARGE", () => imageFile(`/Width 220/Height 220${GREY}/Filter/FlateDecode`, deflateSync(Buffer.alloc(4_000_000)))],
     ["a JPEG larger than its stated size", "IMAGE_TOO_LARGE", () => imageFile("/Width 220/Height 220/ColorSpace/DeviceGray/BitsPerComponent 8/Filter/DCTDecode", jpegHead)],
     ["a JPEG larger than its stated size, wrapped in text", "IMAGE_TOO_LARGE", () => imageFile(`/Width 220/Height 220${GREY}/Filter[/ASCII85Decode/DCTDecode]`, ascii85(jpegHead))],
-    ["a JBIG2 scan larger than its stated size", "IMAGE_TOO_LARGE", () => imageFile("/Width 220/Height 220/ColorSpace/DeviceGray/BitsPerComponent 1/Filter/JBIG2Decode", Buffer.from([0, 0, 0, 0, 48, 0, 1, 0, 0, 0, 19, 0, 0, 0xea, 0x60, 0, 0, 0xea, 0x60, 0, 0, 0]))],
-    ["a fax row wider than any page", "ARCHIVE_TOO_LARGE", () => imageFile("/Width 220/Height 220/ColorSpace/DeviceGray/BitsPerComponent 1/Filter/CCITTFaxDecode/DecodeParms<</K -1/Columns 500000000>>", Buffer.alloc(9))],
     ["a mask past the pixel cap", "IMAGE_TOO_LARGE", () => imageFile(`/Width 220/Height 220${GREY}/SMask 6 0 R`, Buffer.alloc(48_400), [[`<</Subtype/Image/Width 9000/Height 9000${GREY}`, Buffer.alloc(9)]])],
   ])("refuses a PDF with %s before reading it", async (_, code, build) => {
     const { ai, calls } = fakeVision();
@@ -535,43 +574,6 @@ describe("images and scanned pages go through the vision model", () => {
     expect(calls).toEqual([]);
   });
 
-  /** LZW codes as PDF writes them: most significant bit first, 9 to 12 bits wide as the table grows. */
-  function lzwBytes(codes: Iterable<number>): Buffer {
-    const out: number[] = [];
-    let [held, value, bits, next] = [0, 0, 9, 257];
-    for (const code of codes) {
-      value = (value << bits) | code;
-      for (held += bits; held >= 8; held -= 8) out.push((value >> (held - 8)) & 255);
-      value &= (1 << held) - 1;
-      next += 1;
-      if (code === 256) [bits, next] = [9, 258];
-      else if (next >= 1 << bits && bits < 12) bits += 1;
-    }
-    return Buffer.from([...out, (value << (8 - held)) & 255]);
-  }
-  function lzw(data: Buffer): Buffer {
-    const codes = [256];
-    let table = new Map<string, number>();
-    let sequence = "";
-    const codeOf = (text: string) => (text.length === 1 ? text.charCodeAt(0) : table.get(text)!);
-    for (const byte of data) {
-      const longer = sequence + String.fromCharCode(byte);
-      if (longer.length === 1 || table.has(longer)) {
-        sequence = longer;
-        continue;
-      }
-      codes.push(codeOf(sequence));
-      table.set(longer, 258 + table.size);
-      if (table.size === 3_800) {
-        codes.push(256);
-        table = new Map();
-      }
-      sequence = String.fromCharCode(byte);
-    }
-    return lzwBytes([...codes, codeOf(sequence), 257]);
-  }
-  /** 36 MB of spaces: each code is the last one's text and a space more. */
-  const lzwSpaces = () => lzwBytes([...Array.from({ length: 5 }, () => [256, 32, ...Array.from({ length: 3_800 }, (_, index) => 258 + index)]).flat(), 257]);
   function ascii85(data: Buffer): Buffer {
     let text = "";
     for (let at = 0; at < data.length; at += 4) {
@@ -587,56 +589,90 @@ describe("images and scanned pages go through the vision model", () => {
     return Buffer.from(`${text}~>`);
   }
   const hex = (data: Buffer) => Buffer.from(`${data.toString("hex")}>`);
-  /** Runs of one byte, 128 at a time at most. */
-  function runLength(data: Buffer): Buffer {
-    const parts: Buffer[] = [];
-    for (let at = 0; at < data.length; at += 128) {
-      const part = data.subarray(at, at + 128);
-      parts.push(part.every((byte) => byte === part[0]) && part.length > 1 ? Buffer.from([257 - part.length, part[0]!]) : Buffer.concat([Buffer.from([part.length - 1]), part]));
-    }
-    return Buffer.concat([...parts, Buffer.from([128])]);
-  }
-  const textPdf = (filter: string, packed: Buffer, keyword = "stream\n") =>
+  const textPdf = (entries: string, packed: Buffer) =>
     new Uint8Array(
       Buffer.concat([
         Buffer.from(
-          `%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj\n4 0 obj<</Filter${filter}/Length ${packed.length}>>${keyword}`,
+          `%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj\n6 0 obj/FlateDecode endobj\n4 0 obj % a comment\n<<${entries}/Length ${packed.length}>>stream\n`,
         ),
         packed,
         Buffer.from("\nendstream endobj\n5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R/Size 6>>\n%%EOF"),
       ]),
     );
-  const random = seededRandom(7);
-  // Long and varied enough that LZW uses codes of every width and starts over.
-  const DRAWING = Buffer.from(`BT /F1 10 Tf 20 20 Td (${TYPED}) Tj ET ${Array.from({ length: 9_000 }, () => `${random.int(0, 999_999)} w`).join(" ")}`);
+  const DRAWING = Buffer.from(`BT /F1 10 Tf 20 20 Td (${TYPED}) Tj ET`);
   const SPACES = Buffer.alloc(33 * 1024 * 1024, 32);
 
-  it.each<[string, string, (data: Buffer) => Buffer, (() => Buffer)?]>([
-    ["LZW", "/LZWDecode", lzw, lzwSpaces],
-    ["run lengths", "/RunLengthDecode", runLength],
+  it.each<[string, string, (data: Buffer) => Buffer]>([
+    ["deflate", "/FlateDecode", deflateSync],
+    ["deflate under its short names", "", deflateSync],
     ["ASCII85 over deflate", "[/ASCII85Decode/FlateDecode]", (data) => ascii85(deflateSync(data))],
-    ["hex over deflate", "[/ASCIIHexDecode/FlateDecode]", (data) => hex(deflateSync(data))],
-    ["a filter name spelled in codes", "[/A#53CII85Decode/Fl#61teDecode]", (data) => ascii85(deflateSync(data))],
-  ])("reads a page packed with %s, and refuses one that unpacks past the limit", async (_, filter, pack, spaces = () => pack(SPACES)) => {
-    expect((await extractUploadText("page.pdf", textPdf(filter, pack(DRAWING)), null)).text).toBe(TYPED);
-    expect(await failureOf(() => extractUploadText("page.pdf", textPdf(filter, spaces()), null))).toBe("ARCHIVE_TOO_LARGE");
+    ["hex over deflate", "[/ASCIIHexDecode /FlateDecode]", (data) => hex(deflateSync(data))],
+  ])("reads a page packed with %s, and refuses one that unpacks past the limit", async (_, filter, pack) => {
+    const build = (data: Buffer) => (filter ? textPdf(`/Filter${filter}`, pack(data)) : textPdf("/F/Fl", pack(data)));
+    expect((await extractUploadText("page.pdf", build(DRAWING), null)).text).toBe(TYPED);
+    expect(await failureOf(() => extractUploadText("page.pdf", build(SPACES), null))).toBe("ARCHIVE_TOO_LARGE");
   });
 
-  it("doesn't measure the packed data of an encrypted file, which reads as noise", async () => {
-    const noise = Buffer.from(Array.from({ length: 700_000 }, () => 129 + random.int(0, 20)));
-    const plain = Buffer.from(textPdf("/RunLengthDecode", noise));
-    expect(await failureOf(() => extractUploadText("page.pdf", new Uint8Array(plain), null))).toBe("ARCHIVE_TOO_LARGE");
-    // pdf.js then says what's wrong with this one: its key is missing.
-    const encrypted = new Uint8Array(Buffer.from(plain.toString("latin1").replace("/Root 1 0 R", "/Root 1 0 R/Encrypt 9 0 R"), "latin1"));
-    expect(await failureOf(() => extractUploadText("page.pdf", encrypted, null))).not.toBe("ARCHIVE_TOO_LARGE");
+  it.each<[string, string, Buffer]>([
+    ["packed twice", "/Filter[/FlateDecode/FlateDecode]", deflateSync(deflateSync(DRAWING))],
+    ["whose filter is named elsewhere", "/Filter 6 0 R", deflateSync(DRAWING)],
+    ["packed as run lengths", "/Filter/RunLengthDecode", Buffer.concat([Buffer.from([DRAWING.length - 1]), DRAWING, Buffer.from([128])])],
+    ["with a wide row in its filter's settings", "/Filter/FlateDecode/DecodeParms<</Predictor 1/Columns 200000>>", deflateSync(DRAWING)],
+  ])("reads a page %s", async (_, entries, packed) => {
+    expect((await extractUploadText("page.pdf", textPdf(entries, packed), null)).text).toBe(TYPED);
   });
 
-  it.each<[string, () => Uint8Array]>([
-    ["packed twice", () => textPdf("[/FlateDecode/FlateDecode]", deflateSync(deflateSync(DRAWING)))],
-    ["whose filter is named elsewhere", () => textPdf(" 9 0 R", deflateSync(DRAWING))],
-    ["whose keyword shares its line", () => textPdf("/FlateDecode", deflateSync(SPACES), "stream %\n")],
-  ])("refuses a page %s, as it can't be measured or is too large", async (_, build) => {
-    expect(await failureOf(() => extractUploadText("page.pdf", build(), null))).toBe("ARCHIVE_TOO_LARGE");
+  it("measures a file of very many small streams in time that grows with its size", async () => {
+    // None ends, so a search for each one's end would read the rest of the file every time.
+    const file = Buffer.from("1 0 obj<</Filter/ASCII85Decode>>stream\n123456789 ".repeat(200_000));
+    const start = performance.now();
+    await checkDecodedSize(file);
+    await checkImageSizes(file);
+    expect(performance.now() - start).toBeLessThan(3_000);
+  });
+
+  /** A palette of greys, whose bytes are also brackets, or a long one, as text in the image's dictionary. */
+  const LONG_PALETTE = `[/Indexed/DeviceRGB 255<${"3c3e28 ".repeat(256)}>]`;
+  const RAW_PALETTE = Buffer.concat([
+    Buffer.from("[/Indexed/DeviceRGB 255("),
+    Buffer.from(Array.from({ length: 256 }, (_, grey) => [grey, grey, grey]).flat().flatMap((byte) => ([0x28, 0x29, 0x5c, 0x0d].includes(byte) ? [0x5c, byte] : [byte]))),
+    Buffer.from(" 9 0 obj )]"),
+  ]).toString("latin1");
+  /** A blank page's worth of image with a palette, on a page that may have typed text, before or after a typed page. */
+  const palettePdf = (side: number, palette: string, text = "") =>
+    photoPdf([{ text: TYPED }, { side, text, colorSpace: palette }, { side: 220 }]);
+
+  it.each([["long", LONG_PALETTE], ["raw", RAW_PALETTE]])("finds an image whose dictionary holds a %s palette", async (_, palette) => {
+    const { ai, calls } = fakeVision();
+    expect(await failureOf(() => extractUploadText("report.pdf", palettePdf(5_000, palette), ai))).toBe("IMAGE_TOO_LARGE");
+    expect(calls).toEqual([]);
+    expect((await extractUploadText("report.pdf", palettePdf(6_000, palette, TYPED), ai)).text).toBe(`${TYPED}\n\n${TYPED}\n\nTRANSCRIBED`);
+    expect((await extractUploadText("report.pdf", palettePdf(600, palette), ai)).text).toBe(`${TYPED}\n\nTRANSCRIBED\n\nTRANSCRIBED`);
+  });
+
+  it("says so when it can't tell what a stream is and a page came out empty", async () => {
+    const pdf = photoPdf([{ text: TYPED }, { side: PAST_CAP, colorSpace: `[/Indexed/DeviceRGB 255<${"00".repeat(40_000)}>]` }]);
+    expect(await failureOf(() => extractUploadText("report.pdf", pdf, fakeVision().ai))).toBe("IMAGE_TOO_LARGE");
+  });
+
+  it.each<[string, number, number]>([
+    ["400 dpi A4", 3_307, 4_677],
+    ["600 dpi A4", 4_960, 7_016],
+    ["600 dpi Letter", 5_100, 6_600],
+  ])("reads a compact scan: a colour page at 150 dpi under a %s 1-bit mask", async (_, width, height) => {
+    const { ai, calls } = fakeVision();
+    const mask = deflateSync(Buffer.alloc(Math.ceil(width / 8) * height));
+    const pdf = imageFile("/Width 1240/Height 1754/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/FlateDecode/Mask 6 0 R", deflateSync(Buffer.alloc(1_240 * 1_754 * 3, 0xee)), [
+      [`<</Subtype/Image/Width ${width}/Height ${height}/ImageMask true/BitsPerComponent 1/Filter/FlateDecode`, mask],
+    ]);
+    expect((await extractUploadText("scan.pdf", pdf, ai)).text).toBe("TRANSCRIBED");
+    expect(calls).toHaveLength(1);
+  });
+
+  it("keeps the text of a page with an oversize transparent picture when another page is blank", async () => {
+    const { ai } = fakeVision();
+    const pdf = photoPdf([{ side: PAST_CAP, text: TYPED, softMask: true }, {}]);
+    expect((await extractUploadText("report.pdf", pdf, ai)).text.trim()).toBe(TYPED);
   });
 
   it("refuses a PDF with more pages than a document can fill", async () => {
@@ -700,9 +736,9 @@ describe("images and scanned pages go through the vision model", () => {
 
   it("encodes page pixels as a PNG scaled to a 2,048 px long side", async () => {
     const rgba = { data: new Uint8ClampedArray(4100 * 10 * 4).fill(200), width: 4100, height: 10, channels: 4 };
-    const png = await encodePng(rgba);
+    const png = await encodePng([rgba]);
     const view = new DataView(png.buffer, png.byteOffset);
     expect([view.getUint32(16), view.getUint32(20), png[25]]).toEqual([1366, 3, 2]);
-    await expect(encodePng({ ...rgba, channels: 2 })).rejects.toBeInstanceOf(UploadFailure);
+    await expect(encodePng([{ ...rgba, channels: 2 }])).rejects.toBeInstanceOf(UploadFailure);
   });
 });
