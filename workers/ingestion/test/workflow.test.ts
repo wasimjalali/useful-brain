@@ -517,11 +517,11 @@ describe("a corrected file for one document", () => {
     expect(file?.r2_key).toBe((await stageOf(s.batch.files[0].id))!.r2_key);
   });
 
-  it("cuts a once synced document loose from its original: no link to it, and no version a later sync would take for its own", async () => {
+  it("cuts a once synced document loose from its original: no link to it, and no bytes or version a later sync would take for its own", async () => {
     const seedSynced = async () => {
       const active = await seedActive();
       await env.CORPUS_DB.prepare(
-        `UPDATE document_catalog SET metadata = json_set(metadata, '$.source_path', 'file-1', '$.source_sha', 'v1', '$.source_url', 'https://drive.google.com/open?id=file-1')
+        `UPDATE document_catalog SET metadata = json_set(metadata, '$.source_path', 'file-1', '$.source_sha', 'v1', '$.content_sha', 'b1', '$.source_url', 'https://drive.google.com/open?id=file-1')
          WHERE generation_id = ? AND document_id = 'base-handbook'`,
       ).bind(active.generationId).run();
       return active;
@@ -533,6 +533,7 @@ describe("a corrected file for one document", () => {
     const metadata = JSON.parse(row!.metadata) as Record<string, unknown>;
     expect(metadata).toMatchObject({ source_path: "file-1", source_sha: "" });
     expect(metadata).not.toHaveProperty("source_url");
+    expect(metadata).not.toHaveProperty("content_sha");
   });
 
   it("puts the live version back in the draft when the file can't be added", async () => {

@@ -229,15 +229,18 @@ class FullText {
 }
 
 /**
- * SQL that's true when a cited generation read the same file version as `current`, a catalog row of the live one. A
- * manual replacement records an empty version, which says nothing about its file.
+ * SQL that's true when a cited generation read the same file as `current`, a catalog row of the live one: the same
+ * version, or the same bytes under another name or in another folder, which a Drive version covers too. Two exports of
+ * one Google Doc version may differ in bytes, so either is enough. A manual replacement records an empty version and no
+ * bytes, which says nothing about its file, and a document stored before the bytes were hashed has only its version.
  */
 const sameFile = (current: string, cited: string) =>
   `EXISTS (
      SELECT 1 FROM document_catalog then_c
      WHERE then_c.document_id = ${current}.document_id AND then_c.generation_id = ${cited}.id
-       AND json_extract(then_c.metadata, '$.source_sha') <> ''
-       AND json_extract(then_c.metadata, '$.source_sha') = json_extract(${current}.metadata, '$.source_sha'))`;
+       AND ((json_extract(then_c.metadata, '$.source_sha') <> ''
+             AND json_extract(then_c.metadata, '$.source_sha') = json_extract(${current}.metadata, '$.source_sha'))
+         OR json_extract(then_c.metadata, '$.content_sha') = json_extract(${current}.metadata, '$.content_sha')))`;
 
 /**
  * For each stored answer, by its id, the documents it cites that no longer state what it took from them. Answers quote
