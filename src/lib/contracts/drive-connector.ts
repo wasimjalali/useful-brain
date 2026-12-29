@@ -44,7 +44,7 @@ export type DriveFolderStatus = {
   waiting: boolean;
   /** Live files still have other readers than the ones above. */
   unsynced: boolean;
-  /** PDFs that can't be read again until the day's check runs are back, at midnight UTC. */
+  /** Files that can't be read again until the day's check runs are back, at midnight UTC. */
   rereadsWaiting: number;
   nextCheckAt: number | null;
   lastSync: {

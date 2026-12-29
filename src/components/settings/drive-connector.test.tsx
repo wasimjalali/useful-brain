@@ -80,9 +80,9 @@ afterEach(() => vi.useRealTimers());
 const LINK_SETTLE_MS = 250;
 
 it.each([
-  [1, "1 PDF can't be read again until after midnight UTC."],
-  [2, "2 PDFs can't be read again until after midnight UTC."],
-])("says how many PDFs wait for the day's check runs: %i", async (rereadsWaiting, line) => {
+  [1, "1 file can't be read again until after midnight UTC."],
+  [2, "2 files can't be read again until after midnight UTC."],
+])("says how many files wait for the day's check runs: %i", async (rereadsWaiting, line) => {
   await openFolder({ ...HR, rereadsWaiting });
   expect(await screen.findByText(line)).toBeInTheDocument();
 });

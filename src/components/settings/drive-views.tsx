@@ -277,7 +277,7 @@ export function FolderView({
       {failed && shareAddress && connected ? <ShareAddress address={shareAddress} /> : null}
       {folder.rereadsWaiting > 0 ? (
         <p className="text-[13px] leading-5 text-foreground-3">
-          {countOf(folder.rereadsWaiting, "PDF")} can&apos;t be read again until after midnight UTC.
+          {countOf(folder.rereadsWaiting, "file")} can&apos;t be read again until after midnight UTC.
         </p>
       ) : null}
       <SettingsGroup>

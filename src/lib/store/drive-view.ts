@@ -88,7 +88,7 @@ export async function liveReadersDiffer(db: SqlExecutor, sourceId: string, acl: 
 }
 
 /**
- * How many of the folder's PDFs Sync now would read again but for the day's check runs, counted now, so it's 0 again
+ * How many of the folder's files Sync now would read again but for the day's check runs, counted now, so it's 0 again
  * after midnight UTC. It's the sync's own plan over the live documents and what's recorded about them; Drive isn't
  * asked. A file with no document yet isn't counted: Sync now reads it whatever the budget.
  */
@@ -99,7 +99,9 @@ async function waitingRereads(db: SqlExecutor, folder: DriveFolderRow, issues: D
   const documents = await driveDocuments(db, base, folder.sourceId);
   // A file that failed may have changed since its document was read: the recorded version is the newer one.
   const failed = new Map(issues.map((issue) => [issue.fileId, issue.version]));
-  const files = documents.map(({ fileId, name, version }) => ({
+  // One replaced by hand in Sources records no version, and Sync now fetches it whatever the budget.
+  const synced = documents.filter(({ version }) => version !== "");
+  const files = synced.map(({ fileId, name, version }) => ({
     fileId,
     name,
     version: failed.get(fileId) ?? version,
@@ -164,7 +166,7 @@ export async function driveFolderStatus(
   ]);
   const syncing = last?.status === "queued" || last?.status === "running";
   const connected = folder.state === "connected";
-  const rereadsWaiting = connected && !syncing ? await waitingRereads(db, folder, issues, now) : 0;
+  const rereadsWaiting = connected && !syncing && !draftOpen ? await waitingRereads(db, folder, issues, now) : 0;
   return {
     id: folder.id,
     name: folder.name,

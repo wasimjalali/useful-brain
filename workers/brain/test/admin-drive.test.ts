@@ -378,6 +378,8 @@ describe("PDFs that wait for tomorrow's check runs", () => {
         ...doc("older", id, "v1", null),
         ...doc("today", id, "v1", PDF_READER),
         ...doc("failed", id, "v1", null),
+        // Replaced by hand in Sources: Sync now fetches it whatever the budget.
+        ...doc("replaced", id, "", null),
         env.CORPUS_DB.prepare(
           `INSERT INTO drive_file_issues (drive_folder_id, file_id, version, name, error_code, updated_at)
            VALUES (?, 'failed', 'v1', 'failed.pdf', 'NO_TEXT', 1)`,
@@ -391,6 +393,8 @@ describe("PDFs that wait for tomorrow's check runs", () => {
       expect((await status()).rereadsWaiting).toBe(0);
       await checkRuns(1);
       expect((await status()).rereadsWaiting).toBe(2);
+      // An open draft may hold their new reading already, and no sync starts until it's closed.
+      await whileDraftIsOpen(async () => expect((await status()).rereadsWaiting).toBe(0));
       await env.CORPUS_DB.prepare("UPDATE drive_folders SET state = 'paused'").run();
       expect((await status()).rereadsWaiting).toBe(0);
       await env.CORPUS_DB.prepare("UPDATE drive_folders SET state = 'connected'").run();
@@ -404,7 +408,7 @@ describe("PDFs that wait for tomorrow's check runs", () => {
           "DELETE FROM draft_checks",
           "DELETE FROM drive_pdf_reads",
           "DELETE FROM document_catalog WHERE generation_id = 'g-live'",
-          "DELETE FROM documents WHERE id IN ('older', 'today', 'failed')",
+          "DELETE FROM documents WHERE id IN ('older', 'today', 'failed', 'replaced')",
         ].map((sql) => env.CORPUS_DB.prepare(sql)),
       );
     }
