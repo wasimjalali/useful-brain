@@ -62,11 +62,11 @@ To fix: check for documents that disagree
 To fix: settle two documents that disagree
   Path:     /admin/to-fix, a "Documents disagree" row; /admin/sources, under a ready draft
   Selector: button "Compare: <what differs>", dialog "These documents disagree" (a region per document, buttons "Fix this one: <title>", "Not a conflict" and "Cancel")
-  Expected: both passages show side by side with the words that clash marked, each with its section and Effective date. A passage reads as it does in the reader: bold, lists, tables and https links, with no Markdown marks, and HTML shows as words. A row shows only when the admin can read both documents; nothing hints at any other.
+  Expected: both passages show side by side with the words that clash marked, each with its section and Effective date. A passage reads as it does in the reader: bold, lists, tables and https links, with no Markdown marks, and HTML shows as words. A passage cut mid-bold or mid-table can still show a stray mark. Where the clashing words can't be marked that way (a code block, a line of HTML), or the renderer doesn't load, that passage shows as written with the words marked. A row shows only when the admin can read both documents; nothing hints at any other.
             Fix this one opens Suggest a fix for that document, with the other passage as the evidence. The row moves to "Waiting in the draft" and is gone once the passage changed. A document the open draft already changes says "In the open draft" and has no button.
             Two separate clashes between the same two passages are two rows, each with its own marked words and Compare window. The same clash seen in two overlapping passages, or worded differently by a later check, is one row.
             Not a conflict puts the two passages aside for every admin until either changes, with every clash between them and one audit row.
-  Covered:  src/components/admin/to-fix/conflict-dialog.test.tsx, src/components/admin/to-fix/to-fix-workspace.test.tsx, src/components/admin/sources/draft-check.test.tsx, workers/brain/test/admin-conflicts.test.ts, workers/ingestion/test/conflict-scan.test.ts
+  Covered:  src/components/admin/to-fix/conflict-dialog.test.tsx, src/components/admin/to-fix/conflict-dialog.load-failure.test.tsx, src/components/admin/to-fix/to-fix-workspace.test.tsx, src/components/admin/sources/draft-check.test.tsx, workers/brain/test/admin-conflicts.test.ts, workers/ingestion/test/conflict-scan.test.ts
 
 To fix: people hear when their fix is live
   Path:     /admin/sources (promote or discard the draft), then Library, Your requests, as the person who asked

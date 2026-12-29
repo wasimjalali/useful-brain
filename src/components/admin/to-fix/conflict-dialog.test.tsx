@@ -15,17 +15,8 @@ const side = (id: string, text: string, from: string, to: string): ConflictSideV
   end: text.indexOf(to) + to.length,
 });
 
-/** The passage as it shows: its box, its words and the marked ones. */
-async function passage(text: string, from: string, to = from) {
-  const conflict = {
-    kind: "conflict" as const,
-    id: "cf",
-    difference: "They differ",
-    a: side("A", text, from, to),
-    b: side("B", "Other.", "Other", "Other"),
-    people: 0,
-    foundAt: 0,
-  };
+function show(a: ConflictSideView) {
+  const conflict = { kind: "conflict" as const, id: "cf", difference: "They differ", a, b: side("B", "Other.", "Other", "Other"), people: 0, foundAt: 0 };
   render(
     <Dialog open>
       <DialogContent aria-describedby={undefined}>
@@ -33,7 +24,14 @@ async function passage(text: string, from: string, to = from) {
       </DialogContent>
     </Dialog>,
   );
-  const box = screen.getByRole("region", { name: "A" }).querySelector("blockquote")!;
+}
+
+const passageBox = () => screen.getByRole("region", { name: "A" }).querySelector("blockquote")!;
+
+/** The passage as the renderer shows it: its box and its marked words. */
+async function passage(text: string, from: string, to = from) {
+  show(side("A", text, from, to));
+  const box = passageBox();
   // The renderer arrives after the window.
   await waitFor(() => expect(box.querySelector("[data-look] mark")).not.toBeNull(), { timeout: 10_000 });
   return { box, marked: [...box.querySelectorAll("mark")].map((mark) => mark.textContent).join("") };
@@ -51,6 +49,21 @@ describe("the passages in Compare", () => {
     const { box, marked } = await passage(text, from, to);
     expect(box.textContent).not.toMatch(/\*\*|\||\]\(|^- /);
     expect(marked).toBe(expected);
+  });
+
+  it.each([
+    ["a fenced code block", "```\ntimeout = 7\n```\nEnd.", "timeout = 7"],
+    ["an indented code block", "Steps:\n\n    - Close after 7 days", "Close after 7 days"],
+    ["a one-line HTML block", "<div>Close after 7 days</div>", "7 days"],
+    ["a passage that starts inside a fence", "a = 1\n```\nClose after 7 days.", "7 days"],
+  ])("shows the passage as written when the renderer can't mark %s", async (_name, text, words) => {
+    const conflict = side("A", text, words, words);
+    show(conflict);
+    const box = passageBox();
+    await waitFor(() => expect(box.querySelector("[data-look]")).toBeNull(), { timeout: 10_000 });
+    expect([...box.querySelectorAll("mark")].map((mark) => mark.textContent)).toEqual([words]);
+    expect(box.textContent).toBe(text);
+    expect(box.querySelector(".invisible")).toBeNull();
   });
 
   it("shows HTML in a passage as words", async () => {
