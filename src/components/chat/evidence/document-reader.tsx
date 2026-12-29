@@ -404,10 +404,17 @@ export function DocumentReader({
           ) : null}
           <span className="min-w-0 flex-1 truncate text-sm leading-5 font-semibold text-foreground">{doc.title}</span>
           <InspectorActions className="gap-1">
-            {onAsk && (expanded || !onExpandedChange) ? (
+            {onAsk && expanded ? (
               <Button icon={<MessageSquareIcon className="size-4" />} onClick={onAsk} size={32}>
                 Ask about this
               </Button>
+            ) : onAsk && !onExpandedChange ? (
+              // The sheet is narrow: a glyph leaves the title its room.
+              <Tip text="Ask about this">
+                <IconButton aria-label="Ask about this" onClick={onAsk}>
+                  <MessageSquareIcon className="size-4" />
+                </IconButton>
+              </Tip>
             ) : null}
             {ready && doc.sections.length > 1 ? <ReaderContents entries={entries} onPick={goTo} /> : null}
             {onExpandedChange ? (

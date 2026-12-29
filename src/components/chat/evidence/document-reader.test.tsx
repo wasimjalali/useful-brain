@@ -116,7 +116,7 @@ describe("the reader as a sheet, below 1200px", () => {
 
   it("says what each header button does", async () => {
     const sheet = await openSheet();
-    for (const name of ["Contents", "Close document"]) {
+    for (const name of ["Ask about this", "Contents", "Close document"]) {
       await act(async () => within(sheet).getByRole("button", { name }).focus());
       expect(screen.getByRole("tooltip")).toHaveTextContent(name);
     }

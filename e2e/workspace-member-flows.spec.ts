@@ -517,6 +517,25 @@ test("a Library row opens the document beside the list, and Ask about this scope
   await expect(page).toHaveURL((url) => !url.searchParams.has("scope"));
 });
 
+test("below 1200px the reader is a sheet with Ask about this in its header", async ({ page }, info) => {
+  const id = "bw_hr_parental_leave_policy";
+  // Pictures for the report, not baselines.
+  for (const width of [1100, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`/library?doc=${id}`);
+    const sheet = page.getByRole("dialog", { name: "Document" });
+    await expect(sheet.getByRole("heading", { level: 2, name: titleOf(id) })).toBeVisible();
+    await expect(sheet.getByRole("button", { name: "Ask about this" })).toBeVisible();
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await expect(page.locator("html")).toHaveClass(colorScheme === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b)/);
+      const name = `reader-sheet-${width}-${colorScheme}.png`;
+      const body = await page.screenshot({ path: info.outputPath(name), animations: "disabled" });
+      await info.attach(name, { body, contentType: "image/png" });
+    }
+  }
+});
+
 test("Cmd+K finds a document and opens it in the reader, and Escape gives focus back", async ({ page }) => {
   await newChat(page);
   const composer = page.getByRole("textbox", { name: "Question" });
