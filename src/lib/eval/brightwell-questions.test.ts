@@ -7,6 +7,7 @@ import {
   BRIGHTWELL_CATEGORIES,
   BRIGHTWELL_LOCKED_FILE,
   BRIGHTWELL_PARTIAL_FILE,
+  BRIGHTWELL_SILENT_LOSS_FILE,
   BRIGHTWELL_TUNING_FILE,
   BRIGHTWELL_TWO_DOCUMENT_FILE,
   BRIGHTWELL_WHOLE_FILE,
@@ -25,7 +26,17 @@ const tuning = loadBrightwellQuestions(BRIGHTWELL_TUNING_FILE).questions;
 const twoDocument = loadBrightwellQuestions(BRIGHTWELL_TWO_DOCUMENT_FILE).questions;
 const partial = loadBrightwellQuestions(BRIGHTWELL_PARTIAL_FILE).questions;
 const whole = loadBrightwellQuestions(BRIGHTWELL_WHOLE_FILE).questions;
-const all = [...locked, ...tuning, ...twoDocument, ...partial, ...whole];
+const silentLoss = loadBrightwellQuestions(BRIGHTWELL_SILENT_LOSS_FILE).questions;
+const all = [...locked, ...tuning, ...twoDocument, ...partial, ...whole, ...silentLoss];
+
+/** Per question, the figure no document states and the two quoted ones it comes from. It's the last expected fact. */
+const WORKED_OUT: Record<string, { from: [string, string]; figure: string }> = {
+  bs011: { from: ["2 hours", "2 hours"], figure: "4 hours" },
+  bs012: { from: ["10 minutes", "10 minutes"], figure: "20 minutes" },
+  bs013: { from: ["$2,500", "5"], figure: "$12,500" },
+  bs014: { from: ["18 weeks", "4 weeks"], figure: "22 weeks" },
+  bs015: { from: ["30 days", "15-day"], figure: "45 days" },
+};
 
 const FORMATS_FOR: Partial<Record<BrightwellQuestion["category"], BrightwellFormat[]>> = {
   table: ["csv", "xlsx"],
@@ -173,6 +184,40 @@ describe("Brightwell question sets", () => {
         expect(statesFact(question.evidence[part].quote, spellings), `${question.questionId}: ${spellings[0]}`).toBe(true),
       );
     }
+  });
+
+  it("keeps the silent-loss questions apart from every other set, with each fact quoted from every accepted document or worked out from two quotes", () => {
+    const others = [...locked, ...tuning, ...twoDocument, ...partial, ...whole].flatMap(({ questionId, query }) => [questionId, flat(query).toLowerCase()]);
+    expect(silentLoss).toHaveLength(20);
+    for (const question of silentLoss) {
+      const id = question.questionId;
+      expect(others, id).not.toContain(id);
+      expect(others, id).not.toContain(flat(question.query).toLowerCase());
+      const quoted = (documentId: string) =>
+        question.evidence.filter((item) => item.documentId === documentId).map((item) => item.quote).join("\n");
+      const facts = [...question.expectedFacts!];
+      const workedOut = WORKED_OUT[id];
+      if (workedOut) {
+        expect(facts.pop(), id).toContain(workedOut.figure);
+        workedOut.from.forEach((figure, at) => expect(statesFact(question.evidence[at].quote, [figure]), `${id}: ${figure}`).toBe(true));
+        for (const documentId of question.expectedDocumentIds) {
+          expect(statesFact(doc(documentId).text, [workedOut.figure]), `${id}: ${workedOut.figure} is stated`).toBe(false);
+        }
+      }
+      expect(facts.length, id).toBeGreaterThan(0);
+      for (const spellings of facts) {
+        expect(question.expectedDocumentIds.some((documentId) => statesFact(quoted(documentId), spellings)), `${id}: ${spellings[0]}`).toBe(true);
+      }
+      for (const [expected, ...accepted] of acceptedDocuments(question)) {
+        const own = facts.filter((spellings) => statesFact(quoted(expected), spellings));
+        expect(own.length, `${id}: ${expected} states a fact`).toBeGreaterThan(0);
+        for (const documentId of accepted) {
+          expect(canRead(question.principal, doc(documentId)), `${id}: ${documentId} must be readable`).toBe(true);
+          for (const spellings of own) expect(statesFact(quoted(documentId), spellings), `${id}: ${documentId}`).toBe(true);
+        }
+      }
+    }
+    expect(silentLoss.filter(({ questionId }) => WORKED_OUT[questionId]).map(({ questionId }) => questionId)).toEqual(Object.keys(WORKED_OUT));
   });
 
   it.each(all.map((question) => [question.questionId, question] as const))(

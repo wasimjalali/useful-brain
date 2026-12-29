@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs question sets against one Brain, from its own checkout. On a Mac, run it through the heavy lock.
-# Usage: run.sh <checkout> <label> <set>:<n> [<set>:<n> ...]     sets: whole, partial, two, tuning, tickets, locked
+# Usage: run.sh <checkout> <label> <set>:<n> [<set>:<n> ...]     sets: whole, partial, silent, two, tuning, tickets, locked
 #
 # <checkout> holds the code to measure plus its trace patch (trace-base.patch or trace-branch.patch), committed locally.
 # The harness runs from that checkout, or from HARNESS=<checkout> when another one holds the answer key to score with. All checkouts share one local D1 state and
@@ -34,6 +34,7 @@ for job in "$@"; do
   [ -d "$OUT/$run" ] && { echo "$run is done, skipping"; continue; }
   case "$set_name" in
     whole | partial) flags=(--questions "content/brightwell/tuning-$set_name-questions.json") ;;
+    silent) flags=(--questions content/brightwell/tuning-silent-loss-questions.json) ;;
     two) flags=(--questions content/brightwell/tuning-two-document-questions.json) ;;
     tuning) flags=(--questions content/brightwell/tuning-questions.json) ;;
     tickets | locked) ;;
