@@ -43,6 +43,14 @@ describe("the answer model's reasoning effort", () => {
     expect(loop).not.toHaveProperty("reasoning_effort");
   });
 
+  it("runs Inkling 2 Small at its default, and never sends its repair the toggle that puts reasoning in the answer", async () => {
+    const [loop, repair] = await sent({ evalModelOverride: "@cf/thinkingmachines/inkling-2-small" });
+    expect(loop).not.toHaveProperty("reasoning_effort");
+    expect(loop).not.toHaveProperty("chat_template_kwargs");
+    expect(repair).toMatchObject({ reasoning_effort: "low", max_completion_tokens: 4096 });
+    expect(repair).not.toHaveProperty("chat_template_kwargs");
+  });
+
   it("records the effort the calls run at, so two efforts never share a configuration version", () => {
     const versions = EVAL_REASONING_EFFORTS.map((evalReasoningEffort) => answerConfigVersion({ evalReasoningEffort }));
     expect(new Set(versions).size).toBe(EVAL_REASONING_EFFORTS.length);
