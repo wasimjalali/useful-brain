@@ -164,10 +164,14 @@ describe("a stored answer whose cited text is no longer live", () => {
     ["an inline numbered list got a new figure", "1) Submit the form\n2) Ask HR within 5 days", "1) Submit the form\n2) Ask HR within 9 days", "1) Submit the form 2) Ask HR within 5 days"],
     ["a linked figure changed", "You may carry over [5](https://example.com/cap) days.", "You may carry over [10](https://example.com/cap) days.", "You may carry over [5](https://example.com/cap) days."],
     ["a footnote with a condition was added", "You may carry over 5 days.", "You may carry over 5 days.[^1]\n\n[^1]: Only with written approval.", "You may carry over 5 days."],
-    ["a footnote mark points at another note", "You may carry over 5 days[^1].\n\n[^1]: See HR.\n[^2]: Only with written approval.", "You may carry over 5 days[^2].\n\n[^1]: See HR.\n[^2]: Only with written approval.", "You may carry over 5 days."],
-    ["a superscript mark points at another note", "You may carry over 5 days¹.\n\n¹ See HR.\n² Only with written approval.", "You may carry over 5 days².\n\n¹ See HR.\n² Only with written approval.", "You may carry over 5 days."],
+    ["a footnote mark points at another note", "You may carry over 5 days[^1].\n\n[^1]: See HR.\n[^2]: Only with written approval.", "You may carry over 5 days[^2].\n\n[^1]: See HR.\n[^2]: Only with written approval.", "You may carry over 5 days[^1]."],
+    ["a superscript mark points at another note", "You may carry over 5 days¹.\n\n¹ See HR.\n² Only with written approval.", "You may carry over 5 days².\n\n¹ See HR.\n² Only with written approval.", "You may carry over 5 days¹."],
     ["a table cell got a footnote with a condition", "| Plan | Days |\n|---|---|\n| Full | 5 |", "| Plan | Days |\n|---|---|\n| Full | 5[^1] |\n\n[^1]: Only with written approval.", "| Plan | Days |\n|---|---|\n| Full | 5 |"],
     ["a condition moved onto its own line with a capital", "You may carry over 5 days.", "You may carry over 5 days\nIf your manager approves.", "You may carry over 5 days."],
+    ["a footnote mark was added after it", "You may carry over 5 days.", "You may carry over 5 days.[^1]", "You may carry over 5 days."],
+    ["footnote marks were added inside it", "You may carry over 5 days.", "You may carry over[^note] 5 days¹.", "You may carry over 5 days."],
+    ["a numbered footnote link was added", "You may carry over 5 days.", "You may carry over 5 days[1](#fn1).", "You may carry over 5 days."],
+    ["a quoted footnote mark got another number", "You may carry over 5 days[^1].\n\n[^1]: See HR.", "You may carry over 5 days[^7].\n\n[^7]: See HR.", "You may carry over 5 days[^1]."],
   ])("names the document when %s, and not when only other text changed", async (_, then, now, quote) => {
     const section = (text: string, other = "") => leave(`# Parental Leave Policy\n\n## Paid leave\n\n${text}${other}`);
     original = await goLive(section(then), travel());
@@ -179,15 +183,11 @@ describe("a stored answer whose cited text is no longer live", () => {
   });
 
   it.each([
-    ["a footnote mark was added after it", "You may carry over 5 days.", "You may carry over 5 days.[^1]", "You may carry over 5 days."],
-    ["a footnote mark was added inside it", "You may carry over 5 days.", "You may carry over[^note] 5 days¹.", "You may carry over 5 days."],
     ["a link was added inside it", "You may carry over 5 days.", "You may [carry over](https://example.com/leave_(2)) 5 days.", "You may carry over 5 days."],
-    ["a numbered footnote link was added", "You may carry over 5 days.", "You may carry over 5 days[1](#fn1).", "You may carry over 5 days."],
     ["its list item was renumbered", "1. You may carry over 5 days\n2. Ask HR", "2. You may carry over 5 days\n3. Ask HR", "You may carry over 5 days"],
     ["a line break tag was added", "You may carry over 5 days.", "You may carry over<br>5 days.<br/>", "You may carry over 5 days."],
     ["the text was wrapped onto more lines", "You may carry over 5 days of unused leave.", "You may carry over 5 days\nof unused leave.", "You may carry over 5 days of unused leave."],
     ["a list item was wrapped onto an unindented line", "- You may carry over 5 days of unused leave.\n- Ask HR.", "- You may carry over 5 days of unused\nleave.\n- Ask HR.", "You may carry over 5 days of unused leave."],
-    ["a footnote's note was renumbered", "You may carry over 5 days[^1].\n\n[^1]: See HR.", "You may carry over 5 days[^7].\n\n[^7]: See HR.", "You may carry over 5 days."],
     ["a footnoted table had an edit elsewhere", "| Plan | Days |\n|---|---|\n| Full | 5[^1] |\n\n[^1]: See HR.", "| Plan | Days |\n|---|---|\n| Full | 5[^1] |\n\n[^1]: See HR.\n\nMore text.", "| Plan | Days |\n|---|---|\n| Full | 5[^1] |"],
   ])("says nothing when only the formatting changed: %s", async (_, then, now, quote) => {
     const section = (text: string) => leave(`# Parental Leave Policy\n\n## Paid leave\n\n${text}`);

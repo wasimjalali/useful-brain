@@ -3,7 +3,6 @@ import {
   claimChecker,
   paragraphClaims,
   previousChunkPassages,
-  withoutMarkers,
   type Claim,
   type GroundedAnswerParagraph,
 } from "../answer/contract";
@@ -32,50 +31,12 @@ const NEW_LINE = /\n(?=[ \t]*[\p{Lu}\p{N}])/gu;
 /** Stand in the gap between two words: a list opens here, or a line starts here without a blank one before it. */
 const OPENS = "\u0001";
 const LINE = "\u0002";
-/** A footnote mark that has a note, as one private-use character per note's text. */
-const NOTE = /[\u{F0000}-\u{FFFFD}]/gu;
-const DEFINITION = /^[ \t]*(?:\[\^([^[\]\n]+)\]:|\[(\d{1,2})\]:?(?=[ \t])|([⁰¹²³⁴-⁹]+)(?=[ \t]))[ \t]*(.*)$/gmu;
-// A superscript figure is a mark after a word or punctuation; "m²" keeps its own.
-const MARK = /\[\^([^[\]\n]+)\]|\[(\d{1,2})\]|(?<=\p{L}{3}|[.,;:!?)])([⁰¹²³⁴-⁹]+)/gu;
-
-/** Gives a note's text its character, the same one in every version. */
-type Notes = (text: string) => string;
-
-const noteCharacters = (): Notes => {
-  const known = new Map<string, string>();
-  return (text) => {
-    const key = text.toLowerCase().match(WORD)?.join(" ") ?? "";
-    const character = known.get(key) ?? String.fromCodePoint(0xf0000 + known.size);
-    known.set(key, character);
-    return character;
-  };
-};
-
-/**
- * The text without what only formats it: footnote marks, links (their words stay) and line break tags. With `notes`,
- * a mark the text has a note for stays, as that note's character.
- */
-function unformatted(source: string, notes?: Notes): string {
-  // A linked number that points within the page is a footnote mark.
-  let text = source.replace(/\[\d{1,2}\]\(#[^()\n]*\)/gu, "");
-  const defined = new Map<string, string>();
-  if (notes) {
-    for (const match of text.matchAll(DEFINITION)) {
-      defined.set(match[1] ?? match[2] ?? match[3], notes(match[4]));
-    }
-  }
-  text = text
-    .replace(DEFINITION, "$4")
+/** The text without what only formats it: links (their words stay) and line break tags. */
+const unformatted = (text: string) =>
+  text
     .replace(/!?\[([^[\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*\)/gu, "$1")
-    .replace(MARK, (mark, caret?: string, bracket?: string, raised?: string) => {
-      const note = defined.get(caret ?? bracket ?? raised ?? "");
-      // Citation labels are left for `withoutMarkers`, which takes a run's commas with them.
-      return note ?? (bracket ? mark : "");
-    });
-  return withoutMarkers(text)
     .replace(/<br[ \t]*\/?>/giu, " ")
     .replace(/<\/?a(?:[ \t][^<>\n]*)?>/giu, "");
-}
 
 /**
  * Each line with its list marker taken off, and the marker's indent. A number only marks an item where one can start:
@@ -118,9 +79,9 @@ function listBlocks(text: string): string {
 /**
  * A text as the grounding check compares it (its words, one space apart), and a copy of the same length that keeps
  * what stood between them: "." where a sentence ends, "|" where a block or cell does, "/" at a bare line break, "+"
- * where a list opens, "," inside a number (1,000 or 10.5), else a space. `notes`: each footnote mark, and where.
+ * where a list opens, "," inside a number (1,000 or 10.5), else a space.
  */
-type Reading = { words: string; marks: string; notes: Array<[number, string]> };
+type Reading = { words: string; marks: string };
 
 /**
  * `whole`: a document's full text. A passage may be cut anywhere, even inside a number, so where it starts proves
@@ -134,12 +95,7 @@ function read(text: string, whole: boolean, listed: boolean): Reading {
     .replace(OWN_LINE, "\n\n$&\n\n");
   const cut = (digit: boolean) => (whole ? "|" : digit ? "," : " ");
   const parts: string[] = [];
-  const notes: Reading["notes"] = [];
-  let length = 0;
   let end = 0;
-  const gapNotes = (gap: string) => {
-    for (const [note] of gap.matchAll(NOTE)) notes.push([length, note]);
-  };
   for (const match of source.matchAll(WORD)) {
     const gap = source.slice(end, match.index);
     const inNumber = /^[.,]$/u.test(gap) && /\d/u.test(source[end - 1] ?? "") && /^\d/u.test(match[0]);
@@ -154,37 +110,26 @@ function read(text: string, whole: boolean, listed: boolean): Reading {
             : gap.includes(LINE)
               ? "/"
               : " ";
-    // A mark before the first word stands after nothing.
-    if (parts.length > 0) gapNotes(gap);
     parts.push(parts.length === 0 ? cut(/^\d/u.test(match[0])) : mark, match[0]);
-    length += 1 + match[0].length;
     end = match.index + match[0].length;
   }
-  const rest = source.slice(end);
-  gapNotes(rest);
-  parts.push(/[.!?]/u.test(rest) ? "." : cut(/\d/u.test(source[end - 1] ?? "")));
+  parts.push(/[.!?]/u.test(source.slice(end)) ? "." : cut(/\d/u.test(source[end - 1] ?? "")));
   const marks = parts.join("");
-  return { marks, notes, words: marks.replace(/[,.|/+]/gu, " ") };
+  return { marks, words: marks.replace(/[,.|/+]/gu, " ") };
 }
 
-/** One place a sentence stands: whether it starts and stops there as the text does, how it ends and its footnotes. */
-type Place = { starts: boolean; stops: boolean; after: string; notes: string[] };
+/** One place a sentence stands: whether it starts and stops there as the text does, and how it ends. */
+type Place = { starts: boolean; stops: boolean; after: string };
 
 /** Every place a sentence stands in a text. Part of a longer number isn't one: "1,000" doesn't hold "1". */
-function placesOf(sentence: string, { words, marks, notes }: Reading): Place[] {
+function placesOf(sentence: string, { words, marks }: Reading): Place[] {
   const places: Place[] = [];
   const wanted = ` ${sentence} `;
   for (let at = words.indexOf(wanted); at >= 0; at = words.indexOf(wanted, at + 1)) {
     const before = marks[at];
-    const end = at + wanted.length - 1;
-    const after = marks[end];
+    const after = marks[at + wanted.length - 1];
     if (before !== "," && after !== ",") {
-      places.push({
-        starts: before !== " ",
-        stops: after !== " ",
-        after,
-        notes: notes.filter(([position]) => position > at && position <= end).map(([, note]) => note),
-      });
+      places.push({ starts: before !== " ", stops: after !== " ", after });
     }
   }
   return places;
@@ -195,21 +140,18 @@ function placesOf(sentence: string, { words, marks, notes }: Reading): Place[] {
  * "You may carry over 5 days only with approval", "You may carry over 5 days" isn't. A part quoted from a longer
  * sentence only has to be there.
  *
- * A list newly under it, or a footnote it didn't have, may set a condition. So may a new line where its full stop was.
- * `certain`: `then` is the cited text itself. A passage may be cut above a list or a note, so it proves neither.
+ * A list newly under it may set a condition. So may a new line where its full stop was.
  */
-function stillStands(then: Place[], now: Place[], certain: boolean): boolean {
+function stillStands(then: Place[], now: Place[]): boolean {
   const best = then.reduce((a, b) => (Number(b.starts) * 2 + Number(b.stops) > Number(a.starts) * 2 + Number(a.stops) ? b : a));
-  const listed = !certain || then.some((place) => place.after === "+");
+  const listed = then.some((place) => place.after === "+");
   const unstopped = then.some((place) => place.after !== ".");
-  const noted = new Set(then.flatMap((place) => place.notes));
   return now.some(
     (place) =>
       (place.starts || !best.starts) &&
       (place.stops || !best.stops) &&
       (listed || place.after !== "+") &&
-      (unstopped || place.after !== "/") &&
-      (!certain || place.notes.every((note) => noted.has(note))),
+      (unstopped || place.after !== "/"),
   );
 }
 
@@ -224,15 +166,8 @@ class FullText {
     return placesOf(sentence, reading);
   }
   holdsTable(claim: Claim): boolean {
-    this.tables ??= claimChecker([this.body.replace(NOTE, "")]);
+    this.tables ??= claimChecker([this.body]);
     return this.tables(claim);
-  }
-  /** The footnotes its table rows point at. */
-  tableNotes(): string[] {
-    return this.body
-      .split("\n")
-      .filter((line) => line.includes("|"))
-      .flatMap((line) => line.match(NOTE) ?? []);
   }
 }
 
@@ -287,11 +222,10 @@ export async function loadChangedSources(
     )
     .bind(JSON.stringify([...cited.values()]), ...readable.params)
     .all<{ document_id: string; generation_ids: string; is_live: number; body: string }>();
-  const notes = noteCharacters();
   const versions = new Map<string, FullText>();
   const live = new Map<string, FullText>();
   for (const row of bodies) {
-    const text = new FullText(unformatted(row.body, notes));
+    const text = new FullText(unformatted(row.body));
     for (const generationId of JSON.parse(row.generation_ids) as string[]) {
       versions.set(`${generationId}|${row.document_id}`, text);
     }
@@ -327,11 +261,7 @@ export async function loadChangedSources(
           let unfound = false;
           const changedClaim = claims.some((claim) => {
             if (claim.kind === "table") {
-              const noted = new Set(version?.tableNotes());
-              return (
-                inTables(claim) &&
-                (!now.holdsTable(claim) || (version !== undefined && now.tableNotes().some((note) => !noted.has(note))))
-              );
+              return inTables(claim) && !now.holdsTable(claim);
             }
             if (!readings.some(({ words }) => words.includes(` ${claim.text} `))) {
               unfound = true;
@@ -340,7 +270,7 @@ export async function loadChangedSources(
             const then = version
               ? version.places(claim.text, listed)
               : readings.flatMap((reading) => placesOf(claim.text, reading));
-            return then.length > 0 && !stillStands(then, now.places(claim.text, listed), version !== undefined);
+            return then.length > 0 && !stillStands(then, now.places(claim.text, listed));
           });
           return { changedClaim, unfound };
         };
