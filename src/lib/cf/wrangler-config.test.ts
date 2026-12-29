@@ -242,9 +242,8 @@ describe("protected Worker configuration", () => {
         continue;
       }
       expect(origin).toBe(`https://${customDomainHost(web.staging)}`);
-      // Bound once the token store exists (docs/runbooks/operations.md), always by its id: without one, a deploy makes its own.
-      expect(kv.length).toBeLessThanOrEqual(1);
-      for (const namespace of kv) expect(namespace).toEqual({ binding: "OAUTH_KV", id: expect.stringMatching(/^[0-9a-f]{32}$/) });
+      // Always bound by its id: without one, a deploy makes its own.
+      expect(kv).toEqual([{ binding: "OAUTH_KV", id: expect.stringMatching(/^[0-9a-f]{32}$/) }]);
     }
     for (const [name, block] of configBlocks(readJsonc("wrangler.jsonc"))) expect(block.kv_namespaces, name).toBeUndefined();
   });

@@ -243,6 +243,7 @@
         }
       ],
       "vectorize": [{ "binding": "VECTORIZE", "index_name": "useful-brain-staging-bge-m3" }],
+      "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "2be0e45cd59942718ce1e38d0087fca9" }],
       "ai": { "binding": "AI" },
       "queues": {
         "producers": [
