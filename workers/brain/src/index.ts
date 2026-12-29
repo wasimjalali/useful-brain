@@ -109,6 +109,7 @@ import { REAL_STACK_FINGERPRINT } from "../../../src/lib/retrieve/fingerprint";
 import { ConversationRunLock } from "./conversation-lock";
 import { latestUnseenOutcomeAt } from "../../../src/lib/store/document-requests";
 import { handleChatRoute, pendingTurnProgress, resolveTurnRepeat, resolveTurnRetry } from "./routes/chat";
+import type { TurnRequestBody } from "../../../src/lib/contracts/chat";
 import { handleTurnEventsRoute } from "./routes/turn-events";
 import { handleAdminChangesRoute } from "./routes/admin-changes";
 import { handleAdminConnectorsRoute } from "./routes/admin-connectors";
@@ -822,18 +823,11 @@ const brainWorker = {
 
       if (path === "/turns" && request.method === "POST") {
         operation = "turns";
-        let body: {
-          question?: string;
-          conversationId?: string;
-          requestId?: string;
+        // The app's fields, unchecked until each is parsed below, and the ones only evals send.
+        let body: { [Field in keyof TurnRequestBody]?: unknown } & {
           persistConversation?: boolean;
-          assumePrincipal?: unknown;
-          assumePrincipalId?: unknown;
-          scopeDocumentId?: unknown;
           evalModel?: unknown;
           evalReasoningEffort?: unknown;
-          retryOfMessageId?: unknown;
-          repeatOfMessageId?: unknown;
         };
         try {
           body = (await request.json()) as typeof body;
@@ -865,8 +859,9 @@ const brainWorker = {
         if (!question || question.length > 2000 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(question)) {
           throw new WorkerValidationError();
         }
-        let scopeDocumentId: string | undefined;
-        if (body.scopeDocumentId !== undefined && body.scopeDocumentId !== null) {
+        // The document belongs to the question: a saved question keeps its own, and any sent with it is ignored.
+        let scopeDocumentId = saved?.scopeDocumentId;
+        if (!saved && body.scopeDocumentId !== undefined && body.scopeDocumentId !== null) {
           scopeDocumentId = parseBoundedId(body.scopeDocumentId, "document id");
         }
         let assumePrincipalId: string | undefined;
