@@ -265,6 +265,8 @@ export function useChatTurn({
           markTurnAnswering(event.conversationId, requestId);
           // A new chat: Brain made its conversation, so the rail can list it now.
           if (resumedRef.current !== requestId) {
+            // Known before the answer, which may never arrive: Retry then finds the turn Brain stored.
+            setConversationId(event.conversationId);
             latest.current.onConversationStarted?.(event.conversationId, pendingQuestionRef.current ?? "");
           }
         }
@@ -325,7 +327,7 @@ export function useChatTurn({
   const submit = useCallback(
     async (
       rawValue: string,
-      options: { retryOfMessageId?: string; replaceTurnId?: string; repeatOf?: string } = {},
+      options: { retryOfMessageId?: string; replaceTurnId?: string; repeatOf?: string; scopeDocumentId?: string } = {},
     ) => {
       const question = rawValue.trim();
       if (!question || pendingQuestion) {
@@ -334,6 +336,7 @@ export function useChatTurn({
       const guardToken = guard.current;
       const priorTurns = turns;
       const requestId = createId();
+      const scope = options.scopeDocumentId ?? (conversationId === null ? (scopeDocumentId ?? undefined) : undefined);
       const place = (turn: ChatTurnState): ChatTurnState[] =>
         options.replaceTurnId
           ? priorTurns.map((prior) =>
@@ -360,7 +363,7 @@ export function useChatTurn({
           ...(assumePrincipalId ? { assumePrincipalId } : {}),
           ...(options.retryOfMessageId ? { retryOfMessageId: options.retryOfMessageId } : {}),
           repeatOfMessageId: options.repeatOf,
-          ...(conversationId === null && scopeDocumentId ? { scopeDocumentId } : {}),
+          ...(scope ? { scopeDocumentId: scope } : {}),
         });
         if (guard.current !== guardToken) return;
         turnSeq.current += 1;
@@ -377,6 +380,7 @@ export function useChatTurn({
             error: cancelled ? null : result.error.message,
             errorRetryable: result.error.retryable,
             repeatOf: options.repeatOf,
+            scopeDocumentId: scope,
             ...(cancelled ? {} : { errorCode: result.error.code }),
             ...(storedTurn ? { messageId: storedTurn.assistantMessageId } : {}),
             cancelled,
@@ -425,6 +429,7 @@ export function useChatTurn({
             answer: null,
             error: "Could not generate an answer.",
             repeatOf: options.repeatOf,
+            scopeDocumentId: scope,
             ...shownBy(requestId),
           }),
         );
@@ -482,12 +487,13 @@ export function useChatTurn({
           failedId = null;
         }
       }
+      const { scopeDocumentId } = turn;
       if (failedId) {
-        await submit(turn.question, { retryOfMessageId: failedId, replaceTurnId: turn.id });
+        await submit(turn.question, { retryOfMessageId: failedId, replaceTurnId: turn.id, scopeDocumentId });
       } else {
         // Brain never stored this failure (it came before the turn existed),
         // so there is no message to retry. Ask the saved question again.
-        await submit(turn.question, { replaceTurnId: turn.id, repeatOf: turn.repeatOf });
+        await submit(turn.question, { replaceTurnId: turn.id, repeatOf: turn.repeatOf, scopeDocumentId });
       }
     },
     [conversationId, loadConversation, pendingQuestion, submit, turns],

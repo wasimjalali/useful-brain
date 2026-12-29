@@ -96,6 +96,12 @@ const shape = (root: HTMLElement) =>
 
 const START = Number(process.env.MARKS_SEED ?? 1);
 const CASES = Number(process.env.MARKS_CASES ?? 150);
+// The slow properties take their cases ten to a test, so a busy machine never has one test do them all.
+const BATCH = 10;
+const BATCHES = Array.from({ length: Math.ceil(CASES / BATCH) }, (_, i) => {
+  const from = START + i * BATCH;
+  return { from, to: Math.min(from + BATCH, START + CASES) - 1 };
+});
 
 describe("marks", () => {
   it("never change the text: taking the marks out gives it back", () => {
@@ -107,8 +113,8 @@ describe("marks", () => {
     }
   });
 
-  it("reveal shows exactly the asked number of characters, as a prefix", () => {
-    for (let seed = START; seed < START + CASES; seed += 1) {
+  it.each(BATCHES)("reveal shows exactly the asked number of characters, as a prefix (seeds $from to $to)", ({ from, to }) => {
+    for (let seed = from; seed <= to; seed += 1) {
       const text = documentFrom(seed);
       const source = encodeMarks(text, marksFor(seed, text.length));
       let previous = "";
@@ -122,9 +128,9 @@ describe("marks", () => {
     }
   });
 
-  it("never change how the Markdown is built or what it reads", () => {
+  it.each(BATCHES)("never change how the Markdown is built or what it reads (seeds $from to $to)", ({ from, to }) => {
     const looks: MarkdownLook[] = ["answer", "passage", "reader"];
-    for (let seed = START; seed < START + CASES; seed += 1) {
+    for (let seed = from; seed <= to; seed += 1) {
       const text = documentFrom(seed);
       const look = looks[seed % looks.length];
       const marks = marksFor(seed, text.length);

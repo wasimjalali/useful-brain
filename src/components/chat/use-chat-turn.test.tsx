@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { ConversationView } from "@/lib/contracts/chat";
 import type { GroundedAnswerResponse } from "@/lib/rag/grounded-answer";
 import { actionSuccess, type ActionResult } from "@/lib/rag/app-errors";
 
@@ -877,6 +878,53 @@ describe("useChatTurn stored extras", () => {
     await act(async () => {});
     expect(result.current.turns[0].answer).not.toBeNull();
     expect(result.current.turns[0].latencyMs).toBeUndefined();
+  });
+});
+
+describe("useChatTurn when a new chat's first answer is lost after it started", () => {
+  afterEach(() => resetAnswering());
+
+  const lost = { id: "m-lost", question: "Q", answer: null, error: "Stopped", errorCode: "PROVIDER_TEMPORARY" };
+  const finished = { id: "m-done", question: "Q", answer, error: null };
+  it.each([
+    ["retries the failed turn Brain stored", lost, { retryOfMessageId: "m-lost" }],
+    ["asks again when Brain stored no failure", finished, {}],
+  ])("Retry stays in that chat and on its document, and %s", async (_name, stored, expected) => {
+    const seams = liveSeams();
+    let lose!: (error: Error) => void;
+    const askAction = vi
+      .fn<AskAction>(async () => actionSuccess(answer))
+      .mockImplementationOnce(() => new Promise((_resolve, reject) => (lose = reject)));
+    const loadConversation = vi.fn(async () => actionSuccess({ id: "c-new", title: "Q", turns: [stored] } as unknown as ConversationView));
+    const { result, rerender } = renderHook(
+      ({ scopeDocumentId }: { scopeDocumentId: string | null }) =>
+        useChatTurn({ askAction, loadConversation, scopeDocumentId, follow: seams.follow, poll: seams.poll }),
+      { initialProps: { scopeDocumentId: "doc-1" as string | null } },
+    );
+    act(() => void result.current.submit("Q"));
+    seams.emit({ kind: "started", conversationId: "c-new" });
+    // The address moved to the new chat, which drops the document from it.
+    rerender({ scopeDocumentId: null });
+    await act(async () => lose(new Error("offline")));
+    await act(async () => {
+      await result.current.retryTurn(result.current.turns[0].id);
+    });
+    expect(loadConversation).toHaveBeenCalledWith("c-new");
+    const { requestId, question, conversationId, scopeDocumentId, retryOfMessageId } = askAction.mock.calls[1][0];
+    expect(requestId).not.toBe(askAction.mock.calls[0][0].requestId);
+    expect({ question, conversationId, scopeDocumentId, retryOfMessageId }).toEqual({
+      question: "Q",
+      conversationId: "c-new",
+      scopeDocumentId: "doc-1",
+      retryOfMessageId: undefined,
+      ...expected,
+    });
+
+    // The document was that question's alone.
+    await act(async () => {
+      await result.current.submit("Another");
+    });
+    expect(askAction.mock.calls[2][0].scopeDocumentId).toBeUndefined();
   });
 });
 

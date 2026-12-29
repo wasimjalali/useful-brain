@@ -75,6 +75,9 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
+/** The form's wait before it reads a link (LINK_SETTLE_MS in drive-connect-form.tsx). */
+const LINK_SETTLE_MS = 250;
+
 describe("connecting a folder", () => {
   it("lists the folders shared with the address, and connects the picked one only once readers are picked", async () => {
     actions.loadDriveConnectorAction.mockResolvedValue(loaded([]));
@@ -157,19 +160,28 @@ describe("connecting a folder", () => {
       .mockResolvedValueOnce(notShared)
       .mockResolvedValueOnce(notShared)
       .mockResolvedValue({ ok: true, data: { folder: HANDBOOK } });
+    // Fake time: a real wait can see Retry before the form has started listening for the admin coming back.
+    vi.useFakeTimers();
     setup();
-    fireEvent.change(await folderField(), { target: { value: HANDBOOK.url } });
-    fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
-    expect(await folderField()).toHaveFocus();
+    const settle = () => act(() => vi.advanceTimersByTimeAsync(LINK_SETTLE_MS));
+    await settle();
+    const field = screen.getByRole("textbox", { name: "Folder" });
+    fireEvent.change(field, { target: { value: HANDBOOK.url } });
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(field).toHaveFocus();
     expect(screen.getByText("Reading the folder")).toBeInTheDocument();
-    await screen.findByRole("button", { name: "Retry" });
+    await settle();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
     expect(actions.checkDriveLinkAction).toHaveBeenCalledTimes(2);
     fireEvent.focus(window);
-    expect(await screen.findByRole("radio", { name: /Handbook/ })).toBeChecked();
+    await settle();
+    expect(screen.getByRole("radio", { name: /Handbook/ })).toBeChecked();
     expect(screen.queryByText(/can't open this folder/)).toBeNull();
     // Read once it works, a link isn't asked about again.
     fireEvent.focus(window);
-    await waitFor(() => expect(actions.loadSharedDriveFoldersAction).toHaveBeenCalledTimes(3));
+    await settle();
+    expect(actions.loadSharedDriveFoldersAction).toHaveBeenCalledTimes(3);
     expect(actions.checkDriveLinkAction).toHaveBeenCalledTimes(3);
   });
 

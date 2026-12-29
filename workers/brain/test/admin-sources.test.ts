@@ -1,6 +1,6 @@
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import worker from "../src";
 import { aclGroupKey } from "../../../src/lib/acl/acl-group";
@@ -170,6 +170,12 @@ beforeAll(async () => {
 });
 
 beforeEach(resetPipeline);
+
+/** Stops the clock, so a run that starts just before midnight UTC stays on one day. */
+const stopClock = () => vi.useFakeTimers({ toFake: ["Date"] });
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const admin = () => cookies["member-jordan"];
 const member = () => cookies["member-maya"];
@@ -1480,6 +1486,7 @@ describe("changing a document through the draft", () => {
       env.CORPUS_DB.prepare("UPDATE document_catalog SET review_by = ? WHERE document_id = ? AND generation_id = ?").bind(date, id, activeId).run();
     // Not due yet, then due today: nothing to say.
     expect((await reviewed("doc-public-handbook")).status).toBe(400);
+    stopClock();
     const today = new Date().toISOString().slice(0, 10);
     await setReviewBy("doc-public-handbook", today);
     expect((await reviewed("doc-public-handbook")).status).toBe(400);
@@ -1708,6 +1715,7 @@ describe("re-running a draft's checks", () => {
     // Each re-run counts once, so ten are left.
     ["on an earlier day", () => 1, DRAFT_CHECKS_PER_DAY],
   ])("counts every re-run once toward the day's checks when the draft's first run was %s", async (_day, firstRun, allowed) => {
+    stopClock();
     const id = await laggedDraft();
     await env.CORPUS_DB.prepare("UPDATE draft_checks SET started_at = ? WHERE generation_id = ?").bind(firstRun(), id).run();
     const statuses: number[] = [];
@@ -1730,6 +1738,7 @@ describe("re-running a draft's checks", () => {
     expect(await totalAudits()).toBe(before);
     await resetPipeline();
     const id = await laggedDraft();
+    stopClock();
     const today = Date.now();
     for (let index = 0; index < DRAFT_CHECKS_PER_DAY; index += 1) {
       await ensureDraftGeneration(env.CORPUS_DB as never, `g-budget-${index}-${crypto.randomUUID().slice(0, 6)}`).then(({ generationId }) =>
