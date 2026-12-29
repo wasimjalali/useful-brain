@@ -10,6 +10,7 @@ import {
 import { recordedAiRun } from "../../../src/lib/models/ai-health";
 import { recordAudit } from "../../../src/lib/store/corpus-d1";
 import { recordServiceHealth } from "../../../src/lib/store/service-health";
+import { aborted } from "./aborted";
 import { call, personaCookies } from "./admin-helpers";
 import { seedCorpus } from "./seed";
 
@@ -227,11 +228,11 @@ describe("recordedAiRun", () => {
 
   it("records a timeout when the call rejects with AbortError after a TimeoutError signal fired", async () => {
     const signal = AbortSignal.timeout(1);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    const aborted = new DOMException("aborted", "AbortError");
+    await aborted(signal);
+    const abortError = new DOMException("aborted", "AbortError");
     await expect(
-      recordedAiRun(env.OPERATIONS_DB, async () => Promise.reject(aborted), () => 7000, { signal }),
-    ).rejects.toBe(aborted);
+      recordedAiRun(env.OPERATIONS_DB, async () => Promise.reject(abortError), () => 7000, { signal }),
+    ).rejects.toBe(abortError);
     expect(row(await health(), "workers_ai")).toMatchObject({ status: "error", detail: "timeout", at: 7000 });
   });
 

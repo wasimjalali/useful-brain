@@ -10,6 +10,7 @@ import { recordedAiRun, resetAiHealthThrottle } from "../../../src/lib/models/ai
 import { withAiHealth } from "../../../src/lib/models/ai-health-wrap";
 import type { OperationsDatabase } from "../../../src/lib/store/conversations";
 import worker from "../src";
+import { aborted } from "./aborted";
 import { call, MAYA, PRIYA, seedChatCorpus } from "./chat-helpers";
 import { seedPersonas, seedPrincipals, type PersonaId } from "./seed";
 
@@ -464,7 +465,7 @@ describe("AI health", () => {
     await expect(recordedAiRun(db, async () => Promise.reject(abortError), () => 1_500)).rejects.toBe(abortError);
     expect(await events()).toEqual([]);
     const timeout = AbortSignal.timeout(0);
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    await aborted(timeout);
     await expect(
       recordedAiRun(db, async () => Promise.reject(timeout.reason), () => 2_000, { signal: timeout }),
     ).rejects.toBeDefined();

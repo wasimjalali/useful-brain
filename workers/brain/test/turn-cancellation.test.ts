@@ -8,6 +8,7 @@ import {
 } from "../../../src/lib/cf/worker-errors";
 import type { CorpusSql } from "../../../src/lib/retrieve/cloudflare-pipeline";
 import { failTurn } from "../../../src/lib/store/conversations";
+import { aborted } from "./aborted";
 import { seedPrincipals } from "./seed";
 
 const principal = {
@@ -76,10 +77,6 @@ function corpusDatabase(): CorpusSql {
       return statement;
     },
   };
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function lockStub(state: { cancelled: boolean; released: boolean }) {
@@ -154,7 +151,7 @@ describe("turn cancellation boundaries", () => {
   it("discards the run when cancellation lands during retrieval", async () => {
     await seedPrincipals();
     const state = { cancelled: false, released: false };
-    const run = vi.fn().mockImplementation(async (_model: string, input: Record<string, unknown>) => {
+    const run = vi.fn().mockImplementation(async (_model: string, input: Record<string, unknown>, options: { signal?: AbortSignal }) => {
       if ("tools" in input) {
         return {
           choices: [
@@ -179,7 +176,7 @@ describe("turn cancellation boundaries", () => {
       // The rerank call ({query, contexts}) inside retrieval: cancellation
       // lands mid-request and the late scores are discarded instead of fused.
       state.cancelled = true;
-      await sleep(400);
+      await aborted(options.signal);
       return { response: [{ id: 0, score: 0.95 }] };
     });
 
@@ -222,7 +219,7 @@ describe("turn cancellation boundaries", () => {
     await seedPrincipals();
     const state = { cancelled: false, released: false };
     let chatCalls = 0;
-    const run = vi.fn().mockImplementation(async (_model: string, input: Record<string, unknown>) => {
+    const run = vi.fn().mockImplementation(async (_model: string, input: Record<string, unknown>, options: { signal?: AbortSignal }) => {
       if ("tools" in input) {
         chatCalls += 1;
         if (chatCalls === 1) {
@@ -264,7 +261,7 @@ describe("turn cancellation boundaries", () => {
       // while it is in flight and the late repaired text must not be adopted
       // or persisted.
       state.cancelled = true;
-      await sleep(400);
+      await aborted(options.signal);
       return {
         choices: [
           {

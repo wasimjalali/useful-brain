@@ -517,6 +517,25 @@ test("a Library row opens the document beside the list, and Ask about this scope
   await expect(page).toHaveURL((url) => !url.searchParams.has("scope"));
 });
 
+test("below 1200px the reader is a sheet with Ask about this in its header", async ({ page }, info) => {
+  const id = "bw_hr_parental_leave_policy";
+  // Pictures for the report, not baselines.
+  for (const width of [1100, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`/library?doc=${id}`);
+    const sheet = page.getByRole("dialog", { name: "Document" });
+    await expect(sheet.getByRole("heading", { level: 2, name: titleOf(id) })).toBeVisible();
+    await expect(sheet.getByRole("button", { name: "Ask about this" })).toBeVisible();
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await expect(page.locator("html")).toHaveClass(colorScheme === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b)/);
+      const name = `reader-sheet-${width}-${colorScheme}.png`;
+      const body = await page.screenshot({ path: info.outputPath(name), animations: "disabled" });
+      await info.attach(name, { body, contentType: "image/png" });
+    }
+  }
+});
+
 test("Cmd+K finds a document and opens it in the reader, and Escape gives focus back", async ({ page }) => {
   await newChat(page);
   const composer = page.getByRole("textbox", { name: "Question" });
@@ -794,6 +813,8 @@ test("a long chat name fades out before its menu button, and a short one stays p
       const text = document.createRange();
       text.selectNodeContents(label);
       const style = getComputedStyle(label);
+      const link = (row.querySelector("a") as HTMLElement).getBoundingClientRect();
+      const clip = (row.closest('[data-slot="scroll-area-viewport"]') as HTMLElement).getBoundingClientRect();
       const cut = label.getBoundingClientRect().right;
       return {
         height: row.getBoundingClientRect().height,
@@ -805,6 +826,10 @@ test("a long chat name fades out before its menu button, and a short one stays p
         fades: style.maskImage.includes("linear-gradient") && style.textOverflow === "clip",
         dotEnd: row.querySelector("[data-answering]")?.getBoundingClientRect().right ?? null,
         button: more.width > 0 ? more.left : null,
+        // What the list's scroll box leaves each side of the row, where its focus ring is drawn.
+        ringRoom: Math.min(link.left - clip.left, clip.right - link.right),
+        // A focused row is lifted, so a neighbour's fill can't paint over its ring.
+        lift: getComputedStyle(row).zIndex,
         shadow: getComputedStyle(row.querySelector("a") as HTMLElement).boxShadow,
       };
     });
@@ -851,6 +876,8 @@ test("a long chat name fades out before its menu button, and a short one stays p
           // The focus ring (2px of gap, 2px of ink) joins the picked row's edge.
           if (state === "focus") {
             expect(long.shadow).toContain("0px 0px 0px 4px");
+            expect(long.ringRoom).toBeGreaterThanOrEqual(4);
+            expect(long.lift).toBe("1");
             if (picked === longPath) expect(long.shadow).toContain(longAtRest.shadow);
           }
           await info.attach(`${theme} ${picked === longPath ? "picked" : "plain"} ${state}`, {

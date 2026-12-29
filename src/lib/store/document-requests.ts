@@ -104,7 +104,7 @@ function questionBefore(row: { earlier: string; normalized: string }): { content
 export async function listOwnRequests(db: OperationsDatabase, principalId: string): Promise<OwnRequest[]> {
   const { results } = await db
     .prepare(
-      `SELECT id, COALESCE(question, question_normalized) AS question, status, created_at, resolved_at, seen_at,
+      `SELECT id, COALESCE(question, question_normalized) AS question, status, created_at, resolved_at, seen_at, message_id,
               question_normalized AS normalized, ${EARLIER} AS earlier
        FROM document_requests WHERE principal_id = ?
        ORDER BY COALESCE(resolved_at, created_at) DESC, id DESC LIMIT ?`,
@@ -117,6 +117,7 @@ export async function listOwnRequests(db: OperationsDatabase, principalId: strin
       created_at: number;
       resolved_at: number | null;
       seen_at: number | null;
+      message_id: string | null;
       normalized: string;
       earlier: string;
     }>();
@@ -128,6 +129,7 @@ export async function listOwnRequests(db: OperationsDatabase, principalId: strin
     resolvedAt: row.resolved_at,
     unseen: row.status !== "open" && row.seen_at === null,
     followUpIn: questionBefore(row)?.chat ?? null,
+    messageId: row.message_id,
   }));
 }
 

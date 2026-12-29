@@ -105,26 +105,21 @@ function newSessionToken(): string {
   return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-async function failedLoginCount(
-  db: OperationsDatabase,
-  email: string,
-  now: number,
-): Promise<number> {
+/**
+ * Counts this sign-in and returns its row, or null when the email has no attempts left in the window.
+ * One statement, so the count and the row are exact when requests arrive together.
+ */
+async function claimLoginAttempt(db: OperationsDatabase, email: string, now: number): Promise<number | null> {
   const row = await db
     .prepare(
-      `SELECT COUNT(*) AS n FROM auth_login_attempts
-       WHERE email = ? AND attempted_at > ?`,
+      `INSERT INTO auth_login_attempts (email, attempted_at)
+       SELECT ?, ?
+       WHERE (SELECT COUNT(*) FROM auth_login_attempts WHERE email = ? AND attempted_at > ?) < ?
+       RETURNING rowid AS attempt`,
     )
-    .bind(email, now - LOGIN_WINDOW_MS)
-    .first<{ n: number }>();
-  return Number(row?.n ?? 0);
-}
-
-async function recordFailedLogin(db: OperationsDatabase, email: string, now: number): Promise<void> {
-  await db
-    .prepare(`INSERT INTO auth_login_attempts (email, attempted_at) VALUES (?, ?)`)
-    .bind(email, now)
-    .run();
+    .bind(email, now, email, now - LOGIN_WINDOW_MS, MAX_FAILED_LOGINS)
+    .first<{ attempt: number }>();
+  return row?.attempt ?? null;
 }
 
 export async function authenticateAccount(
@@ -142,7 +137,8 @@ export async function authenticateAccount(
     throw new AuthInvalidCredentialsError();
   }
   const password = input.password;
-  if ((await failedLoginCount(db, email, now)) >= MAX_FAILED_LOGINS) {
+  const attempt = await claimLoginAttempt(db, email, now);
+  if (attempt === null) {
     throw new AuthRateLimitedError();
   }
   // Sign-in takes the same steps for every email: a removed account and an unknown one answer like a wrong password.
@@ -154,22 +150,29 @@ export async function authenticateAccount(
     .first<AuthUserRow>();
   const ok = await verifyPassword(password, user?.password_hash ?? null);
   if (!user || !ok) {
-    await recordFailedLogin(db, email, now);
     throw new AuthInvalidCredentialsError();
   }
   const sessionId = newBoundedId("s");
   const sessionToken = newSessionToken();
   const hashedToken = await tokenHash(sessionToken);
   const expiresAt = now + SESSION_TTL_SECONDS * 1000;
-  // Removed while the password was checked: no session is issued.
-  const inserted = await db
-    .prepare(
-      `INSERT INTO auth_sessions (id, user_id, token_hash, expires_at, created_at)
-       SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM auth_users WHERE id = ? AND disabled_at IS NULL)`,
-    )
-    .bind(sessionId, user.id, hashedToken, expiresAt, now, user.id)
-    .run();
-  if (inserted.meta?.changes !== 1) {
+  // Removed while the password was checked: no session is issued, and the attempt stays counted.
+  // A sign-in takes back only its own attempt; earlier failures still count.
+  const results = (await db.batch([
+    db
+      .prepare(
+        `INSERT INTO auth_sessions (id, user_id, token_hash, expires_at, created_at)
+         SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM auth_users WHERE id = ? AND disabled_at IS NULL)`,
+      )
+      .bind(sessionId, user.id, hashedToken, expiresAt, now, user.id),
+    db
+      .prepare(
+        `DELETE FROM auth_login_attempts
+         WHERE rowid = ? AND EXISTS (SELECT 1 FROM auth_sessions WHERE id = ?)`,
+      )
+      .bind(attempt, sessionId),
+  ])) as Array<{ meta?: { changes?: number } }>;
+  if (results[0]?.meta?.changes !== 1) {
     throw new AuthInvalidCredentialsError();
   }
   return {

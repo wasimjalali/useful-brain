@@ -7,6 +7,8 @@ import {
   OAuthError,
   OAuthResourceServer,
   type AuthRequest,
+  type Grant,
+  type Token,
 } from "@cloudflare/workers-oauth-provider";
 
 import type { DirectoryRecord } from "../../../../src/lib/auth/principal";
@@ -14,6 +16,7 @@ import { boundedBody } from "../../../../src/lib/cf/bounded-body";
 import { writeOperationalLog } from "../../../../src/lib/cf/operational-log";
 import { WorkerValidationError } from "../../../../src/lib/cf/worker-errors";
 import { AUTHORIZE_PATH, type ConnectDecision, type ConnectRequest } from "../../../../src/lib/contracts/connected-apps";
+import { sha256Hex } from "../../../../src/lib/ingest/digests";
 import {
   connectedAppsOn,
   IDLE_DAYS,
@@ -105,29 +108,82 @@ function authorizationServer(runtime: ConnectedAppsRuntime, requestId: string) {
   });
 }
 
-/**
- * The token endpoint starts from the connection. It reads the code or token the form carries and looks up its grant, and
- * only a request with a stored grant goes on to the library, which then resolves the app and checks everything else.
- * Null when there's no such grant. The key is the library's own, which a test pins for this version.
- */
-async function withStoredGrant(request: Request, store: KVNamespace): Promise<Request | null> {
-  const body = await boundedBody(request, MAX_TOKEN_FORM);
-  if (!body) {
+/** The app a token request says it's from, read in the library's own order: header, form, then signed request. */
+function namedApp(request: Request, form: FormData): string | null {
+  const sent = (name: string) => form.getAll(name).find(Boolean);
+  try {
+    const basic = /^basic\s+(\S+)$/i.exec(request.headers.get("authorization") ?? "");
+    if (basic) {
+      return decodeURIComponent(atob(basic[1]).split(":")[0].replace(/\+/g, " "));
+    }
+    const id = sent("client_id");
+    if (id) {
+      return String(id);
+    }
+    const claims = String(sent("client_assertion") ?? "").split(".")[1];
+    return claims ? (JSON.parse(atob(claims.replace(/-/g, "+").replace(/_/g, "/"))) as { iss?: string }).iss ?? null : null;
+  } catch {
+    // Unreadable, so it names no app and the request is refused.
     return null;
+  }
+}
+
+/**
+ * The token endpoint starts from the connection. It checks the form, then the code or token and the app against the
+ * stored grant, and only a match goes on to the library, which resolves the app and checks everything else. Otherwise
+ * this is the answer: an empty 200 for giving back a token that's already gone (RFC 7009), a refusal for the rest.
+ * The keys and hashes are the library's own, which a test pins for this version.
+ */
+async function checkTokenRequest(request: Request, store: KVNamespace): Promise<Request | Response> {
+  const refused = () => Response.json({ error: "invalid_grant", error_description: "Connect the app again." }, { status: 400 });
+  const type = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+  const body = type === "application/x-www-form-urlencoded" ? await boundedBody(request, MAX_TOKEN_FORM) : null;
+  if (!body) {
+    return refused();
   }
   const bounded = new Request(request.url, { method: request.method, headers: request.headers, body });
   let form: FormData;
   try {
     form = await bounded.clone().formData();
   } catch {
-    return null;
+    return refused();
   }
-  // The library's own choice: no grant type means the app is giving a token back.
-  const grantType = form.get("grant_type") || "revoke";
-  const field = { authorization_code: "code", refresh_token: "refresh_token", revoke: "token" }[String(grantType)];
+  // No grant type, or an empty one, means the app is giving a token back.
+  const givenBack = !form.get("grant_type");
+  const field = givenBack ? "token" : { authorization_code: "code", refresh_token: "refresh_token" }[String(form.get("grant_type"))];
   const credential = field && form.get(field);
-  const issued = typeof credential === "string" ? ISSUED.exec(credential) : null;
-  return issued && (await store.get(`grant:${issued[1]}:${issued[2]}`)) !== null ? bounded : null;
+  if (!credential) {
+    return refused();
+  }
+  const gone = () => (givenBack ? new Response(null) : refused());
+  const issued = ISSUED.exec(String(credential));
+  if (!issued) {
+    return gone();
+  }
+  const key = `${issued[1]}:${issued[2]}`;
+  const hash = await sha256Hex(String(credential));
+  const grant = await store.get<Grant>(`grant:${key}`, "json");
+  const hashes = field === "code" ? [grant?.authCodeId] : [grant?.refreshTokenId, grant?.previousRefreshTokenId];
+  // Only giving back takes an access token. It has its own key, so it's looked up on its own.
+  const live = hashes.includes(hash) ? grant : givenBack && (await store.get<Token>(`token:${key}:${hash}`, "json"))?.grant;
+  if (!live) {
+    return gone();
+  }
+  return namedApp(request, form) === live.clientId ? bounded : refused();
+}
+
+/** The headers the library puts on its own answers, so an app running in a browser can read ours too. */
+function readableByApp(response: Response, request: Request): Response {
+  const origin = request.headers.get("origin");
+  if (origin) {
+    response.headers.set("access-control-allow-origin", origin);
+    response.headers.set("access-control-allow-methods", "*");
+    response.headers.set("access-control-allow-headers", "Authorization, *");
+    response.headers.set("access-control-max-age", "86400");
+    response.headers.set("access-control-expose-headers", "WWW-Authenticate, Retry-After");
+    response.headers.set("vary", "Origin");
+  }
+  return response;
 }
 
 /**
@@ -161,11 +217,11 @@ export async function handleConnectedAppsProtocol(input: {
   const server = authorizationServer(runtime, requestId);
   const ctx = {} as ExecutionContext;
   if (path !== PATHS.mcp && path !== PATHS.resource) {
-    const known = path === PATHS.token && request.method === "POST" ? await withStoredGrant(request, runtime.env.OAUTH_KV) : request;
+    const next = path === PATHS.token && request.method === "POST" ? await checkTokenRequest(request, runtime.env.OAUTH_KV) : request;
     return done(
-      known
-        ? await withLibraryWarnings(requestId, () => server.fetch(known, runtime.env, ctx))
-        : Response.json({ error: "invalid_grant", error_description: "Connect the app again." }, { status: 400 }),
+      next instanceof Response
+        ? readableByApp(next, request)
+        : await withLibraryWarnings(requestId, () => server.fetch(next, runtime.env, ctx)),
     );
   }
   const origin = request.headers.get("origin");

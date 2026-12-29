@@ -15,11 +15,12 @@ beforeAll(async () => {
 
 const QUESTION = "How does leave work at Brightwell?";
 
-async function failedTurn(owner: string, requestId: string, errorCode = "CANCELLED") {
+async function failedTurn(owner: string, requestId: string, errorCode = "CANCELLED", scopeDocumentId?: string) {
   const pending = await createPendingTurn(env.OPERATIONS_DB, {
     ownerPrincipalId: owner,
     requestId,
     question: QUESTION,
+    scopeDocumentId,
     now: 1_000,
   });
   await failTurn(env.OPERATIONS_DB, {
@@ -201,5 +202,92 @@ describe("POST /turns { retryOfMessageId }", () => {
     });
     expect(res.status).toBe(400);
     expect(await messageRows(failed.conversationId)).toEqual(before);
+  });
+});
+
+describe("a question about one document", () => {
+  const SCOPE = "doc-public-handbook";
+  type Answer = {
+    conversationId: string;
+    assistantMessageId: string;
+    retrieval: { results: Array<{ documentId?: string }> };
+  };
+  const post = (json: Record<string, unknown>) => call("/turns", cookies["member-maya"], { json });
+  async function ask(json: Record<string, unknown>) {
+    const response = await post(json);
+    expect(response.status).toBe(200);
+    const answer = (await response.json()) as Answer;
+    return { ...answer, documents: [...new Set(answer.retrieval.results.map((item) => item.documentId))] };
+  }
+  const digests = async (...requestIds: string[]) =>
+    (
+      await env.OPERATIONS_DB.prepare(
+        `SELECT DISTINCT payload_digest FROM request_id_claims WHERE request_id IN (${requestIds.map(() => "?").join(", ")})`,
+      )
+        .bind(...requestIds)
+        .all()
+    ).results;
+
+  it("searches every document when the question has none stored, whatever the retry sends", async () => {
+    const failed = await failedTurn("member-maya", "scope-none");
+    const retried = await ask({
+      retryOfMessageId: failed.assistantMessageId,
+      requestId: "scope-none-retry",
+      scopeDocumentId: SCOPE,
+    });
+    expect(retried.documents.length).toBeGreaterThan(1);
+  });
+
+  it("stays on that document when its failed first turn is retried, and the retry replays", async () => {
+    const failed = await failedTurn("member-maya", "scope-failed", "PROVIDER_TEMPORARY", SCOPE);
+    const retry = {
+      retryOfMessageId: failed.assistantMessageId,
+      requestId: "scope-failed-retry",
+      scopeDocumentId: "doc-public-security",
+    };
+    const retried = await ask(retry);
+    expect(retried.documents).toEqual([SCOPE]);
+    expect(await digests("scope-failed", "scope-failed-retry")).toHaveLength(1);
+    expect((await ask(retry)).assistantMessageId).toBe(retried.assistantMessageId);
+  });
+
+  it("stays on that document when it's asked again, also from the copy, and a later question doesn't", async () => {
+    const first = await ask({ question: QUESTION, requestId: "scope-first", scopeDocumentId: SCOPE });
+    const { conversationId } = first;
+    const again = await ask({ conversationId, repeatOfMessageId: first.assistantMessageId, requestId: "scope-again" });
+    expect(again.documents).toEqual([SCOPE]);
+    const copy = await ask({ conversationId, repeatOfMessageId: again.assistantMessageId, requestId: "scope-copy" });
+    expect(copy.documents).toEqual([SCOPE]);
+    const next = await ask({ conversationId, question: QUESTION, requestId: "scope-next" });
+    expect(next.documents.length).toBeGreaterThan(1);
+  });
+
+  it("is 404 when the person can't read that document any more, and stores nothing", async () => {
+    // A document Maya has no rights to: what a saved question holds once its document is restricted.
+    const failed = await failedTurn("member-maya", "scope-restricted", "CANCELLED", "doc-finance-policy");
+    const answered = await failedTurn("member-maya", "scope-restricted-answered", "CANCELLED", "doc-finance-policy");
+    await env.OPERATIONS_DB.prepare(`UPDATE messages SET status = 'completed', error_code = NULL WHERE id = ?`)
+      .bind(answered.assistantMessageId)
+      .run();
+    const before = [await messageRows(failed.conversationId), await messageRows(answered.conversationId)];
+    const retried = await post({ retryOfMessageId: failed.assistantMessageId, requestId: "scope-restricted-retry" });
+    expect(retried.status).toBe(404);
+    const repeated = await post({
+      conversationId: answered.conversationId,
+      repeatOfMessageId: answered.assistantMessageId,
+      requestId: "scope-restricted-again",
+    });
+    expect(repeated.status).toBe(404);
+    expect([await messageRows(failed.conversationId), await messageRows(answered.conversationId)]).toEqual(before);
+  });
+
+  it("keeps the document when a claimed request is stored on its second try", async () => {
+    const pending = await failedTurn("member-maya", "scope-claimed", "CANCELLED", SCOPE);
+    // Only the claim is left, as when the first try stopped before its messages were stored.
+    await env.OPERATIONS_DB.prepare(`DELETE FROM messages WHERE conversation_id = ?`).bind(pending.conversationId).run();
+    const failed = await failedTurn("member-maya", "scope-claimed", "CANCELLED", SCOPE);
+    expect(failed.assistantMessageId).toBe(pending.assistantMessageId);
+    const retried = await ask({ retryOfMessageId: failed.assistantMessageId, requestId: "scope-claimed-retry" });
+    expect(retried.documents).toEqual([SCOPE]);
   });
 });

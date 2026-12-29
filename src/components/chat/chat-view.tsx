@@ -491,7 +491,10 @@ function ChatView({
   }, [urlDoc, urlC, urlSection, urlMessage, readerDocumentId, readerSection, fetchReader, turns]);
 
   // A scoped new chat opens its document beside it. The scope can arrive after mount (Ask about this from the
-  // reader starts a new chat, then navigates), so this follows the prop, once per document.
+  // reader starts a new chat, then navigates), so this follows the prop, once per document. Below 1200px the reader
+  // would be a sheet over the question field, so only the document's title is read, for the chip.
+  const { showToast } = shell;
+  const loadDocument = actions.loadDocument;
   const openedScope = useRef<string | null>(null);
   const hasTurns = turns.length > 0;
   useEffect(() => {
@@ -499,10 +502,28 @@ function ChatView({
     if (!scoped || viewAsId || openedScope.current === scoped || hasTurns) return;
     openedScope.current = scoped;
     if (readerDocumentId === scoped) return;
+    // Asked here, not of the shell: on a full load its value is still the server's when this first runs.
+    if (window.matchMedia?.("(max-width: 1199px)").matches) {
+      void loadDocument?.({ documentId: scoped })
+        .catch((error: unknown) => {
+          console.error("document_load_rejected", error);
+          return null;
+        })
+        .then((result) => {
+          if (result?.ok) {
+            setTitles((current) => ({ ...current, [scoped]: result.data.title }));
+            return;
+          }
+          const missing = result?.error.code === "NOT_FOUND";
+          const text = missing ? "This document isn't available" : "The document could not be loaded";
+          showToast({ key: "scope-document", text, tone: "error" });
+        });
+      return;
+    }
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPanel((current) => ({ ...current, open: true }));
     openDocument(scoped, null, null, "");
-  }, [scoped, viewAsId, hasTurns, readerDocumentId, openDocument]);
+  }, [scoped, viewAsId, hasTurns, readerDocumentId, openDocument, loadDocument, showToast]);
 
   function dropScope() {
     setDroppedScope(scopeDocumentId);
@@ -822,7 +843,7 @@ function ChatView({
               }
             : undefined
         }
-        onSubmit={(value) => void chat.submit(value)}
+        onSubmit={(value, repeatOf) => void chat.submit(value, { repeatOf })}
         pendingQuestion={chat.pendingQuestion}
         placeholder={placeholder}
         scope={
