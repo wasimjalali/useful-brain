@@ -6,6 +6,7 @@ Every eval campaign in this repo gets documented here: model evals (comparing mo
 
 | Date | Type | Report | Headline |
 | --- | --- | --- | --- |
+| 2026-12-29 | System | [Half answers](system-evals/2026-12-29-silent-losses.md) | **Over our limit, and no fix built.** 11 of 60 turns on 20 new questions lose a part without saying so (#442), all a figure to work out from two shown ones; 0 of 45 on the other shapes, 2 of 246 on the older sets. The planned fix would have changed none of them; cited sums are an open decision. About $0.77 |
 | 2026-12-29 | System | [What the coverage pass adds](system-evals/2026-12-29-coverage-additions.md) | No app code changes. Free replay of 1,953 turns: of 47 added paragraphs on tuning, 13 are right, 32 repeats and 2 from the wrong section. A same-section rule stops a repeat in 2 answers but can hide a second fact in a document without headings, so it isn't built; #495's rule would lose right answers, and headings in salvage (#448) change nothing. 6 tuning turns still lose a part silently (#442) |
 | 2026-12-29 | System | [Wrong answers that passed the fact check](system-evals/2026-12-29-wrong-statements.md) | **The score stays 115/120 on the tightened key.** Five wrong answers that had the right words now fail (#469). All 11 locked runs with stored answers rescored: no result changes; no model run, $0 |
 | 2026-12-29 | System | [Header-row citations and short facts](system-evals/2026-12-29-table-headers.md) | **Gate passed**, free replay: 9 of 1,953 recorded answers change, all bw058, each gaining its missing part. The follow-up passes take 2 more quotes, both whole fact lines, and lose none (#481, #472). The score stays 115 until a paid run |
@@ -91,6 +92,9 @@ results/2026-12-29-wrong-statements/
 results/2026-12-29-table-headers/
   replay.txt                   recorded drafts through `main` and the change, with replay-review-fixes.ts below
   accepted-quotes.ts, .txt     the quotes only the change accepts, and the chunks that hold them
+results/2026-12-29-silent-losses/
+  runs/base3-*                 `main` at 9df83be0, 3 runs each on the two-document, whole, partial and silent-loss sets, gzipped
+  count.py, counts.txt         the silent losses per run and shape
 results/2026-12-29-whole-answers/
   runs/base-*, runs/v18a-*     `main` and the change on the tuning sets, and the change twice on the locked set
   runs/combined-locked-1/      the locked set on the code that ships: the published score
