@@ -26,6 +26,8 @@ const CONNECTOR_STATUS: Record<
   needs_token: { label: "Needs a new token", tone: "warning" },
   not_connected: { label: "Not connected", tone: "faint" },
   revoked: { label: "Revoked", tone: "danger" },
+  on: { label: "On", tone: "success" },
+  off: { label: "Off", tone: "faint" },
 };
 
 // What revoking really does: approvals and resumes through a revoked connector are refused in the same transaction
@@ -33,6 +35,36 @@ const CONNECTOR_STATUS: Record<
 const REVOKE_BODY =
   "Useful Brain stops creating tickets. Approving a ticket, new or already waiting, turns it down instead. Tickets already created stay. Restoring it later doesn't bring back tickets turned down meanwhile.";
 const REVOKED_NOTE = "Support desk is revoked. Approving a ticket turns it down until you restore it.";
+
+type SetConnector = (status: "active" | "revoked") => Promise<string | null>;
+
+/** The connectors an admin turns off and on from their row. Turning one off asks first and says what it does. */
+const SWITCHES = {
+  "support-desk": {
+    on: "connected",
+    off: "revoked",
+    turnOff: "Revoke",
+    turnOn: "Restore",
+    turningOn: "Restoring",
+    confirmTitle: "Revoke Support desk?",
+    confirmBody: REVOKE_BODY,
+    confirmLabel: "Revoke Support desk",
+    failed: "Couldn't change Support desk. Try again.",
+  },
+  "connected-apps": {
+    on: "on",
+    off: "off",
+    turnOff: "Turn off",
+    turnOn: "Turn on",
+    turningOn: "Turning on",
+    confirmTitle: "Turn off Claude and ChatGPT?",
+    confirmBody: "Every connected app loses access at once. If you turn it on again later, people have to connect their apps again.",
+    confirmLabel: "Turn off access",
+    failed: "Couldn't change Claude and ChatGPT. Try again.",
+  },
+} as const;
+type SwitchId = keyof typeof SWITCHES;
+const isSwitch = (id: string): id is SwitchId => Object.hasOwn(SWITCHES, id);
 
 /** The connectors with a panel of their own. */
 const PANELS = ["github", "google-drive"] as const;
@@ -56,7 +88,7 @@ export type ConnectorRow = {
 /**
  * The connectors, one row each. GitHub and Google Drive say where they stand and have their next step right there;
  * Manage opens the rest. Until their own state is read, or in the demo, a row shows the status `/config` gave it.
- * Support desk, once connected, can be revoked (after a confirm) and restored.
+ * Support desk, once connected, can be revoked (after a confirm) and restored; Claude and ChatGPT turned on and off.
  */
 export function ConnectorList({
   connectors,
@@ -66,6 +98,7 @@ export function ConnectorList({
   returnTo,
   onOpen,
   onSetSupportDesk,
+  onSetConnectedApps,
 }: {
   connectors: SettingsConnector[];
   /** The live rows read so far. */
@@ -76,14 +109,19 @@ export function ConnectorList({
   /** The connector whose panel just closed: its button takes focus back. */
   returnTo: PanelId | null;
   onOpen: (id: PanelId) => void;
-  onSetSupportDesk?: (status: "active" | "revoked") => Promise<string | null>;
+  onSetSupportDesk?: SetConnector;
+  onSetConnectedApps?: SetConnector;
 }) {
-  const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const setters: Record<SwitchId, SetConnector | undefined> = {
+    "support-desk": onSetSupportDesk,
+    "connected-apps": onSetConnectedApps,
+  };
+  const [confirming, setConfirming] = useState<SwitchId | null>(null);
+  const [busy, setBusy] = useState<SwitchId | null>(null);
   const [error, setError] = useState<string | null>(null);
   const deskRevoked = connectors.some((connector) => connector.id === "support-desk" && connector.status === "revoked");
-  const deskButton = useRef<HTMLButtonElement>(null);
-  const refocusDesk = useRef(false);
+  const switchButtons = useRef(new Map<SwitchId, HTMLButtonElement>());
+  const refocus = useRef<SwitchId | null>(null);
 
   const openers = useRef(new Map<PanelId, HTMLButtonElement>());
   useEffect(() => {
@@ -101,26 +139,27 @@ export function ConnectorList({
 
   // The button is disabled while a change runs, which drops keyboard focus; it gets it back once the change ends.
   useEffect(() => {
-    if (!busy && refocusDesk.current) {
-      refocusDesk.current = false;
-      deskButton.current?.focus();
+    if (!busy && refocus.current) {
+      switchButtons.current.get(refocus.current)?.focus();
+      refocus.current = null;
     }
   }, [busy]);
 
-  async function setDesk(status: "active" | "revoked") {
-    if (!onSetSupportDesk || busy) return;
-    refocusDesk.current = true;
-    setBusy(true);
+  async function change(id: SwitchId, status: "active" | "revoked") {
+    const set = setters[id];
+    if (!set || busy) return;
+    refocus.current = id;
+    setBusy(id);
     setError(null);
     try {
-      setError(await onSetSupportDesk(status));
+      setError(await set(status));
     } catch (rejected) {
-      console.error("support_desk_change_rejected", rejected);
-      setError("Couldn't change Support desk. Try again.");
+      console.error("connector_change_rejected", id, rejected);
+      setError(SWITCHES[id].failed);
     } finally {
-      setBusy(false);
+      setBusy(null);
       // Closed either way: a failure's message shows under the list, which the confirm would cover.
-      setConfirming(false);
+      setConfirming(null);
     }
   }
 
@@ -133,10 +172,9 @@ export function ConnectorList({
           const connection = row?.connection;
           const connected = row ? connection !== null : connector.status !== "not_connected";
           const status = CONNECTOR_STATUS[connector.status];
-          const desk =
-            connector.id === "support-desk" && onSetSupportDesk && (connector.status === "connected" || connector.status === "revoked")
-              ? connector.status
-              : null;
+          const switchId = isSwitch(connector.id) && setters[connector.id] ? connector.id : null;
+          const flip = switchId && SWITCHES[switchId];
+          const isOn = flip !== null && connector.status === flip.on;
           return (
             <SettingsRow
               description={
@@ -151,6 +189,7 @@ export function ConnectorList({
               }
               key={connector.id}
               media={<ConnectorLogo id={connector.id} />}
+              stack
               title={connection ? <ConnectionTitle name={connector.name} subject={connection.subject} /> : connector.name}
               wrap
             >
@@ -181,15 +220,18 @@ export function ConnectorList({
                 </Button>
               ) : null}
               {/* One button that changes its label, so after a change focus returns to it rather than the page. */}
-              {desk ? (
+              {flip && (isOn || connector.status === flip.off) ? (
                 <Button
-                  disabled={busy}
-                  onClick={desk === "connected" ? () => setConfirming(true) : () => void setDesk("active")}
-                  ref={deskButton}
+                  disabled={busy !== null}
+                  onClick={isOn ? () => setConfirming(switchId) : () => void change(switchId, "active")}
+                  ref={(node) => {
+                    if (node) switchButtons.current.set(switchId, node);
+                    else switchButtons.current.delete(switchId);
+                  }}
                   size={32}
                   variant="secondary"
                 >
-                  {desk === "connected" ? "Revoke" : busy ? "Restoring" : "Restore"}
+                  {isOn ? flip.turnOff : busy === switchId ? flip.turningOn : flip.turnOn}
                 </Button>
               ) : null}
             </SettingsRow>
@@ -202,12 +244,12 @@ export function ConnectorList({
       {error ? <InlineAlert>{error}</InlineAlert> : null}
       {confirming ? (
         <ConfirmDialog
-          body={REVOKE_BODY}
-          busy={busy}
-          confirmLabel="Revoke Support desk"
-          onCancel={() => setConfirming(false)}
-          onConfirm={() => void setDesk("revoked")}
-          title="Revoke Support desk?"
+          body={SWITCHES[confirming].confirmBody}
+          busy={busy !== null}
+          confirmLabel={SWITCHES[confirming].confirmLabel}
+          onCancel={() => setConfirming(null)}
+          onConfirm={() => void change(confirming, "revoked")}
+          title={SWITCHES[confirming].confirmTitle}
         />
       ) : null}
     </div>
@@ -240,11 +282,13 @@ export function ConnectorsSection({
   panel,
   onPanel,
   onSetSupportDesk,
+  onSetConnectedApps,
 }: {
   connectors: SettingsConnector[];
   panel: PanelId | null;
   onPanel: (panel: PanelId | null) => void;
-  onSetSupportDesk?: (status: "active" | "revoked") => Promise<string | null>;
+  onSetSupportDesk?: SetConnector;
+  onSetConnectedApps?: SetConnector;
 }) {
   const wired = (id: PanelId) => connectors.some((connector) => connector.id === id && connector.connectable === true);
   const github = useGithub(wired("github"));
@@ -304,6 +348,7 @@ export function ConnectorsSection({
       connectors={connectors}
       onOpen={open}
       onRetry={() => failed.forEach((live) => live.refresh())}
+      onSetConnectedApps={onSetConnectedApps}
       onSetSupportDesk={onSetSupportDesk}
       problem={failed[0]?.problem}
       returnTo={closed}

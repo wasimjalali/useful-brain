@@ -231,6 +231,24 @@ describe("protected Worker configuration", () => {
     }
   });
 
+  it("lets connected apps run only on staging, on the web app's own host, and never in the demo or on loopback", () => {
+    const brain = readJsonc("workers/brain/wrangler.jsonc");
+    const web = (readJsonc("wrangler.jsonc").env ?? {}) as Record<string, Record<string, unknown>>;
+    for (const [name, block] of configBlocks(brain)) {
+      const origin = (block.vars as Record<string, string>).PUBLIC_ORIGIN;
+      const kv = (block.kv_namespaces ?? []) as Array<{ binding: string; id?: string }>;
+      if (name !== "staging") {
+        expect([origin, kv], name).toEqual([undefined, []]);
+        continue;
+      }
+      expect(origin).toBe(`https://${customDomainHost(web.staging)}`);
+      // Bound once the token store exists (docs/runbooks/operations.md), always by its id: without one, a deploy makes its own.
+      expect(kv.length).toBeLessThanOrEqual(1);
+      for (const namespace of kv) expect(namespace).toEqual({ binding: "OAUTH_KV", id: expect.stringMatching(/^[0-9a-f]{32}$/) });
+    }
+    for (const [name, block] of configBlocks(readJsonc("wrangler.jsonc"))) expect(block.kv_namespaces, name).toBeUndefined();
+  });
+
   it("sends public hosts to the landing page and keeps loopback on the workspace", () => {
     const source = readFileSync(path.join(process.cwd(), "src/app/page.tsx"), "utf8");
     expect(source).toMatch(/getCloudflareContext/);

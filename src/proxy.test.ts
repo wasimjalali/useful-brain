@@ -53,3 +53,16 @@ describe("loopback Host guard", () => {
     expect(response.headers.get("x-middleware-next")).toBe("1");
   });
 });
+
+describe("framing", () => {
+  it("lets no other site frame the page that connects an app, however its path is spelled", async () => {
+    vars = {};
+    const { proxy } = await import("./proxy");
+    for (const path of ["/oauth/authorize?client_id=c", "/oauth/%61uthorize?client_id=c"]) {
+      const response = await proxy(new NextRequest(`https://brain.brightwell.example${path}`));
+      expect(response.headers.get("x-frame-options"), path).toBe("DENY");
+      expect(response.headers.get("content-security-policy"), path).toBe("frame-ancestors 'none'");
+    }
+    expect((await proxy(new NextRequest("https://brain.brightwell.example/chat"))).headers.has("x-frame-options")).toBe(false);
+  });
+});

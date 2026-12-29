@@ -106,6 +106,21 @@ Behavior to know:
 - A sync that failed shows why in Settings. The codes are in `drive_syncs.error_code` in the corpus database.
 - To stop every folder at once, delete the key in Google.
 
+## Claude and ChatGPT access (Brain)
+
+Decision 0023. The code ships dormant: until Brain has its token store, `/mcp` and the sign-in paths answer 404, Settings has no Claude and ChatGPT row, and Brain refuses to turn it on. Nothing has to exist before that first release. To switch staging on, each a Lane 4 step for Wasim:
+
+1. Create the store: `npx wrangler kv namespace create useful-brain-connected-apps-staging`. It prints an id. Don't let Wrangler add it to a config.
+2. Give the `staging` Environment's Cloudflare token the account permission **Workers KV Storage: Read**, which the preflight needs to find the store. The plan the token was made from (`docs/plans/2026-12-10-e2e-and-ship.md` §2) has no KV permission, so CI can't create or see a namespace.
+3. A config PR adds one line to the `staging` block of `workers/brain/wrangler.jsonc`: `"kv_namespaces": [{ "binding": "OAUTH_KV", "id": "<the id>" }],`. The preflight fails before any migration when that id doesn't exist or is left out.
+4. After that deploy, an admin opens Settings, Connectors and presses Turn on. Connect Claude or ChatGPT with the link under Settings, Account, and check that a document you can't read isn't found.
+
+`PUBLIC_ORIGIN` in the same block must be the web app's own host: tokens are bound to `<PUBLIC_ORIGIN>/mcp`, so changing it ends every connection (a test compares it with the web route). Never bind the store in the demo.
+
+- **Stop everything now:** Turn off in Settings. It works from the next request, and turning it on again doesn't bring old connections back.
+- **Who looked at what:** `connected_app_events` in operations D1 holds each connect, refresh, search, fetch (with the document id) and disconnect. Never search words, text or tokens.
+- **Emptying or replacing the store** signs every app out. Nothing else is in it.
+
 ## Connector token key pair (Ingestion and Brain)
 
 The GitHub connector token is stored envelope-encrypted in corpus D1 ([decision 0006](../decisions/0006-github-connector-token-storage.md)). Brain encrypts with the public key; only Ingestion holds the private key and can decrypt. Use one key pair per environment.

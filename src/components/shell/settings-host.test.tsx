@@ -9,11 +9,14 @@ const fullLoad = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/full-load", () => ({ fullLoad }));
 const loadAdminSettingsAction = vi.fn();
 const setSupportDeskAction = vi.fn();
+const setConnectedAppsAction = vi.fn();
 
 vi.mock("@/app/actions", () => ({ signOutAction: () => signOutAction() }));
 vi.mock("@/app/settings-actions", () => ({
   loadAdminSettingsAction: () => loadAdminSettingsAction(),
   setSupportDeskAction: (status: string) => setSupportDeskAction(status),
+  setConnectedAppsAction: (status: string) => setConnectedAppsAction(status),
+  loadConnectedAppsAction: async () => ({ ok: true, data: { access: null } }),
   loadGithubConnectorAction: vi.fn(),
   loadDriveConnectorAction: vi.fn(),
 }));

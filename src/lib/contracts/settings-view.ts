@@ -30,7 +30,7 @@ export type SettingsConnector = {
   name: string;
   description: string;
   /** `revoked`: an admin turned it off, so approving one of its actions turns the action down. */
-  status: "active" | "connected" | "needs_token" | "not_connected" | "revoked";
+  status: "active" | "connected" | "needs_token" | "not_connected" | "revoked" | "on" | "off";
   /** True only when Brain wires a connect flow for it. Other rows show their status and no button. */
   connectable?: boolean;
 };
