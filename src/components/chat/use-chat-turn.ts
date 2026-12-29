@@ -42,7 +42,7 @@ export type UseChatTurnOptions = {
   assumePrincipalId?: string | null;
   /** The conversation's turn still running when the page loaded: followed and shown when it ends. */
   initialRunning?: RunningTurnView | null;
-  /** Fires when the server confirms a conversation (first answer, stop). */
+  /** Fires when the server confirms a conversation (first answer, stop), even once the person has left. */
   onConversationChange?: (conversationId: string, turns: ChatTurnState[]) => void;
   /** Fires when a new chat's first turn starts in the conversation Brain just created. */
   onConversationStarted?: (conversationId: string, question: string) => void;
@@ -160,7 +160,10 @@ export function useChatTurn({
   const [startedAt, setStartedAt] = useState<number | null>(() =>
     resumable ? clockStart(resumable.startedAt, Date.now()) : null,
   );
-  const [retryingTurnId, setRetryingTurnId] = useState<string | null>(null);
+  const [replacedTurnId, setReplacedTurnId] = useState<string | null>(null);
+  // The failed card the running turn stands in for: the one it retries, or its own, whose reply was lost.
+  const retryingTurnId =
+    turns.find((turn) => turn.requestId && turn.requestId === pendingRequestId)?.id ?? replacedTurnId;
   const [live, setLive] = useState<{ requestId: string; view: LiveTurn } | null>(null);
   /** The turn whose answer arrived while the person watched: it reveals in a few quick steps. */
   const [freshTurnId, setFreshTurnId] = useState<string | null>(null);
@@ -170,6 +173,7 @@ export function useChatTurn({
   // Bumped on reset, on unmount and when the user leaves, so an in-flight
   // answer from an abandoned conversation is dropped instead of landing here.
   const guard = useRef(0);
+  const left = useRef(false);
   const turnSeq = useRef(0);
   const resumedRef = useRef<string | null>(resumable?.requestId ?? null);
   const pendingQuestionRef = useRef<string | null>(resumable?.question ?? null);
@@ -191,11 +195,13 @@ export function useChatTurn({
     markAnswering(id, requestId);
   }, []);
 
-  const endTurnAnswering = useCallback((requestId: string | null) => {
+  /** `lost`: its reply never came, so the turn may still run. Its dot stays only if a live step showed Brain has it. */
+  const endTurnAnswering = useCallback((requestId: string | null, lost = false) => {
     const current = answeringRef.current;
     if (current && (requestId === null || current.requestId === requestId)) {
       answeringRef.current = null;
-      clearAnswering(current.conversationId, current.requestId);
+      if (lost && shownRef.current?.requestId === requestId) watchUntilDone(current.conversationId, current.requestId);
+      else clearAnswering(current.conversationId, current.requestId, lost);
     }
   }, []);
 
@@ -208,13 +214,14 @@ export function useChatTurn({
     }
   }, []);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    left.current = false;
+    return () => {
+      left.current = true;
       guard.current += 1;
       handOffAnswering();
-    },
-    [handOffAnswering],
-  );
+    };
+  }, [handOffAnswering]);
 
   useEffect(() => {
     if (resumable && initialConversationId) {
@@ -278,7 +285,7 @@ export function useChatTurn({
       setPendingQuestion(null);
       setPendingRequestId(null);
       setStartedAt(null);
-      setRetryingTurnId(null);
+      setReplacedTurnId(null);
     },
     [endTurnAnswering, shownBy],
   );
@@ -406,10 +413,11 @@ export function useChatTurn({
       setPendingQuestion(question);
       setPendingRequestId(requestId);
       setStartedAt(Date.now());
-      setRetryingTurnId(options.replaceTurnId ?? null);
+      setReplacedTurnId(options.replaceTurnId ?? null);
       if (chat) {
         markTurnAnswering(chat, requestId);
       }
+      let lost = false;
       try {
         const result = await askAction({
           question,
@@ -421,10 +429,18 @@ export function useChatTurn({
           repeatOfMessageId: options.repeatOf,
           ...(scope ? { scopeDocumentId: scope } : {}),
         });
-        if (guard.current !== guardToken) return;
+        if (guard.current !== guardToken) {
+          // The person left before the first step named the new chat: the rail lists it now.
+          const id = result.ok ? result.data.conversationId : result.error.turn?.conversationId;
+          if (id && left.current && latest.current.conversationId === null) {
+            latest.current.onConversationChange?.(id, [{ id: requestId, question, answer: null, error: null }]);
+          }
+          return;
+        }
         turnSeq.current += 1;
 
         if (!result.ok) {
+          lost = result.error.code === "INTERNAL_ERROR" && !result.error.turn;
           const cancelled = result.error.code === "CANCELLED";
           // Brain stored the failed turn (in a conversation it may have just
           // created): keep both ids so Retry and the next question stay in it.
@@ -478,6 +494,7 @@ export function useChatTurn({
         }
       } catch {
         if (guard.current !== guardToken) return;
+        lost = true;
         turnSeq.current += 1;
         setTurns(
           place({
@@ -493,12 +510,12 @@ export function useChatTurn({
         );
       } finally {
         if (guard.current === guardToken) {
-          endTurnAnswering(requestId);
+          endTurnAnswering(requestId, lost);
           pendingQuestionRef.current = null;
           setPendingQuestion(null);
           setPendingRequestId(null);
           setStartedAt(null);
-          setRetryingTurnId(null);
+          setReplacedTurnId(null);
         }
       }
     },
@@ -562,7 +579,7 @@ export function useChatTurn({
     setPendingQuestion(null);
     setPendingRequestId(null);
     setStartedAt(null);
-    setRetryingTurnId(null);
+    setReplacedTurnId(null);
     setConversationId(result.data.conversationId);
     latest.current.onNavigate?.(result.data.conversationId);
   }, [cancelAction, endTurnAnswering, isStopping, pendingQuestion, pendingRequestId, retryingTurnId, shownBy, turns]);
@@ -634,8 +651,7 @@ export function useChatTurn({
             if (conversationId === null) learnChat(chat, turn.question);
             if (ended?.answer || running) {
               settle(lost, true);
-              if (running) setRetryingTurnId(turn.id);
-              else setFreshTurnId(turn.id);
+              if (!running) setFreshTurnId(turn.id);
               return;
             }
             failedId = ended?.id ?? null;
@@ -669,7 +685,7 @@ export function useChatTurn({
     setPendingQuestion(null);
     setPendingRequestId(null);
     setStartedAt(null);
-    setRetryingTurnId(null);
+    setReplacedTurnId(null);
     setStopError(null);
     setIsStopping(false);
   }, [handOffAnswering]);

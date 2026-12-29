@@ -507,6 +507,62 @@ describe("revisiting a chat", () => {
     expect(askAction).toHaveBeenCalledTimes(2);
   });
 
+  it("a lost answer that Retry found still running shows its question once after leaving and coming back", async () => {
+    const askAction = vi.fn<AskAction>(async () => actionFailure(new AppError("INTERNAL_ERROR", "x", true)));
+    renderApp({ askAction, cancelAction: never });
+    fireEvent.change(screen.getByLabelText("Question"), { target: { value: "a slow question" } });
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Send" })));
+    const { requestId } = askAction.mock.calls[0][0];
+    brain.c1 = view("c1", [turn("m1", "first question")], { requestId, question: "a slow question", startedAt: Date.now() });
+    const others = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string) =>
+      url === `/api/turns/${requestId}` ? Response.json({ stage: "searching", conversationId: "c1" }) : others(url),
+    );
+    const retry = (await screen.findAllByRole("button", { name: "Retry" })).at(-1)!;
+    await act(async () => void fireEvent.click(retry));
+    expect(await screen.findByRole("button", { name: "Stop" })).toBeInTheDocument();
+    expect(screen.getAllByText("a slow question")).toHaveLength(1);
+
+    await open("Library");
+    const read = Promise.withResolvers<ActionResult<ConversationView>>();
+    reread.c1 = () => read.promise;
+    await open(/^Chat one/);
+    for (const settle of [() => {}, () => read.resolve(actionSuccess(brain.c1))]) {
+      await act(async () => settle());
+      expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument();
+      expect(screen.getAllByText("a slow question")).toHaveLength(1);
+    }
+    expect(askAction).toHaveBeenCalledOnce();
+  });
+
+  describe("a new chat left before its first live step", () => {
+    const reply = { conversationId: "c9", assistantMessageId: "m5" };
+    const answered = actionSuccess({
+      question: "asked, then left",
+      answer: "Yes. [1]",
+      answerModel: "model",
+      structuredAnswer: { answerType: "grounded", paragraphs: [{ text: "Yes.", citations: ["[1]"] }] },
+      retrieval: { embeddingModel: "embed", embeddingDimensions: 1024, results: [] },
+      ...reply,
+    } as GroundedAnswerResponse);
+    const failed = { ok: false as const, error: { code: "PROVIDER_TEMPORARY" as const, message: "x", retryable: true, turn: reply } };
+    it.each([
+      ["Library", "is answered", answered],
+      ["Library", "fails", failed],
+      ["New chat", "is answered", answered],
+    ])("left for %s, joins the rail once when it %s, and the page stays", async (to, _how, result) => {
+      const asked = Promise.withResolvers<Awaited<ReturnType<AskAction>>>();
+      renderApp({ start: "/chat", askAction: () => asked.promise });
+      fireEvent.change(screen.getByLabelText("Question"), { target: { value: "asked, then left" } });
+      await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Send" })));
+      await open(new RegExp(`^${to}`));
+      const page = window.location.pathname;
+      await act(async () => asked.resolve(result));
+      expect(within(rail()).getAllByRole("link", { name: /^asked, then left/ })).toHaveLength(1);
+      expect(window.location.pathname).toBe(page);
+    });
+  });
+
   it("a turn retried while the reread was on its way stays one turn, in its place", async () => {
     brain.c1 = view("c1", [{ ...turn("m1", "first question"), errorRetryable: true }, turn("m2", "second question")]);
     let answer: (value: ActionResult<ConversationView>) => void = () => {};
