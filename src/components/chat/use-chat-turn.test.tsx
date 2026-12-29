@@ -7,7 +7,7 @@ import { actionSuccess, type ActionResult } from "@/lib/rag/app-errors";
 
 import type { TurnEvent, TurnEventStep } from "@/lib/cf/turn-events";
 
-import { answeringChats, resetAnswering } from "./answering-store";
+import { answeringChats, resetAnswering, seedAnswering } from "./answering-store";
 import { EMPTY_LIVE_TURN } from "./live-turn";
 import type { FollowTurnOptions, PollTurnOptions } from "./turn-feed";
 import { useChatTurn, type AskAction, type CancelAction, type StoppedTurn } from "./use-chat-turn";
@@ -495,6 +495,40 @@ describe("useChatTurn live steps", () => {
     unmount();
     // The chat was left mid-answer: the rail keeps its dot until the turn ends.
     expect(answeringNow()).toContain("c-1");
+  });
+
+  describe("when the reply is lost", () => {
+    afterEach(() => resetAnswering());
+    const failure = (turn?: { conversationId: string; assistantMessageId: string }) => async () =>
+      ({ ok: false as const, error: { code: "INTERNAL_ERROR" as const, message: "x", retryable: true, turn } });
+    const refused = async () => ({ ok: false as const, error: { code: "RATE_LIMITED" as const, message: "x", retryable: true } });
+    const thrown = async () => {
+      throw new Error("offline");
+    };
+    // "listed": the shell's list, loaded later, says the turn still runs.
+    it.each([
+      ["stays when a live step had arrived", failure(), true, ["c-1"], ["c-1"]],
+      ["stays when a live step had arrived and the ask threw", thrown, true, ["c-1"], ["c-1"]],
+      ["goes when Brain may never have got the question, until the list says it runs", failure(), false, [], ["c-1"]],
+      ["goes for good when Brain stored the failure", failure({ conversationId: "c-1", assistantMessageId: "m-1" }), true, [], []],
+      ["goes for good when Brain refused the question", refused, false, [], []],
+    ] as const)("the chat's dot %s", async (_name, end, stepped, now, listed) => {
+      vi.stubGlobal("fetch", vi.fn(never));
+      const seams = liveSeams();
+      const lose = Promise.withResolvers<void>();
+      const askAction = vi.fn<AskAction>(() => lose.promise.then<Awaited<ReturnType<AskAction>>>(end));
+      const { result } = renderHook(() =>
+        useChatTurn({ askAction, initialConversationId: "c-1", follow: seams.follow, poll: seams.poll }),
+      );
+      act(() => void result.current.submit("Q"));
+      if (stepped) seams.emit({ kind: "started", conversationId: "c-1" });
+      await act(async () => lose.resolve());
+      expect(result.current.pendingQuestion).toBeNull();
+      expect(answeringNow()).toEqual(now);
+      const { requestId } = askAction.mock.calls[0][0];
+      act(() => seedAnswering([{ id: "c-1", title: "Q", createdAt: 1, updatedAt: 1, runningRequestId: requestId }]));
+      expect(answeringNow()).toEqual(listed);
+    });
   });
 });
 

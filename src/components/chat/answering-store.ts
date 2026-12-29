@@ -42,9 +42,12 @@ export function markAnswering(conversationId: string, requestId: string): void {
   publish();
 }
 
-/** Clears the mark only when it is still this turn's: a newer turn in the chat keeps its dot. */
-export function clearAnswering(conversationId: string, requestId: string): void {
-  ended.add(requestId);
+/**
+ * Clears the mark only when it is still this turn's: a newer turn in the chat keeps its dot. `lost`: nobody knows whether
+ * the turn ended, so the shell's list may bring its dot back.
+ */
+export function clearAnswering(conversationId: string, requestId: string, lost = false): void {
+  if (!lost) ended.add(requestId);
   stopWatching(requestId);
   if (answering.get(conversationId) !== requestId) return;
   answering.delete(conversationId);
