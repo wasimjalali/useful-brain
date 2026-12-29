@@ -40,6 +40,7 @@ import {
   WorkerCancelledError,
   WorkerForbiddenError,
   WorkerNotFoundError,
+  WorkerModelCallFailedError,
   WorkerUnavailableError,
   WorkerValidationError,
 } from "../cf/worker-errors";
@@ -282,7 +283,7 @@ async function executeTurnFull(
       // error or an exhausted wall-time budget. Like a failed search, it is
       // unavailable, never an insufficient-evidence answer.
       if (result.aborted || result.finalResponse === BRAIN_KNOWLEDGE_UNAVAILABLE) {
-        throw new WorkerUnavailableError();
+        throw tokenMeter.failedCalls > 0 ? new WorkerModelCallFailedError() : new WorkerUnavailableError();
       }
       // Nothing is stored, so no later read of the conversation can name the documents: the response does.
       // `inForce` was for the model: like a stored answer, this one doesn't carry it.

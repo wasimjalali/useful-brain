@@ -2,6 +2,7 @@ import { PROMPT_VERSION } from "../answer/contract";
 import { isAdminPrincipal } from "../auth/admin";
 import type { DirectoryRecord } from "../auth/principal";
 import { parseBoundedId } from "../cf/bounded-id";
+import { WorkerModelCallFailedError } from "../cf/worker-errors";
 import { EXPECTED_DOCUMENT_IDS, questionsFor, scoreAskedQuestion, type AskedQuestion } from "../eval/asked-questions";
 import { answerConfigVersion, answerModel } from "../models/answer-model";
 import type { OperationsDatabase } from "../store/conversations";
@@ -139,7 +140,8 @@ async function answerQuestion(
   input: { operations: OperationsDatabase; principal: DirectoryRecord; turn: EvalTurnDeps; runId: string },
   clock: () => number,
 ): Promise<{ result: StoredEvalCase; answerModel: string | null }> {
-  // A turn with a failed model call kept a draft that the call would have repaired or completed, so it isn't scored.
+  // A failed model call leaves a turn without its answer, or with a draft the call would have repaired or completed.
+  // Neither is scored.
   const base = { id: question.id, category: question.category };
   const started = clock();
   try {
@@ -163,11 +165,11 @@ async function answerQuestion(
       answerModel: answer.answerModel || null,
     };
   } catch (error) {
-    // A question that errors is a failed question, never a failed run: the next one still runs. Its message can quote
+    // A question that errors is a failed or unchecked question, never a failed run: the next one still runs. Its message can quote
     // what the model wrote, so only the error's name is logged and nothing of it is stored.
     console.error("eval_question_failed", question.id, error instanceof Error ? error.name : "unknown");
     return {
-      result: { ...base, status: "fail", answerType: "error", citedDocumentIds: [], latencyMs: Math.max(0, clock() - started) },
+      result: { ...base, status: error instanceof WorkerModelCallFailedError ? "unchecked" : "fail", answerType: "error", citedDocumentIds: [], latencyMs: Math.max(0, clock() - started) },
       answerModel: null,
     };
   }
