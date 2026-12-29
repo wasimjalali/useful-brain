@@ -46,6 +46,7 @@
     "lint:tokens": "node scripts/check-tokens.mjs src"
   },
   "dependencies": {
+    "@cloudflare/workers-oauth-provider": "1.5.0",
     "@earendil-works/pi-agent-core": "0.84.3",
     "@earendil-works/pi-ai": "0.84.3",
     "@modelcontextprotocol/sdk": "1.32.2",

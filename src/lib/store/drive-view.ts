@@ -72,7 +72,7 @@ export function hasReaders(row: AclRow, acl: UploadAcl): boolean {
 
 /**
  * Whether live documents of this source have other readers than `acl`. A published sync leaves none: it gives every
- * document the readers it was asked with, and removes one it can't.
+ * document the readers it was asked with, also one whose file can't be read any more.
  */
 export async function liveReadersDiffer(db: SqlExecutor, sourceId: string, acl: UploadAcl): Promise<boolean> {
   const { results } = await db

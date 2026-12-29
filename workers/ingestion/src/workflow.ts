@@ -43,9 +43,10 @@ import {
 } from "../../../src/lib/ingest/draft-index";
 import { createWorkersAiConflictModel } from "../../../src/lib/conflicts/workers-ai";
 import type { WorkersAiRunner } from "../../../src/lib/embeddings/workers-ai-embed";
-import { extractUploadText } from "../../../src/lib/ingest/extract";
+import { extractUploadText, type ExtractedUpload } from "../../../src/lib/ingest/extract";
 import { isImageFile, pipeTables } from "../../../src/lib/ingest/pipe-tables";
 import { draftChanges, syncedSourceAclCheck } from "../../../src/lib/ingest/synced-source-checks";
+import { isPdf, PDF_READER } from "../../../src/lib/ingest/pdf-reader";
 import { MAX_UPLOAD_BYTES, uploadSourcePath, type UploadAcl } from "../../../src/lib/ingest/upload-validation";
 import { acknowledgeIngestJob } from "../../../src/lib/ingest/queue-message";
 import { inventoryFromSettings, type InventorySettings } from "../../../src/lib/ingest/vector-inventory";
@@ -320,6 +321,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
     return {
       db: this.db(),
       sources: this.env.SOURCES,
+      readFile: (r2Key, fileName) => this.readFile(r2Key, fileName),
       workflow: this.env.INGESTION_WORKFLOW,
       privateKey: this.env.CONNECTOR_TOKEN_PRIVATE_KEY,
       serviceAccountKey: this.env.GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY,
@@ -650,6 +652,18 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
     throw new UploadFailure("TIMED_OUT");
   }
 
+  /** A stored original's text. A bad file throws UploadFailure. */
+  private async readFile(r2Key: string, fileName: string): Promise<ExtractedUpload> {
+    const object = await this.env.SOURCES.get(r2Key);
+    if (!object) {
+      throw new UploadFailure("INTERNAL");
+    }
+    if (object.size > MAX_UPLOAD_BYTES) {
+      throw new UploadFailure("FILE_TOO_LARGE");
+    }
+    return extractUploadText(fileName, new Uint8Array(await object.arrayBuffer()), this.context().ai);
+  }
+
   /** Parse, chunk and write one upload into the draft. A bad file returns a failure, never throws. */
   private async indexUpload(job: FileJob): Promise<{ chunkCount: number } | Failure> {
     await this.assertOpen(job.generationId);
@@ -663,18 +677,10 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       if (!file.r2_key) {
         throw new UploadFailure("INTERNAL");
       }
-      const object = await this.env.SOURCES.get(file.r2_key);
-      if (!object) {
-        throw new UploadFailure("INTERNAL");
-      }
-      if (object.size > MAX_UPLOAD_BYTES) {
-        throw new UploadFailure("FILE_TOO_LARGE");
-      }
-      const extracted = await extractUploadText(
+      const extracted = await this.readFile(
+        file.r2_key,
         // A Drive file's name carries its subfolders, which don't belong in a title.
         file.source_url === null ? file.file_name : file.file_name.slice(file.file_name.lastIndexOf("/") + 1),
-        new Uint8Array(await object.arrayBuffer()),
-        this.context().ai,
       );
       await advanceStage(db, job.fileId, "chunking");
       const acl = batchAcl(batch);
@@ -694,9 +700,9 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
             accessScope: acl.accessScope,
             allowedRoles: acl.allowedRoles,
             allowedDepartments: acl.allowedDepartments,
-            // A synced document records its path or Drive id and its version: the next sync compares them.
+            // A synced document records its path or Drive id, its version and what read a PDF: the next sync compares them.
             metadata: synced
-              ? { ...synced.metadata, source_sha: sourceSha }
+              ? { ...synced.metadata, source_sha: sourceSha, ...(isPdf(file.file_name) ? { pdf_reader: PDF_READER } : {}) }
               : datesMetadata(await uploadedDocumentDates(db, batch, job.baseGenerationId, job.documentId)),
             r2Key: file.r2_key,
             ...(synced ? { fileName: file.file_name } : {}),

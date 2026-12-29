@@ -42,12 +42,15 @@ export type AssumedPrincipalTuple = { userId: string; roles: string[]; departmen
  * POST /turns body as the app sends it. `retryOfMessageId` is the id of the
  * caller's failed assistant message; the server re-runs the saved user message
  * and ignores any `question` or `conversationId` sent with it.
+ * `repeatOfMessageId` is an answered message of `conversationId`: its saved
+ * question is asked again as a new turn, read against the turns before it.
  */
 export type TurnRequestBody = {
   question?: string;
   conversationId?: string;
   requestId: string;
   retryOfMessageId?: string;
+  repeatOfMessageId?: string;
   /** A readable document id; retrieval is restricted to it. 404 when unreadable. */
   scopeDocumentId?: string;
   /** Admin View as: a principals.id. Brain resolves the grants server-side. */

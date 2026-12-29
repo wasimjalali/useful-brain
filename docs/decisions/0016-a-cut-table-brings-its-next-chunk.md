@@ -19,7 +19,7 @@ This isn't parent expansion, which stays off: no text is added around a hit unle
 
 ## What it doesn't do
 
-- **It only looks forward.** A search that finds only a later part of a table doesn't bring the earlier rows. The answer keeps that part's rows without a borrowed header (`docs/backlog.md`).
+- **It only looks forward.** A search that finds only a later part of a table doesn't bring the earlier rows. The answer keeps that part's rows without a borrowed header (#448).
 - A table that needs more than four further chunks still stops there.
 
 ## What follows

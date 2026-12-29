@@ -8,7 +8,7 @@ Settings: open the dialog
   Expected: General holds Appearance (the theme: light, dark, system, as a radio group whose arrows pick, with a short note of what it follows, read in full like every row's note) and Workspace (the names); Account holds the account, the active generation and readable count; for an admin the Role row says admin doesn't grant read access to documents; admins also see models, retrieval profile (its configuration version in full, on hover) and connectors, members never call the admin endpoints. The answer model is the one Brain's chat backend runs, by its real name with its id below (DeepSeek V4.1 Flash on Workers AI today, Gemini 3.8 Flash once `CHAT_BACKEND` is `vertex-gateway`); the demo shows its script.
             Laid out as shadcn's sidebar in a dialog: the base Sidebar as the section nav (the picked one has aria-current), a "Settings > section" breadcrumb whose last crumb is the section's heading, and every setting as a base Item row with its title and one-line description on the left and its control or value on the right.
             The window opens at once, 96px from the top, at one fixed size for every section (760 by 600px, capped to the viewport): the nav and header stay put and only the body scrolls, and each section keeps its own scroll position. An admin's sections fill in place: skeleton rows the size of the real ones while their data loads, then the rows, or the error with Retry (no Retry for a refusal; a load call that fails outright says "Couldn't load the settings. Try again." with Retry). A crash inside Settings closes it with a toast. A new section is one more nav entry.
-            In Connectors, Brain's `GET /config` sends exactly the rows shown (Uploads, Support desk, GitHub, Google Drive); a row Settings doesn't know fails the load instead of vanishing. Each row leads with its logo: GitHub's mark and Google Drive's own logo, an icon for the built-in two. The corpus total comes from `GET /admin/people/count`, never the people list. Uploads counts the live documents no connector synced: the built-in library and what admins uploaded. Only a connector Brain wires gets a button (GitHub and Google Drive, outside the demo: see the next entry; Support desk: Revoke or Restore, one button whose label switches, and keyboard focus stays on it through a change); the rest show their status.
+            In Connectors, Brain's `GET /config` sends exactly the rows shown (Uploads, Support desk, GitHub, Google Drive, and Claude and ChatGPT where it can run); a row Settings doesn't know fails the load instead of vanishing. Each row leads with its logo: GitHub's mark and Google Drive's own logo, an icon for the built-in two. The corpus total comes from `GET /admin/people/count`, never the people list. Uploads counts the live documents no connector synced: the built-in library and what admins uploaded. Only a connector Brain wires gets a button (GitHub and Google Drive, outside the demo: see the next entry; Support desk: Revoke or Restore, one button whose label switches, and keyboard focus stays on it through a change); the rest show their status.
   Covered:  src/components/settings/settings-dialog/settings-dialog.test.tsx,
             src/components/settings/settings-mapper.test.ts, src/components/shell/settings-host.test.tsx,
             src/lib/theme.test.ts, src/lib/labels.test.ts, workers/brain/test/admin-whoami.test.ts, src/ui/dialog.test.tsx,
@@ -22,6 +22,26 @@ Settings: revoke or restore Support desk
   Covered:  src/components/settings/settings-dialog/settings-dialog.test.tsx, src/components/shell/settings-host.test.tsx,
             src/app/settings-actions.test.ts, workers/brain/test/admin-whoami.test.ts, workers/brain/test/admin-connectors.test.ts,
             workers/brain/test/connector-resume.test.ts
+
+Settings: turn Claude and ChatGPT on or off
+  Path:     Settings, Connectors, Claude and ChatGPT
+  Selector: buttons "Turn on" ("Turning on" while it saves) and "Turn off", alertdialog "Turn off Claude and ChatGPT?" with buttons "Cancel" and "Turn off access"
+  Expected: off until an admin turns it on, in one click. The row says that people read only what they can read here and that the text of documents they open goes to that app's company. Turn off asks first: every connected app loses access at once, and turning it on later doesn't bring them back. Activity shows both changes. There's no row in the demo, on loopback or before the environment has its token store, and Brain refuses to turn it on there.
+  Covered:  src/components/settings/settings-dialog/settings-dialog.test.tsx, src/components/settings/settings-mapper.test.ts,
+            src/components/shell/settings-host.test.tsx, src/lib/admin-change-sentence.test.ts,
+            workers/brain/test/connected-apps.test.ts, src/lib/cf/wrangler-config.test.ts
+
+Settings: your connected apps
+  Path:     Settings, Account
+  Selector: button "Copy link" ("Copied"), links "Open Claude" and "Open ChatGPT", buttons "Disconnect <app>" ("Disconnecting" while it runs)
+  Expected: while an admin has it on, everyone sees the link with Copy, one line on where to paste it in Claude and in ChatGPT, and that text goes to that app's company. Apps they connected are listed with the host and when each was last used. Disconnect ends one at once, and focus goes to Copy link. Each person sees only their own. Nothing shows while it's off. A failed read says so with Retry.
+  Covered:  src/components/settings/connected-apps.test.tsx, workers/brain/test/connected-apps.test.ts
+
+Connected apps: search and read
+  Path:     /mcp, from Claude or ChatGPT
+  Selector: tools "search" and "fetch"
+  Expected: both read as the connected person, with their roles and groups at that moment. The admin role adds nothing. A document they can't read answers like one that doesn't exist. search returns ids, titles and links, fetch returns the text (the first 100,000 characters, and says when it's cut). Both are marked read-only and call document text untrusted. 60 lookups a minute per person, then it says to wait. Every lookup leaves an audit row without words or text. Removing the person, Disconnect and Turn off all apply to the next request. Everything answers 404 while it's off.
+  Covered:  workers/brain/test/connected-apps.test.ts, src/lib/mcp/forward.test.ts
 
 Settings: workspace names
   Path:     Settings, General, Workspace
@@ -37,11 +57,11 @@ Settings: the connectors' everyday job
   Selector: buttons "Sync now, GitHub", "Replace token, GitHub", "Resume, Google Drive", "Manage GitHub", "Manage Google Drive", "Connect GitHub" and "Connect Google Drive", link "Open Sources, <connector>"
   Expected: a connected GitHub or Google Drive row names what's connected (the repository, the folder or how many folders), says in one line where it stands ("Up to date, 2 hours ago", "Syncing", "A draft is ready to promote", "Changes not synced yet", "Needs a new token") and has its one next step right there: Sync now, Open Sources, Replace token or Resume. A row that needs an admin also says why. Manage opens the rest.
             With several folders the Drive row is about the one that needs an admin most, or all of them when none does (as old as the oldest check), and says how many of them are paused, and Sync now syncs each one that can sync. GitHub's next step is Open Sources while any draft is open, since a sync would be refused.
-            "Up to date" is only said when it's true of what's live. "Changes not synced yet" shows instead while live files still have other readers than the saved ones, or, for GitHub, when the newest sync read another repository, branch or folder. A draft still open that was made before the saved settings says "The draft has the old settings" and to discard it, then sync again.
+            "Up to date" is only said when it's true of what's live. "Changes not synced yet" shows instead while live files still have other readers than the saved ones, or, for GitHub, when the version that's live now was synced from another repository, branch or folder (after a rollback too). While the newest sync's draft is open, failed or was discarded, the row shows that draft's own line instead. A draft still open that was made before the saved settings says "The draft has the old settings" and to discard it, then sync again.
             The row and the panel read the same state: again every 5 seconds while a sync runs or a draft is checked, each read after the last has answered, and a read that started before a change never undoes it. A failed read says so under the list with Retry; until the first read the row shows its `/config` status. Focus goes to Manage when a next step starts something, and back to a row's button when its panel closes. The demo reads nothing.
   Covered:  src/components/settings/connectors-section.test.tsx, src/components/settings/github-status.test.ts,
             src/components/settings/drive-status.test.ts, src/components/settings/settings-dialog/settings-dialog.test.tsx,
-            src/app/design-check/samples.test.tsx, e2e/visual.spec.ts
+            src/app/design-check/samples.test.tsx, e2e/visual.spec.ts, workers/brain/test/admin-github.test.ts
 
 Settings: connect GitHub
   Path:     Settings, Connectors, GitHub, Connect
@@ -84,6 +104,8 @@ Settings: sync a Google Drive folder
             While a sync runs or a draft is checked the panel reads again every 5 seconds, one read at a time, until it settles or closes. A read that started before a change never undoes it on screen.
             Each file is indexed with its own text, also two Google Docs that share a name and a modified time.
             A file left out because its downloads were off comes in with the next check once they're on.
+            When the way PDFs are read improves, the hourly check reads the folder's PDFs again by itself, up to 10 per check, the longest untried first: ones that failed and live ones read the old way. One that can't be read for a passing reason is tried in three checks at most, and again whenever an admin presses Sync now. One that reads the same opens no draft, one that can't be read any more keeps its live text and shows its reason, and other files aren't read again.
+            A file that can't come in keeps the last text that worked, under the folder's readers: when an admin changes them, that document gets the new ones in the same draft as the rest, shows as Changed and stays in the list of files that didn't sync with its reason. Only a file deleted, moved out or emptied by its owner takes its document out. A PDF or picture without text counts as unread, not emptied.
   Covered:  src/components/settings/drive-connector.test.tsx, src/components/settings/drive-status.test.ts,
             src/app/settings-actions.test.ts, src/lib/drive-href.test.ts,
             src/lib/connectors/drive-listing.test.ts, workers/ingestion/test/drive-sync.test.ts,
@@ -92,8 +114,9 @@ Settings: sync a Google Drive folder
 Settings: publish a Google Drive folder by itself
   Path:     Settings, Connectors, Google Drive, Manage
   Selector: switch "Publish when checks pass", button "Turn on again"
-  Expected: off by default. Its line reads "Only for drafts this sync opens. Anything that fails a check waits for you in Sources.", and names who turned it on while it's on. When that person isn't an admin any more it says publishing is paused, and Turn on again puts it under the current admin's name. After a rollback it says publishing by itself is on hold until an admin promotes a draft. A change made from an older view changes nothing and shows the folder as it is now.
-  Covered:  src/components/settings/drive-connector.test.tsx, src/app/settings-actions.test.ts
+  Expected: off by default. Its line reads "Only for drafts this sync opens. Anything that fails a check waits for you in Sources.", and names who turned it on while it's on. When that person isn't an admin any more it says publishing is paused, and Turn on again puts it under the current admin's name. After a rollback it says publishing by itself is on hold until an admin promotes a draft. A file that can't be read doesn't hold a draft back. A change made from an older view changes nothing and shows the folder as it is now.
+  Covered:  src/components/settings/drive-connector.test.tsx, src/app/settings-actions.test.ts,
+            workers/ingestion/test/drive-sync.test.ts
 
 Settings: disconnect a Google Drive folder
   Path:     Settings, Connectors, Google Drive, Manage, Disconnect

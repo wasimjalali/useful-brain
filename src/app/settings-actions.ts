@@ -9,6 +9,7 @@ import {
   type ActionResult,
 } from "@/lib/rag/app-errors";
 import { SUPPORT_DESK_CONNECTOR_ID, type BrainConfig } from "@/lib/contracts/brain-config";
+import { CONNECTED_APPS_ID, type ConnectedAppsResponse } from "@/lib/contracts/connected-apps";
 import type { PeopleCountResponse } from "@/lib/contracts/people";
 import type { SettingsConnector, SettingsModelConfig } from "@/lib/contracts/settings-view";
 import {
@@ -85,6 +86,53 @@ export async function setSupportDeskAction(
     return actionFailure(error, {
       code: "INTERNAL_ERROR",
       message: "Couldn't change Support desk. Try again.",
+      retryable: true,
+    });
+  }
+}
+
+/** Admin only: turns Claude and ChatGPT access on or off for everyone. Off ends every connection at once. */
+export async function setConnectedAppsAction(status: "active" | "revoked"): Promise<ActionResult<{ status: "on" | "off" }>> {
+  if (status !== "active" && status !== "revoked") {
+    return { ok: false, error: { code: "VALIDATION_FAILED", message: "Pick on or off.", retryable: false } };
+  }
+  try {
+    const state = await brainJson<{ status: "active" | "revoked" }>("/admin/connectors/state", {
+      method: "POST",
+      json: { connectorId: CONNECTED_APPS_ID, status },
+    });
+    return actionSuccess({ status: state.status === "active" ? "on" : "off" });
+  } catch (error) {
+    return actionFailure(error, {
+      code: "INTERNAL_ERROR",
+      message: "Couldn't change Claude and ChatGPT. Try again.",
+      retryable: true,
+    });
+  }
+}
+
+/** The caller's own link and connected apps, or no access while an admin has it off. */
+export async function loadConnectedAppsAction(): Promise<ActionResult<ConnectedAppsResponse>> {
+  try {
+    return actionSuccess(await brainJson<ConnectedAppsResponse>("/connected-apps"));
+  } catch (error) {
+    return actionFailure(error, {
+      code: "INTERNAL_ERROR",
+      message: "Couldn't load your connected apps. Try again.",
+      retryable: true,
+    });
+  }
+}
+
+/** Ends one of the caller's own connections, then answers what's left. */
+export async function disconnectAppAction(id: string): Promise<ActionResult<ConnectedAppsResponse>> {
+  try {
+    await brainJson<unknown>("/connected-apps/disconnect", { json: { id } });
+    return actionSuccess(await brainJson<ConnectedAppsResponse>("/connected-apps"));
+  } catch (error) {
+    return actionFailure(error, {
+      code: "INTERNAL_ERROR",
+      message: "Couldn't disconnect the app. Try again.",
       retryable: true,
     });
   }

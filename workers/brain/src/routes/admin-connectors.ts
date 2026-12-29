@@ -4,19 +4,21 @@ import { BoundedIdError, parseBoundedId } from "../../../../src/lib/cf/bounded-i
 import { writeOperationalLog } from "../../../../src/lib/cf/operational-log";
 import { withRequestId } from "../../../../src/lib/cf/request-id";
 import { WorkerNotFoundError, WorkerValidationError } from "../../../../src/lib/cf/worker-errors";
+import { CONNECTED_APPS_ID } from "../../../../src/lib/contracts/connected-apps";
 import { setConnectorState } from "../../../../src/lib/store/connector-states";
 import type { OperationsDatabase } from "../../../../src/lib/store/conversations";
+import { connectedAppsRuntime, type ConnectedAppsEnv } from "../connected-apps/config";
 
 /**
  * `POST /admin/connectors/state`: revoke or restore an action connector.
  * Admin only. A revoke takes effect at the next approval or resume, in the
  * same transaction as the effect it guards. Settings revokes and restores
- * Support desk through it.
+ * Support desk through it, and turns Claude and ChatGPT access on and off.
  */
 export async function handleAdminConnectorsRoute(input: {
   request: Request;
   path: string;
-  env: { OPERATIONS_DB: unknown };
+  env: ConnectedAppsEnv;
   principal: DirectoryRecord;
   requestId: string;
   started: number;
@@ -47,6 +49,10 @@ export async function handleAdminConnectorsRoute(input: {
       throw new WorkerValidationError();
     }
     throw error;
+  }
+  // Turned on where it can't run, it would start by itself the day that environment gets its token store.
+  if (connectorId === CONNECTED_APPS_ID && status === "active" && !connectedAppsRuntime(env)) {
+    throw new WorkerNotFoundError();
   }
   const state = await setConnectorState(env.OPERATIONS_DB as OperationsDatabase, {
     connectorId,
