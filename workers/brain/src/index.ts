@@ -927,6 +927,8 @@ const brainWorker = {
           conversationId,
           reuseUserMessageId: retry?.userMessageId,
           repeatOfUserMessageId: saved?.repeatOfUserMessageId,
+          // Both are read where the saved question stands; a failed repeat keeps the original's place.
+          historyBeforeUserMessageId: saved?.repeatOfUserMessageId ?? retry?.userMessageId,
           requestId: turnRequestId,
           persistConversation: saved ? true : body.persistConversation,
         });

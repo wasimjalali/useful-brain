@@ -219,19 +219,43 @@ describe("asking an answered question again, after the chat changed topic", () =
     expect(opening.history).not.toContain(PART_TIME);
   });
 
-  it("keeps its place in the topic when it was refused behind a running answer and then retried", async () => {
-    const { conversationId, partTime } = await chatThatMovedOn();
+  /** A turn refused because another answer is running: stored as failed. Its message id. */
+  async function refusedAsBusy(conversationId: string, requestId: string, body: Record<string, unknown>) {
     const lock = env.CONVERSATION.getByName(conversationId);
     await lock.acquire("another-run");
-    const busy = await call("/turns", maya, {
-      json: { ...again(conversationId, partTime.body.assistantMessageId), requestId: "ask-again-busy" },
-    });
-    expect(busy.status).toBe(429);
+    expect((await call("/turns", maya, { json: { ...body, conversationId, requestId } })).status).toBe(429);
     await lock.release("another-run");
-    const failed = await env.OPERATIONS_DB.prepare(`SELECT id FROM messages WHERE request_id = 'ask-again-busy'`).first<{ id: string }>();
-    const retried = await say({ retryOfMessageId: failed!.id });
+    const failed = await env.OPERATIONS_DB.prepare(`SELECT id FROM messages WHERE request_id = ?`).bind(requestId).first<{ id: string }>();
+    return failed!.id;
+  }
+
+  it("keeps its place in the topic when it was refused behind a running answer and then retried", async () => {
+    const { conversationId, partTime } = await chatThatMovedOn();
+    const failed = await refusedAsBusy(conversationId, "ask-again-busy", again(conversationId, partTime.body.assistantMessageId));
+    const retried = await say({ retryOfMessageId: failed });
     expect(retried.history).toContain(LEAVE);
     expect(retried.history).not.toContain(TRAVEL);
+  });
+
+  it.each([
+    ["after the chat changed topic", true],
+    ["with no turn after it", false],
+  ])("reads the retry of a failed follow-up where its question stands, %s", async (_name, movedOn) => {
+    const leave = await say({ question: LEAVE });
+    const conversationId = leave.body.conversationId;
+    const failedRequest = `failed-follow-up-${movedOn}`;
+    const failed = await refusedAsBusy(conversationId, failedRequest, { question: PART_TIME });
+    if (movedOn) await say({ question: TRAVEL, conversationId });
+
+    const retried = await say({ retryOfMessageId: failed, requestId: `${failedRequest}-retry` });
+    expect(retried.history).toContain(LEAVE);
+    expect(retried.history).toContain(PART_TIME);
+    expect(retried.history).not.toContain(TRAVEL);
+    // Its request id is still bound to the question alone, as claims stored before were.
+    const claims = await env.OPERATIONS_DB.prepare(`SELECT DISTINCT payload_digest FROM request_id_claims WHERE request_id IN (?, ?)`)
+      .bind(failedRequest, `${failedRequest}-retry`)
+      .all();
+    expect(claims.results).toHaveLength(1);
   });
 
   it("replays one request id, and refuses that id for another question to repeat", async () => {

@@ -152,9 +152,14 @@ export type ExecuteTurnInput = {
   reuseUserMessageId?: string;
   /**
    * The earlier user message this turn's question asks again, resolved by the Brain route (owner and conversation
-   * checked). The turn is read against the turns before that message, not the newest ones.
+   * checked). Stored with the new question and bound to the request id.
    */
   repeatOfUserMessageId?: string;
+  /**
+   * Read the turn against the turns before this user message, not the newest ones: the question a repeat asks again, or
+   * a retried turn's own. Resolved by the Brain route like the ids above; it isn't part of the request id's binding.
+   */
+  historyBeforeUserMessageId?: string;
   requestId: string;
   persistConversation?: boolean;
   now?: number;
@@ -376,7 +381,7 @@ async function executeTurnFull(
         input.operations,
         pending.conversationId,
         input.principal.id,
-        input.repeatOfUserMessageId,
+        input.historyBeforeUserMessageId,
       );
   // A history failure surfaces where it is awaited, inside the turn below; this
   // handler only keeps a refused turn from leaving it unobserved.

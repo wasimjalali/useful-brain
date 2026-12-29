@@ -1159,7 +1159,7 @@ function buildReplay(
 }
 
 /**
- * The history of a question asked again: the turns whose question stands before `userMessageId`, in the order
+ * The history of a question asked again or retried: the turns whose question stands before `userMessageId`, in the order
  * they were asked (as the chat shows them), however late an answer came. One scan of the chat, trimmed like any other.
  */
 async function loadHistoryBefore(
