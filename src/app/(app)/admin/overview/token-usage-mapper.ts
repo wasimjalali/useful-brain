@@ -14,9 +14,23 @@ export function mapTokenUsage(usage: OverviewTokenUsage | undefined): TokenUsage
     return null;
   }
   const today = usage.daily[usage.daily.length - 1];
+  // A model that was renamed has two ids and one name: one row, numbers added.
+  const byName = new Map<string, TokenTotals & { id: string }>();
+  for (const model of usage.byModel) {
+    const name = modelDisplayName(model.model);
+    const row = byName.get(name);
+    if (row) {
+      row.inputTokens += model.inputTokens;
+      row.outputTokens += model.outputTokens;
+    } else {
+      byName.set(name, { ...model, id: model.model });
+    }
+  }
   return {
     rows: [
-      ...usage.byModel.map((model) => ({ id: model.model, name: modelDisplayName(model.model), detail: inOut(model) })),
+      ...[...byName]
+        .sort(([, left], [, right]) => right.inputTokens - left.inputTokens)
+        .map(([name, totals]) => ({ id: totals.id, name, detail: inOut(totals) })),
       { id: "today", name: "Today", detail: inOut(today) },
     ],
     ...(usage.unreported > 0

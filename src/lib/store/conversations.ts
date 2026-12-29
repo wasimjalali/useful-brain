@@ -1014,11 +1014,20 @@ export async function completeTurn(
 
 export async function failTurn(
   db: OperationsDatabase,
-  input: { assistantMessageId: string; ownerPrincipalId: string; errorCode: string; now: number },
+  input: {
+    assistantMessageId: string;
+    ownerPrincipalId: string;
+    errorCode: string;
+    now: number;
+    /** Given only when the turn called a model: its tokens were spent even though it failed. */
+    modelRun?: { answerModel: string; tokenUsage: TokenUsage };
+  },
 ): Promise<void> {
   const result = await db
     .prepare(
-      `UPDATE messages SET status = 'failed', error_code = ?, updated_at = ?
+      `UPDATE messages SET status = 'failed', error_code = ?, answer_model = ?,
+         input_tokens = ?, output_tokens = ?, cached_tokens = ?, reasoning_tokens = ?,
+         updated_at = ?
        WHERE id = ? AND status = 'pending'
          AND conversation_id IN (
            SELECT id FROM conversations WHERE owner_principal_id = ?
@@ -1026,6 +1035,11 @@ export async function failTurn(
     )
     .bind(
       input.errorCode,
+      input.modelRun?.answerModel ?? null,
+      metricOrNull(input.modelRun?.tokenUsage.inputTokens ?? undefined),
+      metricOrNull(input.modelRun?.tokenUsage.outputTokens ?? undefined),
+      metricOrNull(input.modelRun?.tokenUsage.cachedTokens ?? undefined),
+      metricOrNull(input.modelRun?.tokenUsage.reasoningTokens ?? undefined),
       input.now,
       parseBoundedId(input.assistantMessageId, "message id"),
       parseBoundedId(input.ownerPrincipalId, "principal id"),
