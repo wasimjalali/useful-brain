@@ -140,6 +140,16 @@ describe("open requests", () => {
     expect((await own(maya))[0].followUpIn).toBeNull();
   });
 
+  it("names the answer each request was made from, to its asker, until the chat is deleted", async () => {
+    const id = await refuse("member-maya", "And for Dublin?");
+    await askFrom(maya, id);
+    expect((await own(maya))[0].messageId).toBe(id);
+    await askLibrary(priya, "And for Dublin?");
+    expect((await own(priya))[0].messageId).toBeNull();
+    expect((await call(`/conversations/conv-${id}`, maya, { method: "DELETE" })).status).toBe(200);
+    expect((await own(maya))[0].messageId).toBeNull();
+  });
+
   it("shows what the original was asked after when a question was asked again later in the chat", async () => {
     const at = Date.now() - 1000;
     const copy = await refuse("member-maya", "And for part-timers?", at);

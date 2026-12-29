@@ -122,6 +122,30 @@ function renderApp({
   return { pages };
 }
 
+describe("a question put back in its chat to ask again", () => {
+  const ASKED = "And for Dublin?";
+  it.each([
+    ["sent unchanged names the answer it repeats", [], ASKED, "m1"],
+    ["with one character edited is a new question", [`${ASKED}?`], `${ASKED}?`, undefined],
+    ["edited and then typed back is a new question", [`${ASKED}?`, ASKED], ASKED, undefined],
+  ])("%s", async (_name, edits, sent, repeatOfMessageId) => {
+    const askAction = vi.fn<AskAction>(async () => actionFailure(new AppError("INTERNAL_ERROR", "x", true)));
+    writeDraft("c1", ASKED, "m1");
+    renderApp({ askAction });
+    const field = screen.getByRole("textbox", { name: "Question" });
+    expect(field).toHaveValue(ASKED);
+    for (const value of edits) fireEvent.change(field, { target: { value } });
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Send" })));
+    expect(askAction.mock.calls[0][0]).toMatchObject({ question: sent, conversationId: "c1" });
+    expect(askAction.mock.calls[0][0].repeatOfMessageId).toBe(repeatOfMessageId);
+
+    // The next question typed in that chat is its own.
+    fireEvent.change(screen.getByRole("textbox", { name: "Question" }), { target: { value: "Who is the CEO?" } });
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Send" })));
+    expect(askAction.mock.calls[1][0].repeatOfMessageId).toBeUndefined();
+  });
+});
+
 const never = () => new Promise<never>(() => {});
 const rereads = (id: string) => requests.filter((url) => url === `/api/conversations/${id}`).length;
 
