@@ -77,6 +77,14 @@ export function CitedNumber({ n, display }: { n: number; display: number }) {
           if (keyboardFocus(event.target)) later(true, 0);
         }}
         onHover={onHover}
+        onKeyDown={(event) => {
+          // An open card hears Escape itself; one still waiting for its code can't. The key then stops here, so it
+          // doesn't close the side panel too.
+          if (event.key !== "Escape") return;
+          if (passage) event.preventDefault();
+          clear();
+          setOpen(false);
+        }}
         onMouseEnter={() => later(true, closeOpenCard ? 0 : QUOTE_OPEN_MS)}
         onMouseLeave={() => later(false, QUOTE_CLOSE_MS)}
         ref={chip}

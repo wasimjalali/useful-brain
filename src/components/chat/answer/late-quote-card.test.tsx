@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { act, createEvent, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 // The card's code, as the browser fetches it: `fails` makes the next fetches fail.
 const chunk = vi.hoisted(() => ({ fails: 0 }));
@@ -44,6 +44,10 @@ async function citedNumber(onOpen = () => {}) {
 beforeEach(() => {
   chunk.fails = 0;
 });
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 it("shows a card asked for before its code was here, on the same number", async () => {
   const number = await citedNumber();
@@ -63,4 +67,25 @@ it("tries again on the next hover after a failed fetch, and a click still opens 
   expect(onOpen).toHaveBeenCalledOnce();
   fireEvent.mouseEnter(number);
   expect(await screen.findByRole("dialog", { name: "Citation 1" })).toBeInTheDocument();
+});
+
+it("Escape cancels a card still waiting for its code, and otherwise leaves the key to what's behind", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const number = await citedNumber();
+  const { loadQuoteCard } = await import("./late-quote-card");
+  const escape = () => {
+    const event = createEvent.keyDown(number, { key: "Escape" });
+    fireEvent(number, event);
+    return event;
+  };
+  expect(escape().defaultPrevented).toBe(false);
+
+  vi.useFakeTimers();
+  chunk.fails = 1;
+  act(() => number.focus());
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(escape().defaultPrevented).toBe(true);
+  await act(() => loadQuoteCard());
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(escape().defaultPrevented).toBe(false);
 });
