@@ -673,6 +673,47 @@ describe("revisiting a chat", () => {
       expect(askAction.mock.calls[0][0].assumePrincipalId).toBeUndefined();
     });
 
+    it("leaving View as for another page keeps its chat on screen until that page is here", async () => {
+      const askAction = vi.fn<AskAction>(async () => actionFailure(new AppError("INTERNAL_ERROR", "x", true)));
+      const app = renderApp({ start: "/chat?viewAs=p1", askAction, arrives: () => arrives });
+      await app.askAbout("d1");
+      await travel("back");
+      await askNow("asked as someone else");
+      await open("Library");
+      expect(screen.getByText(/^Viewing as/)).toBeInTheDocument();
+      expect(thread().getByText("asked as someone else")).toBeInTheDocument();
+      await land();
+      expect(screen.getByText("the library")).toBeInTheDocument();
+    });
+
+    it.each<[string, (app: App) => Promise<void>]>([
+      [
+        "another new chat lands",
+        async (app) => {
+          await app.askAbout("d1");
+          await land();
+        },
+      ],
+      ["it's stopped", () => act(async () => void fireEvent.click(screen.getByRole("button", { name: "Stop" })))],
+      [
+        "the Library lands",
+        async (app) => {
+          await app.navigate("/library");
+          await land();
+          await open(/New chat/);
+        },
+      ],
+    ])("what's typed after a question sent early stays behind it in the field when %s", async (_name, move) => {
+      const askAction = vi.fn<AskAction>(never);
+      const app = renderApp({ askAction, cancelAction: never, arrives: () => arrives });
+      await open(/New chat/);
+      await askNow("asked early");
+      fireEvent.change(screen.getByLabelText("Question"), { target: { value: "typed next" } });
+      await move(app);
+      expect(screen.getByLabelText("Question")).toHaveValue("asked early\ntyped next");
+      expect(askAction).not.toHaveBeenCalled();
+    });
+
     it("a new chat that gets its address then moves to it once the page is here, and keeps what the page opened", async () => {
       const feeds = stubFeeds();
       const { navigate } = renderApp({ start: "/chat", askAction: never, arrives: () => arrives });

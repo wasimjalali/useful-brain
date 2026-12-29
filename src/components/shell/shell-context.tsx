@@ -49,6 +49,8 @@ export type ShellContextValue = {
   newChatNonce: number;
   /** New chat was chosen on the page still on screen: its blank chat is on the way. */
   newChatChosen: boolean;
+  /** That blank chat is the page on its way, not one the person has gone to since. */
+  newChatComing: boolean;
   /**
    * Puts the blank chat on screen, with the unsent question left in it. `chosen`: the person picked New chat itself,
    * which on the blank chat empties it. pushUrl: false skips the /chat history entry when the caller navigates itself.
