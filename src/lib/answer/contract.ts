@@ -422,6 +422,14 @@ function isDelimiterRow(line: string, columns: number): boolean {
 }
 
 /**
+ * A header line's cells, counted without its citation labels, as grounding reads it. So a label after the closing pipe
+ * ("| Region | Days | [1]") is no column, and a citation column of its own ("| Region | Days | [1] |") still is.
+ */
+function headerCells(line: string): string[] {
+  return tableRowCells(withoutMarkers(line));
+}
+
+/**
  * Line ranges [header, end) of the Markdown tables in a text, as GFM draws them: a line with a pipe, a delimiter row
  * with as many cells, then every line up to the next blank one (a line without pipes is still a row there, so it
  * fails the cell count instead of passing as prose).
@@ -430,7 +438,7 @@ export function tableRanges(lines: string[]): Array<[number, number]> {
   const ranges: Array<[number, number]> = [];
   let index = 0;
   while (index < lines.length - 1) {
-    if (lines[index].includes("|") && isDelimiterRow(lines[index + 1], tableRowCells(lines[index]).length)) {
+    if (lines[index].includes("|") && isDelimiterRow(lines[index + 1], headerCells(lines[index]).length)) {
       let end = index + 2;
       while (end < lines.length && lines[end].trim() !== "") end += 1;
       ranges.push([index, end]);
@@ -465,7 +473,7 @@ export function withTableDelimiters(text: string): string {
     if (fence !== null || inTable || !isDelimiter(line) || !isPipeLine(header) || isDelimiter(header)) return;
     inTable = true;
     const cells = tableRowCells(line);
-    const columns = tableRowCells(header).length;
+    const columns = headerCells(header).length;
     if (cells.length === columns || !isPipeLine(lines[at + 1])) return;
     lines[at] = `| ${Array.from({ length: columns }, (_, column) => cells[column] ?? "---").join(" | ")} |`;
   });
@@ -531,7 +539,7 @@ export function paragraphClaims(paragraph: string): Claim[] {
     flushProse();
     claims.push({
       kind: "table",
-      header: tableRowCells(lines[start]).map(cellKey),
+      header: headerCells(lines[start]).map(cellKey),
       rows: lines.slice(start + 2, end).map((row) => tableRowCells(row).map(cellKey)),
     });
     cursor = end;
