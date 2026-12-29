@@ -464,6 +464,16 @@ describe("a table with a citation after its header row", () => {
     ]);
   });
 
+  // The label is in a column of its own here, so the header's missing closing pipe is what hides that column.
+  it.each([
+    ["a delimiter row that counts it", "|---|---|---|---|"],
+    ["a delimiter row with a cell too few", "|---|---|---|"],
+  ])("is shown whole when the header isn't closed and the rows hold its label, with %s", (_name, delimiter) => {
+    expect(shown(`| Region | Days | State | [1]\n${delimiter}\n| Austin | 9 | closed | [1] |`)).toEqual([
+      { text: "| Region | Days | State |\n| --- | --- | --- |\n| Austin | 9 | closed |", citations: ["[1]"] },
+    ]);
+  });
+
   it.each([
     ["with outer pipes", "| Region | Days | [1] |\n|---|---|---|\n| Austin | 9 | |"],
     ["without outer pipes", "Region | Days | [1]\n---|---|---\nAustin | 9 | [1]"],
@@ -500,6 +510,9 @@ describe("a delimiter row with the wrong number of cells", () => {
     ["a row of empty cells", table("| | |")],
     ["a delimiter row that carries a citation", table("|---|---| [3]")],
     ["a right delimiter row under a header with a citation after it", `| Region | Days | State | [1]\n|---|---|---|\n${ROW}`],
+    ["an unclosed cited header over a row that isn't closed", "| Region | Days | State | [1]\n|---|---|---|\nDenver | 12 | open | [1]"],
+    ["an unclosed cited header over a last cell with words", "| Region | Days | State | [1]\n|---|---|---|\n| Denver | 12 | open | yes |"],
+    ["an unclosed cited header over a last cell with no label", "| Region | Days | State | [1]\n|---|---|---|\n| Denver | 12 | open | |"],
     ["a citation column the delimiter row counts", "| Region | Days | [1] |\n|---|---|---|\n| Denver | 12 | |"],
     ["no row under it", "| Region | Days | State |\n|---|---|\n\nDone."],
     ["no header above it", `|---|---|\n${ROW}`],

@@ -18,7 +18,7 @@ import {
   type BrightwellQuestion,
 } from "./brightwell-questions";
 import { toEvalQuestion } from "./live-brightwell-eval";
-import { acceptedDocuments, scoreNorthwindAnswer, statesFact } from "./score-northwind-answer";
+import { acceptedDocuments, makesStatement, scoreNorthwindAnswer, statesFact } from "./score-northwind-answer";
 
 const documents = new Map(loadBrightwellCorpus().map((document) => [document.documentId, document]));
 const locked = loadBrightwellQuestions(BRIGHTWELL_LOCKED_FILE).questions;
@@ -98,6 +98,63 @@ describe("Brightwell question sets", () => {
       }
     },
   );
+
+  const statusOf = (questionId: string, text: string) => {
+    const question = locked.find((candidate) => candidate.questionId === questionId)!;
+    return scoreNorthwindAnswer(toEvalQuestion(question), {
+      answer: text,
+      structuredAnswer: { answerType: "grounded", paragraphs: [{ text, citations: question.expectedDocumentIds }] },
+      retrieval: { results: question.expectedDocumentIds.map((id) => ({ source: id, citationLabel: id, documentId: id })) },
+    }).status;
+  };
+
+  it.each([
+    ["bw001", "Yes. Offline mode is on every plan: Hub Essentials, Hub Professional and Hub Enterprise."],
+    ["bw001", "Yes. Offline mode is on every plan (Hub Essentials, Hub Professional and Hub Enterprise)."],
+    ["bw001", "Yes. Offline mode is available on all three plans: Hub Essentials, Hub Professional and Hub Enterprise."],
+    ["bw060", "The CFO approves it with 3 quotes. Legal doesn't have to review the contract."],
+    ["bw063", "The CEO approves the discount and the CFO signs the contract."],
+    ["bw063", "The CEO approves the 30% discount and the CFO signs the contract."],
+    ["bw080", "Marketing grows the most, ahead of Sales."],
+    ["bw084", "Dublin is closed on Good Friday. Denver is open."],
+    ["bw084", "Denver is open.\n- Toronto isn't open\n- Dublin is closed on Good Friday"],
+  ])("fails %s when the answer has the words of every fact but says the opposite: %s", (questionId, text) => {
+    expect(statusOf(questionId, text)).toBe("fail");
+  });
+
+  it.each([
+    ["bw001", "Offline mode isn't on Essentials. It's on Hub Professional and Hub Enterprise."],
+    ["bw001", "No, it isn't true that offline mode is on every plan. Only Hub Professional and Hub Enterprise have it."],
+    ["bw001", "Offline mode is on every plan except Hub Essentials, so on Hub Professional and Hub Enterprise."],
+    ["bw060", "The CFO approves it with 3 quotes. It's not the case that Legal doesn't have to review the contract."],
+    ["bw063", "The CFO, not the CEO, approves the discount. The CFO signs the contract only up to $2 million, so the CEO signs this one."],
+    ["bw063", "Neither the VP Sales nor the CEO approves the discount: the CFO does. The CEO signs."],
+    ["bw063", "The CFO approves the discount, and the CEO signs. No rule says the CEO approves the discount."],
+    ["bw063", "The CFO rather than the CEO approves the discount. The CEO signs the contract."],
+    ["bw080", "Engineering grows the most in dollars, ahead of Sales, but Sales grows the most in percentage terms, ahead of Engineering."],
+    ["bw084", "Yes. Neither Denver nor Dublin is closed on Good Friday, only Toronto."],
+    ["bw084", "Dublin is open on Good Friday. Dublin is closed on Easter Monday."],
+    ["bw084", "Yes, it is open. Nothing in the calendar says Dublin is closed on Good Friday."],
+    ["bw084", "Both are open. The calendar doesn't say Denver is open but Dublin is closed on Good Friday."],
+    ["bw001", "Offline mode is on every plan (except Hub Essentials), so on Hub Professional and Hub Enterprise."],
+  ])("passes %s when the answer denies the wrong thing or says something close that's true: %s", (questionId, text) => {
+    expect(statusOf(questionId, text)).toBe("pass");
+  });
+
+  it("never fails a question's own answer or its documents' own words for a wrong statement", () => {
+    for (const { questionId, answer, evidence, wrongStatements = [] } of all) {
+      const text = [answer, ...evidence.map(({ quote }) => quote)].join("\n");
+      expect(wrongStatements.filter((statement) => makesStatement(text, statement)), questionId).toEqual([]);
+    }
+  });
+
+  it("refuses wrong statements that would match every answer or none", () => {
+    const raw = { category: "single_doc", expected_document_ids: ["bw_a"], forbidden_document_ids: [], expected_sections: [], evidence: [] };
+    const parse = (wrong: unknown) =>
+      parseBrightwellQuestion("bw999", { ...raw, wrong_statements: wrong }, locked[0].principal).wrongStatements;
+    expect(parse(["on every plan."])).toEqual(["on every plan."]);
+    for (const bad of [[], [" "], "on every plan.", [["on every plan."]]]) expect(() => parse(bad)).toThrow(/bw999.wrong_statements/);
+  });
 
   it("gives questions that must be refused no fact to state and no other document", () => {
     for (const question of locked.filter(refuses)) {

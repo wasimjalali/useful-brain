@@ -77,7 +77,7 @@ export function harnessProvenance(
 
 // Bumped when scoring semantics change so a resume never mixes rows scored
 // under different identity or metric rules.
-const HARNESS_VERSION = 6;
+const HARNESS_VERSION = 7;
 
 /** A scored turn with the answer it scored, so a changed key or scorer can be run on it again. */
 export type LiveResult = NorthwindAnswerScore & { given?: NorthwindAnswerForEval };
@@ -109,6 +109,7 @@ export function questionSetDigest(questions: EvalQuestion[]): string {
     alsoAccepted: question.alsoAcceptedDocumentIds,
     mustNotCite: question.mustNotCiteDocumentIds,
     facts: question.expectedFacts,
+    wrong: question.wrongStatements,
     principal: question.principal,
   }));
   return createHash("sha256").update(JSON.stringify(canonical)).digest("hex").slice(0, 32);

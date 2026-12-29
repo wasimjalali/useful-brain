@@ -455,8 +455,9 @@ const INDENTED_CODE = /^(?: {4}|\t)/u;
 
 /**
  * The text with each table's delimiter row written again from its header when only its number of cells is wrong, which
- * models get wrong often and which makes the table no table at all. Only that row changes. It must be nothing but
- * dashes, colons and pipes, between a header line right above it and a row right below it, outside code.
+ * models get wrong often and which makes the table no table at all. It must be nothing but dashes, colons and pipes,
+ * between a header line right above it and a row right below it, outside code. Besides that row, only a header's missing
+ * closing pipe is ever added.
  */
 export function withTableDelimiters(text: string): string {
   const lines = text.split("\n");
@@ -472,8 +473,18 @@ export function withTableDelimiters(text: string): string {
     const header = lines[at - 1];
     if (fence !== null || inTable || !isDelimiter(line) || !isPipeLine(header) || isDelimiter(header)) return;
     inTable = true;
+    // A header with a label and no closing pipe is closed only when the row below holds that label in a column of its own.
+    const row = lines[at + 1]?.trim() ?? "";
+    const labelled = tableRowCells(header).length;
+    const below = headerCells(row);
+    if (
+      !header.trimEnd().endsWith("|") && labelled > headerCells(header).length &&
+      row.endsWith("|") && below.length === labelled && below.at(-1) === "" && tableRowCells(row).at(-1) !== ""
+    ) {
+      lines[at - 1] = `${header.trimEnd()} |`;
+    }
     const cells = tableRowCells(line);
-    const columns = headerCells(header).length;
+    const columns = headerCells(lines[at - 1]).length;
     if (cells.length === columns || !isPipeLine(lines[at + 1])) return;
     lines[at] = `| ${Array.from({ length: columns }, (_, column) => cells[column] ?? "---").join(" | ")} |`;
   });

@@ -44,6 +44,7 @@ export type BrightwellQuestion = {
   expectedSections: string[];
   mustNotCiteDocumentIds?: string[];
   expectedFacts?: string[][];
+  wrongStatements?: string[];
   answer: string;
   evidence: Evidence[];
   note: string;
@@ -60,6 +61,7 @@ const FIELDS = new Set([
   "expected_sections",
   "must_not_cite_document_ids",
   "expected_facts",
+  "wrong_statements",
   "answer",
   "evidence",
   "note",
@@ -100,6 +102,15 @@ function facts(value: unknown, where: string): string[][] {
   });
 }
 
+/** What an answer must not say. A blank one would match every answer, and an empty list would check nothing. */
+function wrongStatements(value: unknown, where: string): string[] {
+  const statements = strings(value, where);
+  if (statements.length === 0 || statements.some((statement) => !statement.trim())) {
+    throw new EvalCorpusError(`${where} needs at least one statement, and none blank`);
+  }
+  return statements;
+}
+
 /** Reads one question's fields, whoever asks it. Shape errors throw. */
 export function parseBrightwellQuestion(id: string, raw: Record<string, unknown>, principal: Principal): BrightwellQuestion {
   const category = raw.category as BrightwellCategory;
@@ -131,6 +142,9 @@ export function parseBrightwellQuestion(id: string, raw: Record<string, unknown>
       ? {}
       : { mustNotCiteDocumentIds: strings(raw.must_not_cite_document_ids, `${id}.must_not_cite_document_ids`) }),
     ...(raw.expected_facts === undefined ? {} : { expectedFacts: facts(raw.expected_facts, `${id}.expected_facts`) }),
+    ...(raw.wrong_statements === undefined
+      ? {}
+      : { wrongStatements: wrongStatements(raw.wrong_statements, `${id}.wrong_statements`) }),
     answer: String(raw.answer ?? ""),
     evidence: (raw.evidence as Array<{ document_id: string; quote: string }>).map((item) => ({
       documentId: String(item.document_id),
