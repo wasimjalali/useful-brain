@@ -753,16 +753,51 @@ describe("useChatTurn retry", () => {
     expect(result.current.turns).toHaveLength(1);
   });
 
-  it("asks an answered turn again as a new turn, never through retryOfMessageId", async () => {
+  it("asks an answered turn again as a new turn that names it, never through retryOfMessageId", async () => {
     const askAction = vi.fn<AskAction>(async () => actionSuccess(answer));
-    const { result } = renderHook(() => useChatTurn({ askAction }));
+    const stored = { ...answer, assistantMessageId: "m-old" };
+    const { result } = renderHook(() =>
+      useChatTurn({
+        askAction,
+        initialTurns: [
+          { id: "m-old", question: "And for part-timers?", answer: stored, error: null },
+          { id: "m-travel", question: "travel", answer: { ...answer, assistantMessageId: "m-travel" }, error: null },
+        ],
+        initialConversationId: "conversation-1",
+      }),
+    );
     await act(async () => {
-      await result.current.submit("question");
+      await result.current.retryTurn("m-old");
+    });
+    expect(askAction.mock.calls[0][0]).toMatchObject({ repeatOfMessageId: "m-old", conversationId: "conversation-1" });
+    expect(askAction.mock.calls[0][0]).not.toHaveProperty("retryOfMessageId");
+    expect(result.current.turns.map((turn) => turn.question)).toEqual(["And for part-timers?", "travel", "And for part-timers?"]);
+
+    await act(async () => {
+      await result.current.submit("a new question");
+    });
+    expect(askAction.mock.calls[1][0].repeatOfMessageId).toBeUndefined();
+  });
+
+  it.each([
+    ["an error", async () => ({ ok: false as const, error: { code: "INTERNAL_ERROR" as const, message: "x", retryable: true } })],
+    ["a lost request", async () => { throw new Error("offline"); }],
+  ])("still names the answered turn when asking it again ended in %s before Brain stored it", async (_name, fail) => {
+    const askAction = vi.fn<AskAction>(async () => actionSuccess(answer)).mockImplementationOnce(fail);
+    const { result } = renderHook(() =>
+      useChatTurn({
+        askAction,
+        initialTurns: [{ id: "m-old", question: "Q", answer: { ...answer, assistantMessageId: "m-old" }, error: null }],
+        initialConversationId: "conversation-1",
+      }),
+    );
+    await act(async () => {
+      await result.current.retryTurn("m-old");
     });
     await act(async () => {
-      await result.current.retryTurn(result.current.turns[0].id);
+      await result.current.retryTurn(result.current.turns[1].id);
     });
-    expect(askAction.mock.calls[1][0]).not.toHaveProperty("retryOfMessageId");
+    expect(askAction.mock.calls[1][0]).toMatchObject({ repeatOfMessageId: "m-old" });
     expect(result.current.turns).toHaveLength(2);
   });
 
