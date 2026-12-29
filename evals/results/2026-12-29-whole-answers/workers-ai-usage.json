@@ -1,8 +1,8 @@
 {
   "source": "Cloudflare GraphQL Analytics, aiInferenceAdaptiveGroups, whole account, by modelId, queried 2026-12-29 after the runs. Times are UTC.",
   "pricePer1000Neurons": 0.011,
-  "totalNeurons": 75130.96,
-  "totalUsd": 0.83,
+  "totalNeurons": 85928.04,
+  "totalUsd": 0.95,
   "windows": {
     "base whole x2, seeding included (01:49 to 01:58)": {
       "@cf/baai/bge-m3": {
@@ -58,6 +58,20 @@
       "@cf/baai/bge-reranker-base": {
         "calls": 506,
         "neurons": 937.24
+      }
+    },
+    "combined locked x1 (05:20 to 05:52)": {
+      "@cf/baai/bge-m3": {
+        "calls": 225,
+        "neurons": 2.95
+      },
+      "@cf/deepseek-ai/deepseek-v4.1-flash-1214": {
+        "calls": 310,
+        "neurons": 10373.75
+      },
+      "@cf/baai/bge-reranker-base": {
+        "calls": 227,
+        "neurons": 420.38
       }
     }
   }

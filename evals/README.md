@@ -6,8 +6,8 @@ Every eval campaign in this repo gets documented here: model evals (comparing mo
 
 | Date | Type | Report | Headline |
 | --- | --- | --- | --- |
-| 2026-12-29 | System | [Whole answers](system-evals/2026-12-29-whole-answers.md) | Gate passed: locked 117 and 114 against 115 and 114, 0 leaks. An answer now says when a part wasn't found (10 of 10 on tuning; the host used to drop that sentence), the abstention recheck is gone and a ticket asks for its missing details. bw058 still loses a part, cause found; $0.83 |
-| 2026-12-29 | System | [A fairer answer key](system-evals/2026-12-29-answer-key.md) | **114/120 is the current score, on a new key**, not a gain: the old key gives the same answers 113. 19 of the 94 answerable questions have their fact in more than one document, and answers must now state the facts. Two runs of `main`: 115 and 114, 0 leaks, $0.39 |
+| 2026-12-29 | System | [Whole answers](system-evals/2026-12-29-whole-answers.md) | **115/120 is the current score**, from one run of the code that ships, 0 leaks. Gate passed twice: 117 and 114 against 115 and 114 before the merge with #463, then 115. An answer now says when a part wasn't found (10 of 10 on tuning; the host used to drop that sentence), the abstention recheck is gone and a ticket asks for its missing details. bw058 still loses a part, cause found; $0.95 |
+| 2026-12-29 | System | [A fairer answer key](system-evals/2026-12-29-answer-key.md) | **114/120 on a new key**, not a gain: the old key gives the same answers 113. 19 of the 94 answerable questions have their fact in more than one document, and answers must now state the facts. Two runs of `main`: 115 and 114, 0 leaks, $0.39 |
 | 2026-12-29 | System | [Short facts, and facts beside a failed search](system-evals/2026-12-29-keep-good-facts.md) | **Gate passed:** locked 115 and 114, the same as `main` under the new key (#441), 0 leaks. bt036 shows its impact level again (#429). A failed search no longer drops cited facts (#430): shown by a replay of 1,225 recorded turns, since no search failed in the paid runs |
 | 2026-12-28 | Model | [Inkling 2 Small as the answer model](model-evals/2026-12-28-inkling-2-small.md) | 115, 116 and 113 of 120, 0 leaks, against DeepSeek's 113 twice, but not clearly faster (p50 4.40, 4.70 and 4.09 s against 5.10 and 4.41 s) and about 1.8 times the cost a run, so DeepSeek stays; $1.13 |
 | 2026-12-28 | System | [Keeping the facts a capped turn found](system-evals/2026-12-28-partial-answers.md) | **Gate failed on one line.** A capped turn keeps its cited paragraphs and says a part is missing (#359): 5 of 5 right, none on 9 questions that must refuse. Locked 114 and 113 against 115 and 113, 0 leaks, but unanswerable was 10/11 once. Given the same repair reply, a replay gives the same answer without the change. The rule against repeated additions (#360) cost a citation and is gone |
@@ -77,6 +77,12 @@ results/2026-12-28-answer-model-1214/
   t-*/ d-*/                    the 50 tuning and the 50 two-document questions, once per effort
   failed-calls.json            the seven failed attempts, their cause and what happened next
   run-battery.sh, compare.mjs  the driver and the comparison script; comparison.md is its output
+results/2026-12-29-whole-answers/
+  runs/base-*, runs/v18a-*     `main` and the change on the tuning sets, and the change twice on the locked set
+  runs/combined-locked-1/      the locked set on the code that ships: the published score
+  checkout.sh, run.sh, trace-*.patch, tickets.mjs, summarize.py   the drivers, the trace logging and the scores
+  replay-review-fixes.ts       recorded drafts through the measured and the reviewed code; its output is the .txt
+  workers-ai-usage.json        Workers AI calls and neurons per run window
 results/2026-12-29-answer-key/
   run-1/ run-2/                the locked Brightwell battery on the new key, each answer kept as `given`
   rescore.ts, rescored.md      scores stored runs again with the current key; its output for the 2026-12-28 runs

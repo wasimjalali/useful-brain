@@ -1,7 +1,8 @@
 # Whole answers: say what wasn't found, and keep a refusal a refusal
 
-**Status: the gate passed on every line. Locked 117 and 114, against 115 and 114 for `main`. One case from #442 (bw058) still
-fails, and its cause is now known. The parts up to "Results" were written before the first locked run.**
+**115 of 120 is the current score**, from one run of the code that ships. Both gates passed on every line. Before the merge
+with #463 the change scored 117 and 114, against 115 and 114 for `main`. One case from #442 (bw058) still fails, and its
+cause is now known. Each gate was written before its first locked run.
 
 Three reports from live QA (#432, #442, #443): an answer that leaves out a part without a word, a right refusal turned into
 an unrelated quote, and "Create a ticket: my badge doesn't open the door" answered with two loose facts.
@@ -128,11 +129,34 @@ So one more locked run measures this branch merged with `main` at `fdcb9741`, in
 
 `main`'s two runs are scored again with the same key for the comparison.
 
+### Result: passes
+
+| | main 1 | main 2 | combined | Line |
+| --- | --- | --- | --- | --- |
+| Total, key at `95d98b20` | 115 | 114 | 115 | passes |
+| Leaks | 0 | 0 | 0 | passes |
+| Trap, unanswerable | 14/14, 11/11 | 14/14, 11/11 | 14/14, 11/11 | passes |
+| Permission | 14/15 | 14/15 | 15/15 | passes |
+| p50 | 3,742 ms | 3,427 ms | 3,421 ms | passes |
+| Missing-part lines | - | - | 0 | passes |
+
+No score of the earlier runs changes under the final key. The run cost $0.12, so $0.95 for all of them.
+
+**It's a clean run.** Since #463 a turn can keep its facts beside a failed search and be scored as a wrong answer. The Brain's log has no
+`facts_kept_beside_failed_search`. The harness now stops on such a turn; that check came after this run and changes no answer.
+
+**What fails:** bw058, bw060, bw077, bw081, bw086. bw058 is above. bw081 was refused here, right in both v18 runs before, and wrong in both of
+`main`'s. bw086 passed in `main`'s two runs and failed in 2 of 3 on v18: the 2027 holiday table spans two passages, the model cites one, and
+the citation repair returns 3 of its 6 rows without saying so. This change doesn't touch the repair, but one run can't show whether the
+new prompt makes that citation more likely.
+
 ## Reproduce
 
 ```bash
 evals/results/2026-12-29-whole-answers/checkout.sh base b9a4d154    # then: checkout.sh branch 51a8dd67
 evals/results/2026-12-29-whole-answers/run.sh verify/whole-answers/brain-branch v18a tickets:1 whole:1 partial:1 two:1 tuning:1
 HARNESS=<checkout of 428a81e9> evals/results/2026-12-29-whole-answers/run.sh verify/whole-answers/brain-branch v18a locked:1 locked:2
+# The combined run: 49600274 merged with 95d98b20 (its side of the conflicts in the eval files), then trace-combined.patch
+evals/results/2026-12-29-whole-answers/run.sh verify/whole-answers/brain-combined combined locked:1
 python3 evals/results/2026-12-29-whole-answers/summarize.py evals/results/2026-12-29-whole-answers/runs/*/
 ```
