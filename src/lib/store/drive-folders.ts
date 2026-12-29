@@ -489,13 +489,13 @@ export async function driveFileIssues(db: SqlExecutor, id: string): Promise<Driv
   }));
 }
 
-/** The folder's PDFs today's reader was tried on without changing a document. */
+/** The folder's PDFs that were tried without changing a document, and the reader's version that did. */
 export async function drivePdfReads(db: SqlExecutor, id: string): Promise<PdfTry[]> {
   const rows = await db
-    .prepare(`SELECT file_id, version, failed_tries, tried_at FROM drive_pdf_reads WHERE drive_folder_id = ? AND reader = ?`)
-    .bind(id, PDF_READER)
-    .all<{ file_id: string; version: string; failed_tries: number; tried_at: number }>();
-  return rows.results.map((row) => ({ fileId: row.file_id, version: row.version, failedTries: row.failed_tries, triedAt: row.tried_at }));
+    .prepare(`SELECT file_id, version, reader, failed_tries, tried_at FROM drive_pdf_reads WHERE drive_folder_id = ?`)
+    .bind(id)
+    .all<{ file_id: string; version: string; reader: number; failed_tries: number; tried_at: number }>();
+  return rows.results.map((row) => ({ fileId: row.file_id, version: row.version, reader: row.reader, failedTries: row.failed_tries, triedAt: row.tried_at }));
 }
 
 /** Counts a sync's try of a PDF that failed for a reason that may pass, at once: the sync itself may still fail. */
