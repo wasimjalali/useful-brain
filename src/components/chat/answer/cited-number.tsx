@@ -2,16 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { Markdown } from "@/components/markdown/markdown";
-import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
-import { Button } from "@/ui/button";
 import { CitationChip } from "@/ui/citation-chip";
-import { Highlight } from "@/ui/highlight";
 import { keyboardFocus } from "@/ui/keyboard-focus";
 
 import { useCitationBinding } from "../evidence/citation-link";
-import { ReviewOverdue } from "../evidence/review-overdue";
-import { highlightRanges } from "../highlight-ranges";
+import { prefetchQuoteCard, QuoteCard } from "./late-quote-card";
 
 /** How long the pointer rests on a number before its quote card opens, and how long the card waits after it leaves. */
 export const QUOTE_OPEN_MS = 180;
@@ -29,7 +24,7 @@ export function CitedNumber({ n, display }: { n: number; display: number }) {
   const { active, onHover, onClick, preview } = useCitationBinding(n);
   const [open, setOpen] = useState(false);
   const timer = useRef<number | null>(null);
-  const quote = useRef<HTMLDivElement>(null);
+  const chip = useRef<HTMLButtonElement>(null);
   const passage = open ? preview() : null;
 
   const clear = () => {
@@ -38,6 +33,7 @@ export function CitedNumber({ n, display }: { n: number; display: number }) {
   };
   useEffect(() => clear, []);
   const later = (next: boolean, ms: number) => {
+    if (next) prefetchQuoteCard();
     clear();
     timer.current = window.setTimeout(() => setOpen(next), ms);
   };
@@ -55,15 +51,6 @@ export function CitedNumber({ n, display }: { n: number; display: number }) {
     };
   }, [open]);
 
-  // The relied-on sentence can sit deep in a long passage: bring it into the card's view.
-  useEffect(() => {
-    const box = quote.current;
-    const mark = box?.querySelector<HTMLElement>("mark");
-    if (!box || !mark) return;
-    box.scrollTop = Math.max(0, mark.offsetTop - box.offsetTop - 24);
-    // Once per opening (and per passage), so a card the reader has scrolled stays where they put it.
-  }, [open, passage?.text]);
-
   function openReader() {
     clear();
     setOpen(false);
@@ -71,63 +58,41 @@ export function CitedNumber({ n, display }: { n: number; display: number }) {
   }
 
   return (
-    <Popover onOpenChange={setOpen} open={open && passage !== null}>
-      <PopoverAnchor asChild>
-        <CitationChip
-          active={active}
-          n={display}
-          onBlur={() => later(false, QUOTE_CLOSE_MS)}
-          onClick={openReader}
-          onFocus={(event) => {
-            // Focus that a click gives isn't a request for the card.
-            if (keyboardFocus(event.target)) later(true, 0);
-          }}
-          onHover={onHover}
-          onMouseEnter={() => later(true, closeOpenCard ? 0 : QUOTE_OPEN_MS)}
-          onMouseLeave={() => later(false, QUOTE_CLOSE_MS)}
-          variant="sup"
-        />
-      </PopoverAnchor>
+    <>
+      <CitationChip
+        active={active}
+        n={display}
+        onBlur={() => later(false, QUOTE_CLOSE_MS)}
+        onClick={openReader}
+        onFocus={(event) => {
+          // Focus that a click gives isn't a request for the card.
+          if (keyboardFocus(event.target)) later(true, 0);
+        }}
+        onHover={onHover}
+        onKeyDown={(event) => {
+          // An open card hears Escape itself; one still waiting for its code can't. The key then stops here, so it
+          // doesn't close the side panel too.
+          if (event.key !== "Escape") return;
+          if (passage) event.preventDefault();
+          clear();
+          setOpen(false);
+        }}
+        onMouseEnter={() => later(true, closeOpenCard ? 0 : QUOTE_OPEN_MS)}
+        onMouseLeave={() => later(false, QUOTE_CLOSE_MS)}
+        ref={chip}
+        variant="sup"
+      />
       {passage ? (
-        <PopoverContent
-          align="start"
-          aria-label={`Citation ${display}`}
-          className="flex w-[380px] flex-col p-0"
-          collisionPadding={12}
-          onCloseAutoFocus={(event) => event.preventDefault()}
+        <QuoteCard
+          anchor={chip}
+          label={`Citation ${display}`}
           onMouseEnter={clear}
           onMouseLeave={() => later(false, QUOTE_CLOSE_MS)}
-          onOpenAutoFocus={(event) => event.preventDefault()}
-          side="bottom"
-        >
-          <div className="flex min-w-0 flex-col px-3.5 pt-3 pb-2.5 leading-[17px]">
-            <span className="truncate text-[13px] font-semibold text-foreground">{passage.document}</span>
-            <span className="truncate text-xs text-muted-foreground">{passage.section}</span>
-            {passage.effective || passage.reviewOverdue ? (
-              <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 pt-1.5 text-xs text-muted-foreground">
-                {passage.effective}
-                {passage.reviewOverdue ? <ReviewOverdue /> : null}
-              </span>
-            ) : null}
-          </div>
-          <div className="ub-quote">
-            <div aria-label="Passage" className="ub-quote-text scroll-fade" ref={quote} role="group" tabIndex={0}>
-              <Markdown
-                className="text-foreground-3"
-                look="passage"
-                marks={highlightRanges(passage.text, passage.citing).map((range, id) => ({ kind: "highlight", start: range.start, end: range.end, id }))}
-                renderers={{ highlight: (_id, _first, children) => <Highlight active>{children}</Highlight> }}
-                text={passage.text}
-              />
-            </div>
-          </div>
-          <div className="flex justify-end px-2.5 pt-2.5 pb-2.5">
-            <Button onClick={openReader} size={32} variant="ghost">
-              Open at passage
-            </Button>
-          </div>
-        </PopoverContent>
+          onOpenChange={setOpen}
+          onOpenReader={openReader}
+          passage={passage}
+        />
       ) : null}
-    </Popover>
+    </>
   );
 }

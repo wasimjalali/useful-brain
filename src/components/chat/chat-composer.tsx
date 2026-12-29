@@ -155,6 +155,8 @@ export function ChatComposer({
         expanded
           ? "flex-col items-stretch rounded-[22px] pb-2 pl-5 pr-2 pt-3.5"
           : "min-h-[52px] items-center rounded-full pl-5 pr-2",
+        // On a phone the stage beside the rail is about 130px: the chip needs the padding for the document's name.
+        scope && "max-sm:px-1.5",
       )}
       onSubmit={() => {
         if (canSend) {
@@ -166,14 +168,18 @@ export function ChatComposer({
         <InputGroupAddon align="block-start" className="cursor-auto p-0 pb-2">
           <span
             aria-label={`Asking about ${scope.title}`}
-            className="inline-flex h-[26px] max-w-full min-w-0 items-center gap-1.5 rounded-lg bg-fill pr-1 pl-2.5 text-xs font-normal text-foreground"
+            className="inline-flex h-[26px] max-w-full min-w-0 items-center gap-1.5 rounded-lg bg-fill pr-1 pl-2.5 text-xs font-normal text-foreground max-sm:h-auto max-sm:gap-1 max-sm:py-1 max-sm:pr-0.5 max-sm:pl-2"
             role="group"
           >
-            <FileTextIcon aria-hidden="true" className="size-[13px] shrink-0 text-foreground-3" />
-            <span className="min-w-0 truncate">Asking about {scope.title}</span>
+            <FileTextIcon aria-hidden="true" className="size-[13px] shrink-0 text-foreground-3 max-sm:hidden" />
+            {/* Wraps on a phone, where one line would cut the name to nothing. The group's label still says what it is. */}
+            <span className="min-w-0 wrap-anywhere sm:truncate">
+              <span className="max-sm:sr-only">Asking about </span>
+              {scope.title}
+            </span>
             <button
               aria-label="Ask about every document instead"
-              className="ub-press-glyph ub-ring grid size-5 shrink-0 place-items-center rounded-md text-foreground-3 transition-colors duration-(--app-dur-tone) hover:bg-fill-hover hover:text-foreground"
+              className="ub-press-glyph ub-ring grid size-5 shrink-0 max-sm:size-6 place-items-center rounded-md text-foreground-3 transition-colors duration-(--app-dur-tone) hover:bg-fill-hover hover:text-foreground"
               onClick={scope.onDrop}
               type="button"
             >

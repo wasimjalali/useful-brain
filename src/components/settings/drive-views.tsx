@@ -275,6 +275,11 @@ export function FolderView({
     <>
       {/* A failure can ask to share the folder with the address again, so it's here to copy. */}
       {failed && shareAddress && connected ? <ShareAddress address={shareAddress} /> : null}
+      {folder.rereadsWaiting > 0 ? (
+        <p className="text-[13px] leading-5 text-foreground-3">
+          {countOf(folder.rereadsWaiting, "file")} can&apos;t be read again until after midnight UTC.
+        </p>
+      ) : null}
       <SettingsGroup>
         <EditableRow
           disabled={busy}

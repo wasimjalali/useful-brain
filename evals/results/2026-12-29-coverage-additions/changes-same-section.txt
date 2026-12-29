@@ -1,0 +1,55 @@
+## tuning-two-document-questions b2019, 1x: final-3
+Q: A data subject request is dragging on. By how many days can we extend the window for a complex one, and how long do we keep the deletion logs afterwards?
+DRAFT
+Brightwell answers a DSAR within 30 days. The window is extended once, by 60 days, when the request is complex or large, and the requester must be told in writing that the extension applies. [3]
+
+Deletion logs are kept for 3 years. [9]
+BEFORE
+Brightwell answers a DSAR within 30 days. The window is extended once, by 60 days, when the request is complex or large, and the requester must be told in writing that the extension applies. [3]
+
+Deletion logs are kept for 3 years. [9]
+
+Brightwell answers a request within 30 days. A complex or high-volume request can be extended once, by up to 60 days, and Brightwell tells the requester before the extension starts. [1]
+
+Brightwell answers a request within 30 days. A request that is complex or has high volume can be extended
+once, by up to 60 days, with notice to the requester. [2]
+
+Brightwell answers a request within 30 days. [4]
+AFTER
+Brightwell answers a DSAR within 30 days. The window is extended once, by 60 days, when the request is complex or large, and the requester must be told in writing that the extension applies. [3]
+
+Deletion logs are kept for 3 years. [9]
+
+Brightwell answers a request within 30 days. A complex or high-volume request can be extended once, by up to 60 days, and Brightwell tells the requester before the extension starts. [1]
+
+Brightwell answers a request within 30 days. A request that is complex or has high volume can be extended
+once, by up to 60 days, with notice to the requester. [2]
+
+## tuning-two-document-questions b2019, 1x: final-2
+Q: A data subject request is dragging on. By how many days can we extend the window for a complex one, and how long do we keep the deletion logs afterwards?
+DRAFT
+Brightwell answers a DSAR within 30 days. The window is extended once, by 60 days, when the request is complex or large, and the requester must be told in writing that the extension applies. [3]
+
+Paper records are shredded by the Facilities team. Digital records are deleted using a deletion log that records the record type, the volume and the date. Deletion logs are kept for 3 years. [9]
+BEFORE
+Brightwell answers a DSAR within 30 days. The window is extended once, by 60 days, when the request is complex or large, and the requester must be told in writing that the extension applies. [3]
+
+Paper records are shredded by the Facilities team. Digital records are deleted using a deletion log that records the record type, the volume and the date. Deletion logs are kept for 3 years. [9]
+
+Brightwell answers a request within 30 days. A complex or high-volume request can be extended once, by up to 60 days, and Brightwell tells the requester before the extension starts. [1]
+
+Brightwell answers a request within 30 days. A request that is complex or has high volume can be extended
+once, by up to 60 days, with notice to the requester. [2]
+
+Brightwell answers a request within 30 days. [4]
+AFTER
+Brightwell answers a DSAR within 30 days. The window is extended once, by 60 days, when the request is complex or large, and the requester must be told in writing that the extension applies. [3]
+
+Paper records are shredded by the Facilities team. Digital records are deleted using a deletion log that records the record type, the volume and the date. Deletion logs are kept for 3 years. [9]
+
+Brightwell answers a request within 30 days. A complex or high-volume request can be extended once, by up to 60 days, and Brightwell tells the requester before the extension starts. [1]
+
+Brightwell answers a request within 30 days. A request that is complex or has high volume can be extended
+once, by up to 60 days, with notice to the requester. [2]
+
+1953 turns, 2 answers differ

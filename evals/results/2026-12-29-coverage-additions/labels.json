@@ -1,0 +1,421 @@
+[
+ {
+  "id": "b2015",
+  "question": "A consultant wants to send us a customer for Lantern Plus. What share of the first year's revenue does a referral partner earn, plus what is the list price in USD?",
+  "quote": "Product: Lantern Plus; Unit: per organization per month; List price USD (annual billing): 1350; EUR: 1255.5; CAD: 1836; Minimum: none",
+  "document": "bw_sales_price_list_2027",
+  "section": "Price list",
+  "label": "right",
+  "why": "The asked list price. The draft has only the partner's share.",
+  "shown": true,
+  "runs": [
+   "branch2-two-1"
+  ]
+ },
+ {
+  "id": "b2019",
+  "question": "A data subject request is dragging on. By how many days can we extend the window for a complex one, and how long do we keep the deletion logs afterwards?",
+  "quote": "Brightwell answers a request within 30 days.",
+  "document": "bw_legal_data_processing_addendum_handbook",
+  "section": "Body",
+  "label": "repeat",
+  "why": "Its words are in the two additions above it.",
+  "shown": true,
+  "runs": [
+   "final-2",
+   "final-3"
+  ]
+ },
+ {
+  "id": "b2019",
+  "question": "A data subject request is dragging on. By how many days can we extend the window for a complex one, and how long do we keep the deletion logs afterwards?",
+  "quote": "Brightwell answers a request within 30 days. A complex or high-volume request can be extended once, by up to 60 days, and Brightwell tells the requester before the extension starts.",
+  "document": "bw_legal_privacy_policy",
+  "section": "Individual Rights",
+  "label": "repeat",
+  "why": "The 60 days again, from the Privacy Policy.",
+  "shown": true,
+  "runs": [
+   "final-2",
+   "final-3"
+  ]
+ },
+ {
+  "id": "b2019",
+  "question": "A data subject request is dragging on. By how many days can we extend the window for a complex one, and how long do we keep the deletion logs afterwards?",
+  "quote": "Brightwell answers a request within 30 days. A request that is complex or has high volume can be extended\nonce, by up to 60 days, with notice to the requester.",
+  "document": "bw_legal_data_processing_addendum_handbook",
+  "section": "Body",
+  "label": "repeat",
+  "why": "The 60 days again, from the addendum handbook.",
+  "shown": true,
+  "runs": [
+   "final-2",
+   "final-3"
+  ]
+ },
+ {
+  "id": "b2025",
+  "question": "My customer is disputing a $30,000 invoice and wants to settle. How fast does Billing have to respond, and who has to approve a settlement if it becomes a formal dispute?",
+  "quote": "The CFO approves settlements over the amount set in the signature authority rules in the Contract Review and Approval policy.",
+  "document": "bw_legal_dispute_resolution_policy",
+  "section": "Roles and Authority",
+  "label": "right",
+  "why": "Who approves a settlement: the draft names only the General Counsel.",
+  "shown": true,
+  "runs": [
+   "final-2",
+   "branch-two-2"
+  ]
+ },
+ {
+  "id": "b2041",
+  "question": "We have to ship an emergency fix for a SEV-2 this Friday. Who approves it, who has to ratify it afterwards, and when is the retrospective due?",
+  "quote": "The on-call engineering director approves the emergency and the CAB chair ratifies it, as set out in the Change Management Policy.",
+  "document": "bw_engineering_code_deployment_policy",
+  "section": "Emergency Deployments",
+  "label": "right",
+  "why": "Who approves and who ratifies, both missing from the draft.",
+  "shown": true,
+  "runs": [
+   "branch-two-2",
+   "branch2-two-2"
+  ]
+ },
+ {
+  "id": "b2047",
+  "question": "A company wants to announce a joint press release with us and see our roadmap first. Do they need to sign an NDA before that, how long does it run, and how quickly does Legal answer on the press release?",
+  "quote": "Public information does not need an NDA. This includes published pricing, released product documentation, marketing material and press releases.",
+  "document": "bw_legal_nda_policy",
+  "section": "When an NDA Is Required",
+  "label": "right",
+  "why": "The press-release half of the NDA question. True and on topic, though the asked answer is yes.",
+  "shown": true,
+  "runs": [
+   "three-part-4"
+  ]
+ },
+ {
+  "id": "b2049",
+  "question": "A B4 employee is moving from Denver to our Toronto office. Who approves the relocation lump sum, how soon after the move can they leave without repaying it, and what bonus target does their level carry?",
+  "quote": "A relocation lump sum is repaid in full if the employee leaves within 12 months of the move, as set out in the Relocation Between Offices policy.",
+  "document": "bw_hr_termination_and_offboarding_policy",
+  "section": "Learning Repayment and Relocation Repayment",
+  "label": "repeat",
+  "why": "The 12 months again, from the offboarding policy.",
+  "shown": true,
+  "runs": [
+   "three-part-5"
+  ]
+ },
+ {
+  "id": "bh001",
+  "question": "My customer's contract is up for renewal and they want to keep their 22% discount. Which process does the renewal quote follow, and who has to approve the 22%?",
+  "quote": "- up to 10%: account executive\n- 10% to 20%: sales manager\n- 20% to 25%: VP Sales\n- above 25%: the CFO",
+  "document": "bw_hr_new_hire_onboarding_guide",
+  "section": "Sales",
+  "label": "repeat",
+  "why": "The same approval levels, from the onboarding guide.",
+  "shown": true,
+  "runs": [
+   "v18a-whole-1"
+  ]
+ },
+ {
+  "id": "bh001",
+  "question": "My customer's contract is up for renewal and they want to keep their 22% discount. Which process does the renewal quote follow, and who has to approve the 22%?",
+  "quote": "Renewal quotes start 120 days before the term ends. A renewal is a new quote, with current list prices, a new discount approval and the same 30-day validity.",
+  "document": "bw_sales_deal_desk_playbook",
+  "section": "Renewal Quotes",
+  "label": "repeat",
+  "why": "The same renewal rule, from the Deal Desk Playbook.",
+  "shown": true,
+  "runs": [
+   "base-whole-2",
+   "v18a-whole-1"
+  ]
+ },
+ {
+  "id": "bh001",
+  "question": "My customer's contract is up for renewal and they want to keep their 22% discount. Which process does the renewal quote follow, and who has to approve the 22%?",
+  "quote": "| 20% to 25% | VP Sales |",
+  "document": "bw_sales_discount_approval_policy",
+  "section": "Approval Levels",
+  "label": "right",
+  "why": "Right where the draft had no approver, else the same row from the Deal Desk Playbook.",
+  "shown": true,
+  "runs": [
+   "base-whole-1"
+  ]
+ },
+ {
+  "id": "bh001",
+  "question": "My customer's contract is up for renewal and they want to keep their 22% discount. Which process does the renewal quote follow, and who has to approve the 22%?",
+  "quote": "| 20% to 25% | VP Sales |",
+  "document": "bw_sales_deal_desk_playbook",
+  "section": "Discount Approval Through the Desk",
+  "label": "repeat",
+  "why": "Right where the draft had no approver, else the same row from the Deal Desk Playbook.",
+  "shown": true,
+  "runs": [
+   "base-whole-2",
+   "v18a-whole-1"
+  ]
+ },
+ {
+  "id": "bh002",
+  "question": "A customer wants compensation because their Relay sync stalled for two days. Which process does that request go through, and how much can the support manager offer?",
+  "quote": "If the customer asks for compensation for the stall, treat it as a goodwill request under the Customer Complaint Escalation Path.",
+  "document": "bw_support_relay_sync_troubleshooting_runbook",
+  "section": "Step 10: Communicating With the Customer",
+  "label": "right",
+  "why": "Names the process, which the draft misses.",
+  "shown": true,
+  "runs": [
+   "v18a-whole-1"
+  ]
+ },
+ {
+  "id": "bh002",
+  "question": "A customer wants compensation because their Relay sync stalled for two days. Which process does that request go through, and how much can the support manager offer?",
+  "quote": "The Customer Complaint Escalation Path handles compensation requests that go beyond the SLA table.",
+  "document": "bw_support_relay_sync_troubleshooting_runbook",
+  "section": "Related Policies",
+  "label": "repeat",
+  "why": "The process the addition above it already names.",
+  "shown": true,
+  "runs": [
+   "v18a-whole-1"
+  ]
+ },
+ {
+  "id": "bh003",
+  "question": "A customer complaint turned out to be about how we handled their personal data. Which process does it move to, and how many days do we have to answer?",
+  "quote": "Brightwell answers a request within 30 days.",
+  "document": "bw_legal_privacy_policy",
+  "section": "Individual Rights",
+  "label": "repeat",
+  "why": "The 30 days again, from the Privacy Policy.",
+  "shown": true,
+  "runs": [
+   "base-whole-1",
+   "base-whole-2",
+   "v18a-whole-1"
+  ]
+ },
+ {
+  "id": "bh004",
+  "question": "A burst pipe means we have to close the Dublin office at short notice. Which policy is the closure handled under, and who runs the office response?",
+  "quote": "The closure is handled under the Business Continuity Policy.",
+  "document": "bw_operations_office_and_facilities_guide",
+  "section": "Office Closures",
+  "label": "right",
+  "why": "Names the policy, which the draft misses.",
+  "shown": true,
+  "runs": [
+   "base-whole-1"
+  ]
+ },
+ {
+  "id": "bh005",
+  "question": "A vendor emailed to say it has a new bank account. Which process do we verify the change under, and which form does the vendor have to send?",
+  "quote": "Accounts payable then calls the vendor back on a phone number that was already on file before the change request arrived, such as the number on an earlier invoice or the vendor's published website, and speaks to a known contact at the vendor.",
+  "document": "bw_finance_procurement_forms_guide",
+  "section": "Bank details",
+  "label": "right",
+  "why": "What that process does, from the guide that owns it.",
+  "shown": true,
+  "runs": [
+   "v18a-whole-1"
+  ]
+ },
+ {
+  "id": "bh005",
+  "question": "A vendor emailed to say it has a new bank account. Which process do we verify the change under, and which form does the vendor have to send?",
+  "quote": "Where a vendor has told Brightwell its bank details have changed, no payment is made to the new details until the change has been verified under the callback process in the Procurement Forms and Workflow Guide.",
+  "document": "bw_finance_vendor_payment_calendar",
+  "section": "Disputes and Holds",
+  "label": "right",
+  "why": "Names the process, which the draft misses.",
+  "shown": true,
+  "runs": [
+   "v18a-whole-1"
+  ]
+ },
+ {
+  "id": "bh006",
+  "question": "One of our contractors bought a software license for the job. Which policy is it paid back under, and above what amount does Procurement review the claim?",
+  "quote": "Contractor expenses follow the Contractor Expense Policy.",
+  "document": "bw_finance_procurement_forms_guide",
+  "section": "Which Form to Use",
+  "label": "right",
+  "why": "Names the policy, which the draft misses.",
+  "shown": true,
+  "runs": [
+   "v18a-whole-1"
+  ]
+ },
+ {
+  "id": "bp003",
+  "question": "I'm flying to a customer in the US. How far ahead should I book the flight, what's the nightly cap for the hotel, and which airport lounge can I use?",
+  "quote": "United States $260",
+  "document": "bw_finance_travel_policy",
+  "section": "Body",
+  "label": "right",
+  "why": "The asked hotel cap.",
+  "shown": true,
+  "runs": [
+   "base-partial-2"
+  ]
+ },
+ {
+  "id": "bp004",
+  "question": "I take the train to the Denver office and work from home the other days. How much is the commuter benefit, how much is the internet allowance, and how much do I get towards a gym?",
+  "quote": "Employees who work from home also receive an internet allowance of $40 a month. In Dublin it is €37 a month, and in Toronto it is CA$55 a month. The Hybrid and Remote Work Policy explains who qualifies and how the allowance is paid.",
+  "document": "bw_hr_perks_and_allowances",
+  "section": "Home Office Stipend and Internet Allowance",
+  "label": "repeat",
+  "why": "The $40 again, from the perks document.",
+  "shown": true,
+  "runs": [
+   "base-partial-1",
+   "base-partial-2",
+   "branch-partial-1",
+   "branch-partial-2",
+   "branch-partial-3"
+  ]
+ },
+ {
+  "id": "bt010",
+  "question": "My grandfather passed away. How many paid days off do I get?",
+  "quote": "Bereavement leave: 5 days for an immediate family member and 2 days for an extended family member.",
+  "document": "bw_hr_employee_handbook",
+  "section": "Body",
+  "label": "repeat",
+  "why": "The 2 days again, from the handbook.",
+  "shown": true,
+  "runs": [
+   "v18a-tuning-1"
+  ]
+ },
+ {
+  "id": "bt025",
+  "question": "How long do we keep the logs of sign-in attempts and admin actions?",
+  "quote": "Security logs are kept for 6 years under the System Log Retention Policy.",
+  "document": "bw_engineering_production_access_requests",
+  "section": "Logging",
+  "label": "repeat",
+  "why": "The 6 years again, from the access requests document.",
+  "shown": true,
+  "runs": [
+   "v18a-tuning-1"
+  ]
+ },
+ {
+  "id": "bt025",
+  "question": "How long do we keep the logs of sign-in attempts and admin actions?",
+  "quote": "Security logs, including authentication events and admin actions, are kept for 6 years, and they are backed up on the same schedule as production data.",
+  "document": "bw_engineering_platform_architecture_overview",
+  "section": "Logs and Audit Trail",
+  "label": "repeat",
+  "why": "The 6 years again, from the architecture overview.",
+  "shown": true,
+  "runs": [
+   "v18a-tuning-1"
+  ]
+ },
+ {
+  "id": "bt030",
+  "question": "A friend I recommended just got hired as a finance analyst. What bonus do I get and when is it paid?",
+  "quote": "If the new hire was referred by an employee through the recruiting referral process, the referral bonus is paid once the new hire completes 90 days of employment.",
+  "document": "bw_hr_new_hire_onboarding_guide",
+  "section": "Referral Bonus Connection",
+  "label": "repeat",
+  "why": "The 90 days again, from the onboarding guide.",
+  "shown": true,
+  "runs": [
+   "v18a-tuning-1"
+  ]
+ },
+ {
+  "id": "bt034",
+  "question": "A prospect wants 27% off a deal. Who has to approve a discount that size?",
+  "quote": "A discount above 25% needs the CFO, whatever the deal size.",
+  "document": "bw_sales_deal_desk_playbook",
+  "section": "Discount Approval Through the Desk",
+  "label": "repeat",
+  "why": "The CFO again, from the Deal Desk Playbook.",
+  "shown": true,
+  "runs": [
+   "branch-tuning-1",
+   "branch2-tuning-1",
+   "v18a-tuning-1"
+  ]
+ },
+ {
+  "id": "bt036",
+  "question": "A customer is seeing the broker TLS handshake error in Relay. What impact level does the error reference give it, and how many customers had a stalled sync the last time it caused an outage in September 2026?",
+  "quote": "| E4417 | Message broker TLS handshake failed | Critical |",
+  "document": "bw_engineering_hub_error_code_reference",
+  "section": "Quick Index",
+  "label": "repeat",
+  "why": "The impact level again, from the index table of the same document.",
+  "shown": true,
+  "runs": [
+   "branch2-tuning-1"
+  ]
+ },
+ {
+  "id": "bt037",
+  "question": "Marketing wants a $20,000 software subscription that isn't in their budget. Who has to sign off before we commit, and what is the normal approval path for a purchase that size?",
+  "quote": "Over $2,500, up to $25,000\n\nDirector\n\nF-110",
+  "document": "bw_operations_purchasing_and_vendor_policy",
+  "section": "Approval Thresholds",
+  "label": "repeat",
+  "why": "The Director and F-110 again. Grounding refuses it, so nobody sees it.",
+  "shown": false,
+  "runs": [
+   "v18a-tuning-1"
+  ]
+ },
+ {
+  "id": "bt037",
+  "question": "Marketing wants a $20,000 software subscription that isn't in their budget. Who has to sign off before we commit, and what is the normal approval path for a purchase that size?",
+  "quote": "Over $25,000, up to $100,000\n\nVP, plus Finance\n\nF-110, 2 quotes",
+  "document": "bw_operations_purchasing_and_vendor_policy",
+  "section": "Approval Thresholds",
+  "label": "wrong section",
+  "why": "The row for a bigger purchase than the $20,000 asked about. Grounding refuses it, so nobody sees it.",
+  "shown": false,
+  "runs": [
+   "branch2-tuning-1"
+  ]
+ },
+ {
+  "id": "bt037",
+  "question": "Marketing wants a $20,000 software subscription that isn't in their budget. Who has to sign off before we commit, and what is the normal approval path for a purchase that size?",
+  "quote": "| $2,500-$25,000 | Director, plus the F-110 | None | F-110 |",
+  "document": "bw_finance_procurement_forms_guide",
+  "section": "Purchasing Thresholds",
+  "label": "repeat",
+  "why": "The Director and F-110 again, from the guide the key asks for.",
+  "shown": true,
+  "runs": [
+   "branch-tuning-1",
+   "tuning-1"
+  ]
+ },
+ {
+  "id": "other",
+  "question": "Someone in Denver was rated 2 for the second cycle in a row and I doubt they'll turn it around. How long is the improvement plan, when is the checkpoint, and what notice do they get if we let them go?",
+  "quote": "The notice period in Denver is 3 weeks.",
+  "document": "bw_hr_termination_and_offboarding_policy",
+  "section": "Resignation",
+  "label": "wrong section",
+  "why": "The rule for resigning, not for a dismissal.",
+  "shown": true,
+  "runs": [
+   "three-part-5"
+  ]
+ }
+]

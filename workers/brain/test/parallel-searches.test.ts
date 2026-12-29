@@ -115,6 +115,21 @@ function heldCorpus(finishOrder: number[], failing: number[] = [], onReleased: (
   return { db, lastReads, release };
 }
 
+/** Holds the searches' own deadlines, in call order, for the test to fire. */
+function heldDeadlines() {
+  const deadlines: AbortController[] = [];
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  const spy = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+    if (ms !== AGENT_BUDGETS.readToolTimeoutMs) return timeout(ms);
+    const controller = new AbortController();
+    deadlines.push(controller);
+    return controller.signal;
+  });
+  return { deadlines, restore: () => spy.mockRestore() };
+}
+
+const timedOut = () => new DOMException("timed out", "TimeoutError");
+
 // In call order the labels are leave [1], refund [2], expense [3].
 const ANSWER = `${CHUNKS.refund.text}[2]\n\n${CHUNKS.leave.text}[1]`;
 
@@ -125,6 +140,8 @@ type TurnOptions = {
   onReleased?: () => void;
   /** Called when the model is asked for its answer. */
   onAnswering?: (release: (search: number) => void) => void;
+  /** What the model answers with. */
+  answer?: string;
   /** A Stop, as the turn's cancellation watch sees it. */
   stopped?: () => boolean;
 };
@@ -143,7 +160,7 @@ async function turn(requestId: string, finishOrder: number[], options: TurnOptio
     ),
     () => {
       options.onAnswering?.(corpus.release);
-      return fauxAssistantMessage([fauxText(ANSWER)], { stopReason: "stop" });
+      return fauxAssistantMessage([fauxText(options.answer ?? ANSWER)], { stopReason: "stop" });
     },
   ]);
   const stages: Array<[string, number | undefined]> = [];
@@ -218,6 +235,54 @@ describe("searches of one message run at the same time", () => {
   });
 });
 
+describe("a search that hangs until its deadline", () => {
+  // Without the first search the labels are refund [1], leave [2], expense [3].
+  const FOUND = `${CHUNKS.refund.text}[1]\n\n${CHUNKS.expense.text}[3]`;
+
+  // The deadlines of searches started together end together, in no promised order.
+  it.each([
+    ["first", [0, 1, 2]],
+    ["last", [2, 1, 0]],
+  ])("leaves the finished ones beside it, in call order, when its deadline ends %s", async (name, firing) => {
+    const { deadlines, restore } = heldDeadlines();
+    const events: TurnEventStep[] = [];
+    try {
+      const { record } = await turn(`par-hang-${name}`, [2, 1], {
+        events,
+        answer: FOUND,
+        onReleased: () => firing.forEach((search) => deadlines[search]!.abort(timedOut())),
+      });
+      expect(record.structuredAnswer.answerType).toBe("grounded");
+      expect(record.answer).toContain(CHUNKS.refund.text);
+      expect(record.answer).toContain(CHUNKS.expense.text);
+      expect(record.evidence.map((item) => item.chunk_id)).toEqual([
+        CHUNKS.refund.id,
+        CHUNKS.leave.id,
+        CHUNKS.expense.id,
+      ]);
+      const retrieve = record.steps.find((step) => step.step === "retrieve");
+      expect(JSON.parse(String(retrieve?.detail_json))).toMatchObject({ searches: 2 });
+      expect(record.passages).toEqual([{ passages_retrieved: QUERIES[1]!.hits.length }]);
+    } finally {
+      restore();
+    }
+    expect(
+      events.flatMap((step) => (step.kind === "sources" ? [step.count] : step.kind === "reading" ? ["reading"] : [])),
+    ).toEqual([2, 3, "reading"]);
+  });
+
+  it("records nothing of the finished ones when the turn is stopped first", async () => {
+    const events: TurnEventStep[] = [];
+    let stopped = false;
+    await expect(
+      turn("par-hang-stopped", [2, 1], { events, onReleased: () => (stopped = true), stopped: () => stopped }),
+    ).rejects.toThrow();
+    const kinds = events.map((step) => step.kind);
+    expect(kinds.filter((kind) => kind === "sources" || kind === "reading")).toEqual([]);
+    expect(kinds.at(-1)).toBe("cancelled");
+  });
+});
+
 describe("\"reading\" when searches of one message don't all succeed", () => {
   const found = (events: TurnEventStep[]) =>
     events.flatMap((step) =>
@@ -238,25 +303,17 @@ describe("\"reading\" when searches of one message don't all succeed", () => {
   });
 
   it("is said before Writing when a search hits its deadline and settles late", async () => {
-    // Each search's deadline is one of these signals, in call order; the test fires it itself.
-    const deadlines: AbortController[] = [];
-    const timeout = AbortSignal.timeout.bind(AbortSignal);
-    const spy = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
-      if (ms !== AGENT_BUDGETS.readToolTimeoutMs) return timeout(ms);
-      const controller = new AbortController();
-      deadlines.push(controller);
-      return controller.signal;
-    });
+    const { deadlines, restore } = heldDeadlines();
     const events: TurnEventStep[] = [];
     try {
       // The third search is never in finishOrder: its read outlives its deadline.
       await turn("par-deadline", [0, 1], {
         events,
-        onReleased: () => deadlines[2]!.abort(new DOMException("timed out", "TimeoutError")),
+        onReleased: () => deadlines[2]!.abort(timedOut()),
         onAnswering: (release) => release(2),
       });
     } finally {
-      spy.mockRestore();
+      restore();
     }
     expect(
       events.map((step) => step.kind).filter((kind) => ["sources", "reading", "writing"].includes(kind)),

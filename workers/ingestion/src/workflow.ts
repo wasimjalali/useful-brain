@@ -43,6 +43,7 @@ import {
 } from "../../../src/lib/ingest/draft-index";
 import { createWorkersAiConflictModel } from "../../../src/lib/conflicts/workers-ai";
 import type { WorkersAiRunner } from "../../../src/lib/embeddings/workers-ai-embed";
+import { sha256Hex } from "../../../src/lib/ingest/digests";
 import { extractUploadText, type ExtractedUpload } from "../../../src/lib/ingest/extract";
 import { isImageFile, pipeTables } from "../../../src/lib/ingest/pipe-tables";
 import { draftChanges, syncedSourceAclCheck } from "../../../src/lib/ingest/synced-source-checks";
@@ -652,8 +653,8 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
     throw new UploadFailure("TIMED_OUT");
   }
 
-  /** A stored original's text. A bad file throws UploadFailure. */
-  private async readFile(r2Key: string, fileName: string): Promise<ExtractedUpload> {
+  /** A stored original's text, and the hash of its bytes. A bad file throws UploadFailure. */
+  private async readFile(r2Key: string, fileName: string): Promise<ExtractedUpload & { contentSha: string }> {
     const object = await this.env.SOURCES.get(r2Key);
     if (!object) {
       throw new UploadFailure("INTERNAL");
@@ -661,7 +662,9 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
     if (object.size > MAX_UPLOAD_BYTES) {
       throw new UploadFailure("FILE_TOO_LARGE");
     }
-    return extractUploadText(fileName, new Uint8Array(await object.arrayBuffer()), this.context().ai);
+    const bytes = new Uint8Array(await object.arrayBuffer());
+    const contentSha = await sha256Hex(bytes);
+    return { ...(await extractUploadText(fileName, bytes, this.context().ai)), contentSha };
   }
 
   /** Parse, chunk and write one upload into the draft. A bad file returns a failure, never throws. */
@@ -701,8 +704,14 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
             allowedRoles: acl.allowedRoles,
             allowedDepartments: acl.allowedDepartments,
             // A synced document records its path or Drive id, its version and what read a PDF: the next sync compares them.
+            // The hash of its bytes tells a file that was only renamed or moved from a changed one (changed-sources.ts).
             metadata: synced
-              ? { ...synced.metadata, source_sha: sourceSha, ...(isPdf(file.file_name) ? { pdf_reader: PDF_READER } : {}) }
+              ? {
+                  ...synced.metadata,
+                  source_sha: sourceSha,
+                  content_sha: extracted.contentSha,
+                  ...(isPdf(file.file_name) ? { pdf_reader: PDF_READER } : {}),
+                }
               : datesMetadata(await uploadedDocumentDates(db, batch, job.baseGenerationId, job.documentId)),
             r2Key: file.r2_key,
             ...(synced ? { fileName: file.file_name } : {}),
@@ -883,8 +892,8 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       throw new UploadFailure("INTERNAL");
     }
     const { doc, ...stored } = await this.storedDocument(job.baseGenerationId, job.documentId);
-    const { source_url: _original, ...metadata } = doc.metadata as Record<string, unknown>;
-    // Once synced, now corrected here: it's no longer the file at the original's link, nor the version a sync knows.
+    const { source_url: _original, content_sha: _bytes, ...metadata } = doc.metadata as Record<string, unknown>;
+    // Once synced, now corrected here: it's no longer the file at the original's link, nor its bytes or the version a sync knows.
     return { ...stored, doc: { ...doc, metadata: "source_sha" in metadata ? { ...metadata, source_sha: "" } : metadata } };
   }
 

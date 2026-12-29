@@ -147,9 +147,9 @@ async function answerQuestion(
   clock: () => number,
 ): Promise<{ result: StoredEvalCase; answerModel: string | null }> {
   // A refused or errored model call (chat, embedding or rerank) leaves a turn without its answer, or with a weaker
-  // one. Neither is scored, and nor is an answer that came back with a failed search, the search's own time limit
-  // included: slow infrastructure can't be told from a slow search yet. A model call that ran into our own deadline
-  // is scored: a person would get the same slow turn.
+  // one. Neither is scored, and nor is an answer that came back with a failed search or a turn that ended on one, the
+  // search's own time limit included: slow infrastructure can't be told from a slow search yet. A model call that ran
+  // into our own deadline is scored: a person would get the same slow turn. So is an exhausted budget.
   const base = { id: question.id, category: question.category };
   const started = clock();
   const meter = new TokenMeter();
@@ -178,8 +178,9 @@ async function answerQuestion(
     // A question that errors is a failed or unchecked question, never a failed run: the next one still runs. Its message can quote
     // what the model wrote, so only the error's name is logged and nothing of it is stored.
     console.error("eval_question_failed", question.id, error instanceof Error ? error.name : "unknown");
+    const unchecked = meter.serviceFailures > 0 || meter.endedByFailedSearch;
     return {
-      result: { ...base, status: meter.serviceFailures > 0 ? "unchecked" : "fail", answerType: "error", citedDocumentIds: [], latencyMs: Math.max(0, clock() - started) },
+      result: { ...base, status: unchecked ? "unchecked" : "fail", answerType: "error", citedDocumentIds: [], latencyMs: Math.max(0, clock() - started) },
       answerModel: null,
     };
   }
@@ -189,7 +190,7 @@ async function answerQuestion(
  * Answers one question of a running run, stores it and queues the step after it. The run answers as the admin who
  * started it, with the rights they have now.
  *
- * A turn with a failed model call, or an answer with a failed search, isn't stored: "ask_again" has the caller put the same delivery back on the queue.
+ * A turn with a failed model call or a failed search isn't stored: "ask_again" has the caller put the same delivery back on the queue.
  * After EVAL_QUESTION_TRIES deliveries, or once the run has spent EVAL_EXTRA_ASKS_PER_RUN, it's stored as unchecked.
  *
  * A step delivered again after its answer is stored asks nothing. When that's the run's last answer so far, it queues
