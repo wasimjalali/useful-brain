@@ -43,7 +43,9 @@ async function drawInInter(page: Page): Promise<void> {
   );
   await page.addStyleTag({
     content: `:root, :host { --font-sans: "${FONT}" !important; --default-font-family: "${FONT}" !important; }
-      html, body { font-family: "${FONT}" !important; }`,
+      html, body { font-family: "${FONT}" !important; }
+      /* Inter runs wider than San Francisco, and Linux hinting spaces its letters unevenly. */
+      body { letter-spacing: -0.011em; text-rendering: geometricPrecision; }`,
   });
   await page.evaluate(() => document.fonts.ready);
 }
@@ -135,6 +137,22 @@ async function ask(page: Page, send: () => Promise<void>, theme: Theme): Promise
   await settle(page, theme, { networkIdle: false });
 }
 
+/**
+ * For a picture cut from inside the chat panel: no rail, no panel edge, and the window sized so the panel is exactly
+ * as wide as the picture. Returns the panel's left edge.
+ */
+async function panelOnly(page: Page, width: number): Promise<number> {
+  await page.addStyleTag({
+    content: ".ub-rail { display: none !important; } .ub-stage { border-color: transparent !important; box-shadow: none !important; }",
+  });
+  const stage = page.locator(".ub-stage");
+  const around = page.viewportSize()!.width - (await box(stage)).width;
+  await page.setViewportSize({ width: Math.round(width + around), height: 900 });
+  const fitted = await box(stage);
+  expect(Math.round(fitted.width), "the panel is as wide as the picture").toBe(width);
+  return fitted.x;
+}
+
 async function askParental(page: Page, theme: Theme): Promise<void> {
   await ask(page, async () => (await findStarter(page, PARENTAL)).click(), theme);
   await expect(page.getByRole("button", { name: "Copy" })).toBeVisible({ timeout: 30_000 });
@@ -177,10 +195,11 @@ for (const theme of THEMES) {
     test(`${theme} answer on a phone`, async ({ page }) => {
       await page.setViewportSize({ width: 402, height: 900 });
       await askParental(page, theme);
+      const x = await panelOnly(page, 402);
       await page.getByRole("log").getByRole("button", { name: "Citation 1" }).first().hover();
       await expect(page.getByRole("dialog", { name: "Citation 1" })).toBeVisible();
       const bubble = await box(page.locator('[role="log"] [data-slot="bubble-content"]').first());
-      await picture(page, `answer-phone-${theme}.webp`, { x: 0, y: bubble.y - 20, width: 402, height: 565 });
+      await picture(page, `answer-phone-${theme}.webp`, { x, y: bubble.y - 20, width: 402, height: 565 });
     });
 
     for (const [name, width] of [["refusal", 700], ["refusal-phone", 438]] as const) {
@@ -192,6 +211,7 @@ for (const theme of THEMES) {
         await expect(request.or(requested)).toBeVisible({ timeout: 30_000 });
         if (await request.isVisible()) await request.click();
         await expect(requested).toBeVisible();
+        const x = await panelOnly(page, width);
         const searched = page.getByRole("log").getByText(/^Searched /);
         await searched.evaluate((el) => {
           for (const node of el.childNodes) if (/^ · /.test(node.textContent ?? "")) node.textContent = "";
@@ -200,7 +220,7 @@ for (const theme of THEMES) {
         const bubble = await box(page.locator('[role="log"] [data-slot="bubble-content"]').first());
         const note = await box(page.getByRole("log").getByText(/^An admin will see it/));
         const y = bubble.y - 24;
-        await picture(page, `${name}-${theme}.webp`, { x: 0, y, width, height: note.y + note.height + 20 - y });
+        await picture(page, `${name}-${theme}.webp`, { x, y, width, height: note.y + note.height + 20 - y });
       });
     }
 
