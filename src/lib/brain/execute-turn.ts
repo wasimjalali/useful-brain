@@ -12,6 +12,7 @@ import {
 } from "../answer/contract";
 import { IdempotentExecutor, MemoryIdempotencyStore } from "../agent/approvals";
 import { createCallOrder } from "../agent/call-order";
+import { awaitWithDeadline } from "../agent/deadlines";
 import { createCreateTicketTool } from "../connectors/tools";
 import type { ChatEvidenceRow } from "../contracts/chat";
 import type { TurnResponseExtras } from "../contracts/turn";
@@ -248,7 +249,7 @@ async function executeTurnFull(
       const timed = basePipeline
         .search(input.scopeDocumentId === undefined ? args : { ...args, documentId: input.scopeDocumentId })
         .then((result) => ({ result, endedAt: Date.now() }));
-      return inCallOrder(timed, ({ result, endedAt }) => {
+      const recorded = inCallOrder(timed, ({ result, endedAt }) => {
         // A Stop that lands while this search waits its turn records nothing, as the ledger does.
         args.signal?.throwIfAborted();
         searches.push({
@@ -261,7 +262,9 @@ async function executeTurnFull(
         firstSearchPassages ??= result.hits.length;
         events.noteSearch(result.hits);
         return result;
-      }).finally(() => {
+      });
+      // The tool stops waiting at the deadline, even when the search itself is still running.
+      return (args.signal ? awaitWithDeadline(recorded, args.signal) : recorded).finally(() => {
         searchesInFlight -= 1;
         // A Stop aborts with AbortError and says nothing; a search that ran out of time (TimeoutError) doesn't stop the turn.
         if (!args.signal?.aborted || args.signal.reason?.name === "TimeoutError") {

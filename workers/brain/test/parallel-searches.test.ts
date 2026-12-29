@@ -1,7 +1,8 @@
 import { env } from "cloudflare:workers";
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from "@earendil-works/pi-ai";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
+import { AGENT_BUDGETS } from "../../../src/lib/agent/budgets";
 import { executeTurn } from "../../../src/lib/brain/execute-turn";
 import type { TurnEventStep } from "../../../src/lib/cf/turn-events";
 import type { CorpusSql } from "../../../src/lib/retrieve/cloudflare-pipeline";
@@ -54,7 +55,7 @@ function row(topic: Topic) {
  * before the next one is answered. `lastReads` records the order searches
  * made their last D1 read, which proves the finishing order really happened.
  */
-function heldCorpus(finishOrder: number[], failing: number[] = []) {
+function heldCorpus(finishOrder: number[], failing: number[] = [], onReleased: () => void = () => {}) {
   const held: Array<{ search: number; release: () => void }> = [];
   const lastReads: number[] = [];
   const db: CorpusSql = {
@@ -73,6 +74,7 @@ function heldCorpus(finishOrder: number[], failing: number[] = []) {
                         held.find((entry) => entry.search === index)!.release();
                         await new Promise((tick) => setTimeout(tick, 0));
                       }
+                      onReleased();
                     })();
                   }
                 });
@@ -109,14 +111,27 @@ function heldCorpus(finishOrder: number[], failing: number[] = []) {
       };
     },
   };
-  return { db, lastReads };
+  const release = (search: number) => held.find((entry) => entry.search === search)!.release();
+  return { db, lastReads, release };
 }
 
 // In call order the labels are leave [1], refund [2], expense [3].
 const ANSWER = `${CHUNKS.refund.text}[2]\n\n${CHUNKS.leave.text}[1]`;
 
-async function turn(requestId: string, finishOrder: number[], failing: number[] = [], events: TurnEventStep[] = []) {
-  const corpus = heldCorpus(finishOrder, failing);
+type TurnOptions = {
+  failing?: number[];
+  events?: TurnEventStep[];
+  /** Called once every search in `finishOrder` was answered. */
+  onReleased?: () => void;
+  /** Called when the model is asked for its answer. */
+  onAnswering?: (release: (search: number) => void) => void;
+  /** A Stop, as the turn's cancellation watch sees it. */
+  stopped?: () => boolean;
+};
+
+async function turn(requestId: string, finishOrder: number[], options: TurnOptions = {}) {
+  const { failing, events = [] } = options;
+  const corpus = heldCorpus(finishOrder, failing, options.onReleased);
   const faux = fauxProvider({ provider: "parallel-searches" });
   faux.setResponses([
     fauxAssistantMessage(
@@ -126,13 +141,19 @@ async function turn(requestId: string, finishOrder: number[], failing: number[] 
       ],
       { stopReason: "toolUse" },
     ),
-    fauxAssistantMessage([fauxText(ANSWER)], { stopReason: "stop" }),
+    () => {
+      options.onAnswering?.(corpus.release);
+      return fauxAssistantMessage([fauxText(ANSWER)], { stopReason: "stop" });
+    },
   ]);
   const stages: Array<[string, number | undefined]> = [];
   const answer = await executeTurn({
     operations: env.OPERATIONS_DB as OperationsDatabase,
     corpus: corpus.db,
-    lockFor: recordingLock(stages),
+    lockFor: (conversationId) => {
+      const lock = recordingLock(stages)(conversationId);
+      return { ...lock, cancelled: async () => options.stopped?.() || lock.cancelled() };
+    },
     eventsFor: () => ({
       publish: async (step) => {
         events.push(step);
@@ -197,7 +218,7 @@ describe("searches of one message run at the same time", () => {
   });
 });
 
-describe("\"reading\" when searches of one message fail", () => {
+describe("\"reading\" when searches of one message don't all succeed", () => {
   const found = (events: TurnEventStep[]) =>
     events.flatMap((step) =>
       step.kind === "sources" ? ["sources"] : step.kind === "reading" ? [`reading ${step.passages}`] : [],
@@ -206,13 +227,50 @@ describe("\"reading\" when searches of one message fail", () => {
   it("waits for the others when the first one fails while they still run", async () => {
     const events: TurnEventStep[] = [];
     // The turn has nothing it can answer from; only its live steps matter here.
-    await turn("par-first-fails", [0, 1, 2], [0], events).catch(() => undefined);
+    await turn("par-first-fails", [0, 1, 2], { failing: [0], events }).catch(() => undefined);
     expect(found(events)).toEqual(["sources", "sources", `reading ${QUERIES[1]!.hits.length}`]);
   });
 
   it("is said once, with no passages, when all of them fail", async () => {
     const events: TurnEventStep[] = [];
-    await expect(turn("par-all-fail", [0, 1, 2], [0, 1, 2], events)).rejects.toThrow();
+    await expect(turn("par-all-fail", [0, 1, 2], { failing: [0, 1, 2], events })).rejects.toThrow();
     expect(found(events)).toEqual(["reading 0"]);
+  });
+
+  it("is said before Writing when a search hits its deadline and settles late", async () => {
+    // Each search's deadline is one of these signals, in call order; the test fires it itself.
+    const deadlines: AbortController[] = [];
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    const spy = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      if (ms !== AGENT_BUDGETS.readToolTimeoutMs) return timeout(ms);
+      const controller = new AbortController();
+      deadlines.push(controller);
+      return controller.signal;
+    });
+    const events: TurnEventStep[] = [];
+    try {
+      // The third search is never in finishOrder: its read outlives its deadline.
+      await turn("par-deadline", [0, 1], {
+        events,
+        onReleased: () => deadlines[2]!.abort(new DOMException("timed out", "TimeoutError")),
+        onAnswering: (release) => release(2),
+      });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(
+      events.map((step) => step.kind).filter((kind) => ["sources", "reading", "writing"].includes(kind)),
+    ).toEqual(["sources", "sources", "reading", "writing"]);
+  });
+
+  it("isn't said for a stopped turn", async () => {
+    const events: TurnEventStep[] = [];
+    let stopped = false;
+    // No search is answered: the Stop lands while all three run.
+    await expect(
+      turn("par-stopped", [], { events, onReleased: () => (stopped = true), stopped: () => stopped }),
+    ).rejects.toThrow();
+    expect(events.map((step) => step.kind)).not.toContain("reading");
+    expect(events.at(-1)?.kind).toBe("cancelled");
   });
 });
