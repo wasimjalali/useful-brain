@@ -176,7 +176,9 @@ async function panelOnly(page: Page, width: number): Promise<number> {
 async function askParental(page: Page, theme: Theme): Promise<void> {
   await ask(page, async () => (await findStarter(page, PARENTAL)).click(), theme);
   await expect(page.getByRole("button", { name: "Copy" })).toBeVisible({ timeout: 30_000 });
-  // The demo runs no model, so its answer time would show a speed the product doesn't have.
+  // The demo runs no model, so its answer time would show a speed the product doesn't have. The time comes with the
+  // stored turn, which loads after the answer.
+  await expect(page.getByRole("log").getByRole("button", { name: /^Answered in/ })).toBeVisible();
   await page.evaluate(() => {
     for (const el of document.querySelectorAll<HTMLElement>('[role="log"] button')) {
       if (/^Answered in/.test(el.innerText)) el.style.visibility = "hidden";
@@ -229,11 +231,12 @@ for (const theme of THEMES) {
         await ask(page, () => page.getByRole("textbox", { name: "Question" }).fill(TUITION), theme);
         const request = page.getByRole("button", { name: "Request this document" });
         const requested = page.getByRole("log").getByText("Requested", { exact: true });
-        await expect(request.or(requested)).toBeVisible({ timeout: 30_000 });
+        // The stored turn loads after the answer, bringing the time and whether this question is already requested.
+        const searched = page.getByRole("log").getByText(/^Searched /);
+        await expect(searched).toContainText(" · ");
         if (await request.isVisible()) await request.click();
         await expect(requested).toBeVisible();
         const x = await panelOnly(page, width);
-        const searched = page.getByRole("log").getByText(/^Searched /);
         await searched.evaluate((el) => {
           for (const node of el.childNodes) if (/^ · /.test(node.textContent ?? "")) node.textContent = "";
         });
