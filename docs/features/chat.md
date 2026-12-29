@@ -91,7 +91,9 @@ Chat: ask about one document
   Path:     /chat?scope=<document id> (the reader's Ask about this, Search's Ask about this)
   Selector: group "Asking about <title>" with button "Ask about every document instead", textbox "Question"
   Expected: a new chat with the document open in the reader beside it (from 1200px; narrower, no sheet opens over it, and focus is in the field) and a chip above the field naming it; the field says "Ask about this document" and no starter questions show (they are about other documents). The first question is about that document only; the chip goes once it's asked, and the conversation's URL drops the scope. Dropping the chip asks about every document instead and takes the scope out of the URL. New chat starts unscoped, whether or not the scoped question was asked. Under 1200px a new answer stays uncovered: only an open panel follows it. There, a document that can't be read or loaded says so in a toast. In View as the reader doesn't open by itself (it would read with the admin's own rights). A document the person can't read isn't found.
+            The document belongs to that question, not to the chat: Retry and Ask again on it search that document only, also after a reload, and later questions search every document. If the person can't read the document any more, Retry and Ask again say it isn't found, as a first question about it does. Questions asked before this was stored search every document when asked again.
   Covered:  src/components/chat/chat-view.test.tsx, src/components/chat/use-chat-turn.test.tsx,
+            workers/brain/test/chat-retry.test.ts, workers/brain/test/turn-integration-tools.test.ts,
             e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
 
 Chat: honest refusal
