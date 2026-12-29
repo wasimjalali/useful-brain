@@ -16,6 +16,7 @@ describe("operational logs", () => {
       retrievalConfigVersion: "v1",
       corpusGeneration: 3,
       errorCode: undefined,
+      stage: "rerank",
       prompt: "secret question",
       retrievedText: "private document",
     } as OperationalLog & { prompt: string; retrievedText: string });
@@ -30,6 +31,7 @@ describe("operational logs", () => {
       outputTokens: 4,
       retrievalConfigVersion: "v1",
       corpusGeneration: 3,
+      stage: "rerank",
     });
     expect(JSON.stringify(redacted)).not.toMatch(/prompt|retrievedText|secret question/);
   });

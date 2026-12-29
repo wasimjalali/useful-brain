@@ -1,6 +1,6 @@
 import { createExecutionContext, createMessageBatch, getQueueResult, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import worker from "../src";
 import {
@@ -169,6 +169,12 @@ beforeEach(async () => {
   await env.OPERATIONS_DB.prepare(`DELETE FROM eval_runs`).run();
 });
 
+/** Stops the clock, so a run that starts just before midnight UTC stays on one day. */
+const stopClock = () => vi.useFakeTimers({ toFake: ["Date"] });
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe("eval run routes", () => {
   it.each([
     ["GET", "/admin/evals/runs"],
@@ -217,6 +223,7 @@ describe("eval run routes", () => {
   });
 
   it("starts a few runs a day at most, whoever asks, and doesn't count one that never got an answer", async () => {
+    stopClock();
     const midnight = Date.now() - (Date.now() % 86_400_000);
     await seedRun({ id: "eval-yesterday", status: "completed", startedAt: midnight - 1, results: [result("bw001")] });
     await seedRun({ id: "eval-unasked", status: "interrupted", startedAt: midnight });
