@@ -2,28 +2,39 @@
 
 import { useSyncExternalStore } from "react";
 
-import { isTerminalTurnEvent } from "@/lib/cf/turn-events";
+import { isTerminalTurnEvent, RUNNING_TURN_MAX_AGE_MS } from "@/lib/cf/turn-events";
+import type { RecentChat } from "@/lib/contracts/shell";
 
 import { applyPolledProgress, EMPTY_LIVE_TURN } from "./live-turn";
 import { followTurn, pollTurn } from "./turn-feed";
 
 /**
- * Chats still answering in this tab, for the rail's dot: conversation id to
- * the request id of its running turn. A chat is marked when its turn starts
- * and cleared when that same turn ends, wherever the person is by then.
+ * Chats still answering, for the rail's dot: conversation id to the request
+ * id of its running turn. A chat is marked when its turn starts in this tab,
+ * or when the shell loads while it runs, and cleared when that same turn
+ * ends, wherever the person is by then.
  */
 const answering = new Map<string, string>();
 let snapshot: ReadonlySet<string> = new Set();
 const listeners = new Set<() => void>();
-/** Background followers of turns whose chat was left while answering. */
+/** Background followers of turns no open chat follows. */
 const watching = new Map<string, () => void>();
+/** Turns this tab saw end: shell data read before then can't bring their dot back. */
+const ended = new Set<string>();
+
+function stopWatching(requestId: string) {
+  watching.get(requestId)?.();
+  watching.delete(requestId);
+}
 
 function publish() {
   snapshot = new Set(answering.keys());
   for (const listener of listeners) listener();
 }
 
+/** An open chat follows this turn from here on, so a background follower of it stops. */
 export function markAnswering(conversationId: string, requestId: string): void {
+  stopWatching(requestId);
   if (answering.get(conversationId) === requestId) return;
   answering.set(conversationId, requestId);
   publish();
@@ -31,16 +42,17 @@ export function markAnswering(conversationId: string, requestId: string): void {
 
 /** Clears the mark only when it is still this turn's: a newer turn in the chat keeps its dot. */
 export function clearAnswering(conversationId: string, requestId: string): void {
+  ended.add(requestId);
+  stopWatching(requestId);
   if (answering.get(conversationId) !== requestId) return;
   answering.delete(conversationId);
-  watching.get(requestId)?.();
-  watching.delete(requestId);
   publish();
 }
 
 /**
- * The chat was left while its turn runs: keep following that turn in the
- * background (live steps, else the poll) only to clear the dot when it ends.
+ * No open chat follows this running turn: follow it in the background (live
+ * steps, else the poll) only to clear the dot when it ends. A turn whose
+ * worker died never says so, so the dot goes at the running turn's age limit.
  */
 export function watchUntilDone(conversationId: string, requestId: string): void {
   if (answering.get(conversationId) !== requestId || watching.has(requestId)) return;
@@ -60,10 +72,21 @@ export function watchUntilDone(conversationId: string, requestId: string): void 
       });
     },
   });
+  const stuck = setTimeout(end, RUNNING_TURN_MAX_AGE_MS);
   watching.set(requestId, () => {
+    clearTimeout(stuck);
     stopFeed();
     stopPoll?.();
   });
+}
+
+/** Marks the chats the shell loaded as still answering. A turn this tab already marked in a chat stays. */
+export function seedAnswering(conversations: readonly RecentChat[]): void {
+  for (const { id, runningRequestId } of conversations) {
+    if (!runningRequestId || answering.has(id) || ended.has(runningRequestId)) continue;
+    markAnswering(id, runningRequestId);
+    watchUntilDone(id, runningRequestId);
+  }
 }
 
 function subscribe(listener: () => void): () => void {
@@ -87,6 +110,7 @@ export function useAnsweringChats(): ReadonlySet<string> {
 export function resetAnswering(): void {
   for (const stop of watching.values()) stop();
   watching.clear();
+  ended.clear();
   answering.clear();
   publish();
 }
