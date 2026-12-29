@@ -10,6 +10,7 @@ import {
   type PersonView,
 } from "../contracts/people";
 import { ADMIN_ROLE } from "../auth/admin";
+import { foldForSearch } from "../search/fold";
 import { adminAuditStatement, audited, AuditSql, type SqlCondition } from "./admin-audit";
 import { disconnectStatement } from "./connected-apps";
 import type { OperationsDatabase } from "./conversations";
@@ -33,17 +34,11 @@ type PersonRow = {
 };
 
 /**
- * A person matches the search on their name, email or a department. `instr` keeps the text literal (no wildcards)
- * and has no pattern length limit; `lower` folds ASCII only, on both sides alike.
+ * Whether the search text is in a person's name, email or a department, ignoring case and accents. SQLite folds ASCII
+ * only and D1 caps how deep `replace` calls can nest, so the text is compared here, not in SQL.
  */
-function matches(query: string): SqlCondition {
-  return condition(
-    `instr(lower(u.name), lower(?)) > 0 OR instr(lower(u.email), lower(?)) > 0
-     OR EXISTS (SELECT 1 FROM departments d WHERE d.principal_id = p.id AND instr(d.department, lower(?)) > 0)`,
-    query,
-    query,
-    query,
-  );
+function matchesText(row: PersonRow, needle: string): boolean {
+  return [row.name, row.email, ...(JSON.parse(row.departments) as string[])].some((text) => foldForSearch(text).includes(needle));
 }
 
 /** An admin who can sign in (`p` is the person, `u` their account). A removed admin keeps the role for a re-enable. */
@@ -55,7 +50,9 @@ export async function listPeople(
   viewerId: string,
   { query = "", offset = 0, admins = false }: { query?: string; offset?: number; admins?: boolean } = {},
 ): Promise<PeopleResponse> {
-  const match = all(query ? matches(query) : condition("1"), admins ? condition(IS_ADMIN) : condition("1"));
+  const match = admins ? condition(IS_ADMIN) : condition("1");
+  // A search reads every row the filter keeps and pages them here, so it costs no extra round trip.
+  const needle = foldForSearch(query);
   // One round trip whatever the head count: the page, the totals and the corpus's ACLs together. Every readable
   // count is then worked out in memory from that one corpus read.
   const [rows, counts, readableCorpus] = await Promise.all([
@@ -74,14 +71,16 @@ export async function listPeople(
          FROM principals p JOIN auth_users u ON u.id = p.id
          WHERE p.kind = 'user' AND ${notDemoVisitor("p.id")} AND (${match.sql})
          ORDER BY u.disabled_at IS NOT NULL, u.name COLLATE NOCASE, u.email, p.id
-         LIMIT ? OFFSET ?`,
+         ${needle ? "" : "LIMIT ? OFFSET ?"}`,
       )
-      .bind(...match.params, PEOPLE_PAGE_SIZE, offset)
+      .bind(...match.params, ...(needle ? [] : [PEOPLE_PAGE_SIZE, offset]))
       .all<PersonRow>(),
     countPeople(operations, match),
     corpus ? loadReadableCorpus(corpus) : null,
   ]);
-  const parsed = rows.results.map((row) => ({
+  const found = needle ? rows.results.filter((row) => matchesText(row, needle)) : null;
+  const page = found ? found.slice(offset, offset + PEOPLE_PAGE_SIZE) : rows.results;
+  const parsed = page.map((row) => ({
     row,
     roles: JSON.parse(row.roles) as string[],
     departments: (JSON.parse(row.departments) as string[]).sort(),
@@ -100,7 +99,7 @@ export async function listPeople(
   }));
   return {
     people,
-    matched: counts.matched,
+    matched: found ? found.length : counts.matched,
     total: counts.total,
     enabledTotal: counts.enabled,
     adminTotal: counts.admins,

@@ -288,6 +288,29 @@ describe("GET /admin/people search and pages", () => {
     expect(found.total).toBeGreaterThan(PEOPLE_PAGE_SIZE);
   });
 
+  it.each(["élodie", "Élodie", "elodie", "ELODIE MARTIN"])("finds accented and plain names by %j", async (query) => {
+    for (const [id, name] of [
+      ["accent-composed", "Élodie Martin"],
+      ["accent-decomposed", "Élodie Stored Apart".normalize("NFD")],
+      ["accent-plain", "Elodie Plain"],
+    ] as const) {
+      await seedSessionUser({ id, email: `${id}@accents.example`, name, roles: ["standard"], departments: ["sales"] });
+    }
+    const found = await list(new URLSearchParams({ q: query }).toString());
+    const expected = query === "ELODIE MARTIN" ? ["accent-composed"] : ["accent-composed", "accent-decomposed", "accent-plain"];
+    expect(found.people.map((p) => p.id).sort()).toEqual(expected);
+    expect(found.matched).toBe(expected.length);
+  });
+
+  it("pages a search, counting every match", async () => {
+    const first = await list("q=paged%20person");
+    const second = await list(`q=paged%20person&offset=${PEOPLE_PAGE_SIZE}`);
+    expect(first.people).toHaveLength(PEOPLE_PAGE_SIZE);
+    expect(first.matched).toBe(PEOPLE_PAGE_SIZE + 3);
+    expect(second.matched).toBe(first.matched);
+    expect(new Set([...first.people, ...second.people].map((p) => p.id)).size).toBe(first.matched);
+  });
+
   it("counts the admins who can sign in, and lists only admins with role=admin", async () => {
     await seedSessionUser({ id: "zz-admin", email: "zz-admin@paging.example", name: "Zz Late Admin", roles: ["standard", "admin"], departments: ["legal"] });
     await seedSessionUser({ id: "zz-gone", email: "zz-gone@paging.example", name: "Zz Gone Admin", roles: ["standard", "admin"], departments: ["legal"] });

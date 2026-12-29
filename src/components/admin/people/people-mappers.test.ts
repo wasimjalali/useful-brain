@@ -87,6 +87,15 @@ describe("people mappers", () => {
     expect(filterPeople(rows, "")).toHaveLength(3);
   });
 
+  it("matches the loaded rows without case or accents", () => {
+    const rows = mapPeople(
+      [wire({ id: "1", name: "Élodie Martin", email: "e@x.example" }), wire({ id: "2", name: "Søren Łukasz", email: "s@x.example" })],
+      NOW,
+    );
+    expect(filterPeople(rows, "elodie").map((r) => r.id)).toEqual(["1"]);
+    expect(filterPeople(rows, "soren luk").map((r) => r.id)).toEqual(["2"]);
+  });
+
   it("builds an absolute link and expiry label", () => {
     expect(absoluteInviteLink("https://app.example", "/invite/abc")).toBe("https://app.example/invite/abc");
     expect(expiresLabel(Date.UTC(2026, 9, 15))).toBe("Expires 15 Oct 2026");
