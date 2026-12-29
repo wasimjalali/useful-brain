@@ -5,12 +5,12 @@ import { fileExtension } from "./upload-validation";
  * miss: the Drive sync then reads PDFs an older version read again, a few per check. Raise WHOLE_READER with it, unless
  * the new version only helps with PDFs that were refused.
  */
-export const PDF_READER = 3;
+export const PDF_READER = 4;
 
-/** What this version or a later one read is as good as what today's would. Version 3 joins slices and tiles: a page of them was refused. */
+/** What this version or a later one read is as good as what today's would. Version 3 joins slices and tiles, version 4 reads 60 pictures a file, not 40: both only read what was refused. */
 const WHOLE_READER = 2;
 
-/** What a page in slices or tiles was refused with: unreadable, or no text when they're small. */
+/** What those files were refused with: unreadable, or no text when slices are small. */
 const REFUSALS_TO_RETRY: ReadonlySet<string> = new Set(["PAGE_UNREADABLE", "NO_TEXT"]);
 
 /** Whether today's reader could make more of a PDF than version `reader` did. `refusal` is why that one refused it, if it did. */

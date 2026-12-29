@@ -271,7 +271,7 @@ describe("planDriveSync", () => {
     expect([reread(byHand), fetched(byHand)]).toEqual([["unread"], ["failed"]]);
   });
 
-  it("reads again what version 2 of the reader refused over pages in slices, once, and none of what it read", async () => {
+  it("reads again what versions 2 and 3 of the reader refused over slices or too many pictures, once, and none of what they read", async () => {
     const known = [await failedPdf("sliced", "PAGE_UNREADABLE"), await failedPdf("tiled", "NO_TEXT"), await failedPdf("long", "TOO_MANY_PAGES")];
     const entries = ["sliced", "tiled", "long", "live", "same"].map((id) => pdf(id));
     const documents = [{ fileId: "live", pdfReader: 2 }, { fileId: "same" }];
@@ -279,8 +279,10 @@ describe("planDriveSync", () => {
       plan(entries, documents, known, ENGINEERING, {
         read: await Promise.all(["sliced", "tiled", "long", "same"].map(async (fileId) => ({ fileId, version: await versionOf(pdf(fileId)), ...READ, reader }))),
       });
-    const result = await triedBy(2);
-    expect([reread(result), fetched(result), result.issues.map(({ fileId }) => fileId)]).toEqual([["sliced", "tiled"], [], ["long"]]);
+    for (const older of [2, 3]) {
+      const result = await triedBy(older);
+      expect([reread(result), fetched(result), result.issues.map(({ fileId }) => fileId)]).toEqual([["sliced", "tiled"], [], ["long"]]);
+    }
     expect(reread(await triedBy(PDF_READER))).toEqual([]);
   });
 

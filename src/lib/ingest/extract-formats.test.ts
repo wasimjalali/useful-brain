@@ -502,8 +502,8 @@ describe("images and scanned pages go through the vision model", () => {
   const inlineImage = (width: number, height: number, drawn = height) =>
     `q 612 0 0 792 0 0 cm BI /W ${width} /H ${height} /CS /G /BPC 8 /F /AHx ID ${"80".repeat(width * drawn)}> EI Q`;
 
-  /** A compact scan: the text at 300 dpi over two colour layers at 150. */
-  const LAYERED: PhotoPage = { sizes: [[1_275, 1_650], [1_275, 1_650], [2_550, 3_300]], masks: [false, false, true] };
+  /** A compact scan: the text over three colour layers at half its size, each large enough to read alone. */
+  const LAYERED: PhotoPage = { sizes: [[510, 660], [510, 660], [510, 660], [1_020, 1_320]], masks: [false, false, false, true] };
   const LAYERED_STRIPS: PhotoPage = {
     sizes: Array(4).fill([1_000, 700]),
     content: [0, 1, 2, 3].map((index) => `q 612 0 0 396 0 ${index % 2 ? 0 : 396} cm /Im${index} Do Q`).join(" "),
@@ -516,7 +516,7 @@ describe("images and scanned pages go through the vision model", () => {
     ["on two pages of 26 strips", Array(2).fill({ layout: "strips", sizes: Array(26).fill([1_700, 85]) }), 2],
     ["in two parts of different widths", [{ layout: "strips", sizes: [[1_000, 700], [900, 700]] }], 2],
     ["in layers of the same size", [{ sizes: Array(3).fill([2_550, 3_300]), mask: true }], 1],
-    ["on 14 pages, each a text mask over two colour layers", Array(14).fill(LAYERED), 14],
+    ["on 16 pages, each a text mask over three colour layers", Array(16).fill(LAYERED), 16],
     ["in two layers that are each cut into strips", [LAYERED_STRIPS], 1],
     ["over a smaller background", [{ sizes: [[220, 220], [900, 900], [210, 210]] }], 1],
     ["drawn inline", [{ content: inlineImage(220, 220) }], 1],
@@ -696,10 +696,72 @@ describe("images and scanned pages go through the vision model", () => {
     expect(calls.map(({ image }) => pngSize(image))).toEqual([{ width: 1_275, height: 1_650 }]);
   });
 
-  it("refuses a scan whose pages hold more pictures than a file may have before any model call", async () => {
+  /** A scanned page with `photos` photos on it, each picture in its own shade from `shade` on. */
+  const pageWithPhotos = (photos: number, shade = 1): PhotoPage => ({
+    sizes: [[500, 700], ...Array<[number, number]>(photos).fill([350, 300])],
+    shades: Array.from({ length: photos + 1 }, (_, index) => shade + index),
+    content: [paintAt(0, 0, 0, 612, 792), ...Array.from({ length: photos }, (_, index) => paintAt(index + 1, 60, 560 - index * 180, 200, 170))].join(" "),
+  });
+  /** A stand-in vision model that answers with the picture's shade, once the test says so for the calls in `held`. */
+  function heldVision(held: number[]) {
+    const calls: number[] = [];
+    const answer = new Map<number, (error?: Error) => void>();
+    let [active, most] = [0, 0];
+    const ai: WorkersAiRunner = {
+      async run(_, input) {
+        const [{ content }] = input.messages as [{ content: Array<{ image_url?: { url: string } }> }];
+        const [shade] = samplesSent(content[1]!.image_url!.url)(0);
+        const call = calls.push(shade!) - 1;
+        most = Math.max(most, (active += 1));
+        try {
+          if (held.includes(call)) await new Promise<void>((resolve, reject) => answer.set(call, (error) => (error ? reject(error) : resolve())));
+        } finally {
+          active -= 1;
+        }
+        return { response: `shade ${shade}`, usage: { completion_tokens: 3 } };
+      },
+    };
+    return { ai, calls, answer, most: () => most };
+  }
+  /** A busy machine takes longer than the default second. */
+  const PATIENT = { timeout: 4_000 };
+  /** Reads a whole file of its own: far more than a call that shouldn't start would need to. */
+  const readAnother = () => extractUploadText("other.pdf", photoPdf([pageWithPhotos(2), pageWithPhotos(2)]), fakeVision().ai);
+
+  it("reads 20 scanned pages with two photos each, never more than two pictures at once, in the pages' order", async () => {
+    const pages = Array.from({ length: MAX_SCANNED_PAGES }, (_, index) => pageWithPhotos(2, index * 3 + 1));
+    const vision = heldVision([0, 1]);
+    const reading = extractUploadText("scan.pdf", photoPdf(pages), vision.ai);
+    await vi.waitFor(() => expect([...vision.answer.keys()]).toEqual([0, 1]), PATIENT);
+    await readAnother();
+    expect(vision.calls).toHaveLength(2);
+    // The first picture's answer comes last.
+    vision.answer.get(1)!();
+    await vi.waitFor(() => expect(vision.calls).toHaveLength(3 * MAX_SCANNED_PAGES), PATIENT);
+    vision.answer.get(0)!();
+    const shades = Array.from({ length: 3 * MAX_SCANNED_PAGES }, (_, index) => `shade ${index + 1}`);
+    expect((await reading).text.split("\n\n")).toEqual(shades);
+    expect(vision.most()).toBe(2);
+  });
+
+  it("starts no call after one failed, and ends only once the call beside it did", async () => {
+    const vision = heldVision([0, 1]);
+    const ended = vi.fn();
+    const reading = extractUploadText("scan.pdf", photoPdf([pageWithPhotos(2), pageWithPhotos(2, 4)]), vision.ai).finally(ended);
+    const failure = expect(reading).rejects.toThrow("model down");
+    await vi.waitFor(() => expect([...vision.answer.keys()]).toEqual([0, 1]), PATIENT);
+    vision.answer.get(1)!(new Error("model down"));
+    await readAnother();
+    expect([vision.calls.length, ended.mock.calls.length]).toEqual([2, 0]);
+    vision.answer.get(0)!();
+    await failure;
+    expect(vision.calls).toHaveLength(2);
+  });
+
+  it("refuses a scan with one picture more than a file may have before any model call", async () => {
     const { ai, calls } = fakeVision();
-    const page: PhotoPage = { sizes: [[1_000, 1_400], [700, 600], [700, 600]], content: [paintAt(0, 0, 0, 612, 792), paintAt(1, 60, 60, 300, 250), paintAt(2, 60, 450, 300, 250)].join(" ") };
-    expect(await failureOf(() => extractUploadText("scan.pdf", photoPdf(Array<PhotoPage>(MAX_SCANNED_PAGES).fill(page)), ai))).toBe("PAGE_UNREADABLE");
+    const pages = [...Array<PhotoPage>(MAX_SCANNED_PAGES - 1).fill(pageWithPhotos(2)), pageWithPhotos(3)];
+    expect(await failureOf(() => extractUploadText("scan.pdf", photoPdf(pages), ai))).toBe("PAGE_UNREADABLE");
     expect(calls).toEqual([]);
   });
 
