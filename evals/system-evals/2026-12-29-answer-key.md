@@ -6,25 +6,40 @@
 
 **114 of 120 is the current score, on a new answer key.** The key changed, not the model, so don't read it as a gain over the 113 before it. On the very same answers, the old key gives 113.
 
-- 20 of the 94 answerable questions have their fact in more than one document the asker may read. The old key accepted one, so right answers were marked wrong.
+- 19 of the 94 answerable questions have their fact in more than one document the asker may read. The old key accepted one, so right answers were marked wrong.
 - The old key never checked that a locked answer states the facts. The new one does, on all 94.
 - Two new runs of `main` scored 115 and 114, with no leaks. The last run is the one we state.
 
 ## Question
 
-Issue #441 found three questions (bw010, bw060, bw062) that failed in every run on the production model at `high`, although the answer cited a document that has the fact. How many more are there, and what is the score when every right document counts and the facts are checked too?
+Issue #441 found three questions (bw010, bw060, bw062) that failed in both runs of 1214 at `high`, although the answer cited a document that has the fact. How many more are there, and what is the score when every right document counts and the facts are checked too?
 
 ## The new key
 
 - **Per fact.** Each needed document lists the others that state the same. A question that needs two facts needs a valid document for each.
-- **What counts.** A document must state the asked fact by itself, for the case asked, and the asker must be allowed to read it. 41 alternatives over 20 questions passed.
+- **What counts.** A document must state the asked fact by itself, for the case asked, and the asker must be allowed to read it. 35 alternatives over 19 questions passed.
 - **Traps.** A trap's look-alike never counts, even where it repeats the right fact (the change management policy on bw050 and bw054).
 - **Facts.** 148 facts, each with a list of accepted spellings, all of them needed.
 - **Refusals and permissions** are scored exactly as before.
 
-It was written from the documents and committed (`b85b2f73`) before any stored answer was rescored. Nothing was changed after seeing the results. The rules for editing it are in the [evals README](../README.md#the-locked-answer-key), and a test checks a word-for-word quote for every accepted document.
+It was written from the documents and committed (`b85b2f73`) before any stored answer was rescored, and both new runs were scored with that version. The rules for editing it are in the [evals README](../README.md#the-locked-answer-key), and a test checks a word-for-word quote for every accepted document.
 
 One limit: the issue already said how three questions fail, and I saw four stored answers (bw001 to bw004) while learning the trace format, before writing the key.
+
+The fact check looks for a fact's words. It doesn't read a negation, a swap ("the CEO approves and the CFO signs") or the wrong subject, so a wrong answer that cites the right documents can pass. The old scorer passed those too, and a reviewer who read every passing answer in the two new runs found none. Issue #469 tightens the five questions where it matters most.
+
+### Edits after the runs
+
+Two reviewers read the key against the documents and found four things. They were changed after the runs, for the reviewers' reasons and not because of any model's answer:
+
+| Question | Change | Reason |
+| --- | --- | --- |
+| bw084 | "be open", "stay open", "remain open", "marked open", "listed as open" and "shown as open" are gone; "will be open", "will stay open" and "will remain open" are in | The old spellings also match "not be open" |
+| bw060 | The Data Processing Addendum Handbook counts for the Legal half | It says the same as the Subprocessor Register, which already counted |
+| bw050 | Four alternatives are gone, so only the Scheduled Maintenance Policy counts | They say when maintenance runs, not that an index rebuild belongs there |
+| bw053 | The Lantern guide, the Relay runbook and the support channels page are gone | The first two cover a narrower case, the third never says what a P0 is |
+
+Every committed run was scored again with the edited key: still 115 and 114, and no older run's score or question changed. The question-set digest in the two runs' files is that of the key before these edits.
 
 ## New runs
 

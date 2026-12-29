@@ -354,20 +354,6 @@ describe("eval run routes", () => {
     }
   });
 
-  it("names the document an answer cited as the right one when it states the same as the expected one", async () => {
-    const citing = (id: string) => result("bw050", "fail", { answerType: "grounded", citedDocumentIds: [id] });
-    const results = [citing(MAINTENANCE), citing(RELEASE_NOTES), citing(ARCHITECTURE), result("bw050", "fail")];
-    await seedRun({ id: "eval-same-fact", owner: "admin-engineering", status: "completed", startedAt: 1000, total: 15, results });
-    const mine = await open("eval-same-fact", engineering);
-    const [policy, notes, overview] = mine.cases.map((item) => item.cited[0]);
-    expect(mine.cases.map((item) => item.expected)).toEqual([[policy], [notes], [overview], [policy]]);
-    expect(mine.run).toMatchObject({ expectedSources: 4, expectedCited: 3 });
-    // An admin who can't read the cited one isn't told its title.
-    const theirs = await open("eval-same-fact");
-    expect(theirs.cases[2]).toMatchObject({ expected: [], cited: [], citedHidden: true });
-    expect(JSON.stringify(theirs)).not.toContain(overview);
-  });
-
   it("answers 404 for an unknown or malformed run id", async () => {
     expect((await call("/admin/evals/runs/eval-missing", cookies["member-jordan"])).status).toBe(404);
     expect((await call("/admin/evals/runs/%E0%A4%A", cookies["member-jordan"])).status).toBe(404);

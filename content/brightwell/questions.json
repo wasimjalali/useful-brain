@@ -1883,14 +1883,6 @@
       "expected_document_ids": [
         "bw_operations_scheduled_maintenance_policy"
       ],
-      "also_accepted_document_ids": {
-        "bw_operations_scheduled_maintenance_policy": [
-          "bw_engineering_hub_error_code_reference",
-          "bw_engineering_hub_release_notes_2026",
-          "bw_engineering_platform_architecture_overview",
-          "bw_support_status_page_guidelines"
-        ]
-      },
       "forbidden_document_ids": [],
       "expected_sections": [
         "The Maintenance Window"
@@ -1922,22 +1914,6 @@
         {
           "document_id": "bw_operations_scheduled_maintenance_policy",
           "quote": "The standard maintenance window is **Sundays, 03:00 to 05:00 UTC**. All planned downtime maintenance runs in this window, and no other."
-        },
-        {
-          "document_id": "bw_engineering_hub_error_code_reference",
-          "quote": "Scheduled maintenance runs on Sundays from 03:00 to 05:00 UTC, and a maintenance record (`MNT-####`) is open for it."
-        },
-        {
-          "document_id": "bw_engineering_hub_release_notes_2026",
-          "quote": "Scheduled maintenance is on Sundays from 03:00 to 05:00 UTC, and customers are given 7 days' notice of any planned maintenance that affects them."
-        },
-        {
-          "document_id": "bw_engineering_platform_architecture_overview",
-          "quote": "Scheduled planned maintenance for the platform runs on Sunday from 03:00 to 05:00 UTC, under the Scheduled Maintenance Policy."
-        },
-        {
-          "document_id": "bw_support_status_page_guidelines",
-          "quote": "Planned maintenance happens in the scheduled maintenance window, Sunday from 03:00 to 05:00 UTC."
         }
       ],
       "note": "Trap pair maintenance window vs change window. Distractor: bw_engineering_change_management_policy says normal changes run Wednesday and Thursday, 15:00 to 18:00 UTC."
@@ -2021,11 +1997,8 @@
       ],
       "also_accepted_document_ids": {
         "bw_support_support_sla_policy": [
-          "bw_support_support_channels_and_hours",
-          "bw_support_lantern_portal_admin_guide",
           "bw_hr_new_hire_onboarding_guide",
-          "bw_support_support_macros_library",
-          "bw_support_relay_sync_troubleshooting_runbook"
+          "bw_support_support_macros_library"
         ]
       },
       "forbidden_document_ids": [],
@@ -2049,24 +2022,12 @@
           "quote": "A P0 has a first response target of 20 minutes and a resolution target of 4 hours, around the clock."
         },
         {
-          "document_id": "bw_support_support_channels_and_hours",
-          "quote": "P0: first response within 20 minutes, resolution target 4 hours."
-        },
-        {
-          "document_id": "bw_support_lantern_portal_admin_guide",
-          "quote": "A P0 is acknowledged within 20 minutes, and a P1 within 2 hours."
-        },
-        {
           "document_id": "bw_hr_new_hire_onboarding_guide",
           "quote": "| P0 | Production down for all users | 20 minutes / 4 hours |"
         },
         {
           "document_id": "bw_support_support_macros_library",
           "quote": "You will receive a first response within 20 minutes."
-        },
-        {
-          "document_id": "bw_support_relay_sync_troubleshooting_runbook",
-          "quote": "For a P0 that is also a production incident, the ticket keeps its 20-minute first response target, and the agent acknowledges the customer while engineering works."
         }
       ],
       "note": "Trap pair: distractor is bw_engineering_incident_severity_and_escalation, which gives 10 minutes for a SEV-1 incident response; the ticket target is the 20-minute P0 figure."
@@ -2404,7 +2365,8 @@
         ],
         "bw_legal_contract_review_and_approval": [
           "bw_sales_deal_desk_playbook",
-          "bw_legal_subprocessor_register"
+          "bw_legal_subprocessor_register",
+          "bw_legal_data_processing_addendum_handbook"
         ]
       },
       "forbidden_document_ids": [],
@@ -2477,6 +2439,10 @@
         {
           "document_id": "bw_legal_subprocessor_register",
           "quote": "Legal checks that the vendor's contract includes data protection terms no weaker than the customer DPA."
+        },
+        {
+          "document_id": "bw_legal_data_processing_addendum_handbook",
+          "quote": "Before any vendor is onboarded, the business owner completes a vendor security review, and Legal checks that the vendor's contract has data protection terms that are no weaker than the customer DPA."
         }
       ],
       "note": "Spans finance (approval band and quotes) and legal (vendor data access triggers Legal review); neither document alone answers both halves."
@@ -3410,17 +3376,14 @@
           "is open",
           "Good Friday | Open | Open",
           "are open",
-          "be open",
+          "will be open",
+          "will stay open",
+          "will remain open",
           "stays open",
-          "stay open",
           "remains open",
-          "remain open",
           "Dublin: Open",
           "Dublin - Open",
           "Dublin | Open",
-          "marked open",
-          "listed as open",
-          "shown as open",
           "not closed",
           "isn't closed",
           "Yes,",

@@ -9,7 +9,7 @@ Open source under MIT, built to deploy to your own Cloudflare account.
 ![A cited answer beside the Evidence panel, which highlights the exact sentences it used.](docs/images/readme/chat-evidence.jpg)
 
 - **Access control before retrieval.** Departments, roles and groups decide who can read each document. Denied text never reaches the model.
-- **Measured, not assumed.** 118 of 120 (98.3%) on the locked benchmark, with zero access leaks. [See how](#the-eval-story-72-to-983-without-touching-the-scorer).
+- **Measured, not assumed.** 114 of 120 locked questions right on Brightwell, a made-up company with 91 documents in eight formats, with zero access leaks. [See the result](evals/system-evals/2026-12-29-answer-key.md).
 - **Hybrid search.** Keyword and vector search, fused and reranked, with a calibrated relevance floor.
 - **Safe updates.** New documents build a draft that must pass its checks before anyone sees it, and a failed draft never touches the live version.
 - **Shipped through CI.** Type checks, unit tests, browser tests, accessibility checks and a dependency audit run on every pull request. Deploys run migrations and a health check, with a documented rollback.
