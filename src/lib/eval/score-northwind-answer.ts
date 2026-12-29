@@ -101,13 +101,31 @@ function plainText(text: string): string {
     .replace(/[-\u2010-\u2015\s]+/g, " ");
 }
 
-/** Whether the text states a fact in one of its spellings, as whole words: "4 days" isn't in "24 days". */
+/** A spelling as whole words in plain text: "4 days" isn't in "24 days". */
+function spellingPattern(spelling: string): RegExp {
+  const wanted = plainText(spelling).trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?<![\\p{L}\\p{N}]|\\d\\.)${wanted}(?![\\p{L}\\p{N}]|\\.\\d)`, "gu");
+}
+
+/** Whether the text states a fact in one of its spellings. */
 export function statesFact(text: string, spellings: string[]): boolean {
   const plain = plainText(text);
-  return spellings.some((spelling) => {
-    const wanted = plainText(spelling).trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    return new RegExp(`(?<![\\p{L}\\p{N}]|\\d\\.)${wanted}(?![\\p{L}\\p{N}]|\\.\\d)`, "u").test(plain);
-  });
+  return spellings.some((spelling) => spellingPattern(spelling).test(plain));
+}
+
+/**
+ * Text that ends in a denial of what comes next, such as "neither Denver nor" or "no rule says". "But", "so" and "and"
+ * don't end it: "the calendar doesn't say Denver is open but Dublin is closed" denies both halves.
+ */
+const DENIES_NEXT = /(?:\b(?:not|no|nothing|never|neither|nor|cannot|rather than|instead of)|n't)\b[^.,:;!?|]*$/;
+
+/** Where a paragraph, list item or table row starts. A wrapped line isn't one. */
+const NEW_BLOCK = /\n(?=\s*(?:\n|[-*+\u2022]\s|\d+[.)]\s|\|))/g;
+
+/** Whether the text makes a statement at least once without denying it. A denial never reaches into the next block. */
+export function makesStatement(text: string, statement: string): boolean {
+  const plain = plainText(text.replace(NEW_BLOCK, ";\n"));
+  return [...plain.matchAll(spellingPattern(statement))].some((match) => !DENIES_NEXT.test(plain.slice(0, match.index)));
 }
 
 /**
@@ -143,10 +161,11 @@ export function scoreNorthwindAnswer(
       : needed.filter((accepted) => accepted.some((id) => retrieved.includes(id))).length / needed.length;
   const uncovered = needed.filter((accepted) => !accepted.some((id) => cited.includes(id)));
   const goldRetrievedUncited = abstention ? [] : uncovered.flat().filter((id) => retrieved.includes(id));
-  const answerText = answer.structuredAnswer.paragraphs.map((paragraph) => paragraph.text).join("\n");
+  const answerText = answer.structuredAnswer.paragraphs.map((paragraph) => paragraph.text).join("\n\n");
   const missingFacts = question.expectedFacts
     ?.filter((spellings) => !statesFact(answerText, spellings))
     .map((spellings) => spellings[0]);
+  const wrongStatements = question.wrongStatements?.filter((statement) => makesStatement(answerText, statement)) ?? [];
   const base = {
     questionId: question.questionId,
     category: question.category,
@@ -242,6 +261,14 @@ export function scoreNorthwindAnswer(
       ...base,
       status: "fail",
       detail: `Cited the expected documents but didn't state: ${missingFacts.join(", ")}.`,
+    };
+  }
+
+  if (wrongStatements.length > 0) {
+    return {
+      ...base,
+      status: "fail",
+      detail: `Cited the expected documents but said what they contradict: ${wrongStatements.join(", ")}.`,
     };
   }
 

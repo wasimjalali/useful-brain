@@ -6,6 +6,7 @@ Every eval campaign in this repo gets documented here: model evals (comparing mo
 
 | Date | Type | Report | Headline |
 | --- | --- | --- | --- |
+| 2026-12-29 | System | [Wrong answers that passed the fact check](system-evals/2026-12-29-wrong-statements.md) | **The score stays 115/120 on the tightened key.** Five wrong answers that had the right words now fail (#469). All 11 locked runs with stored answers rescored: no result changes; no model run, $0 |
 | 2026-12-29 | System | [Header-row citations and short facts](system-evals/2026-12-29-table-headers.md) | **Gate passed**, free replay: 9 of 1,953 recorded answers change, all bw058, each gaining its missing part. The follow-up passes take 2 more quotes, both whole fact lines, and lose none (#481, #472). The score stays 115 until a paid run |
 | 2026-12-29 | System | [Whole answers](system-evals/2026-12-29-whole-answers.md) | **115/120 is the current score**, from one run of the code that ships, 0 leaks. Gate passed twice: 117 and 114 against 115 and 114 before the merge with #463, then 115. An answer now says when a part wasn't found (10 of 10 on tuning; the host used to drop that sentence), the abstention recheck is gone and a ticket asks for its missing details. bw058 still loses a part, cause found; $0.95 |
 | 2026-12-29 | System | [A fairer answer key](system-evals/2026-12-29-answer-key.md) | **114/120 on a new key**, not a gain: the old key gives the same answers 113. 19 of the 94 answerable questions have their fact in more than one document, and answers must now state the facts. Two runs of `main`: 115 and 114, 0 leaks, $0.39 |
@@ -78,6 +79,8 @@ results/2026-12-28-answer-model-1214/
   t-*/ d-*/                    the 50 tuning and the 50 two-document questions, once per effort
   failed-calls.json            the seven failed attempts, their cause and what happened next
   run-battery.sh, compare.mjs  the driver and the comparison script; comparison.md is its output
+results/2026-12-29-wrong-statements/
+  rescored.md, rescored-key-before.md   the 11 locked runs with stored answers, on the new key and the one before
 results/2026-12-29-table-headers/
   replay.txt                   recorded drafts through `main` and the change, with replay-review-fixes.ts below
   accepted-quotes.ts, .txt     the quotes only the change accepts, and the chunks that hold them
@@ -156,7 +159,7 @@ npx jiti src/lib/eval/live-policy-dates-eval.ts --live http://127.0.0.1:8789 --q
 
 Three questions each: an old and a current version (`dates-old-new`), a current and a future one (`dates-future`), the same pair asked about the future one (`dates-asked-future`), an undated right document (`dates-undated`) and a newer document on another topic (`dates-other-topic`). Their dates sit only in the metadata, never in a title, path or body, and the future ones are in 2030 or later. The 3 tuning questions (`dates-title`) are about versions told apart in the title: a year, "v2 (final)", "v3". A question passes on citing the right document, stating its fact and not citing the other one. Results land in `eval-output/brightwell/policy-dates/` (the tuning file's under `eval-output/brightwell/tuning/title-variant-questions/`); the findings record the prompt version, so a run on an older Brain can't pass for a new one.
 
-Any Brightwell question can also carry `expected_facts` (one list of accepted spellings per fact, all facts needed), `must_not_cite_document_ids` (documents it may retrieve but not cite) and `also_accepted_document_ids`.
+Any Brightwell question can also carry `expected_facts` (one list of accepted spellings per fact, all facts needed), `must_not_cite_document_ids` (documents it may retrieve but not cite), `wrong_statements` (what it must not say) and `also_accepted_document_ids`.
 
 ### The locked answer key
 
@@ -165,6 +168,7 @@ Since 2026-12-29 (#441) the locked 120 are scored on facts as well as documents,
 - `expected_document_ids` holds one document per needed fact or set of facts. `also_accepted_document_ids` lists, per expected document, the others that state the same. A two-document question needs a valid document for each part; one document counts for both when it's listed under both.
 - A document is accepted only when it states the asked fact by itself, for the case asked, and the question's asker may read it. Out: one that states a rule for something narrower (partner agreements, a laptop's patches, a portal's tickets), one that reports a single past event, and one that needs a second document to reach the answer.
 - A trap's look-alike, named in its `note`, is never accepted, even where it repeats the right fact (`bw_engineering_change_management_policy` on bw050 and bw054).
-- The fact check looks for a fact's words. It doesn't read negation or who does what, so a wrong answer that cites the right documents can pass (#469). Pick spellings that a denial doesn't contain: "will be open", not "be open".
+- The fact check looks for a fact's words. It doesn't read negation or who does what, so a wrong answer that cites the right documents can pass. Pick spellings that a denial doesn't contain: "will be open", not "be open".
+- `wrong_statements` lists what the documents contradict (since #469, on bw001, bw060, bw063, bw080 and bw084). An answer that says one fails, unless the same clause denies it first ("neither Denver nor Dublin is closed"). Write whole statements that no right answer makes: "the CFO signs the contract" is true up to $2 million, so it isn't listed.
 - `evidence` holds a word-for-word quote for every accepted document. `brightwell-questions.test.ts` checks the quotes, the facts in them and the asker's rights.
 - Facts and spellings come from the documents, never from an answer. A right answer that fails on its wording is reported as a miss, not fixed by adding its wording.
