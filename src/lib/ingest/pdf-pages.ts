@@ -239,10 +239,11 @@ function picturesToRead(painted: PaintedImage[]): Columns<PaintedImage>[] | null
   const read = columns.filter((column) => wholes.has(column) || picked.has(column));
   const pictures = [...new Set(read.map((column) => wholes.get(column) ?? [column]))];
   const copies = joinedCopies(pictures);
-  // One the page also draws elsewhere was counted once, at this place, so leaving it out would lose the other.
+  // One the page also draws elsewhere was counted once, at this place, so leaving it out would lose the other. A column in
+  // `read` is no such place: it's sent, or it's under a sharper picture that is.
   const isDrawnElsewhere = (picture: Columns<PaintedImage>) => {
     const keys = new Set(picture.flat().map(({ key }) => key));
-    return columns.some((column) => !picture.includes(column) && column.some(({ key }) => keys.has(key)));
+    return columns.some((column) => !read.includes(column) && column.some(({ key }) => keys.has(key)));
   };
   return pictures.filter((picture) => !copies.has(picture) || isDrawnElsewhere(picture));
 }

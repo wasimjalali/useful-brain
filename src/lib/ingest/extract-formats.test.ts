@@ -683,6 +683,16 @@ describe("images and scanned pages go through the vision model", () => {
       [[1_000, 1_300], [1_800, 1_300]],
     ],
     [
+      "two layers in tiles that share a blank one",
+      {
+        sizes: [...Array<[number, number]>(16).fill([300, 400]), ...Array<[number, number]>(24).fill([300, 400])],
+        content: [4, 5]
+          .flatMap((side) => Array.from({ length: side * side }, (_, tile) => paintAt(tile === 0 ? 0 : side === 4 ? tile : tile + 15, (tile % side) * (612 / side), 792 - (Math.floor(tile / side) + 1) * (792 / side), 612 / side, 792 / side)))
+          .join(" "),
+      },
+      [[1_500, 2_000]],
+    ],
+    [
       "a picture in slices drawn twice, once under a sharper one",
       {
         sizes: [...Array<[number, number]>(6).fill([200, 1_000]), ...Array<[number, number]>(4).fill([400, 1_650])],
