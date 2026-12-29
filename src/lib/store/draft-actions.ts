@@ -236,10 +236,11 @@ export async function requestRecheck(
       .bind(actionId, generationId, input.by.adminPrincipalId, now, ...claimed),
     db
       .prepare(
-        `UPDATE draft_checks SET status = 'running', error_code = NULL, finished_at = NULL, started_at = ?
+        // `started_at` stays the first run's: this re-run is counted by its action (CHECK_RUNS_SINCE).
+        `UPDATE draft_checks SET status = 'running', error_code = NULL, finished_at = NULL
          WHERE generation_id = ? AND ${audit.ifAudited.sql}`,
       )
-      .bind(now, generationId, ...claimed),
+      .bind(generationId, ...claimed),
   ]);
   if (audited(results)) {
     return { status: "requested", actionId };

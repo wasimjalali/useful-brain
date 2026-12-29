@@ -1702,12 +1702,16 @@ describe("re-running a draft's checks", () => {
     expect(await count("SELECT COUNT(*) AS n FROM admin_audit WHERE action = 'draft.recheck' AND target_id = ?", id)).toBe(1);
   });
 
-  it("counts every re-run of the same draft toward the day's checks", async () => {
+  it.each([
+    // The first run and nine re-runs are the day's ten.
+    ["today", () => Date.now(), DRAFT_CHECKS_PER_DAY - 1],
+    // Each re-run counts once, so ten are left.
+    ["on an earlier day", () => 1, DRAFT_CHECKS_PER_DAY],
+  ])("counts every re-run once toward the day's checks when the draft's first run was %s", async (_day, firstRun, allowed) => {
     const id = await laggedDraft();
-    // The draft's first run was today.
-    await env.CORPUS_DB.prepare("UPDATE draft_checks SET started_at = ? WHERE generation_id = ?").bind(Date.now(), id).run();
+    await env.CORPUS_DB.prepare("UPDATE draft_checks SET started_at = ? WHERE generation_id = ?").bind(firstRun(), id).run();
     const statuses: number[] = [];
-    for (let run = 0; run < DRAFT_CHECKS_PER_DAY; run += 1) {
+    for (let run = 0; run <= allowed; run += 1) {
       statuses.push((await recheck(id)).status);
       // The re-run ends the way the first one did: the index still lagging.
       await env.CORPUS_DB.batch([
@@ -1715,11 +1719,8 @@ describe("re-running a draft's checks", () => {
         env.CORPUS_DB.prepare("UPDATE draft_checks SET status = 'failed', error_code = 'RECONCILIATION_FAILED' WHERE generation_id = ?").bind(id),
       ]);
     }
-    // The first run and nine re-runs are the day's ten.
-    expect(statuses).toEqual([...Array<number>(DRAFT_CHECKS_PER_DAY - 1).fill(200), 409]);
-    expect(await count("SELECT COUNT(*) AS n FROM admin_audit WHERE action = 'draft.recheck' AND target_id = ?", id)).toBe(
-      DRAFT_CHECKS_PER_DAY - 1,
-    );
+    expect(statuses).toEqual([...Array<number>(allowed).fill(200), 409]);
+    expect(await count("SELECT COUNT(*) AS n FROM admin_audit WHERE action = 'draft.recheck' AND target_id = ?", id)).toBe(allowed);
   });
 
   it("refuses checks that failed for another reason, and when today's checks are used up", async () => {
