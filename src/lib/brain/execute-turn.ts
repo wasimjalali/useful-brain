@@ -226,19 +226,25 @@ async function executeTurnFull(
   // the message's call order, so the trace, the passage count and the live
   // sources match a one-at-a-time run.
   const inCallOrder = createCallOrder();
-  // "Reading" is said once: as soon as the first search's sources are noted, so
-  // no later search's sources come before it. When that search failed, the
-  // run's first-search hook says it instead.
+  // "Reading" is said once, when no search is running, so no search's sources
+  // come after it. The searches of one message all start before any finishes.
+  let searchesInFlight = 0;
   let readingSent = false;
+  /** Set by a stored turn, which also writes the polled "reading" stage. */
+  const polled: { reading?: (passages: number) => void } = {};
   const sendReading = (): void => {
-    if (!readingSent) {
-      readingSent = true;
-      events.emit({ kind: "reading", passages: firstSearchPassages ?? 0 });
+    if (readingSent || searchesInFlight > 0) {
+      return;
     }
+    readingSent = true;
+    const passages = firstSearchPassages ?? 0;
+    events.emit({ kind: "reading", passages });
+    polled.reading?.(passages);
   };
   const pipeline: Pick<KnowledgePipeline, "search"> = {
     search: async (args) => {
       const searchStartedAt = Date.now();
+      searchesInFlight += 1;
       const timed = basePipeline
         .search(input.scopeDocumentId === undefined ? args : { ...args, documentId: input.scopeDocumentId })
         .then((result) => ({ result, endedAt: Date.now() }));
@@ -254,8 +260,13 @@ async function executeTurnFull(
         });
         firstSearchPassages ??= result.hits.length;
         events.noteSearch(result.hits);
-        sendReading();
         return result;
+      }).finally(() => {
+        searchesInFlight -= 1;
+        // A Stop aborts with AbortError and says nothing; a search that ran out of time (TimeoutError) doesn't stop the turn.
+        if (!args.signal?.aborted || args.signal.reason?.name === "TimeoutError") {
+          sendReading();
+        }
       });
     },
   };
@@ -469,6 +480,7 @@ async function executeTurnFull(
       }
     });
   };
+  polled.reading = (passages) => markStage("reading", passages);
   let readingMarked = false;
   const runtime: AgentRuntime | undefined = baseRuntime && withWritingSignal(
     {
@@ -519,7 +531,6 @@ async function executeTurnFull(
       ],
       onFirstSearchComplete: () => {
         sendReading();
-        markStage("reading", firstSearchPassages ?? 0);
         readingMarked = true;
       },
       onCheckingCitations: () => events.emit({ kind: "checking" }),

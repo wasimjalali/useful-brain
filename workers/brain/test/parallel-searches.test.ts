@@ -54,7 +54,7 @@ function row(topic: Topic) {
  * before the next one is answered. `lastReads` records the order searches
  * made their last D1 read, which proves the finishing order really happened.
  */
-function heldCorpus(finishOrder: number[]) {
+function heldCorpus(finishOrder: number[], failing: number[] = []) {
   const held: Array<{ search: number; release: () => void }> = [];
   const lastReads: number[] = [];
   const db: CorpusSql = {
@@ -76,6 +76,9 @@ function heldCorpus(finishOrder: number[]) {
                     })();
                   }
                 });
+                if (failing.includes(search)) {
+                  throw new Error("keyword index unavailable");
+                }
                 return { results: QUERIES[search]!.hits.map((topic) => ({ chunk_id: CHUNKS[topic].id })) as T[] };
               }
               if (sql.includes("FROM chunks c")) {
@@ -112,8 +115,8 @@ function heldCorpus(finishOrder: number[]) {
 // In call order the labels are leave [1], refund [2], expense [3].
 const ANSWER = `${CHUNKS.refund.text}[2]\n\n${CHUNKS.leave.text}[1]`;
 
-async function turn(requestId: string, finishOrder: number[]) {
-  const corpus = heldCorpus(finishOrder);
+async function turn(requestId: string, finishOrder: number[], failing: number[] = [], events: TurnEventStep[] = []) {
+  const corpus = heldCorpus(finishOrder, failing);
   const faux = fauxProvider({ provider: "parallel-searches" });
   faux.setResponses([
     fauxAssistantMessage(
@@ -126,7 +129,6 @@ async function turn(requestId: string, finishOrder: number[]) {
     fauxAssistantMessage([fauxText(ANSWER)], { stopReason: "stop" }),
   ]);
   const stages: Array<[string, number | undefined]> = [];
-  const events: TurnEventStep[] = [];
   const answer = await executeTurn({
     operations: env.OPERATIONS_DB as OperationsDatabase,
     corpus: corpus.db,
@@ -186,11 +188,31 @@ describe("searches of one message run at the same time", () => {
       CHUNKS.expense.id,
     ]);
     expect(inCallOrder.record.passages).toEqual([{ passages_retrieved: QUERIES[0]!.hits.length }]);
-    // "reading" follows the first search's sources, before any later search's.
+    // "reading" comes once, after every search of the message.
     expect(inCallOrder.record.events.map((step) => step.kind).filter((kind) => kind === "sources" || kind === "reading"))
-      .toEqual(["sources", "reading", "sources", "sources"]);
+      .toEqual(["sources", "sources", "sources", "reading"]);
     expect(inCallOrder.record.stages).toContainEqual(["reading", QUERIES[0]!.hits.length]);
     const retrieve = inCallOrder.record.steps.find((step) => step.step === "retrieve");
     expect(JSON.parse(String(retrieve?.detail_json))).toMatchObject({ searches: 3 });
+  });
+});
+
+describe("\"reading\" when searches of one message fail", () => {
+  const found = (events: TurnEventStep[]) =>
+    events.flatMap((step) =>
+      step.kind === "sources" ? ["sources"] : step.kind === "reading" ? [`reading ${step.passages}`] : [],
+    );
+
+  it("waits for the others when the first one fails while they still run", async () => {
+    const events: TurnEventStep[] = [];
+    // The turn has nothing it can answer from; only its live steps matter here.
+    await turn("par-first-fails", [0, 1, 2], [0], events).catch(() => undefined);
+    expect(found(events)).toEqual(["sources", "sources", `reading ${QUERIES[1]!.hits.length}`]);
+  });
+
+  it("is said once, with no passages, when all of them fail", async () => {
+    const events: TurnEventStep[] = [];
+    await expect(turn("par-all-fail", [0, 1, 2], [0, 1, 2], events)).rejects.toThrow();
+    expect(found(events)).toEqual(["reading 0"]);
   });
 });
