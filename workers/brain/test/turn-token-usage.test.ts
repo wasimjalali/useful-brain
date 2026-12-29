@@ -173,6 +173,22 @@ describe("token usage per answer", () => {
     expect(after.unreported).toBe(before.unreported);
   });
 
+  it("counts a turn whose model calls all errored as unreported, never as free", async () => {
+    const usageNow = () => loadTokenUsage(env.OPERATIONS_DB, Date.now(), MAYA.id);
+    const before = await usageNow();
+    const ai = workersAi(undefined);
+    const run = async (model: string, input: Record<string, unknown>) => {
+      if ("messages" in input) {
+        throw new Error("3040: Capacity temporarily exceeded, please try again.");
+      }
+      return ai.run(model, input);
+    };
+    await expect(turn("tokens-all-calls-errored", { ai: { run } })).rejects.toThrow();
+    const after = await usageNow();
+    expect(after.unreported).toBe(before.unreported + 1);
+    expect(after.byModel).toEqual(before.byModel);
+  });
+
   it("answers through the gateway on vertex-gateway, with Workers AI left to retrieval", async () => {
     let chatCalls = 0;
     const requests: Array<{ url: string; model: unknown }> = [];
