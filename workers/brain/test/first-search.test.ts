@@ -264,6 +264,7 @@ async function ask(
   extraEnv: Record<string, unknown>,
   json: Record<string, unknown>,
   headers: Record<string, string> = {},
+  status = 200,
 ) {
   const ai = workersAi();
   const ctx = createExecutionContext();
@@ -277,9 +278,13 @@ async function ask(
     ctx,
   );
   await waitOnExecutionContext(ctx);
-  expect(response.status).toBe(200);
-  const body = (await response.json()) as { conversationId?: string };
-  return { conversationId: body.conversationId, hostSearched: ai.hostSearched() };
+  expect(response.status).toBe(status);
+  const body = (await response.json()) as { conversationId?: string; retrievalConfigVersion?: string };
+  return {
+    conversationId: body.conversationId,
+    configVersion: body.retrievalConfigVersion,
+    hostSearched: status === 200 && ai.hostSearched(),
+  };
 }
 
 describe("FIRST_SEARCH through Brain", () => {
@@ -316,5 +321,38 @@ describe("FIRST_SEARCH through Brain", () => {
       expect(viewAs.conversationId).toBeUndefined();
       expect(viewAs.hostSearched).toBe(false);
     }
+  });
+});
+
+describe("evalFirstSearch, the local eval's own switch", () => {
+  const loopback = { IDENTITY_MODE: "loopback", LOOPBACK_RUNTIME: "true", LOOPBACK_SUBJECT: "dev@localhost" };
+  const unsaved = (requestId: string, extra: Record<string, unknown> = {}) => ({
+    question: QUESTION,
+    requestId,
+    persistConversation: false,
+    ...extra,
+  });
+
+  it("runs an unsaved loopback turn in host mode and says so in its configuration version", async () => {
+    const host = await ask(loopback, unsaved("fs-eval-host", { evalFirstSearch: "host" }));
+    expect(host.hostSearched).toBe(true);
+    expect(host.configVersion).toMatch(/\|effort-high\|first-search-host$/);
+
+    const model = await ask(loopback, unsaved("fs-eval-model", { evalFirstSearch: "model" }));
+    expect(model.hostSearched).toBe(false);
+    expect(model.configVersion).toMatch(/\|effort-high$/);
+  });
+
+  it("is refused outside loopback identity, which every deployed Brain runs without", async () => {
+    await ask({}, unsaved("fs-eval-session", { evalFirstSearch: "host" }), { cookie: cookies["member-jordan"] }, 403);
+  });
+
+  it("isn't reachable through FIRST_SEARCH: an unsaved turn without the field keeps the model's search", async () => {
+    const turnOnVar = await ask({ ...loopback, FIRST_SEARCH: "host" }, unsaved("fs-eval-var"));
+    expect(turnOnVar.hostSearched).toBe(false);
+  });
+
+  it("is refused on a stored turn, which follows FIRST_SEARCH", async () => {
+    await ask(loopback, { question: QUESTION, requestId: "fs-eval-stored", evalFirstSearch: "host" }, {}, 400);
   });
 });

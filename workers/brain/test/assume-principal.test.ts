@@ -400,9 +400,11 @@ describe("view as another person (assumePrincipalId)", () => {
     expect(await response.json()).not.toHaveProperty("assumedPrincipal");
   });
 
-  it("refuses an evalModel, an eval effort or a persisted view-as turn", async () => {
+  it("refuses an evalModel, an eval effort, an eval first search or a persisted view-as turn", async () => {
     const evalModel = await asPriya(cookies["member-jordan"], "va-eval", { evalModel: "glm" });
     const evalEffort = await asPriya(cookies["member-jordan"], "va-effort", { evalReasoningEffort: "low" });
+    const evalFirst = await asPriya(cookies["member-jordan"], "va-first", { evalFirstSearch: "host" });
+    expect(evalFirst.status).toBe(400);
     const persisted = await asPriya(cookies["member-jordan"], "va-persist", { persistConversation: true });
     expect(evalModel.status).toBe(400);
     expect(evalEffort.status).toBe(400);

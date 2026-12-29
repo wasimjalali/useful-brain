@@ -6,6 +6,7 @@ Every eval campaign in this repo gets documented here: model evals (comparing mo
 
 | Date | Type | Report | Headline |
 | --- | --- | --- | --- |
+| 2026-12-29 | System | [Host-first search with a rewrite](system-evals/2026-12-29-host-first-rewrite.md) | **Not measured yet.** Host mode lost bw076 and bw083 because an empty first search ended in a refusal. Now the model writes its own query when the host's search is thin: 13 of the 100 tuning questions, 8 of the 14 whose search missed a needed document. Runs are ready; `FIRST_SEARCH` stays `model` |
 | 2026-12-29 | System | [What the coverage pass adds](system-evals/2026-12-29-coverage-additions.md) | No app code changes. Free replay of 1,953 turns: of 47 added paragraphs on tuning, 13 are right, 32 repeats and 2 from the wrong section. A same-section rule stops a repeat in 2 answers but can hide a second fact in a document without headings, so it isn't built; #495's rule would lose right answers, and headings in salvage (#448) change nothing. 6 tuning turns still lose a part silently (#442) |
 | 2026-12-29 | System | [Wrong answers that passed the fact check](system-evals/2026-12-29-wrong-statements.md) | **The score stays 115/120 on the tightened key.** Five wrong answers that had the right words now fail (#469). All 11 locked runs with stored answers rescored: no result changes; no model run, $0 |
 | 2026-12-29 | System | [Header-row citations and short facts](system-evals/2026-12-29-table-headers.md) | **Gate passed**, free replay: 9 of 1,953 recorded answers change, all bw058, each gaining its missing part. The follow-up passes take 2 more quotes, both whole fact lines, and lose none (#481, #472). The score stays 115 until a paid run |
@@ -88,6 +89,10 @@ results/2026-12-29-coverage-additions/
   lost-parts.ts, .txt          the tuning answers that lose a part, and the draft sentences that were dropped
 results/2026-12-29-wrong-statements/
   rescored.md, rescored-key-before.md   the 11 locked runs with stored answers, on the new key and the one before
+results/2026-12-29-host-first-rewrite/
+  question-searches.json, thin-rule.ts, .txt   the 100 tuning questions searched as asked, and the thin rule's free check on them
+  run.sh, trace.patch, warm-questions.json     the paired runs, model against host, not run yet
+  score.ts                     right answers, times, leaks, thin rate, model calls and the gate
 results/2026-12-29-table-headers/
   replay.txt                   recorded drafts through `main` and the change, with replay-review-fixes.ts below
   accepted-quotes.ts, .txt     the quotes only the change accepts, and the chunks that hold them
