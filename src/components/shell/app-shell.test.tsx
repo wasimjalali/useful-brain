@@ -2,7 +2,8 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StrictMode } from "react";
 
-import { actionSuccess, type ActionResult } from "@/lib/rag/app-errors";
+import { actionFailure, actionSuccess, type ActionResult } from "@/lib/rag/app-errors";
+import { deriveConversationTitle } from "@/lib/rag/chat-history";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
 import { DEFAULT_WORKSPACE_BRANDING, type WorkspaceBranding } from "@/lib/workspace-branding";
 
@@ -99,6 +100,7 @@ function press(key: string, init: KeyboardEventInit = {}, target: Element = docu
 }
 
 beforeEach(() => {
+  window.sessionStorage.clear();
   nav.pathname = "/chat";
   nav.search = "";
   nav.push.mockClear();
@@ -391,6 +393,47 @@ describe("settings and chats", () => {
       "/api/conversations/c1",
       expect.objectContaining({ method: "DELETE", keepalive: true, headers: { "content-type": "application/json" } }),
     );
+  });
+
+  it("leaves a chat it just sent for deletion out of the list a reload brings back, for a short while", async () => {
+    vi.useFakeTimers();
+    const first = renderShell();
+    pickInChatMenu("Parental leave", "Delete");
+    await act(async () => void window.dispatchEvent(new Event("pagehide")));
+    first.unmount();
+
+    // The reloaded page's list was read before the delete landed.
+    const reloaded = renderShell();
+    expect(screen.queryByRole("link", { name: "Parental leave" })).toBeNull();
+    reloaded.unmount();
+
+    // A list read well after it is believed again: the delete must have failed.
+    await act(async () => vi.advanceTimersByTime(16_000));
+    renderShell();
+    expect(screen.getByRole("link", { name: "Parental leave" })).toBeInTheDocument();
+    vi.useRealTimers();
+  });
+
+  it("doesn't hide a chat after a reload when its delete failed before it", async () => {
+    const first = renderShell({ deleteConversation: async () => actionFailure(new Error("Couldn't delete.")) });
+    pickInChatMenu("Parental leave", "Delete");
+    await act(async () => void window.dispatchEvent(new Event("pagehide")));
+    first.unmount();
+
+    renderShell();
+    expect(screen.getByRole("link", { name: "Parental leave" })).toBeInTheDocument();
+  });
+
+  it("names a new chat at once as the stored name reads, without dots: the rail fades it", () => {
+    const question = "How many weeks of paid parental leave does a Brightwell employee get after one year there?";
+    expect(question.length).toBeGreaterThan(60);
+    function Ask() {
+      const { upsertConversation } = useShell();
+      return <button onClick={() => upsertConversation("c2", deriveConversationTitle(question))}>Ask it</button>;
+    }
+    renderShell({ children: <Ask /> });
+    fireEvent.click(screen.getByRole("button", { name: "Ask it" }));
+    expect(screen.getByRole("link", { name: question.slice(0, 59).trim() })).toBeInTheDocument();
   });
 
   it("an unmount alone (StrictMode remounts in development) deletes nothing", async () => {
