@@ -16,7 +16,6 @@ import { Button } from "@/ui/button";
 import type { SuggestionView } from "@/lib/contracts/chat-view";
 import { DEFAULT_USEFUL_BRAIN_CONFIG } from "@/lib/useful-brain-config";
 import { ScrollPane } from "@/ui/scroll-pane";
-import { cn } from "@/lib/utils";
 
 import { EmptyState } from "./answer/empty-state";
 import { StatusLine } from "./answer/status-line";
@@ -170,7 +169,7 @@ export function ChatWorkspace({
         <SetupNotice onOpenKnowledge={onOpenKnowledge} />
       ) : !hasConversation ? (
         <ScrollPane className="flex-1">
-          <div className={cn("mx-auto w-full max-w-[768px] px-6", scope && "max-sm:px-1.5")}>
+          <div className="mx-auto w-full max-w-[768px] px-6 max-sm:px-1.5">
             <EmptyState
               composer={composer}
               documents={documents}

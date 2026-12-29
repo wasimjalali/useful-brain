@@ -110,6 +110,17 @@ for (const theme of THEMES) {
       const body = await page.screenshot({ path, animations: "disabled", caret: "hide" });
       await test.info().attach(`${theme}-phone-chip.png`, { body, contentType: "image/png" });
 
+      // The heading's words fit whole, also a workspace name of 12 letters. No mid-word breaking while measuring.
+      const heading = page.getByRole("heading", { level: 1 });
+      const headingFits = () =>
+        heading.evaluate((el: HTMLElement) => {
+          el.style.overflowWrap = "normal";
+          return el.scrollWidth <= el.clientWidth;
+        });
+      expect(await headingFits()).toBe(true);
+      await heading.evaluate((el) => (el.textContent = "Ask about Northwestern"));
+      expect(await headingFits()).toBe(true);
+
       // A name with nowhere to break wraps too.
       await title.evaluate((el) => el.append("x".repeat(120)));
       expect(await fit()).toMatchObject({ cut: false, pastStage: false, pastBox: false });
