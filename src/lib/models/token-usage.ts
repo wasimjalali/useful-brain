@@ -66,6 +66,8 @@ export class TokenMeter {
   failedCalls = 0;
   /** Failures that weren't our doing: the service refused or errored. Not a Stop, not our own deadline. */
   serviceFailures = 0;
+  /** The turn has no answer because a search failed (D1, or the search's time limit), not a model call or an exhausted budget. */
+  endedByFailedSearch = false;
   private readonly sums: Record<(typeof FIELDS)[number], number | null> = {
     inputTokens: 0,
     outputTokens: 0,

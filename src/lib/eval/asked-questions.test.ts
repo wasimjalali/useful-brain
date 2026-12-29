@@ -68,6 +68,7 @@ describe("the questions a run from the page asks", () => {
         answer("grounded", ["bw_other"]),
         answer("grounded", question.expectedDocumentIds.slice(0, 1), factsOf(question)),
         answer("grounded", question.expectedDocumentIds),
+        answer("grounded", question.expectedDocumentIds, `${factsOf(question)}. ${full.wrongStatements?.[0] ?? ""}`),
         answer("grounded", neededDocuments(question, Object.values(question.alsoAcceptedDocumentIds ?? {}).flatMap((ids) => ids ?? [])), factsOf(question)),
       ];
       expect(scoreAskedQuestion(question, tries[0]).status, question.id).toBe("pass");

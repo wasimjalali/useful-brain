@@ -288,6 +288,8 @@ export function planDriveSync(input: {
   known: readonly DriveIssue[];
   read: readonly PdfTry[];
   retry: boolean;
+  /** Settings counts every PDF that waits, not one sync's share. */
+  maxRereads?: number;
 }): DrivePlan {
   const { listing, acl } = input;
   const documents = new Map(input.documents.map((document) => [document.fileId, document]));
@@ -333,7 +335,7 @@ export function planDriveSync(input: {
     }
   }
   const lastTry = ({ file }: PlannedFile) => tries.get(file.fileId)?.triedAt ?? 0;
-  for (const { previous, issue } of plan.reread.sort((a, b) => lastTry(a) - lastTry(b)).splice(MAX_REREADS)) {
+  for (const { previous, issue } of plan.reread.sort((a, b) => lastTry(a) - lastTry(b)).splice(input.maxRereads ?? MAX_REREADS)) {
     if (issue) leaveOut(plan, issue, previous);
   }
   const listed = new Set([...listing.files, ...listing.issues].map((item) => item.fileId));

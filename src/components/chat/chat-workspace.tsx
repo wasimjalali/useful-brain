@@ -169,7 +169,7 @@ export function ChatWorkspace({
         <SetupNotice onOpenKnowledge={onOpenKnowledge} />
       ) : !hasConversation ? (
         <ScrollPane className="flex-1">
-          <div className="mx-auto w-full max-w-[768px] px-6">
+          <div className="mx-auto w-full max-w-[768px] px-6 max-sm:px-1.5">
             <EmptyState
               composer={composer}
               documents={documents}

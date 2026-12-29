@@ -1,0 +1,13 @@
+diff --git a/src/lib/agent/host-grounding.ts b/src/lib/agent/host-grounding.ts
+index ee1c0c27..6d70f9bd 100644
+--- a/src/lib/agent/host-grounding.ts
++++ b/src/lib/agent/host-grounding.ts
+@@ -358,7 +358,7 @@ export function salvageVerbatimQuotes(
+       // Support requires the evidence body text: a span that matches only a
+       // section heading is not a statement of the fact.
+       const labels = labelEntries
+-        .filter(([, identity]) => textSupportedByPassages(clean, [identity.text]))
++        .filter(([, identity]) => textSupportedByPassages(clean, [identity.section, identity.text]))
+         .map(([label]) => label);
+       if (labels.length === 0) {
+         continue;
