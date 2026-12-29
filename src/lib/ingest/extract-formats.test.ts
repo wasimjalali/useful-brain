@@ -557,6 +557,18 @@ describe("images and scanned pages go through the vision model", () => {
     expect([50, 150, 250, 350, 450, 550, 650].map((row) => rows[row]![0])).toEqual([1, 2, 3, 4, 5, 2, 7]);
   });
 
+  it.each([
+    ["in one piece", [[1_000, 1_400]], "q 612 0 0 792 0 0 cm /Im0 Do /Im1 Do Q"],
+    ["in strips", [[1_000, 700], [1_000, 700]], "q 612 0 0 396 0 396 cm /Im0 Do Q q 612 0 0 396 0 0 cm /Im1 Do Q q 612 0 0 792 0 0 cm /Im2 Do Q"],
+  ] as [string, [number, number][], string][])("reads the text mask of a compact scan whose background, %s, is just as sharp", async (_, background, content) => {
+    const { ai, calls } = fakeVision();
+    const sizes: [number, number][] = [...background, [1_000, 1_400]];
+    await extractUploadText("scan.pdf", photoPdf([{ sizes, content, masks: sizes.map((_, index) => index === background.length) }]), ai);
+    expect(calls).toHaveLength(1);
+    const rows = rowsSent(calls[0]!.image);
+    expect([rows.length, rows[0], rows[1_399]]).toEqual([1_400, [0], [0]]);
+  });
+
   it("joins colour, grey and 1-bit strips into one picture in colour", async () => {
     const { ai, calls } = fakeVision();
     const page: PhotoPage = { layout: "strips", sizes: [[1_000, 400], [1_000, 30], [1_000, 30]], rgb: [true], masks: [false, true, false], shades: [0x40, 0xff, 0x80] };

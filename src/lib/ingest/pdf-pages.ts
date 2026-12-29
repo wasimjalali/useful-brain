@@ -104,13 +104,16 @@ function worthReading<T extends Sized>(pictures: T[][]): T[][] {
   return pictures.filter((_, index) => areas[index]! >= least);
 }
 
-/** Of the images painted in exactly the same place, the one with the most pixels, so each layer's strips don't mix. */
+/** Sorts what to read first: the most pixels, and on a tie the 1-bit mask, which is a compact scan's text. */
+const bySharpness = (a: PaintedImage[], b: PaintedImage[]) => totalArea(b) - totalArea(a) || Number(b[0]!.mask) - Number(a[0]!.mask);
+
+/** Of the images painted in exactly the same place, the sharpest, so each layer's strips don't mix. */
 function topLayer(painted: PaintedImage[]): PaintedImage[] {
   const places = new Map<string, PaintedImage>();
   for (const image of painted) {
     const place = image.box.map((side) => Math.round(side * 10)).join(" ");
     const other = places.get(place);
-    if (!other || area(image) > area(other)) places.set(place, image);
+    if (!other || bySharpness([image], [other]) < 0) places.set(place, image);
   }
   return [...places.values()];
 }
@@ -155,15 +158,15 @@ function isSamePlace(a: Box, b: Box): boolean {
 
 /**
  * The pictures to read, top to bottom: the page's largest and any at least a quarter of its size. Pictures drawn over
- * the same place are layers of one (a compact scan's text over its colours), and only the one with the most pixels
- * counts. One the page repeats elsewhere counts once. Null when they're more pixels than a page may decode.
+ * the same place are layers of one (a compact scan's text over its colours), and only the sharpest counts. One the page
+ * repeats elsewhere counts once. Null when they're more pixels than a page may decode.
  */
 function picturesToRead(painted: PaintedImage[]): PaintedImage[][] | null {
   const pictures = worthReading(joinStrips(topLayer(painted.filter(({ key }) => key !== null))));
   const kept = new Map<PaintedImage[], Box>();
   const seen = new Set<string>();
   let pixels = 0;
-  for (const picture of [...pictures].sort((a, b) => totalArea(b) - totalArea(a))) {
+  for (const picture of [...pictures].sort(bySharpness)) {
     const keys = picture.map(({ key }) => key).join(" ");
     const box = boxOf(picture);
     if (seen.has(keys) || [...kept.values()].some((other) => isSamePlace(box, other))) {
