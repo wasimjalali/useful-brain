@@ -439,7 +439,7 @@ async function assertReplayPayload(
 async function materializeClaimedTurn(
   db: OperationsDatabase,
   claim: RequestIdClaim,
-  input: { question: string; repeatOfUserMessageId?: string; now: number },
+  input: { question: string; scopeDocumentId?: string; repeatOfUserMessageId?: string; now: number },
 ): Promise<void> {
   await db.batch([
     db
@@ -457,14 +457,15 @@ async function materializeClaimedTurn(
       ),
     db
       .prepare(
-        `INSERT INTO messages (id, conversation_id, request_id, parent_user_message_id, role, content, status, created_at, updated_at)
-         VALUES (?, ?, NULL, ?, 'user', ?, 'completed', ?, ?)
+        `INSERT INTO messages (id, conversation_id, request_id, parent_user_message_id, scope_document_id, role, content, status, created_at, updated_at)
+         VALUES (?, ?, NULL, ?, ?, 'user', ?, 'completed', ?, ?)
          ON CONFLICT(id) DO NOTHING`,
       )
       .bind(
         claim.user_message_id,
         claim.conversation_id,
         input.repeatOfUserMessageId ?? null,
+        input.scopeDocumentId ?? null,
         input.question,
         input.now,
         input.now,
@@ -496,7 +497,10 @@ export async function createPendingTurn(
     conversationId?: string;
     requestId: string;
     question: string;
-    /** Document scope of the turn; part of the replay binding of the request id. */
+    /**
+     * Document scope of the turn; part of the replay binding of the request id. Stored on the new user message, so a
+     * retry or a repeat of the question stays on that document.
+     */
     scopeDocumentId?: string;
     /** Retry: answer this existing user message again instead of inserting a new one. */
     reuseUserMessageId?: string;
@@ -557,6 +561,7 @@ async function tryCreateFreshTurn(
     conversationId?: string;
     requestId: string;
     question: string;
+    scopeDocumentId?: string;
     reuseUserMessageId?: string;
     repeatOfUserMessageId?: string;
     payloadDigest: string;
@@ -630,14 +635,15 @@ async function tryCreateFreshTurn(
         ),
       db
         .prepare(
-          `INSERT INTO messages (id, conversation_id, request_id, parent_user_message_id, role, content, status, created_at, updated_at)
-           SELECT ?, ?, NULL, ?, 'user', ?, 'completed', ?, ? WHERE ${claimIsOurs}
+          `INSERT INTO messages (id, conversation_id, request_id, parent_user_message_id, scope_document_id, role, content, status, created_at, updated_at)
+           SELECT ?, ?, NULL, ?, ?, 'user', ?, 'completed', ?, ? WHERE ${claimIsOurs}
            ON CONFLICT(id) DO NOTHING`,
         )
         .bind(
           userId,
           conversationId,
           input.repeatOfUserMessageId ?? null,
+          input.scopeDocumentId ?? null,
           input.question,
           input.now,
           input.now,
@@ -701,6 +707,7 @@ async function createPendingTurnByClaim(
     conversationId?: string;
     requestId: string;
     question: string;
+    scopeDocumentId?: string;
     reuseUserMessageId?: string;
     repeatOfUserMessageId?: string;
     payloadDigest: string;

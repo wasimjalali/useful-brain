@@ -81,3 +81,9 @@ export type ScoredChunk = {
   mergedScore: number;
   rerankScore: number | null;
 };
+
+/** What a search is waiting on. A failed search is logged with it, so it never carries text from the search. */
+export type SearchStage = "embed" | "vectorize" | "keyword" | "d1_load" | "rerank";
+
+/** Told each time a search starts waiting on something else, and null once it has its result. */
+export type OnSearchStage = (stage: SearchStage | null) => void;
