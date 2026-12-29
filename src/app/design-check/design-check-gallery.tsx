@@ -104,7 +104,7 @@ const READER_DOC: ReaderDocumentView = {
     {
       heading: "Paid Leave Duration",
       text: "Every eligible parent receives 18 weeks of fully paid parental leave per child, at 100% of base salary.\n\nLeave starts on the date of birth or placement and can be taken in one block or in two parts within the first year.",
-      marks: [{ start: 31, end: 108, citation: 1 }],
+      marks: [{ start: 31, end: 103, citation: 1 }],
     },
     {
       heading: "Eligibility",
@@ -152,11 +152,11 @@ const SEARCH_DOCS: SearchDocumentRowView[] = [
     section: "Paid leave duration",
     snippet: {
       text: "Every eligible parent receives 18 weeks of fully paid leave.",
-      matches: [[59, 64]],
+      matches: [[54, 59]],
     },
     passage: {
       text: "Every eligible parent receives 18 weeks of fully paid leave.\n\n| Weeks | Pay |\n| --- | --- |\n| 1 to 18 | Full |\n| 19 to 26 | Unpaid leave |",
-      matches: [[59, 64], [136, 141]],
+      matches: [[54, 59], [131, 136]],
     },
   },
   { id: "d4", title: "Leave Overview", titleMatches: [[0, 5]], department: "HR", section: null, snippet: null, passage: null },
