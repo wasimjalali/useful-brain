@@ -556,6 +556,15 @@ describe("Workers AI citation repair", () => {
       await expect(passes[pass]("- **Impact:** Critical.", "[1]")).resolves.toBeNull();
     });
 
+    it.each([
+      ["its own label", `${LINE} [1]`],
+      ["a label no passage has", `${LINE} [99]`],
+      ["a blank line inside", LINE.replace("Critical. ", "Critical.\n\n")],
+    ])("is refused with %s", async (_name, quote) => {
+      await expect(passes.repair(quote, "[1]")).resolves.toBeNull();
+      await expect(passes.coverage(quote, "[1]")).resolves.toBeNull();
+    });
+
     it("counts a passage's first line only when nothing was cut above it", async () => {
       const first = "Impact: Low. Relay retries sync events.";
       await expect(passes.coverage(first, "[1]")).resolves.toBe(`${first} [1]`);

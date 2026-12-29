@@ -4,6 +4,7 @@ import {
   previousChunkPassages,
   quotesFactLine,
   textSupportedByPassages,
+  withoutMarkers,
   type CitedRetrievalResult,
 } from "../answer/contract";
 import { IN_FORCE_RULE } from "../answer/in-force";
@@ -311,8 +312,11 @@ function parseExactQuoteItems(
       passage &&
       !containsProhibitedHealthClaim(quote) &&
       (textSupportedByPassages(quote, [passage.text]) ||
-        // "Impact: Critical." is too short for that check, so it has to be a whole line of the passage it cites.
-        quotesFactLine(quote, [passage.text], previousChunkPassages([passage], evidence)))
+        // "Impact: Critical." is too short for that check, so it has to be a whole line of the passage it cites. That
+        // check reads past labels and line breaks, and the quote is shown as it is, so it may hold neither.
+        (withoutMarkers(quote) === quote &&
+          !quote.includes("\n") &&
+          quotesFactLine(quote, [passage.text], previousChunkPassages([passage], evidence))))
     ) {
       accepted.push({ quote, citation });
     }
