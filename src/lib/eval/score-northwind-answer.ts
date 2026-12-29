@@ -113,12 +113,18 @@ export function statesFact(text: string, spellings: string[]): boolean {
   return spellings.some((spelling) => spellingPattern(spelling).test(plain));
 }
 
-/** Text that ends in a denial of what comes next, such as "neither Denver nor" or "it isn't true that". */
-const DENIES_NEXT = /(?:\b(?:not|never|neither|nor|cannot)|n't)\b[^.,:;!?|]*$/;
+/**
+ * Text that ends in a denial of what comes next, such as "neither Denver nor" or "no rule says". "But", "so" and "and"
+ * don't end it: "the calendar doesn't say Denver is open but Dublin is closed" denies both halves.
+ */
+const DENIES_NEXT = /(?:\b(?:not|no|nothing|never|neither|nor|cannot|rather than|instead of)|n't)\b[^.,:;!?|]*$/;
 
-/** Whether the text makes a statement at least once without denying it. */
+/** Where a paragraph, list item or table row starts. A wrapped line isn't one. */
+const NEW_BLOCK = /\n(?=\s*(?:\n|[-*+\u2022]\s|\d+[.)]\s|\|))/g;
+
+/** Whether the text makes a statement at least once without denying it. A denial never reaches into the next block. */
 export function makesStatement(text: string, statement: string): boolean {
-  const plain = plainText(text);
+  const plain = plainText(text.replace(NEW_BLOCK, ";\n"));
   return [...plain.matchAll(spellingPattern(statement))].some((match) => !DENIES_NEXT.test(plain.slice(0, match.index)));
 }
 
@@ -155,7 +161,7 @@ export function scoreNorthwindAnswer(
       : needed.filter((accepted) => accepted.some((id) => retrieved.includes(id))).length / needed.length;
   const uncovered = needed.filter((accepted) => !accepted.some((id) => cited.includes(id)));
   const goldRetrievedUncited = abstention ? [] : uncovered.flat().filter((id) => retrieved.includes(id));
-  const answerText = answer.structuredAnswer.paragraphs.map((paragraph) => paragraph.text).join("\n");
+  const answerText = answer.structuredAnswer.paragraphs.map((paragraph) => paragraph.text).join("\n\n");
   const missingFacts = question.expectedFacts
     ?.filter((spellings) => !statesFact(answerText, spellings))
     .map((spellings) => spellings[0]);

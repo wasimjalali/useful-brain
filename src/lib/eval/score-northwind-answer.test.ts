@@ -299,6 +299,12 @@ describe("makesStatement", () => {
     ["Neither Denver nor Dublin is closed.", false],
     ["It isn\u2019t true that Dublin is closed.", false],
     ["Denver isn't closed. Dublin is closed.", true],
+    ["Denver isn't closed\n\nDublin is closed", true],
+    ["Denver isn't closed\n2. Dublin is closed", true],
+    ["| Denver isn't closed\n| Dublin is closed", true],
+    ["No rule says that\nDublin is closed.", false],
+    ["No, Dublin is closed.", true],
+    ["Denver instead of Dublin is closed.", false],
     ["Denver isn't closed, Dublin is closed.", true],
     ["It's not that Dublin is closed. On second thought, Dublin is closed.", true],
   ])("%s: %s", (text, expected) => {

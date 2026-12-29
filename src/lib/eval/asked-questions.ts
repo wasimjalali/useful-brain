@@ -46,7 +46,7 @@ const ASKED: AskedQuestion[] = questionsFile.questions
  * its settings, so runs scored by different keys are never compared. asked-questions.test.ts fails with the new value
  * when the locked set changes.
  */
-export const ANSWER_KEY = "04a5c471fcc9";
+export const ANSWER_KEY = "4b848cdb3d03";
 
 /** A run's settings with the answer key that scores it. */
 export function withAnswerKey(configVersion: string): string {

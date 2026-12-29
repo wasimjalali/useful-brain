@@ -99,10 +99,14 @@ describe("Brightwell question sets", () => {
 
   it.each([
     ["bw001", "Yes. Offline mode is on every plan: Hub Essentials, Hub Professional and Hub Enterprise."],
+    ["bw001", "Yes. Offline mode is on every plan (Hub Essentials, Hub Professional and Hub Enterprise)."],
+    ["bw001", "Yes. Offline mode is available on all three plans: Hub Essentials, Hub Professional and Hub Enterprise."],
     ["bw060", "The CFO approves it with 3 quotes. Legal doesn't have to review the contract."],
     ["bw063", "The CEO approves the discount and the CFO signs the contract."],
+    ["bw063", "The CEO approves the 30% discount and the CFO signs the contract."],
     ["bw080", "Marketing grows the most, ahead of Sales."],
     ["bw084", "Dublin is closed on Good Friday. Denver is open."],
+    ["bw084", "Denver is open.\n- Toronto isn't open\n- Dublin is closed on Good Friday"],
   ])("fails %s when the answer has the words of every fact but says the opposite: %s", (questionId, text) => {
     expect(statusOf(questionId, text)).toBe("fail");
   });
@@ -114,9 +118,14 @@ describe("Brightwell question sets", () => {
     ["bw060", "The CFO approves it with 3 quotes. It's not the case that Legal doesn't have to review the contract."],
     ["bw063", "The CFO, not the CEO, approves the discount. The CFO signs the contract only up to $2 million, so the CEO signs this one."],
     ["bw063", "Neither the VP Sales nor the CEO approves the discount: the CFO does. The CEO signs."],
+    ["bw063", "The CFO approves the discount, and the CEO signs. No rule says the CEO approves the discount."],
+    ["bw063", "The CFO rather than the CEO approves the discount. The CEO signs the contract."],
     ["bw080", "Engineering grows the most in dollars, ahead of Sales, but Sales grows the most in percentage terms, ahead of Engineering."],
     ["bw084", "Yes. Neither Denver nor Dublin is closed on Good Friday, only Toronto."],
     ["bw084", "Dublin is open on Good Friday. Dublin is closed on Easter Monday."],
+    ["bw084", "Yes, it is open. Nothing in the calendar says Dublin is closed on Good Friday."],
+    ["bw084", "Both are open. The calendar doesn't say Denver is open but Dublin is closed on Good Friday."],
+    ["bw001", "Offline mode is on every plan (except Hub Essentials), so on Hub Professional and Hub Enterprise."],
   ])("passes %s when the answer denies the wrong thing or says something close that's true: %s", (questionId, text) => {
     expect(statusOf(questionId, text)).toBe("pass");
   });

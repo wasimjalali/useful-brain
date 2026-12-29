@@ -10,7 +10,7 @@ The fact check looks for a fact's words, so an answer with the right words and t
 
 ## What changed
 
-The five questions have a new list, `wrong_statements`: what the documents contradict. An answer that says one fails, unless the same clause denies it first. `expected_facts` and the accepted documents are untouched, so nothing is loosened.
+The five questions have a new list, `wrong_statements`: what the documents contradict. An answer that says one fails, unless the same clause denies it first. A new paragraph, list item or table row starts a new clause. `expected_facts` and the accepted documents are untouched, so nothing is loosened.
 
 | Question | Wrong answer that now fails | What the document says |
 | --- | --- | --- |
@@ -26,7 +26,7 @@ The statements were written from the documents and the wrong answers in the issu
 - Engineering grows more than Sales in dollars ($4.45 million against $2.1 million), so "Engineering grows the most, ahead of Sales" only counts with "in percentage terms".
 - "Offline mode is on every plan" only counts when the sentence stops there or lists the plans, because "every plan except Hub Essentials" is right.
 
-Nine right answers that deny the wrong thing or say something close to it are tests, such as "Offline mode isn't on Essentials" and "Neither Denver nor Dublin is closed on Good Friday".
+Fourteen right answers that deny the wrong thing or say something close to it are tests, such as "Offline mode isn't on Essentials" and "Neither Denver nor Dublin is closed on Good Friday".
 
 ## Old runs, scored again
 
@@ -49,10 +49,11 @@ The four partial-answers runs keep their answers only in `trace.txt`; the other 
 
 - It's still a word check. The same mistake in other words, or on another question, can pass.
 - A right answer that repeats a listed statement about another case can fail: "Under $75,000, Legal doesn't have to review the contract. Here it does." No stored answer does this.
+- A denial covers the rest of its clause, so "Denver isn't closed but Dublin is closed on Good Friday" still passes. "But", "so" and "and" don't end the clause, because "The calendar doesn't say Denver is open but Dublin is closed on Good Friday" is right and would then fail. Failing a right answer is worse here than missing a wrong wording.
 
 ## What changed because of it
 
-The key's fingerprint is now `04a5c471fcc9` and the harness version 7. So a run on the Evals page isn't compared with one scored by the old key, and a stopped eval starts over instead of mixing the two.
+The key's fingerprint is now `4b848cdb3d03` and the harness version 7. So a run on the Evals page isn't compared with one scored by the old key, and a stopped eval starts over instead of mixing the two.
 
 ## Reproduce
 
