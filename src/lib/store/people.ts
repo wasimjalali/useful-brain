@@ -63,8 +63,9 @@ export async function listPeople(
                 COALESCE((SELECT json_group_array(department) FROM departments WHERE principal_id = p.id), '[]') AS departments,
                 MAX(
                   COALESCE((SELECT MAX(created_at) FROM auth_sessions WHERE user_id = p.id), 0),
-                  COALESCE((SELECT MAX(m.created_at) FROM messages m
-                            JOIN conversations c ON c.id = m.conversation_id
+                  -- CROSS JOIN fixes the join order: the person's chats first, never every user message once per person.
+                  COALESCE((SELECT MAX(m.created_at) FROM conversations c
+                            CROSS JOIN messages m ON m.conversation_id = c.id
                             WHERE c.owner_principal_id = p.id AND m.role = 'user'), 0)
                 ) AS last_active,
                 u.disabled_at AS disabled_at

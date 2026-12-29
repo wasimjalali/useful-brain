@@ -1,5 +1,5 @@
-/** Letters that carry a stroke instead of an accent, so NFD leaves them whole. */
-const STROKED: Record<string, string> = { ø: "o", ł: "l", đ: "d" };
+/** Letters NFD leaves whole (stroked, dotless) and the Greek final sigma, as the plain letter typed for them. */
+const PLAIN: Record<string, string> = { ø: "o", ł: "l", đ: "d", ı: "i", ς: "σ" };
 
 /**
  * Text as a name search compares it: no case and no accents, whether they're stored composed or decomposed. Only the
@@ -10,5 +10,5 @@ export function foldForSearch(text: string): string {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
-    .replace(/[øłđ]/g, (letter) => STROKED[letter]!);
+    .replace(/[øłđıς]/g, (letter) => PLAIN[letter]!);
 }

@@ -45,6 +45,7 @@ describe("people mappers", () => {
     ]);
     expect(filterInvites(rows, "HIRE")).toHaveLength(1);
     expect(filterInvites(rows, "jordan")).toHaveLength(0);
+    expect(filterInvites(rows, "híre")).toHaveLength(1);
   });
 
   it("puts the invite that runs out first on top and marks it within two days of the end", () => {
@@ -89,11 +90,18 @@ describe("people mappers", () => {
 
   it("matches the loaded rows without case or accents", () => {
     const rows = mapPeople(
-      [wire({ id: "1", name: "Élodie Martin", email: "e@x.example" }), wire({ id: "2", name: "Søren Łukasz", email: "s@x.example" })],
+      [
+        wire({ id: "1", name: "Élodie Martin", email: "e@x.example" }),
+        wire({ id: "2", name: "Søren Łukasz", email: "s@x.example" }),
+        wire({ id: "3", name: "Yıldız", email: "y@x.example" }),
+        wire({ id: "4", name: "ΠΕΤΡΟΣΙΑΝ", email: "g@x.example" }),
+      ],
       NOW,
     );
     expect(filterPeople(rows, "elodie").map((r) => r.id)).toEqual(["1"]);
     expect(filterPeople(rows, "soren luk").map((r) => r.id)).toEqual(["2"]);
+    expect(filterPeople(rows, "yildiz").map((r) => r.id)).toEqual(["3"]);
+    expect(filterPeople(rows, "ΠΕΤΡΟΣ").map((r) => r.id)).toEqual(["4"]);
   });
 
   it("builds an absolute link and expiry label", () => {

@@ -65,9 +65,9 @@ export function mapInvites(invites: OpenInviteView[], now = Date.now()): Invited
 }
 
 export function filterInvites(invites: InvitedRowView[], query: string): InvitedRowView[] {
-  const needle = query.trim().toLowerCase();
+  const needle = foldForSearch(query.trim());
   return needle
-    ? invites.filter((invite) => [invite.email, invite.department].some((text) => text.toLowerCase().includes(needle)))
+    ? invites.filter((invite) => [invite.email, invite.department].some((text) => foldForSearch(text).includes(needle)))
     : invites;
 }
 
