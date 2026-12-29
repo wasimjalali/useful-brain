@@ -392,9 +392,9 @@ export function useChatTurn({
       const chat = options.chat ?? conversationId;
       const requestId = createId();
       const scope = options.scopeDocumentId ?? (chat === null ? (scopeDocumentId ?? undefined) : undefined);
-      // Among the turns as they are by then: a vote made meanwhile stays.
+      // Among the turns as they are by then: a vote made meanwhile stays, and a card a reread dropped has no place left.
       const place = (turn: ChatTurnState) => (current: ChatTurnState[]) =>
-        options.replaceTurnId
+        current.some((prior) => prior.id === options.replaceTurnId)
           ? current.map((prior) =>
               prior.id === options.replaceTurnId ? retried(prior, turn, options.retryOfMessageId) : prior,
             )

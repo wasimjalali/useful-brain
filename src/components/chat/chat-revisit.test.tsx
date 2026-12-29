@@ -15,6 +15,7 @@ import { admin, clearViewport, pickInChatMenu } from "@/components/shell/test-su
 import type { ConversationView, RunningTurnView } from "@/lib/contracts/chat";
 import type { DocumentResponse } from "@/lib/contracts/library";
 import { actionFailure, actionSuccess, AppError, CHAT_UNAVAILABLE_MESSAGE, type ActionResult } from "@/lib/rag/app-errors";
+import type { GroundedAnswerResponse } from "@/lib/rag/grounded-answer";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
 import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
@@ -444,6 +445,45 @@ describe("revisiting a chat", () => {
     expect(askAction).toHaveBeenCalledTimes(2);
     expect(askAction.mock.calls[1]![0]).toMatchObject({ question: "never stored" });
     expect(askAction.mock.calls[1]![0]).not.toHaveProperty("retryOfMessageId");
+  });
+
+  it.each(["while Retry still checks", "with the answer, before its reply"])("a retried question's answer shows once when the reread lands %s", async (when) => {
+    const early = when === "while Retry still checks";
+    const lookup = Promise.withResolvers<Response>();
+    const reply = Promise.withResolvers<Awaited<ReturnType<AskAction>>>();
+    const read = Promise.withResolvers<ActionResult<ConversationView>>();
+    const others = globalThis.fetch;
+    vi.stubGlobal("fetch", (url: string) => (/^\/api\/turns\/[^/]+$/.test(url) ? lookup.promise : others(url)));
+    const askAction = vi
+      .fn<AskAction>(() => reply.promise)
+      .mockResolvedValueOnce(actionFailure(new AppError("INTERNAL_ERROR", "x", true)));
+    renderApp({ askAction });
+    fireEvent.change(screen.getByLabelText("Question"), { target: { value: "never received" } });
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Send" })));
+    await open("Library");
+    reread.c1 = () => read.promise;
+    await open(/^Chat one/);
+    await act(async () => void fireEvent.click(screen.getAllByRole("button", { name: "Retry" }).at(-1)!));
+
+    if (early) await act(async () => read.resolve(actionSuccess(brain.c1)));
+    await act(async () => lookup.resolve(new Response("not found", { status: 404 })));
+    expect(askAction).toHaveBeenCalledTimes(2);
+    const { requestId } = askAction.mock.calls[1][0];
+    const answer: GroundedAnswerResponse = {
+      question: "never received",
+      answer: "Leave lasts sixteen weeks. [1]",
+      answerModel: "model",
+      structuredAnswer: { answerType: "grounded", paragraphs: [{ text: "Leave lasts sixteen weeks.", citations: ["[1]"] }] },
+      retrieval: { embeddingModel: "embed", embeddingDimensions: 1024, results: [] },
+      conversationId: "c1",
+      assistantMessageId: "m2",
+    };
+    brain.c1 = view("c1", [turn("m1", "first question"), { ...turn("m2", "never received"), requestId, answer, error: null }]);
+    if (!early) await act(async () => read.resolve(actionSuccess(brain.c1)));
+    await act(async () => reply.resolve(actionSuccess(answer)));
+    expect(await screen.findAllByText(/Leave lasts sixteen weeks/)).toHaveLength(1);
+    expect(screen.getAllByText("never received")).toHaveLength(1);
+    expect(recallChat("c1")?.turns.map((shown) => shown.question)).toEqual(["first question", "never received"]);
   });
 
   it("Retry on a question another chat holds lists and opens that chat, and the open one stays as it was", async () => {
