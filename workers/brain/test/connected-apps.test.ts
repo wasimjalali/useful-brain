@@ -582,16 +582,27 @@ describe("the token endpoint", () => {
       const [connection, grant] = issued.split(":");
       expect(await stored()).toContain(`grant:${connection}:${grant}`);
     }
+    const [connection, grant] = code.split(":");
+    expect(await env.OAUTH_KV.get(`grant:${connection}:${grant}`, "json")).toMatchObject({
+      clientId: app.client!.client_id,
+      authCodeId: await sha256Hex(code),
+      refreshTokenId: await sha256Hex(app.saved!.refresh_token!),
+    });
+    expect(await stored()).toContain(`token:${connection}:${grant}:${await sha256Hex(app.saved!.access_token)}`);
+    const first = app.saved!.refresh_token!;
+    expect((await refresh(app)).status).toBe(200);
+    expect(await env.OAUTH_KV.get(`grant:${connection}:${grant}`, "json")).toMatchObject({ previousRefreshTokenId: await sha256Hex(first) });
   });
 
   it.each([
     ["a code", { grant_type: "authorization_code", code: unknown }],
     ["a refresh token", { grant_type: "refresh_token", refresh_token: unknown }],
-    ["a token given back", { token: unknown }],
     ["a code beside another grant type", { grant_type: "refresh_token", code: unknown }],
     ["another shape", { grant_type: "refresh_token", refresh_token: "a:b:c" }],
     ["a very long token", { grant_type: "refresh_token", refresh_token: `${"a".repeat(300)}${unknown}` }],
     ["another grant type", { grant_type: "client_credentials" }],
+    ["an empty grant type beside a token", { grant_type: "", token: unknown }],
+    ["an empty token", { token: "" }],
     ["nothing", {}],
   ])("answers invalid_grant for %s with no stored grant, before it resolves the app", async (_name, fields) => {
     const fetched = vi.spyOn(globalThis, "fetch");
@@ -624,6 +635,80 @@ describe("the token endpoint", () => {
     expect((await form({ token: refresh_token!, client_id: app.client!.client_id })).status).toBe(200);
     expect((await refresh(app)).status).toBe(400);
     expect((await callMcp(access_token)).status).toBe(401);
+  });
+
+  it("answers 200 for a token that's already gone, whatever its shape", async () => {
+    const { app } = await connect("member-maya");
+    const { access_token, refresh_token } = app.saved!;
+    const client_id = app.client!.client_id;
+    for (const token of [refresh_token!, refresh_token!, access_token, unknown, "a:b:c"]) {
+      const response = await form({ token, client_id });
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe("");
+    }
+  });
+
+  it("takes an access token back on its own and leaves the connection", async () => {
+    const { app } = await connect("member-maya");
+    const { access_token } = app.saved!;
+    expect((await form({ token: access_token, client_id: app.client!.client_id })).status).toBe(200);
+    expect((await callMcp(access_token)).status).toBe(401);
+    expect((await refresh(app)).status).toBe(200);
+  });
+
+  it("checks the form, the token and the app before it resolves the app", async () => {
+    const { app } = await connect("member-maya");
+    const { access_token, refresh_token } = app.saved!;
+    const client_id = app.client!.client_id;
+    const other = `${refresh_token!.slice(0, -32)}${"s".repeat(32)}`;
+    const fields = { grant_type: "refresh_token", refresh_token: refresh_token! };
+    const claims = (iss: string) => ({
+      client_assertion: `${btoa("{}")}.${btoa(JSON.stringify({ iss, sub: iss }))}.x`,
+      client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+    });
+    const multipart = new FormData();
+    for (const [name, value] of Object.entries({ ...fields, client_id })) multipart.set(name, value);
+    const fetched = vi.spyOn(globalThis, "fetch");
+    const before = await stored();
+
+    for (const response of [
+      await send("/oauth/token", { method: "POST", body: multipart }),
+      await form({ ...fields, client_id: APP }),
+      await form({ ...fields, ...claims(APP) }),
+      await form(fields, { authorization: `Basic ${btoa(`${encodeURIComponent(APP)}:x`)}` }),
+      await form(fields),
+      await form({ token: refresh_token!, client_id: APP }),
+      await form({ token: access_token, client_id: APP }),
+      await form({ ...fields, refresh_token: other, client_id: APP }),
+      await form({ grant_type: "authorization_code", code: other, client_id: APP }),
+    ]) {
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ error: "invalid_grant" });
+    }
+    expect((await form({ token: other, client_id: APP })).status).toBe(200);
+    expect(fetched).not.toHaveBeenCalled();
+    expect(await stored()).toEqual(before);
+
+    // The same app named by its signed request reaches the library, which refuses it: this app registered no keys.
+    const signed = await form({ ...fields, ...claims(client_id) });
+    expect(signed.status).toBe(401);
+    expect(await signed.json()).toMatchObject({ error: "invalid_client" });
+    expect((await form({ ...fields, client_id })).status).toBe(200);
+  });
+
+  it("knows an app by the name and secret in its Authorization header", async () => {
+    const app = new AppSignIn(HOSTED, "Claude");
+    const registered = await send("/oauth/register", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...app.clientMetadata, token_endpoint_auth_method: "client_secret_basic" }),
+    });
+    app.client = (await registered.json()) as OAuthClientInformationMixed;
+    const code = (await approve(await askToConnect(app), "member-maya")).searchParams.get("code")!;
+    await transport(app).finishAuth(code);
+    const authorization = `Basic ${btoa(`${app.client.client_id}:${app.client.client_secret}`)}`;
+    const fields = { grant_type: "refresh_token", refresh_token: app.saved!.refresh_token! };
+    expect((await form(fields, { authorization })).status).toBe(200);
   });
 
   it("writes the library's own warnings as a code", async () => {
