@@ -55,7 +55,7 @@ import { CHAT_MODEL_ID, type ReasoningEffort } from "../models/selection";
 import type { EarlyParagraphsMode } from "../agent/early-paragraphs";
 import type { FirstSearchMode } from "../agent/first-search";
 import type { ChatBackendConfig } from "../models/chat-backend";
-import { TokenMeter } from "../models/token-usage";
+import { TokenMeter, watchedRunner } from "../models/token-usage";
 import { VERTEX_GATEWAY_READING } from "../models/vertex-gateway-chat-model";
 import type { GroundedAnswerResponse } from "../rag/grounded-answer";
 import { CloudflareKnowledgePipeline, type CorpusSql, type VectorizeIndex } from "../retrieve/cloudflare-pipeline";
@@ -95,6 +95,8 @@ export type ExecuteTurnInput = {
   corpus?: CorpusSql;
   vectorize?: VectorizeIndex;
   ai?: WorkersAiRunner;
+  /** A meter the caller reads after the turn, answered or thrown: an eval asks a turn again on the service's failures. */
+  meter?: TokenMeter;
   lockFor(conversationId: string): ConversationLockStub;
   /**
    * The live-steps channel of this turn, named by its request id (the Brain
@@ -217,7 +219,8 @@ async function executeTurnFull(
       ? (documentIds) => loadCatalogTitles(corpusForTitles, generationIdValue, documentIds)
       : undefined,
   );
-  const basePipeline = knowledgePipelineFor(input, generationIdValue, ai);
+  // Only a caller that asked for the count has the search's embedding and rerank calls watched.
+  const basePipeline = knowledgePipelineFor(input, generationIdValue, ai && input.meter ? watchedRunner(ai, input.meter) : ai);
   const searches: SearchRecord[] = [];
   // Searches of one model message run at the same time; they are recorded in
   // the message's call order, so the trace, the passage count and the live
@@ -245,7 +248,7 @@ async function executeTurnFull(
     },
   };
   // Every chat call of the turn reports its tokens here; stored with the answer.
-  const tokenMeter = new TokenMeter();
+  const tokenMeter = input.meter ?? new TokenMeter();
   const baseRuntime =
     input.runtime ??
     liveRuntime(ai, input, tokenMeter, input.operations, input.earlyParagraphs === "on");

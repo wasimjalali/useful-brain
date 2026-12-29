@@ -5,14 +5,17 @@ import {
   WorkerNotFoundError,
   WorkerValidationError,
 } from "../../../../src/lib/cf/worker-errors";
-import { askableQuestions, startEvalRun, type EvalRunQueue } from "../../../../src/lib/brain/eval-run";
+import { startEvalRun, type EvalRunQueue } from "../../../../src/lib/brain/eval-run";
+import { EXPECTED_DOCUMENT_IDS, questionsFor } from "../../../../src/lib/eval/asked-questions";
 import { FULL_CHECK } from "../../../../src/lib/eval/full-check";
 import { withApprovalStatus } from "../../../../src/lib/brain/turn-trace";
 import {
   caseDocumentIds,
   caseOutcomes,
+  evalRunView,
   listEvalRuns,
   loadEvalRunDetail,
+  scoredCases,
 } from "../../../../src/lib/store/eval-runs";
 import type { DirectoryRecord } from "../../../../src/lib/auth/principal";
 import {
@@ -289,6 +292,13 @@ export async function handleAdminMetricsRoute(input: {
       durationMs: Date.now() - started,
     });
 
+  /** Of these documents, the ones this admin can read. No corpus: none. */
+  const titlesOf = async (documentIds: readonly string[]): Promise<Map<string, string>> => {
+    if (!corpus) return new Map();
+    const reader = { userId: principal.id, roles: principal.roles, departments: principal.departments };
+    return (await readableTitles(corpus, reader, documentIds)).titles;
+  };
+
   if (startRun) {
     if (!env.APPROVAL_RESUME_QUEUE || !corpus) {
       throw new Error("eval runs need the Brain queue and corpus bindings");
@@ -310,16 +320,17 @@ export async function handleAdminMetricsRoute(input: {
       throw new Error("a started eval run is missing");
     }
     done("admin-eval-run-start");
-    return json({ run: detail.run }, requestId, 202);
+    // Nothing is answered yet, so no read rights are needed to show it.
+    return json({ run: evalRunView(detail.run, new Map()) }, requestId, 202);
   }
 
   if (path === "/admin/evals/runs") {
-    const [runs, asked] = await Promise.all([
-      listEvalRuns(operations),
-      corpus ? askableQuestions(corpus, principal) : { questions: [] },
-    ]);
+    const [runs, titles] = await Promise.all([listEvalRuns(operations), titlesOf(EXPECTED_DOCUMENT_IDS)]);
     done("admin-eval-runs");
-    return json({ runs, askable: asked.questions.length }, requestId);
+    return json(
+      { runs: runs.map((run) => evalRunView(run, titles)), askable: questionsFor(titles).length },
+      requestId,
+    );
   }
 
   if (runMatch) {
@@ -336,21 +347,17 @@ export async function handleAdminMetricsRoute(input: {
     if (!detail) {
       throw new WorkerNotFoundError();
     }
-    // Built with this admin's own read rights: the run may have answered as another admin. No corpus: nothing is readable.
-    const { titles } = corpus
-      ? await readableTitles(
-          corpus,
-          { userId: principal.id, roles: principal.roles, departments: principal.departments },
-          caseDocumentIds(detail.cases),
-        )
-      : { titles: new Map<string, string>() };
+    // Built with this admin's own read rights: the run may have answered as another admin.
+    const { cases } = detail.run;
+    const titles = await titlesOf(caseDocumentIds(cases));
+    const run = evalRunView(detail.run, titles);
     const body: EvalRunDetailResponse = {
-      run: detail.run,
+      run,
       previous: detail.previous ? { id: detail.previous.id, startedAt: detail.previous.startedAt } : null,
-      ...caseOutcomes(detail.cases, detail.previous?.cases ?? [], titles),
+      ...caseOutcomes(cases, detail.previous?.cases ?? [], titles),
       fullCheckPassed:
-        detail.run.status === "completed"
-          ? detail.cases.filter((item) => !FULL_CHECK.failedIds.includes(item.id)).length
+        run.status === "completed"
+          ? scoredCases(cases, titles).filter((item) => !FULL_CHECK.failedIds.includes(item.id)).length
           : null,
     };
     done("admin-eval-run");

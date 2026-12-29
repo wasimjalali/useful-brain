@@ -212,7 +212,8 @@ export function mapEvalsSummary(runs: EvalRunListItem[]): EvalsSummaryView {
     latest: latest
       ? {
           passed: latest.passed,
-          total: latest.total,
+          total: latest.scored,
+          unchecked: latest.unchecked,
           expectedCited: latest.expectedCited,
           expectedSources: latest.expectedSources,
           finishedAt: latest.finishedAt ?? latest.startedAt,

@@ -24,7 +24,9 @@ function run(day: number, passed: number, over: Partial<EvalRunListItem> = {}): 
     startedBy: "Jordan Ellis",
     total: 99,
     done: 99,
+    scored: over.done ?? 99,
     passed,
+    unchecked: 0,
     expectedSources: 88,
     expectedCited: passed - 11,
     medianLatencyMs: 3200 - day * 40,
@@ -37,7 +39,7 @@ function run(day: number, passed: number, over: Partial<EvalRunListItem> = {}): 
   };
 }
 
-const LATEST = run(21, 95, { corpusGenerationId: "g-e4892416-1111-4222-8333-444455556666", previousId: "eval-sample-19" });
+const LATEST = run(21, 88, { scored: 92, unchecked: 1, corpusGenerationId: "g-e4892416-1111-4222-8333-444455556666", previousId: "eval-sample-19" });
 const RUNS: EvalRunListItem[] = [
   LATEST,
   run(19, 96, { previousId: "eval-sample-14" }),
@@ -94,6 +96,11 @@ const CASES: EvalCaseOutcome[] = [
     category: "table",
     expected: ["Price List 2027"],
   }),
+  passed("bw090", {
+    question: "How many days of notice does a scheduled maintenance window need?",
+    status: "unchecked",
+    expected: ["Scheduled Maintenance Policy"],
+  }),
   passed("bw109", {
     question: "What's the company match on our 401(k)?",
     category: "unanswerable",
@@ -110,8 +117,8 @@ const DETAIL = mapRunDetail(
     previous: { id: RUNS[1].id, startedAt: RUNS[1].startedAt },
     newlyFailing: ["bw081", "bw060"],
     newlyPassing: ["bw071"],
-    hidden: { total: 6, passed: 5, newlyFailing: 0, newlyPassing: 0 },
-    fullCheckPassed: 94,
+    hidden: 6,
+    fullCheckPassed: 87,
   },
   RUNS,
 );
