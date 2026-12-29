@@ -24,6 +24,7 @@ function run(id: string, passed: number, status: EvalRunListItem["status"] = "co
     total: 12,
     done: 12,
     passed,
+    unchecked: 0,
     expectedSources: 0,
     expectedCited: 0,
     medianLatencyMs: null,
@@ -50,7 +51,7 @@ function detail(of: EvalRunListItem): EvalRunDetailResponse {
     previous: null,
     newlyFailing: [],
     newlyPassing: [],
-    hidden: { total: 0, passed: 0, newlyFailing: 0, newlyPassing: 0 },
+    hidden: { total: 0, passed: 0, unchecked: 0, newlyFailing: 0, newlyPassing: 0 },
     fullCheckPassed: of.status === "completed" ? of.total : null,
   };
 }

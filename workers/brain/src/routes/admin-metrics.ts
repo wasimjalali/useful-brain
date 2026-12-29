@@ -350,7 +350,7 @@ export async function handleAdminMetricsRoute(input: {
       ...caseOutcomes(detail.cases, detail.previous?.cases ?? [], titles),
       fullCheckPassed:
         detail.run.status === "completed"
-          ? detail.cases.filter((item) => !FULL_CHECK.failedIds.includes(item.id)).length
+          ? detail.cases.filter((item) => item.status !== "unchecked" && !FULL_CHECK.failedIds.includes(item.id)).length
           : null,
     };
     done("admin-eval-run");

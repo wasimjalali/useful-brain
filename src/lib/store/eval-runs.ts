@@ -2,6 +2,7 @@ import {
   EVAL_RUNS_PER_DAY,
   LATEST_EVAL_RUN,
   type EvalAnswerType,
+  type EvalCaseStatus,
   type EvalRunDetailResponse,
   type EvalRunListItem,
   type EvalRunStatus,
@@ -32,10 +33,12 @@ const CURRENT_SET = `r.total > ${OLD_SET_SIZE}`;
 export type StoredEvalCase = {
   id: string;
   category: AskedCategory;
-  status: "pass" | "fail";
+  status: EvalCaseStatus;
   answerType: EvalAnswerType;
   citedDocumentIds: string[];
   latencyMs: number;
+  /** How many times it was asked, when more than once. */
+  tries?: number;
 };
 
 type EvalRunRow = {
@@ -102,7 +105,7 @@ export function caseOutcomes(
   const { newlyFailing, newlyPassing } = diffRuns(previous, cases);
   const shownFailing = newlyFailing.filter(isVisible);
   const shownPassing = newlyPassing.filter(isVisible);
-  const passed = (items: StoredEvalCase[]) => items.filter((item) => item.status === "pass").length;
+  const count = (items: StoredEvalCase[], status: EvalCaseStatus) => items.filter((item) => item.status === status).length;
   return {
     cases: visible.map((item) => {
       const question = askedQuestion(item.id);
@@ -123,7 +126,8 @@ export function caseOutcomes(
     newlyPassing: shownPassing,
     hidden: {
       total: cases.length - visible.length,
-      passed: passed(cases) - passed(visible),
+      passed: count(cases, "pass") - count(visible, "pass"),
+      unchecked: count(cases, "unchecked") - count(visible, "unchecked"),
       newlyFailing: newlyFailing.length - shownFailing.length,
       newlyPassing: newlyPassing.length - shownPassing.length,
     },
@@ -144,7 +148,8 @@ function comparable(run: RunQuestions, earlier: RunQuestions): boolean {
 
 /** Pure: the list row for a stored run. */
 function summarizeRun(row: EvalRunRow, cases: StoredEvalCase[], previousId: string | null): EvalRunListItem {
-  const covered = cases.filter((item) => item.category !== "unanswerable");
+  const scored = cases.filter((item) => item.status !== "unchecked");
+  const covered = scored.filter((item) => item.category !== "unanswerable");
   return {
     id: row.id,
     status: row.status,
@@ -154,9 +159,10 @@ function summarizeRun(row: EvalRunRow, cases: StoredEvalCase[], previousId: stri
     total: row.total,
     done: cases.length,
     passed: cases.filter((item) => item.status === "pass").length,
+    unchecked: cases.length - scored.length,
     expectedSources: covered.length,
     expectedCited: covered.filter((item) => citedExpected(askedQuestion(item.id), item.citedDocumentIds)).length,
-    medianLatencyMs: median(cases.map((item) => item.latencyMs)),
+    medianLatencyMs: median(scored.map((item) => item.latencyMs)),
     // The row names the model from the start; until a question got an answer, none has answered.
     answerModel: cases.some((item) => item.answerType !== "error") ? row.answer_model : null,
     corpusGenerationId: row.corpus_generation_id,

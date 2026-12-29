@@ -1,5 +1,5 @@
 import { activityHref } from "@/app/(app)/admin/activity/mappers";
-import { passedDiff } from "@/app/(app)/admin/evals/mappers";
+import { passedDiff, scoredCount } from "@/app/(app)/admin/evals/mappers";
 import { MONTHS, timeAgo } from "@/lib/format";
 import { shortGenerationId } from "@/lib/labels";
 import type {
@@ -212,7 +212,7 @@ export function mapEvalsSummary(runs: EvalRunListItem[]): EvalsSummaryView {
     latest: latest
       ? {
           passed: latest.passed,
-          total: latest.total,
+          total: scoredCount(latest),
           expectedCited: latest.expectedCited,
           expectedSources: latest.expectedSources,
           finishedAt: latest.finishedAt ?? latest.startedAt,

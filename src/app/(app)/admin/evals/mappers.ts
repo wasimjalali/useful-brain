@@ -47,10 +47,12 @@ export type EvalRunRowView = {
   statusLabel: string;
   done: number;
   total: number;
-  /** "8/10", or "-" before any case finished. */
+  /** "8/10" of the scored questions, or "-" before any was scored. */
   passed: string;
   /** Share of the finished cases that passed, 0 to 100. */
   percent: number;
+  /** "1 unchecked" when a failed model call left questions unscored; null otherwise. */
+  unchecked: string | null;
   /** Passed questions against the completed run before it that asked the same ones; null when there's none. */
   change: { text: string; worse: boolean } | null;
   expectedCited: string;
@@ -69,8 +71,14 @@ const MINUS = "\u2212";
 /** Questions passed against the run Brain compares it with; null when there's none, or the list no longer holds it. */
 export function passedDiff(run: EvalRunListItem, runs: EvalRunListItem[]): number | null {
   const before = runs.find((item) => item.id === run.previousId);
-  return before ? run.passed - before.passed : null;
+  // A question left unchecked would read as one lost or gained, so those totals aren't compared.
+  return before && !run.unchecked && !before.unchecked ? run.passed - before.passed : null;
 }
+
+/** The questions that got a score: everything answered but what a failed model call left unchecked. */
+export const scoredCount = (run: EvalRunListItem) => run.done - run.unchecked;
+
+const uncheckedText = (count: number) => `${count} couldn't be checked`;
 
 function passedChange(run: EvalRunListItem, runs: EvalRunListItem[]): EvalRunRowView["change"] {
   const diff = passedDiff(run, runs);
@@ -87,8 +95,9 @@ export function mapRunRows(runs: EvalRunListItem[]): EvalRunRowView[] {
     statusLabel: run.status === "completed" ? STATUS_LABEL.completed : `${STATUS_LABEL[run.status]}, ${run.done} of ${run.total}`,
     done: run.done,
     total: run.total,
-    passed: fraction(run.passed, run.done),
-    percent: percentOf(run.passed, run.done),
+    passed: fraction(run.passed, scoredCount(run)),
+    percent: percentOf(run.passed, scoredCount(run)),
+    unchecked: run.unchecked ? `${run.unchecked} unchecked` : null,
     change: passedChange(run, runs),
     expectedCited: fraction(run.expectedCited, run.expectedSources),
     latency: seconds(run.medianLatencyMs),
@@ -124,8 +133,8 @@ export function mapRunHistory(runs: EvalRunListItem[], openId: string): EvalHist
   return completed.map((run) => ({
     id: run.id,
     startedAt: run.startedAt,
-    percent: percentOf(run.passed, run.total),
-    value: `${run.passed} of ${run.total} passed`,
+    percent: percentOf(run.passed, scoredCount(run)),
+    value: `${run.passed} of ${scoredCount(run)} passed${run.unchecked ? `, ${uncheckedText(run.unchecked)}` : ""}`,
   }));
 }
 
@@ -170,6 +179,8 @@ export type EvalRunDetailView = {
   /** Failures, what newly fails first. */
   failed: EvalCaseView[];
   newlyPassing: EvalCaseView[];
+  /** Left unscored by a failed model call. */
+  unchecked: EvalCaseView[];
   /** Everything else that passed. */
   passed: EvalCaseView[];
   /** The questions this admin can't be shown, in one line; null when there are none. */
@@ -190,23 +201,28 @@ function listed(items: string[]): string {
 }
 
 function headline(run: EvalRunListItem): string {
+  const scored = scoredCount(run);
+  const unchecked = run.unchecked ? `, ${uncheckedText(run.unchecked)}` : "";
   if (run.status === "completed") {
-    return run.passed === run.total ? `All ${run.total} passed` : `${run.passed} of ${run.total} passed`;
+    if (scored === 0) return `None of the ${run.total} could be checked`;
+    return `${run.passed === run.total ? `All ${run.total} passed` : `${run.passed} of ${scored} passed`}${unchecked}`;
   }
-  const score = `${run.passed} of ${run.done} passed`;
-  if (run.status === "running") return run.done === 0 ? "No answers yet" : `${score} so far`;
-  return run.done === 0 ? "Stopped before the first answer" : `${score} before it stopped`;
+  if (run.done === 0) return run.status === "running" ? "No answers yet" : "Stopped before the first answer";
+  const score = `${run.passed} of ${scored} passed${unchecked}`;
+  return run.status === "running" ? `${score} so far` : `${score} before it stopped`;
 }
 
-function mapChange(response: EvalRunDetailResponse): EvalRunDetailView["change"] {
+function mapChange(response: EvalRunDetailResponse, before: EvalRunListItem | undefined): EvalRunDetailView["change"] {
   const { run, previous, hidden } = response;
   // A partial run has answers missing, so it can't be called the same or better.
   if (!previous || run.status !== "completed") return null;
   const failing = response.newlyFailing.length + hidden.newlyFailing;
   const passing = response.newlyPassing.length + hidden.newlyPassing;
   const flips = [...(failing ? [`${failing} newly failing`] : []), ...(passing ? [`${passing} newly passing`] : [])];
+  const partly = run.unchecked > 0 || (before?.unchecked ?? 0) > 0;
+  const same = partly ? "No change in the questions both runs checked, compared with the run of" : "Same results as the run of";
   return {
-    text: flips.length ? `${listed(flips)} since the run of` : "Same results as the run of",
+    text: flips.length ? `${listed(flips)} since the run of` : same,
     tone: failing ? "danger" : passing ? "success" : "muted",
     previousAt: previous.startedAt,
   };
@@ -234,9 +250,10 @@ function figure(value: string, before: string | null): EvalFigureView {
 
 const HIDDEN_CITED = "Some documents it cited are hidden: they aren't in the library or you can't read them.";
 
-function hiddenLine({ total, passed }: EvalHiddenCases): string | null {
+function hiddenLine({ total, passed, unchecked }: EvalHiddenCases): string | null {
   if (total === 0) return null;
-  return `${total} ${total === 1 ? "question" : "questions"} about ${unavailableTo("you")}, ${passed} passed`;
+  const rest = unchecked ? `, ${uncheckedText(unchecked)}` : "";
+  return `${total} ${total === 1 ? "question" : "questions"} about ${unavailableTo("you")}, ${passed} passed${rest}`;
 }
 
 /** Why a question failed, from what Brain stored about it. */
@@ -258,9 +275,12 @@ function failureReason(c: EvalCaseOutcome): string {
 
 function mapCase(c: EvalCaseOutcome, flipped: boolean): EvalCaseView {
   const passed = c.status === "pass";
-  const parts: string[] = [EVAL_CATEGORY_LABEL[c.category], ANSWER_TYPE[c.answerType]];
+  const unchecked = c.status === "unchecked";
+  // An unchecked turn's answer isn't judged, so how it answered isn't shown.
+  const parts: string[] = [EVAL_CATEGORY_LABEL[c.category], ...(unchecked ? [] : [ANSWER_TYPE[c.answerType]])];
   if (passed && c.cited.length) parts.push(`cited ${listed(c.cited)}`);
-  const reasons = [...(passed ? [] : [failureReason(c)]), ...(c.citedHidden ? [HIDDEN_CITED] : [])];
+  const why = unchecked ? "A model call failed, so this answer wasn't scored." : passed ? null : failureReason(c);
+  const reasons = [...(why ? [why] : []), ...(c.citedHidden ? [HIDDEN_CITED] : [])];
   return {
     id: c.id,
     question: c.question,
@@ -294,11 +314,11 @@ export function mapRunDetail(response: EvalRunDetailResponse, runs: EvalRunListI
     startedBy: run.startedBy,
     headline: headline(run),
     scope: `${run.total} of the ${FULL_CHECK.questions} test questions, asked with ${run.startedBy}'s access. ${leftOutText(run.total, run.startedBy)}`,
-    change: mapChange(response),
+    change: mapChange(response, before),
     differences: mapDifferences(run, compared),
     expectedCited: figure(cited(run), compared ? cited(compared) : null),
     latency: figure(seconds(run.medianLatencyMs), compared ? seconds(compared.medianLatencyMs) : null),
-    fullCheck: response.fullCheckPassed === null ? null : `${response.fullCheckPassed} of ${run.total}`,
+    fullCheck: response.fullCheckPassed === null ? null : `${response.fullCheckPassed} of ${scoredCount(run)}`,
     model: run.answerModel ? modelDisplayName(run.answerModel) : "-",
     modelId: run.answerModel,
     generation: run.corpusGenerationId ? shortGenerationId(run.corpusGenerationId) : "-",
@@ -306,6 +326,7 @@ export function mapRunDetail(response: EvalRunDetailResponse, runs: EvalRunListI
     versions: [run.promptVersion, run.retrievalConfigVersion].filter(Boolean).join(" · ") || null,
     failed: [...cases("fail", true), ...cases("fail", false)],
     newlyPassing: cases("pass", true),
+    unchecked: cases("unchecked", false),
     passed: cases("pass", false),
     hidden: hiddenLine(response.hidden),
     pendingNote: pendingNote(run.status, run.total - run.done),

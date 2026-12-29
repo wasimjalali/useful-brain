@@ -104,6 +104,7 @@ function run(id: string, passed: number, finishedAt: number): EvalRunListItem {
     total: 99,
     done: 99,
     passed,
+    unchecked: 0,
     expectedSources: 88,
     expectedCited: passed - 11,
     medianLatencyMs: 2400,

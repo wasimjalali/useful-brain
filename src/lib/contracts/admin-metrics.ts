@@ -205,6 +205,8 @@ export type EvalRunListItem = {
   /** Cases with a result so far. */
   done: number;
   passed: number;
+  /** Cases a failed model call kept from being scored: in `done`, never in `passed` or the failures. */
+  unchecked: number;
   /** Answered questions that a document covers, and how many of those cited what they needed. */
   expectedSources: number;
   expectedCited: number;
@@ -231,12 +233,15 @@ export const EVAL_RUNS_PER_DAY = 3;
 export const NOTHING_TO_ASK =
   "The test questions need documents that aren't in the library or that you can't read, so there's nothing to ask.";
 
+/** "unchecked": a model call failed inside every turn that asked it, so it wasn't scored. */
+export type EvalCaseStatus = "pass" | "fail" | "unchecked";
+
 /** One question's result as one admin may see it. A question about a document they can't read is only in EvalHiddenCases. */
 export type EvalCaseOutcome = {
   id: string;
   question: string;
   category: BrightwellCategory;
-  status: "pass" | "fail";
+  status: EvalCaseStatus;
   answerType: EvalAnswerType;
   /** Titles of the documents the answer must cite; empty when no document covers the question. */
   expected: string[];
@@ -248,7 +253,7 @@ export type EvalCaseOutcome = {
 };
 
 /** The questions about documents the viewing admin can't read, as counts only. */
-export type EvalHiddenCases = { total: number; passed: number; newlyFailing: number; newlyPassing: number };
+export type EvalHiddenCases = { total: number; passed: number; unchecked: number; newlyFailing: number; newlyPassing: number };
 
 export type EvalAnswerType = "grounded" | "insufficient_evidence" | "error";
 

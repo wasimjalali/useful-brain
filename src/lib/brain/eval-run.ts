@@ -36,6 +36,12 @@ export type EvalRunQueue = { send(message: EvalRunMessage, options?: { delaySeco
  */
 export const EVAL_STEP_DELAY_SECONDS = 15;
 
+/** How often one question is asked while its turn has a failed model call. The queue's own retries must allow it. */
+export const EVAL_QUESTION_TRIES = 3;
+
+/** The most extra asks a whole run spends on failed calls, about $0.04. Past it, a failed turn isn't asked again. */
+export const EVAL_EXTRA_ASKS_PER_RUN = 20;
+
 export type EvalTurnDeps = Omit<
   ExecuteTurnInput,
   "question" | "requestId" | "persistConversation" | "principal" | "operations"
@@ -133,6 +139,7 @@ async function answerQuestion(
   input: { operations: OperationsDatabase; principal: DirectoryRecord; turn: EvalTurnDeps; runId: string },
   clock: () => number,
 ): Promise<{ result: StoredEvalCase; answerModel: string | null }> {
+  // A turn with a failed model call kept a draft that the call would have repaired or completed, so it isn't scored.
   const base = { id: question.id, category: question.category };
   const started = clock();
   try {
@@ -144,13 +151,13 @@ async function answerQuestion(
       requestId: `eval-${input.runId}-${question.id}`,
       persistConversation: false,
     });
-    const score = scoreAskedQuestion(question, answer);
+    const score = answer.failedModelCalls ? null : scoreAskedQuestion(question, answer);
     return {
       result: {
         ...base,
-        status: score.status === "pass" ? "pass" : "fail",
+        status: score === null ? "unchecked" : score.status === "pass" ? "pass" : "fail",
         answerType: answer.structuredAnswer.answerType,
-        citedDocumentIds: score.citedDocumentIds,
+        citedDocumentIds: score?.citedDocumentIds ?? [],
         latencyMs: Math.max(0, clock() - started),
       },
       answerModel: answer.answerModel || null,
@@ -170,9 +177,12 @@ async function answerQuestion(
  * Answers one question of a running run, stores it and queues the step after it. The run answers as the admin who
  * started it, with the rights they have now.
  *
- * A step delivered again asks nothing: its answer is stored. When that's the run's last answer so far, it queues the
- * next step once more, because the first delivery may have failed to. A second step for one question is harmless, as
- * each question is still asked once and after the full wait.
+ * A turn with a failed model call isn't stored: "ask_again" has the caller put the same delivery back on the queue.
+ * After EVAL_QUESTION_TRIES deliveries, or once the run has spent EVAL_EXTRA_ASKS_PER_RUN, it's stored as unchecked.
+ *
+ * A step delivered again after its answer is stored asks nothing. When that's the run's last answer so far, it queues
+ * the next step once more, because the first delivery may have failed to. A second step for one question is harmless:
+ * it stores one answer, and only a failed model call has a question asked more than once.
  *
  * The run stops if its starter is no longer an admin, or if the library, what they can read, the prompt, the retrieval
  * settings, the answer model or its reasoning effort changed, so a completed run always asked one set of questions of
@@ -184,17 +194,22 @@ export async function advanceEvalRun(input: {
   runId: string;
   /** Null for a step queued before steps had an index: its run asked the old questions, so it stops. */
   index: number | null;
+  /** Which delivery of this message this is, from 1, as the queue counts them. */
+  attempt: number;
   queue: EvalRunQueue;
   turn: EvalTurnDeps;
   clock?: () => number;
-}): Promise<void> {
+}): Promise<"done" | "ask_again"> {
   const clock = input.clock ?? Date.now;
   const run = await loadEvalRunState(input.operations, input.runId);
   if (!run || run.status !== "running") {
-    return;
+    return "done";
   }
   const { index } = input;
-  const stop = () => interruptEvalRun(input.operations, run.id, clock());
+  const stop = async () => {
+    await interruptEvalRun(input.operations, run.id, clock());
+    return "done" as const;
+  };
   const queueStep = (next: number) =>
     input.queue.send({ kind: "eval_run", runId: run.id, index: next }, { delaySeconds: EVAL_STEP_DELAY_SECONDS });
   if (index === null) {
@@ -205,7 +220,7 @@ export async function advanceEvalRun(input: {
     if (index === answered - 1) {
       await queueStep(answered);
     }
-    return;
+    return "done";
   }
   const principal = await loadEvalRunPrincipal(input.operations, run.ownerPrincipalId);
   if (!principal || !isAdminPrincipal(principal)) {
@@ -230,11 +245,16 @@ export async function advanceEvalRun(input: {
     { operations: input.operations, principal, turn: input.turn, runId: run.id },
     clock,
   );
+  const { attempt } = input;
+  const extraAsks = run.cases.reduce((sum, item) => sum + (item.tries ?? 1) - 1, attempt - 1);
+  if (answer.result.status === "unchecked" && attempt < EVAL_QUESTION_TRIES && extraAsks < EVAL_EXTRA_ASKS_PER_RUN) {
+    return "ask_again";
+  }
   const stored = await appendEvalCase(input.operations, {
     runId: run.id,
     index,
     stored: run.cases,
-    result: answer.result,
+    result: attempt > 1 ? { ...answer.result, tries: attempt } : answer.result,
     total: run.total,
     answerModel: answer.answerModel,
     now: clock(),
@@ -242,4 +262,5 @@ export async function advanceEvalRun(input: {
   if (stored && index + 1 < run.total) {
     await queueStep(index + 1);
   }
+  return "done";
 }

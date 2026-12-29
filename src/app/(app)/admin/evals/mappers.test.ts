@@ -29,6 +29,7 @@ const run = (over: Partial<EvalRunListItem> = {}): EvalRunListItem => ({
   total: 10,
   done: 10,
   passed: 8,
+  unchecked: 0,
   expectedSources: 7,
   expectedCited: 6,
   medianLatencyMs: 2400,
@@ -39,6 +40,47 @@ const run = (over: Partial<EvalRunListItem> = {}): EvalRunListItem => ({
   previousId: null,
   ...over,
 });
+
+describe("questions a failed model call left unchecked", () => {
+  const partly = run({ passed: 8, unchecked: 2, previousId: "eval-0" });
+  const before = run({ id: "eval-0", passed: 9 });
+
+  it("are kept out of the score and counted beside it, and the totals aren't compared", () => {
+    expect(mapRunRows([partly, before])[0]).toMatchObject({ passed: "8/8", percent: 100, unchecked: "2 unchecked", change: null });
+    expect(mapRunHistory([partly, before], "eval-1")[1]).toMatchObject({ percent: 100, value: "8 of 8 passed, 2 couldn't be checked" });
+  });
+
+  it("are named in the run's headline, figures, list and hidden line", () => {
+    const view = mapRunDetail(
+      {
+        run: partly,
+        cases: [{ id: "bw001", question: "Q", category: "single_doc", status: "unchecked", answerType: "grounded", expected: [], cited: [], citedHidden: false, latencyMs: 1000 }],
+        previous: { id: "eval-0", startedAt: 1 },
+        newlyFailing: [],
+        newlyPassing: [],
+        hidden: { total: 3, passed: 2, unchecked: 1, newlyFailing: 0, newlyPassing: 0 },
+        fullCheckPassed: 7,
+      },
+      [partly, before],
+    );
+    expect(view.headline).toBe("8 of 8 passed, 2 couldn't be checked");
+    expect(view.fullCheck).toBe("7 of 8");
+    expect(view.change?.text).toBe("No change in the questions both runs checked, compared with the run of");
+    expect(view.unchecked[0]).toMatchObject({ meta: "One document", reason: "A model call failed, so this answer wasn't scored." });
+    expect(view.hidden).toMatch(/2 passed, 1 couldn't be checked$/);
+    expect(mapRunDetail({ ...emptyDetail, run: run({ passed: 0, unchecked: 10 }) }, []).headline).toBe("None of the 10 could be checked");
+  });
+});
+
+const emptyDetail: EvalRunDetailResponse = {
+  run: run(),
+  cases: [],
+  previous: null,
+  newlyFailing: [],
+  newlyPassing: [],
+  hidden: { total: 0, passed: 0, unchecked: 0, newlyFailing: 0, newlyPassing: 0 },
+  fullCheckPassed: null,
+};
 
 describe("mapRunRows", () => {
   it("shows pass rate, cited sources, latency, model and generation", () => {
@@ -117,7 +159,7 @@ describe("mapRunDetail", () => {
     previous: { id: "eval-0", startedAt: 500 },
     newlyFailing: ["eval-03"],
     newlyPassing: ["eval-04"],
-    hidden: { total: 0, passed: 0, newlyFailing: 0, newlyPassing: 0 },
+    hidden: { total: 0, passed: 0, unchecked: 0, newlyFailing: 0, newlyPassing: 0 },
     fullCheckPassed: 9,
     ...over,
   });
@@ -227,7 +269,7 @@ describe("mapRunDetail", () => {
   });
 
   it("puts hidden questions in one line, and counts what flipped among them", () => {
-    const hidden = { total: 6, passed: 5, newlyFailing: 1, newlyPassing: 0 };
+    const hidden = { total: 6, passed: 5, unchecked: 0, newlyFailing: 1, newlyPassing: 0 };
     const view = mapRunDetail(detail({ hidden, newlyFailing: [], newlyPassing: [] }), []);
     expect(view.hidden).toBe("6 questions about documents that aren't in the library or that you can't read, 5 passed");
     expect(view.change).toMatchObject({ text: "1 newly failing since the run of", tone: "danger" });
