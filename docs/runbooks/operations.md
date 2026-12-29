@@ -17,7 +17,7 @@ CI deploys every environment (decision 0005, `docs/ci.md`): it applies the D1 mi
 ## Staging surfaces
 
 - Web: `https://brain-app.usefulbuild.com`, the `useful-brain-staging` Worker's custom domain (`routes` in `wrangler.jsonc`, so every CI deploy keeps it). `workers.dev` is off, so the host is the only way in.
-- No Cloudflare Access (decision 0012): the app's own sign-in is the only wall. The web Worker's sign-in guard (`src/lib/auth/sign-in-guard.ts`) runs on sign-in and invite accept: a per-IP limit (`AUTH_IP_LIMIT`, configured at 10 attempts a minute; not yet seen tripping live, see `docs/backlog.md`) and then Cloudflare Turnstile, checked with Siteverify. Brain still locks an email after 5 wrong passwords in 15 minutes.
+- No Cloudflare Access (decision 0012): the app's own sign-in is the only wall. The web Worker's sign-in guard (`src/lib/auth/sign-in-guard.ts`) runs on sign-in and invite accept: a per-IP limit (`AUTH_IP_LIMIT`, configured at 10 attempts a minute; not yet seen tripping live) and then Cloudflare Turnstile, checked with Siteverify. Brain still locks an email after 5 wrong passwords in 15 minutes.
 - Turnstile: the widget `useful-brain-staging-auth` (managed, invisible unless Cloudflare needs a click). Its site key is a var in `wrangler.jsonc`; its secret is the `staging` Environment's `TURNSTILE_SECRET_KEY`, which the deploy hands to the web Worker and requires. To rotate it, rotate the widget's secret (`wrangler turnstile widget rotate-secret`), pipe the new one into `gh secret set TURNSTILE_SECRET_KEY --env staging` and let a deploy run; never paste it anywhere.
 - New passwords need at least 12 characters. Older, shorter passwords still sign in.
 - Health: `GET /api/health` (web) and Brain `/health`
@@ -130,7 +130,7 @@ The GitHub connector token is stored envelope-encrypted in corpus D1 ([decision 
 
 Behavior to know:
 
-- Every Ingestion block lists `CONNECTOR_TOKEN_PRIVATE_KEY` under `secrets.required`, so **an Ingestion deploy fails until the secret is set** in that environment. Set it before the first CI deploy of Ingestion in that environment. `wrangler secret put` also deploys a new version of the Worker it targets; it's the one laptop step left, since the deploy workflow doesn't carry this key yet (`docs/backlog.md`). Production also requires `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`, since it runs with `IDENTITY_MODE=access`.
+- Every Ingestion block lists `CONNECTOR_TOKEN_PRIVATE_KEY` under `secrets.required`, so **an Ingestion deploy fails until the secret is set** in that environment. Set it before the first CI deploy of Ingestion in that environment. `wrangler secret put` also deploys a new version of the Worker it targets; it's the one laptop step left, since the deploy workflow doesn't carry this key yet (#453). Production also requires `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`, since it runs with `IDENTITY_MODE=access`.
 - Once `secrets` is declared, local dev loads only the listed keys from `workers/ingestion/.dev.vars`. The local blocks (top level and `development`) therefore also list `VECTORIZE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`; a missing one only warns. Deployed blocks don't list them, since they're optional there. For local connector work, generate a separate local pair and put the private JWK in `.dev.vars` as `CONNECTOR_TOKEN_PRIVATE_KEY`.
 - While `CONNECTOR_TOKEN_PUBLIC_KEY` is empty, Brain can't store a token: connecting fails with `KEY_UNAVAILABLE`.
 - The key id is the RFC 7638 thumbprint of the key, computed by both Workers, so there's no key id to set.

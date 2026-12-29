@@ -12,7 +12,7 @@ CI holds this file to a byte budget; mechanics go in `docs/`. Load the matching 
 - `VERIFY.md`: tests, re-runs, release and live QA.
 - `DESIGN.md`: design bar, tokens, `ui-base` ownership, dark mode and UI copy.
 - `FEATURE_MAP.md` and `docs/features/` (one file per area): screens, flows, expected behaviour and covering tests. Read the area's file before changing it; update it in the same PR for any user-facing change.
-- Roadmap: `theme` issues on GitHub, ordered in the pinned Roadmap issue (#87). Open fixes: `backlog` issues (older: `docs/backlog.md`).
+- Roadmap: `theme` issues on GitHub, ordered in the pinned Roadmap issue (#87). Open fixes: `backlog` issues.
 - `docs/README.md` indexes the rest: `docs/architecture.md` (summary and approved packages), the master plan, runbooks, `docs/ci.md`, decisions, plans and history. No new root guides.
 
 ## 3. Stack and layout
