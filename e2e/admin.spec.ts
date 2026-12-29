@@ -194,8 +194,8 @@ test.describe("on the shared demo visitor", () => {
 
   test("a document title too long for its column shows whole in a hint on hover", async ({ page }) => {
     const title = "Headcount by Department and Office (Nov 2026)";
-    // Narrow enough that the title column can't hold the longest title.
-    await page.setViewportSize({ width: 390, height: 844 });
+    // Beside the 248px rail the table is about 330px wide here: the title column can't hold the longest title.
+    await page.setViewportSize({ width: 660, height: 844 });
     await page.goto("/admin/sources");
     const text = page.getByRole("table", { name: "Documents" }).getByText(title, { exact: true });
     await text.scrollIntoViewIfNeeded();
