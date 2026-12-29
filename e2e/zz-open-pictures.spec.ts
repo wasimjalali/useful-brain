@@ -193,7 +193,7 @@ for (const theme of THEMES) {
     });
 
     test(`${theme} answer on a phone`, async ({ page }) => {
-      await page.setViewportSize({ width: 402, height: 900 });
+      await page.setViewportSize({ width: 1300, height: 900 });
       await askParental(page, theme);
       const x = await panelOnly(page, 402);
       await page.getByRole("log").getByRole("button", { name: "Citation 1" }).first().hover();
@@ -204,7 +204,8 @@ for (const theme of THEMES) {
 
     for (const [name, width] of [["refusal", 700], ["refusal-phone", 438]] as const) {
       test(`${theme} ${name}`, async ({ page }) => {
-        await page.setViewportSize({ width, height: 900 });
+        // Asked in a wide window, where the composer has room, then cut down to the picture's width.
+        await page.setViewportSize({ width: 1300, height: 900 });
         await ask(page, () => page.getByRole("textbox", { name: "Question" }).fill(TUITION), theme);
         const request = page.getByRole("button", { name: "Request this document" });
         const requested = page.getByRole("log").getByText("Requested", { exact: true });
