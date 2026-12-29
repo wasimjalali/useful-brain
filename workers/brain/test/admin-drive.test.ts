@@ -6,6 +6,8 @@ import worker from "../src";
 import { handleAdminDriveRoute, runDriveMaintenance, type DriveEnv } from "../src/routes/admin-drive";
 import type { DriveFolderCheck, OuterFoldersAnswer, SharedFoldersAnswer } from "../../../src/lib/connectors/drive-access";
 import { DRIVE_COPY, type DriveFolderStatus } from "../../../src/lib/contracts/drive-connector";
+import { REREAD_CHECKS_PER_DAY } from "../../../src/lib/ingest/draft-checks";
+import { PDF_READER } from "../../../src/lib/ingest/pdf-reader";
 import { ensureOpenDraft, failDraft } from "../../../src/lib/store/drafts";
 import { DRIVE_CHECK_EVERY_MS } from "../../../src/lib/store/drive-folders";
 import { seedPersonas, seedPrincipals, seedSessionUser, type PersonaId } from "./seed";
@@ -335,6 +337,76 @@ describe("a draft made before its folder's readers changed", () => {
       expect(await save(CONNECT.readers)).toMatchObject({ outdated: false });
     } finally {
       await failDraft(env.CORPUS_DB as never, draft.generationId, "DISCARDED");
+    }
+  });
+});
+
+describe("PDFs that wait for tomorrow's check runs", () => {
+  const doc = (id: string, source: string, sha: string, reader: number | null) => [
+    env.CORPUS_DB.prepare(
+      `INSERT INTO documents (id, source_id, path, access_scope, created_at)
+       VALUES (?, (SELECT source_id FROM drive_folders WHERE id = ?), ?, 'public', 1)`,
+    ).bind(id, source, id),
+    env.CORPUS_DB.prepare(
+      `INSERT INTO document_catalog (document_id, generation_id, title, access_scope, allowed_departments, chunk_count, file_name, updated_at, metadata)
+       VALUES (?, 'g-live', ?, 'department', '["engineering"]', 1, ?, 1, ?)`,
+    ).bind(id, id, `${id}.pdf`, JSON.stringify({ source_path: id, source_sha: sha, pdf_reader: reader })),
+  ];
+
+  /** Check runs that started `ago` before now, one draft each. */
+  async function checkRuns(count: number, ago = 0) {
+    for (let run = 0; run < count; run += 1) {
+      const { draft } = await ensureOpenDraft(env.CORPUS_DB as never, { kind: "upload", createdBy: "member-jordan" });
+      await env.CORPUS_DB.prepare("INSERT INTO draft_checks (generation_id, status, started_at) VALUES (?, 'passed', ?)")
+        .bind(draft.generationId, Date.now() - ago)
+        .run();
+      await failDraft(env.CORPUS_DB as never, draft.generationId, "DISCARDED");
+    }
+  }
+
+  it("counts what Sync now can't read while the day's runs are used, and nothing once they're back", async () => {
+    const { id } = await connect();
+    await finishSync();
+    await env.CORPUS_DB.prepare("DELETE FROM draft_checks").run();
+    try {
+      await env.CORPUS_DB.batch([
+        env.CORPUS_DB.prepare(
+          `INSERT INTO corpus_state (singleton, active_generation_id) VALUES (1, 'g-live')
+           ON CONFLICT(singleton) DO UPDATE SET active_generation_id = 'g-live'`,
+        ),
+        // Read the old way, read today's way, and failed today's way with its older text still live.
+        ...doc("older", id, "v1", null),
+        ...doc("today", id, "v1", PDF_READER),
+        ...doc("failed", id, "v1", null),
+        env.CORPUS_DB.prepare(
+          `INSERT INTO drive_file_issues (drive_folder_id, file_id, version, name, error_code, updated_at)
+           VALUES (?, 'failed', 'v1', 'failed.pdf', 'NO_TEXT', 1)`,
+        ).bind(id),
+        env.CORPUS_DB.prepare(
+          `INSERT INTO drive_pdf_reads (drive_folder_id, file_id, version, reader, failed_tries, tried_at, sync_id)
+           VALUES (?, 'failed', 'v1', ?, 0, 1, 's')`,
+        ).bind(id, PDF_READER),
+      ]);
+      await checkRuns(REREAD_CHECKS_PER_DAY - 1);
+      expect((await status()).rereadsWaiting).toBe(0);
+      await checkRuns(1);
+      expect((await status()).rereadsWaiting).toBe(2);
+      await env.CORPUS_DB.prepare("UPDATE drive_folders SET state = 'paused'").run();
+      expect((await status()).rereadsWaiting).toBe(0);
+      await env.CORPUS_DB.prepare("UPDATE drive_folders SET state = 'connected'").run();
+      // The same runs, a day earlier.
+      await env.CORPUS_DB.prepare("UPDATE draft_checks SET started_at = started_at - 86400000").run();
+      expect((await status()).rereadsWaiting).toBe(0);
+    } finally {
+      await env.CORPUS_DB.batch(
+        [
+          "UPDATE corpus_state SET active_generation_id = NULL",
+          "DELETE FROM draft_checks",
+          "DELETE FROM drive_pdf_reads",
+          "DELETE FROM document_catalog WHERE generation_id = 'g-live'",
+          "DELETE FROM documents WHERE id IN ('older', 'today', 'failed')",
+        ].map((sql) => env.CORPUS_DB.prepare(sql)),
+      );
     }
   });
 });

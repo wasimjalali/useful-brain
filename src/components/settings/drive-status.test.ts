@@ -31,6 +31,7 @@ const folder = (over: Partial<DriveFolderStatus> = {}): DriveFolderStatus => ({
   documents: 12,
   waiting: false,
   unsynced: false,
+  rereadsWaiting: 0,
   nextCheckAt: null,
   lastSync: sync("succeeded"),
   lastChange: change("published"),

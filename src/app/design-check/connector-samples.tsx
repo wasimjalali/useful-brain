@@ -31,6 +31,7 @@ const PUBLISHED: DriveFolderStatus = {
   documents: 12,
   waiting: false,
   unsynced: false,
+  rereadsWaiting: 0,
   nextCheckAt: AT + 3_600_000,
   lastSync: { status: "succeeded", startedAt: AT, finishedAt: AT, error: null },
   lastChange: {

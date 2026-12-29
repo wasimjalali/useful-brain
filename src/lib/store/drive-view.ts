@@ -8,12 +8,13 @@ import {
   type DriveSyncStatus,
 } from "../contracts/drive-connector";
 import { driveFileUrl, driveFolderUrl } from "../connectors/drive-client";
-import type { DriveIssueCode } from "../connectors/drive-listing";
+import { planDriveSync, type DriveIssue, type DriveIssueCode } from "../connectors/drive-listing";
 import { sameAcl } from "../connectors/github-tree";
+import { hasRereadBudget } from "../ingest/draft-checks";
 import { uploadErrorMessage } from "../ingest/error-codes";
 import { aclToReaders, type UploadAcl } from "../ingest/upload-validation";
-import { draftIsOpen, type SqlExecutor } from "./corpus-d1";
-import { driveFileIssues, heldByRollback, type DriveFolderRow } from "./drive-folders";
+import { activeGenerationId, draftIsOpen, type SqlExecutor } from "./corpus-d1";
+import { driveDocuments, driveFileIssues, drivePdfReads, heldByRollback, type DriveFolderRow } from "./drive-folders";
 
 function issueReason(code: DriveIssueCode): string {
   return Object.hasOwn(DRIVE_FILE_ISSUES, code)
@@ -86,6 +87,39 @@ export async function liveReadersDiffer(db: SqlExecutor, sourceId: string, acl: 
   return results.some((row) => !hasReaders(row, acl));
 }
 
+/**
+ * How many of the folder's PDFs Sync now would read again but for the day's check runs, counted now, so it's 0 again
+ * after midnight UTC. It's the sync's own plan over the live documents and what's recorded about them; Drive isn't
+ * asked. A file with no document yet isn't counted: Sync now reads it whatever the budget.
+ */
+async function waitingRereads(db: SqlExecutor, folder: DriveFolderRow, issues: DriveIssue[], now: number): Promise<number> {
+  if (await hasRereadBudget(db, now)) return 0;
+  const base = await activeGenerationId(db);
+  if (!base) return 0;
+  const documents = await driveDocuments(db, base, folder.sourceId);
+  // A file that failed may have changed since its document was read: the recorded version is the newer one.
+  const failed = new Map(issues.map((issue) => [issue.fileId, issue.version]));
+  const files = documents.map(({ fileId, name, version }) => ({
+    fileId,
+    name,
+    version: failed.get(fileId) ?? version,
+    versionWithoutId: null,
+    size: 0,
+    exportAs: null,
+    sha256: null,
+    md5: null,
+  }));
+  return planDriveSync({
+    listing: { ok: true, name: folder.name, digest: "", files, issues: [] },
+    acl: folder.acl,
+    documents,
+    known: issues,
+    read: await drivePdfReads(db, folder.id),
+    retry: true,
+    maxRereads: Infinity,
+  }).reread.length;
+}
+
 /** One folder as Settings shows it. `names` resolves the admin who turned publishing on. */
 export async function driveFolderStatus(
   db: SqlExecutor,
@@ -130,6 +164,7 @@ export async function driveFolderStatus(
   ]);
   const syncing = last?.status === "queued" || last?.status === "running";
   const connected = folder.state === "connected";
+  const rereadsWaiting = connected && !syncing ? await waitingRereads(db, folder, issues, now) : 0;
   return {
     id: folder.id,
     name: folder.name,
@@ -146,6 +181,7 @@ export async function driveFolderStatus(
     documents: documents?.n ?? 0,
     waiting: connected && !syncing && draftOpen && folder.nextSyncAt <= now,
     unsynced,
+    rereadsWaiting,
     nextCheckAt: connected && !syncing ? folder.nextSyncAt : null,
     lastSync: last
       ? {
