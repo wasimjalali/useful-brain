@@ -1,0 +1,361 @@
+{
+  "principals": {
+    "eng_ic": {
+      "user_id": "eng_ic",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "engineering"
+      ]
+    },
+    "eng_lead": {
+      "user_id": "eng_lead",
+      "roles": [
+        "manager"
+      ],
+      "departments": [
+        "engineering"
+      ]
+    },
+    "eng_dir": {
+      "user_id": "eng_dir",
+      "roles": [
+        "director"
+      ],
+      "departments": [
+        "engineering"
+      ]
+    },
+    "hr_generalist": {
+      "user_id": "hr_generalist",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "hr"
+      ]
+    },
+    "hr_manager": {
+      "user_id": "hr_manager",
+      "roles": [
+        "hr_manager"
+      ],
+      "departments": [
+        "hr"
+      ]
+    },
+    "fin_analyst": {
+      "user_id": "fin_analyst",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "finance"
+      ]
+    },
+    "fin_manager": {
+      "user_id": "fin_manager",
+      "roles": [
+        "finance_manager"
+      ],
+      "departments": [
+        "finance"
+      ]
+    },
+    "cfo": {
+      "user_id": "cfo",
+      "roles": [
+        "executive"
+      ],
+      "departments": [
+        "executive",
+        "finance"
+      ]
+    },
+    "sales_rep": {
+      "user_id": "sales_rep",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "sales"
+      ]
+    },
+    "sales_manager": {
+      "user_id": "sales_manager",
+      "roles": [
+        "sales_manager"
+      ],
+      "departments": [
+        "sales"
+      ]
+    },
+    "support_agent": {
+      "user_id": "support_agent",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "support"
+      ]
+    },
+    "support_manager": {
+      "user_id": "support_manager",
+      "roles": [
+        "support_manager"
+      ],
+      "departments": [
+        "support"
+      ]
+    },
+    "legal_counsel": {
+      "user_id": "legal_counsel",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "legal"
+      ]
+    },
+    "ops_coord": {
+      "user_id": "ops_coord",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "operations"
+      ]
+    },
+    "ops_manager": {
+      "user_id": "ops_manager",
+      "roles": [
+        "manager"
+      ],
+      "departments": [
+        "operations"
+      ]
+    }
+  },
+  "questions": [
+    {
+      "id": "bt003",
+      "category": "single_doc",
+      "query": "Did the compensation committee suggest any change to the executive severance policy in August, and when will it look at it again?",
+      "principal": "cfo",
+      "expected_document_ids": [
+        "bw_executive_board_minutes_2026_q3"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [
+        "Item 4: Committee Reports"
+      ],
+      "answer": "No change was recommended; the committee will review the policy again at the December board meeting.",
+      "evidence": [
+        {
+          "document_id": "bw_executive_board_minutes_2026_q3",
+          "quote": "The committee did not recommend any change to the policy at this time, and it will review the policy again at the December board meeting."
+        }
+      ],
+      "note": "Single fact from the Q3 minutes (pdf)."
+    },
+    {
+      "id": "bt009",
+      "category": "single_doc",
+      "query": "When do the Toronto staff get paid?",
+      "principal": "eng_ic",
+      "expected_document_ids": [
+        "bw_finance_payroll_and_tax_withholding"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [
+        "Pay Schedules and Currency"
+      ],
+      "answer": "Toronto is paid in CAD every two weeks, on Fridays.",
+      "evidence": [
+        {
+          "document_id": "bw_finance_payroll_and_tax_withholding",
+          "quote": "| Toronto, Canada | CAD | Every two weeks, on Fridays |"
+        }
+      ],
+      "note": "Single fact from the payroll summary; Denver (15th and month end) and Dublin (25th) are nearby distractors."
+    },
+    {
+      "id": "bt020",
+      "category": "single_doc",
+      "query": "I have a $45,000 deal with a customer of about 300 employees on standard terms with nothing unusual. Do I have to send it through the Deal Desk?",
+      "principal": "sales_rep",
+      "expected_document_ids": [
+        "bw_sales_deal_desk_playbook"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [
+        "When a Deal Comes to the Desk"
+      ],
+      "answer": "No. Deals under $50,000 with standard terms and no exceptions can skip the Deal Desk, but the account owner must confirm in writing that no changes to the deal are planned.",
+      "evidence": [
+        {
+          "document_id": "bw_sales_deal_desk_playbook",
+          "quote": "Deals under $50,000 with standard terms and no exceptions can skip the Deal Desk. The account owner must confirm in writing that no changes to the deal are planned."
+        },
+        {
+          "document_id": "bw_sales_deal_desk_playbook",
+          "quote": "Every enterprise quote goes through the Deal Desk before it is issued."
+        }
+      ],
+      "note": "Tests the small-deal exemption and its written-confirmation condition."
+    },
+    {
+      "id": "bt031",
+      "category": "trap",
+      "query": "A prospect sent us their own NDA form instead of ours. How long does Legal aim to take to review it?",
+      "principal": "sales_rep",
+      "expected_document_ids": [
+        "bw_legal_nda_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [
+        "Who Can Sign"
+      ],
+      "answer": "Legal aims to complete the review within 5 business days.",
+      "evidence": [
+        {
+          "document_id": "bw_legal_nda_policy",
+          "quote": "Legal aims to complete the review within 5 business days."
+        }
+      ],
+      "note": "Trap: bw_legal_contract_review_and_approval gives the tempting 3 business days (1 expedited) for contract redlines."
+    },
+    {
+      "id": "bt036",
+      "category": "cross_doc",
+      "query": "A customer is seeing the broker TLS handshake error in Relay. What impact level does the error reference give it, and how many customers had a stalled sync the last time it caused an outage in September 2026?",
+      "principal": "support_agent",
+      "expected_document_ids": [
+        "bw_engineering_hub_error_code_reference",
+        "bw_engineering_postmortem_inc_20931"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [
+        "E4417: Message broker TLS handshake failed",
+        "Summary"
+      ],
+      "answer": "The reference rates it Critical, and 184 customers had at least one stalled sync in the September 22, 2026 outage.",
+      "evidence": [
+        {
+          "document_id": "bw_engineering_hub_error_code_reference",
+          "quote": "**Impact:** Critical. Relay cannot deliver sync events to Hub, and syncs stop for every customer that uses that broker."
+        },
+        {
+          "document_id": "bw_engineering_postmortem_inc_20931",
+          "quote": "A total of **184 customers** had at least one sync stalled during the window."
+        }
+      ],
+      "note": "Both facts required: the code's impact level from the error reference and the customer count from the postmortem."
+    },
+    {
+      "id": "bt037",
+      "category": "cross_doc",
+      "query": "Marketing wants a $20,000 software subscription that isn't in their budget. Who has to sign off before we commit, and what is the normal approval path for a purchase that size?",
+      "principal": "fin_analyst",
+      "expected_document_ids": [
+        "bw_finance_budget_planning_and_forecasting",
+        "bw_finance_procurement_forms_guide"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [
+        "Spending Rules",
+        "Purchasing Thresholds"
+      ],
+      "answer": "Unbudgeted spend over $15,000 needs the CFO's approval before commitment, on top of the normal route for $2,500-$25,000: director approval plus an F-110.",
+      "evidence": [
+        {
+          "document_id": "bw_finance_budget_planning_and_forecasting",
+          "quote": "Unbudgeted spend over $15,000 needs the CFO's approval before the commitment is made."
+        },
+        {
+          "document_id": "bw_finance_procurement_forms_guide",
+          "quote": "| $2,500-$25,000 | Director, plus the F-110 | None | F-110 |"
+        }
+      ],
+      "note": "Both approvals apply: the budget document adds the CFO check, the procurement guide gives the normal band."
+    },
+    {
+      "id": "bt038",
+      "category": "cross_doc",
+      "query": "After a real fire evacuation, who decides when the office can reopen, and what does the crisis team do if the office is then unusable for more than 10 business days?",
+      "principal": "ops_coord",
+      "expected_document_ids": [
+        "bw_operations_fire_and_emergency_procedures",
+        "bw_operations_business_continuity_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [
+        "After an Evacuation",
+        "Office Continuity"
+      ],
+      "answer": "The Head of Facilities decides, together with the building owner or the emergency services; if the closure runs past 10 business days the crisis team moves the critical on-site roles to the nearest other office.",
+      "evidence": [
+        {
+          "document_id": "bw_operations_fire_and_emergency_procedures",
+          "quote": "After any real evacuation the office stays closed until facilities confirms it is safe to reopen. The Head of Facilities makes that call with the building owner or the emergency services."
+        },
+        {
+          "document_id": "bw_operations_business_continuity_policy",
+          "quote": "If the closure runs longer than 10 business days, the crisis team moves the critical on-site roles to the nearest other office."
+        }
+      ],
+      "note": "Cross-document within operations (pdf plus md); both facts needed."
+    },
+    {
+      "id": "bt041",
+      "category": "table",
+      "query": "What does Lantern Plus cost per month on annual billing, in US dollars?",
+      "principal": "sales_rep",
+      "expected_document_ids": [
+        "bw_sales_price_list_2027"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "answer": "USD 1,350 per organization per month.",
+      "evidence": [
+        {
+          "document_id": "bw_sales_price_list_2027",
+          "quote": "LTN-PLS | Lantern Plus | per organization per month | 1350 | 1255.5 | 1836.0 | none"
+        }
+      ],
+      "note": "xlsx lookup"
+    },
+    {
+      "id": "bt043",
+      "category": "image",
+      "query": "Who is Wei Chen's manager?",
+      "principal": "eng_ic",
+      "expected_document_ids": [
+        "bw_hr_org_chart"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "answer": "Ravi Menon, VP Engineering.",
+      "evidence": [
+        {
+          "document_id": "bw_hr_org_chart",
+          "quote": "Wei Chen, Engineering Manager, Hub (Denver), reports to Ravi Menon"
+        }
+      ],
+      "note": "org chart image"
+    },
+    {
+      "id": "bt049",
+      "category": "unanswerable",
+      "query": "Is there a childcare stipend for parents?",
+      "principal": "hr_generalist",
+      "expected_document_ids": [],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "answer": "The documents don't cover this, so the answer should say so.",
+      "evidence": [],
+      "note": "no childcare benefit"
+    }
+  ]
+}

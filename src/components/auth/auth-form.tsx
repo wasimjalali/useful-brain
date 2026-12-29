@@ -13,9 +13,12 @@ import type { WorkspaceBranding } from "@/lib/workspace-branding";
 
 export function AuthForm({
   branding,
+  returnTo = "/",
   turnstileSiteKey,
 }: {
   branding: WorkspaceBranding;
+  /** The page that sent them to sign in (signInReturnPath). */
+  returnTo?: string;
   turnstileSiteKey: string | null;
 }) {
   const [email, setEmail] = useState("");
@@ -55,7 +58,7 @@ export function AuthForm({
         fail(await refusalMessage(response));
         return;
       }
-      fullLoad("/");
+      fullLoad(returnTo);
     } catch {
       fail(OFFLINE_MESSAGE);
     }

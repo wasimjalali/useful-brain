@@ -11,6 +11,7 @@ import type {
   ToFixQuestion,
   ToFixResponse,
 } from "../../../src/lib/contracts/to-fix";
+import { UPLOAD_MAX_BYTES } from "../../../src/lib/contracts/sources";
 import { uploadDocumentId } from "../../../src/lib/ingest/upload-validation";
 import { runSourcesMaintenance } from "../src/routes/admin-sources";
 import { personaCookies, seedTurn } from "./admin-helpers";
@@ -490,6 +491,12 @@ describe("adding a fix", () => {
     }
     expect((await post("/admin/to-fix/fix", fixBody(), cookies["member-maya"])).status).toBe(403);
     expect(await files()).toEqual([]);
+  });
+
+  it("refuses old words longer than any document can be", async () => {
+    const response = await post("/admin/to-fix/fix", fixBody({ before: "x".repeat(UPLOAD_MAX_BYTES + 1) }));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: "VALIDATION_FAILED" });
   });
 
   it("lets the blanks the old words already had stay, and no new one", async () => {

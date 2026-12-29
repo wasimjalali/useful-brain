@@ -53,6 +53,8 @@ describe("adminChangeSentence", () => {
     ["workspace.rename", null, { workspace: {} }, "Wasim saved the workspace names"],
     ["connector.revoke", "Support desk", {}, "Wasim revoked Support desk"],
     ["connector.restore", null, {}, "Wasim restored a connector"],
+    ["connector.restore", "Claude and ChatGPT", {}, "Wasim turned on Claude and ChatGPT"],
+    ["connector.revoke", "Claude and ChatGPT", {}, "Wasim turned off Claude and ChatGPT"],
     ["github.connect", "brightwell/handbook", {}, "Wasim connected GitHub to brightwell/handbook"],
     ["github.edit", "brightwell/handbook", { github: { branch: "release", pathPrefix: "" }, readers: { kind: "everyone" } }, "Wasim changed GitHub: the branch to release, the path to the whole repository and who can read it to everyone"],
     ["github.edit", "brightwell/handbook", { github: {} }, "Wasim saved the GitHub settings"],

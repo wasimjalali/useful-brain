@@ -1,4 +1,5 @@
 import type { AdminChange, ChangeDetails, ChangedDocuments, DraftContents } from "./contracts/admin-changes";
+import { CONNECTED_APPS_NAME } from "./contracts/connected-apps";
 import { isReadRole, READ_ROLE_NAMES } from "./contracts/people";
 import type { UploadReaders } from "./contracts/sources";
 import { departmentLabel, roleLabel } from "./labels";
@@ -96,8 +97,8 @@ const ACTIONS: Record<string, (target: string | null, details: ChangeDetails) =>
   "generation.rollback": () => "rolled back to a past generation",
 
   "workspace.rename": (_target, { workspace }) => renamed(workspace),
-  "connector.revoke": (connector) => `revoked ${connector ?? "a connector"}`,
-  "connector.restore": (connector) => `restored ${connector ?? "a connector"}`,
+  "connector.revoke": (connector) => `${connector === CONNECTED_APPS_NAME ? "turned off" : "revoked"} ${connector ?? "a connector"}`,
+  "connector.restore": (connector) => `${connector === CONNECTED_APPS_NAME ? "turned on" : "restored"} ${connector ?? "a connector"}`,
   "github.connect": (repository) => `connected GitHub${repository ? ` to ${repository}` : ""}`,
   "github.edit": (_target, details) => githubEdit(details),
   "github.token": (repository) => `replaced the GitHub token${repository ? ` for ${repository}` : ""}`,

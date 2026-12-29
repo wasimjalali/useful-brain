@@ -116,8 +116,8 @@ export function OpenLanding() {
           shot={
             <OpenShot
               alt="A question about tuition for a master's degree. The reply: I couldn't find this in the documents you can read, so I won't guess. The missing document has been requested from an admin."
-              phone={{ name: "refusal-phone", width: 438, height: 302 }}
-              wide={{ name: "refusal", width: 700, height: 220 }}
+              phone={{ name: "refusal-phone", width: 438, height: 301 }}
+              wide={{ name: "refusal", width: 700, height: 221 }}
             />
           }
           title="When it doesn't know, it says so."
@@ -132,8 +132,8 @@ export function OpenLanding() {
           shot={
             <OpenShot
               alt="The To fix list. A question about the 401(k) match with no answer, asked by 6 people. An answer about Dublin that 4 people marked outdated. A security checklist past its review date."
-              phone={{ name: "to-fix-phone", width: 366, height: 242 }}
-              wide={{ name: "to-fix", width: 660, height: 222 }}
+              phone={{ name: "to-fix-phone", width: 366, height: 340 }}
+              wide={{ name: "to-fix", width: 660, height: 220 }}
             />
           }
           title="It shows you what to fix."
@@ -153,8 +153,8 @@ export function OpenLanding() {
             <div className={`mt-2 self-start bg-dialog pb-5 ${FRAME}`}>
               <OpenShot
                 alt="Two passages that disagree. The IT Equipment Handbook says laptops are replaced after 3 years. Budget Policy 2027 says after 4 years."
-                phone={{ name: "disagree-phone", width: 316, height: 352 }}
-                wide={{ name: "disagree", width: 510, height: 302 }}
+                phone={{ name: "disagree-phone", width: 316, height: 353 }}
+                wide={{ name: "disagree", width: 510, height: 304 }}
               />
             </div>
           </div>
@@ -167,8 +167,8 @@ export function OpenLanding() {
             <div className={`mt-2 self-start bg-dialog ${FRAME}`}>
               <OpenShot
                 alt="The connectors and where each one stands. GitHub is up to date. Google Drive's Engineering runbooks folder has a draft ready to promote."
-                phone={{ name: "sources-phone", width: 440, height: 379 }}
-                wide={{ name: "sources", width: 552, height: 291 }}
+                phone={{ name: "sources-phone", width: 440, height: 395 }}
+                wide={{ name: "sources", width: 552, height: 307 }}
               />
             </div>
           </div>

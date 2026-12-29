@@ -3,10 +3,13 @@
 import { useEffect, useState } from "react";
 
 import { signOutAction, type WorkspaceIdentity } from "@/app/actions";
-import { loadAdminSettingsAction, setSupportDeskAction, type AdminSettingsData } from "@/app/settings-actions";
+import { loadAdminSettingsAction, setConnectedAppsAction, setSupportDeskAction, type AdminSettingsData } from "@/app/settings-actions";
+import { ConnectedApps } from "@/components/settings/connected-apps";
 import { mapAccount } from "@/components/settings/settings-mapper";
 import { SETTINGS_WINDOW, SettingsDialog } from "@/components/settings/settings-dialog";
 import { fullLoad } from "@/lib/full-load";
+import type { ActionResult } from "@/lib/rag/app-errors";
+import type { SettingsConnector } from "@/lib/contracts/settings-view";
 import type { WorkspaceBranding } from "@/lib/workspace-branding";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
@@ -88,9 +91,12 @@ export function SettingsHost({
 
   const data = admin.status === "ready" ? admin.data : null;
 
-  // Revokes or restores Support desk, then shows Brain's answer on its row.
-  async function setSupportDesk(status: "active" | "revoked"): Promise<string | null> {
-    const result = await setSupportDeskAction(status);
+  // Turns a connector off or on, then shows Brain's answer on its row.
+  async function setConnector(
+    id: SettingsConnector["id"],
+    change: Promise<ActionResult<{ status: SettingsConnector["status"] }>>,
+  ): Promise<string | null> {
+    const result = await change;
     if (!result.ok) {
       return result.error.message;
     }
@@ -102,7 +108,7 @@ export function SettingsHost({
             data: {
               ...current.data,
               connectors: current.data.connectors.map((connector) =>
-                connector.id === "support-desk" ? { ...connector, status: result.data.status } : connector,
+                connector.id === id ? { ...connector, status: result.data.status } : connector,
               ),
             },
           }
@@ -129,6 +135,7 @@ export function SettingsHost({
       adminError={admin.status === "error" ? admin.message : undefined}
       adminLoading={isAdmin && admin.status === "loading"}
       config={data?.config}
+      connectedApps={<ConnectedApps />}
       connectors={data?.connectors}
       isAdmin={isAdmin}
       onClose={onClose}
@@ -141,7 +148,8 @@ export function SettingsHost({
           : undefined
       }
       onSaveWorkspace={isAdmin ? onSaveWorkspace : undefined}
-      onSetSupportDesk={isAdmin ? setSupportDesk : undefined}
+      onSetConnectedApps={isAdmin ? (status) => setConnector("connected-apps", setConnectedAppsAction(status)) : undefined}
+      onSetSupportDesk={isAdmin ? (status) => setConnector("support-desk", setSupportDeskAction(status)) : undefined}
       onSignOut={() => void signOut()}
     />
   );

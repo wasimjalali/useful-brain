@@ -145,7 +145,7 @@ CI runs those plus `npm run build`, the Wrangler dry runs, a dependency audit an
 Useful Brain runs on your own Cloudflare account, and GitHub Actions does every deploy.
 
 1. **Create the resources.** Two D1 databases, an R2 bucket, the queues and a Vectorize index. [docs/runbooks/preview.md](docs/runbooks/preview.md) has the commands for one environment.
-2. **Point the config at them.** In the `staging` block of `wrangler.jsonc` and `workers/*/wrangler.jsonc`, set your D1 database ids, your domain (the route and `TURNSTILE_HOSTNAMES`), your Turnstile site key and your connector public key. Keep the `useful-brain-*` resource names: they belong to your own Cloudflare account, so they can't clash with ours, and the deploy workflow and tests rely on them. Leave the `demo` block alone.
+2. **Point the config at them.** In the `staging` block of `wrangler.jsonc` and `workers/*/wrangler.jsonc`, set your D1 database ids, your domain (the route, `TURNSTILE_HOSTNAMES` and Brain's `PUBLIC_ORIGIN`), your Turnstile site key and your connector public key. Keep the `useful-brain-*` resource names: they belong to your own Cloudflare account, so they can't clash with ours, and the deploy workflow and tests rely on them. Leave the `demo` block alone.
 3. **Add the secrets.** Put your Cloudflare token and the app's secrets in a GitHub Environment named `staging`. [docs/ci.md](docs/ci.md) lists each one.
 4. **Turn deploys on.** Set the repository variable `DEPLOY_ENABLED` to `true`. From then on, a merge to `main` runs CI, applies the migrations, deploys the three Workers and checks their health. The public demo below deploys only from this repository, so your copy skips it.
 5. **Create the first admin and add documents.** Follow [docs/runbooks/operations.md](docs/runbooks/operations.md).
@@ -165,9 +165,9 @@ To undo a release, see [docs/runbooks/rollback.md](docs/runbooks/rollback.md).
 - `workers/ingestion/`: upload finalization and the draft-generation workflow.
 - `migrations/`: forward-only D1 migrations for the corpus and operations databases.
 - `content/brightwell/`: the 91-document synthetic corpus in eight formats (Markdown, PDF, scanned PDF, Word, Excel, CSV, PNG and JPEG), its 120-question locked set and a tuning set. `content/brightwell-source/` holds the fact sheet and the text behind every rendered file.
-- `content/northwind/`: the earlier 65-document Markdown corpus and its 120-question battery, frozen as history for the benchmark the Evals screen shows.
+- `content/northwind/`: the earlier 65-document Markdown corpus and its 120-question battery, frozen as history.
 - `evals/`: eval write-ups and frozen results.
-- `docs/`: architecture, the master plan, runbooks, decisions and the backlog. [docs/README.md](docs/README.md) indexes it.
+- `docs/`: architecture, the master plan, runbooks and decisions. [docs/README.md](docs/README.md) indexes it.
 
 ## Contributing
 
@@ -178,7 +178,7 @@ Start with [AGENTS.md](AGENTS.md). It covers the stack, commands, how work lands
 - [DESIGN.md](DESIGN.md): the design bar, tokens and UI copy.
 - [FEATURE_MAP.md](FEATURE_MAP.md): every screen and flow with the tests that cover it.
 
-The roadmap is the `theme` issues on GitHub, in the order of the pinned Roadmap issue ([#87](https://github.com/wasimjalali/useful-brain/issues/87)). Open fixes are `backlog` issues; older ones are still in [docs/backlog.md](docs/backlog.md).
+The roadmap is the `theme` issues on GitHub, in the order of the pinned Roadmap issue ([#87](https://github.com/wasimjalali/useful-brain/issues/87)). Open fixes are `backlog` issues.
 
 ## License
 

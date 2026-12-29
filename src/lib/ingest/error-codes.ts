@@ -10,6 +10,7 @@ const UPLOAD_ERROR_MESSAGES: Record<UploadErrorCode, string> = {
   NO_TEXT: "No readable text found in this file.",
   TOO_MANY_PAGES: "This PDF has more than 20 scanned pages. Split it into smaller files.",
   IMAGE_TOO_LARGE: "Images can be up to 10 MB, and a PDF page image up to 12 megapixels. Save a smaller copy and add it again.",
+  PAGE_UNREADABLE: "A scanned page in this PDF couldn't be read, or is in too many pieces. Save it as a new PDF with one image per page and add it again.",
   TEXT_TOO_LARGE: "The text in this file is too long to index as one document.",
   ARCHIVE_TOO_LARGE: "This document expands to far more than its size on disk, so it was rejected.",
   CORRUPT_FILE: "This file is damaged or isn't what its extension says.",

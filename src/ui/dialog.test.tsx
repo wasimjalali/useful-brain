@@ -1,9 +1,38 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import { useLayoutEffect, useRef } from "react";
 import { describe, expect, it, vi } from "vitest";
+
+import { DialogClose } from "@/components/ui/dialog";
 
 import { Dialog, windowProps } from "./dialog";
 
+/** Presses Close in the same commit that lets the window close, before any later effect has run. */
+function PressClose({ when }: { when: boolean }) {
+  const pressed = useRef(false);
+  useLayoutEffect(() => {
+    if (!when || pressed.current) return;
+    pressed.current = true;
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  });
+  return null;
+}
+
 describe("Dialog", () => {
+  it("closes on the first press as soon as its caller lets it", () => {
+    const onClose = vi.fn();
+    const dialog = (busy: boolean) => (
+      <>
+        <Dialog ariaLabel="Saving" onClose={() => (busy ? undefined : onClose())}>
+          <DialogClose>Close</DialogClose>
+        </Dialog>
+        <PressClose when={!busy} />
+      </>
+    );
+    const { rerender } = render(dialog(true));
+    rerender(dialog(false));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it("is a modal dialog with a name and the requested pixel width", () => {
     render(
       <Dialog ariaLabel="Upload documents" onClose={() => {}} width={560}>
