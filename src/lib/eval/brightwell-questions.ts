@@ -193,3 +193,5 @@ export const BRIGHTWELL_TWO_DOCUMENT_FILE = path.join(BRIGHTWELL_ROOT, "tuning-t
 export const BRIGHTWELL_PARTIAL_FILE = path.join(BRIGHTWELL_ROOT, "tuning-partial-questions.json");
 /** Which process applies plus one of its facts, one stated fact plus an absent one, and single absent facts with a near topic. */
 export const BRIGHTWELL_WHOLE_FILE = path.join(BRIGHTWELL_ROOT, "tuning-whole-questions.json");
+/** Two- and three-part questions in the shapes that lost a part without a word (#442). A worked-out figure stands in no document. */
+export const BRIGHTWELL_SILENT_LOSS_FILE = path.join(BRIGHTWELL_ROOT, "tuning-silent-loss-questions.json");

@@ -1,5 +1,5 @@
 /**
- * Free check of the thin rule: the code's own isThinFirstSearch over the 100 tuning questions, each searched as asked.
+ * Free check of the thin rule, isThinFirstSearch as in app-and-harness.patch (the app doesn't have it), over the 100 tuning questions, each searched as asked.
  * question-searches.json holds what every search returned and its reranked candidates (documents and scores only), cut
  * from the 770 searches recorded for #431 on 2026-12-29.
  *
@@ -8,8 +8,18 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { FIRST_SEARCH_MIN_SCORE, isThinFirstSearch } from "../../../src/lib/agent/first-search";
 import { isMultiPartQuestion } from "../../../src/lib/agent/run";
+
+const FIRST_SEARCH_MIN_SCORE = 0.05;
+
+/** The patch's rule, copied: fewer documents at the minimum score than the question needs. */
+function isThinFirstSearch(hits: Iterable<{ documentId: string; score?: number | null }>, asksSeveralFacts: boolean): boolean {
+  const found = new Set<string>();
+  for (const hit of hits) {
+    if ((hit.score ?? 0) >= FIRST_SEARCH_MIN_SCORE) found.add(hit.documentId);
+  }
+  return found.size < (asksSeveralFacts ? 2 : 1);
+}
 
 type Scored = [documentId: string, score: number | null];
 type Search = { id: string; question: string; expected: string[]; returned: Scored[]; candidates: Scored[] };

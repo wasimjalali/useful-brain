@@ -2,10 +2,13 @@
  * Scores the pairs run.sh finished. No model call. Exits 1 when a pair misses the gate, fixed before any run:
  * right answers not lower in host mode, p50 to the full answer at least 0.8 s faster, 0 leaks.
  *
- *   npx jiti evals/results/2026-12-29-host-first-rewrite/score.ts verify/host-first-rewrite/out 1 [2 3]
+ *   npx jiti evals/results/2026-12-29-host-first-rewrite/score.ts evals/results/2026-12-29-host-first-rewrite/runs 1 2
+ *
+ * It reads run.sh's own folder (verify/host-first-rewrite/out) or the compressed runs kept here.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { gunzipSync } from "node:zlib";
 
 import { canAccessChunk } from "../../../src/lib/acl/access";
 import { loadBrightwellQuestions } from "../../../src/lib/eval/brightwell-questions";
@@ -24,7 +27,10 @@ const documents = new Map(brightwellSeedDocuments().map((document) => [document.
 function turnsOf(out: string, mode: string, pair: string): Turn[] {
   return Object.entries(SETS).flatMap(([set, file]) => {
     const dir = path.join(out, `${mode}-${set}-${pair}`);
-    const read = (name: string) => readFileSync(path.join(dir, name), "utf8");
+    const read = (name: string) => {
+      const file = path.join(dir, name);
+      return existsSync(file) ? readFileSync(file, "utf8") : gunzipSync(readFileSync(`${file}.gz`)).toString("utf8");
+    };
     const results = (JSON.parse(read("live-summary.json")) as { results: BrightwellAnswerScore[] }).results;
     const { latenciesMs } = JSON.parse(read("live-checkpoint.json")) as { latenciesMs: Record<string, number> };
     // A thin line comes before its turn's own line, and a question asked again after a stop counts its last turn only.

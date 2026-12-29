@@ -172,13 +172,7 @@ export function summarizeFollowUps(rows: FollowUpRow[], conversations: Brightwel
 }
 
 export function parseFollowUpArgs(argv: string[]) {
-  const { brainUrl, model, expectModel, effort, firstSearch, paceMs, questionsFile, resume, scoreUnavailable } = parseBrightwellArgs(
-    argv,
-    FOLLOW_UP_LOCKED_FILE,
-  );
-  if (firstSearch) {
-    throw new Error("follow-up turns are stored, so they follow the Brain's FIRST_SEARCH: drop --first-search");
-  }
+  const { brainUrl, model, expectModel, effort, paceMs, questionsFile, resume, scoreUnavailable } = parseBrightwellArgs(argv, FOLLOW_UP_LOCKED_FILE);
   if (resume || scoreUnavailable) {
     throw new Error("a follow-up run always starts over and stops on an unavailable turn: drop --resume and --score-unavailable");
   }

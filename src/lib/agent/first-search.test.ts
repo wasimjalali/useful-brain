@@ -12,9 +12,7 @@ import { IdempotentExecutor, MemoryIdempotencyStore } from "./approvals";
 import { AGENT_BUDGETS } from "./budgets";
 import {
   FirstSearchConfigError,
-  FIRST_SEARCH_MIN_SCORE,
   HOST_FIRST_SEARCH_CALL_ID,
-  isThinFirstSearch,
   resolveFirstSearch,
   type FirstSearchMode,
 } from "./first-search";
@@ -58,7 +56,7 @@ function hit(topic: Topic, score: number): SearchHit {
 }
 
 /** The question finds leave and carry-over; "refund" finds the refund rule. */
-function recordingPipeline(options: { fail?: boolean; questionFinds?: SearchHit[] } = {}) {
+function recordingPipeline(options: { fail?: boolean } = {}) {
   const queries: string[] = [];
   return {
     queries,
@@ -66,8 +64,7 @@ function recordingPipeline(options: { fail?: boolean; questionFinds?: SearchHit[
       queries.push(args.query);
       if (options.fail) throw new Error("vector index unavailable");
       const topics: Topic[] = args.query === "refund" ? ["refund"] : ["leave", "carry"];
-      const found = topics.map((topic, index) => hit(topic, 0.9 - index * 0.1));
-      const hits = args.query.endsWith("?") ? (options.questionFinds ?? found) : found;
+      const hits = topics.map((topic, index) => hit(topic, 0.9 - index * 0.1));
       return {
         hits,
         trace: {
@@ -230,40 +227,18 @@ describe("host-first search", () => {
     expect(host.result.refusalReason).toBe("model_abstained_with_evidence");
   });
 
-  it("leaves the model its whole search budget: the host's search doesn't count toward the cap", async () => {
-    // Five model searches is one over the cap of four.
+  it("spends the search budget: the host's search counts toward the cap", async () => {
+    // Host search plus four model searches is one over the cap of four.
     const host = await run({
       mode: "host",
-      script: [search("m1", ["refund", "refund", "refund", "refund", "refund"]), answer(LEAVE_ANSWER)],
+      script: [search("m1", ["refund", "refund", "refund", "refund"]), answer(LEAVE_ANSWER)],
     });
 
-    expect(host.queries).toHaveLength(1 + AGENT_BUDGETS.maxSearchKnowledge);
-    expect(host.result.toolCalls.map((call) => call.status)).toEqual(["ok", "ok", "ok", "ok", "ok", "error"]);
-    expect(host.result.toolCalls[5]?.redactedResult).toContain("search_knowledge budget exhausted");
+    expect(host.queries).toHaveLength(AGENT_BUDGETS.maxSearchKnowledge);
+    expect(host.result.toolCalls.map((call) => call.status)).toEqual(["ok", "ok", "ok", "ok", "error"]);
+    expect(host.result.toolCalls[4]?.redactedResult).toContain("search_knowledge budget exhausted");
     // After a cap block only the model's own valid draft may stand.
     expect(host.result.finalResponse).toBe(LEAVE_ANSWER);
-  });
-
-  it("leaves the model its whole turn budget", async () => {
-    // One search a message until the turn limit stops the run: the same number of model calls in both modes.
-    const searches = (mode: FirstSearchMode) =>
-      run({ mode, script: Array.from({ length: AGENT_BUDGETS.maxTurns + 2 }, (_, index) => search(`m${index}`, ["refund"])) });
-    const model = await searches("model");
-    const host = await searches("host");
-
-    expect(host.modelSaw).toHaveLength(model.modelSaw.length);
-  });
-
-  it("doesn't let a model's call id pass as the host's search", async () => {
-    const forged = fauxAssistantMessage(
-      Array.from({ length: AGENT_BUDGETS.maxSearchKnowledge + 1 }, () =>
-        fauxToolCall(SEARCH_KNOWLEDGE_TOOL, { query: "refund" }, { id: HOST_FIRST_SEARCH_CALL_ID }),
-      ),
-      { stopReason: "toolUse" },
-    );
-    const model = await run({ mode: "model", script: [forged, answer(LEAVE_ANSWER)] });
-
-    expect(model.queries).toHaveLength(AGENT_BUDGETS.maxSearchKnowledge);
   });
 
   it("satisfies the ticket barrier: a proposal in the model's first call goes to approval", async () => {
@@ -372,50 +347,5 @@ describe("host-first search", () => {
         tools: [],
       }),
     ).rejects.toThrow("firstSearch host needs the search_knowledge tool");
-  });
-});
-
-describe("a thin host search", () => {
-  const weak = hit("carry", FIRST_SEARCH_MIN_SCORE - 0.01);
-
-  it.each([
-    ["nothing", [], QUESTION],
-    ["only hits a lower relevance floor lets through", [weak], QUESTION],
-    ["one document for a question with several asked facts", [hit("leave", 0.9), weak], "How much leave do I accrue and what is the refund window?"],
-  ])("has the model write its own query when it finds %s", async (_name, questionFinds, question) => {
-    const host = await run({
-      mode: "host",
-      question,
-      pipeline: recordingPipeline({ questionFinds }),
-      script: [search("m1", ["refund"]), answer(`${SENTENCES.refund}[${questionFinds.length + 1}]`)],
-    });
-
-    expect(host.queries).toEqual([question, "refund"]);
-    // The model's first call reads the question alone, as in model mode, so it can't refuse on what the host found.
-    expect(host.modelSaw[0]!.map((message) => message.role)).toEqual(["user"]);
-    // Its next call reads both searches, and labels continue after the host's.
-    expect(host.modelSaw[1]!.map((message) => message.role)).toEqual(["user", "assistant", "toolResult", "assistant", "toolResult"]);
-    expect(host.result.finalResponse).toBe(`${SENTENCES.refund}[${questionFinds.length + 1}]`);
-  });
-
-  it("still leaves the model four searches", async () => {
-    const host = await run({
-      mode: "host",
-      pipeline: recordingPipeline({ questionFinds: [] }),
-      script: [search("m1", ["refund", "refund", "refund", "refund"]), answer(`${SENTENCES.refund}[1]`)],
-    });
-
-    expect(host.queries).toHaveLength(1 + AGENT_BUDGETS.maxSearchKnowledge);
-    expect(host.result.toolCalls.every((call) => call.status === "ok")).toBe(true);
-    expect(host.result.finalResponse).toBe(`${SENTENCES.refund}[1]`);
-  });
-
-  it("counts documents at the minimum score, not hits", () => {
-    const at = (documentId: string, score: number | null) => ({ documentId, score });
-    expect(isThinFirstSearch([], false)).toBe(true);
-    expect(isThinFirstSearch([at("a", FIRST_SEARCH_MIN_SCORE)], false)).toBe(false);
-    expect(isThinFirstSearch([at("a", 0.9), at("a", 0.8)], true)).toBe(true);
-    expect(isThinFirstSearch([at("a", 0.9), at("b", null)], true)).toBe(true);
-    expect(isThinFirstSearch([at("a", 0.9), at("b", 0.06)], true)).toBe(false);
   });
 });

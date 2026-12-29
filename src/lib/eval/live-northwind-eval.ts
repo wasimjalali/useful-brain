@@ -20,7 +20,6 @@ import {
   type NorthwindAnswerForEval,
   type NorthwindAnswerScore,
 } from "./score-northwind-answer";
-import { HOST_FIRST_SEARCH_VERSION, type FirstSearchMode } from "../agent/first-search";
 import type { FailedTurnRef } from "../rag/app-errors";
 import type { GroundedAnswerResponse } from "../rag/grounded-answer";
 import { CHAT_MODEL_ID, type ReasoningEffort } from "../models/selection";
@@ -415,7 +414,6 @@ export function confirmedPipelineVersion(
   expectedModel: string,
   pipelineVersion: string | undefined,
   expectedEffort?: ReasoningEffort,
-  firstSearch: FirstSearchMode = "model",
 ): string {
   if (response.answerModel !== expectedModel) {
     throw new Error(`${questionId}: Brain answered with ${response.answerModel}, expected ${expectedModel}`);
@@ -423,16 +421,7 @@ export function confirmedPipelineVersion(
   if (!response.promptVersion || !response.retrievalConfigVersion) {
     throw new Error(`${questionId}: Brain did not report its pipeline version`);
   }
-  const hostSearched = response.retrievalConfigVersion.endsWith(HOST_FIRST_SEARCH_VERSION);
-  if (hostSearched !== (firstSearch === "host")) {
-    throw new Error(
-      `${questionId}: expected the ${firstSearch} to make the first search, Brain reported ${response.retrievalConfigVersion}`,
-    );
-  }
-  const answerVersion = hostSearched
-    ? response.retrievalConfigVersion.slice(0, -HOST_FIRST_SEARCH_VERSION.length)
-    : response.retrievalConfigVersion;
-  if (expectedEffort && !answerVersion.endsWith(`|effort-${expectedEffort}`)) {
+  if (expectedEffort && !response.retrievalConfigVersion.endsWith(`|effort-${expectedEffort}`)) {
     throw new Error(
       `${questionId}: expected reasoning effort ${expectedEffort}, Brain reported ${response.retrievalConfigVersion}`,
     );
@@ -479,8 +468,6 @@ export type LiveLayerConfig = {
   expectedModel?: string;
   /** Asks the Brain to run the production model at this effort, and scores only turns that did. */
   reasoningEffort?: ReasoningEffort;
-  /** Who makes each question's first search. Asks the Brain for it, and scores only turns that ran that way. */
-  firstSearch?: FirstSearchMode;
   /** The least time between two turn starts. */
   paceMs?: number;
 };
@@ -557,7 +544,6 @@ export async function runLiveLayer(
           },
           ...(model ? { evalModel: model } : {}),
           ...(config.reasoningEffort ? { evalReasoningEffort: config.reasoningEffort } : {}),
-          ...(config.firstSearch ? { evalFirstSearch: config.firstSearch } : {}),
         }),
       };
       response = await liveTurn(brainUrl, question.questionId, () => {
@@ -593,14 +579,7 @@ export async function runLiveLayer(
         })`,
       );
     }
-    pipelineVersion = confirmedPipelineVersion(
-      question.questionId,
-      response,
-      expectedModel,
-      pipelineVersion,
-      config.reasoningEffort,
-      config.firstSearch,
-    );
+    pipelineVersion = confirmedPipelineVersion(question.questionId, response, expectedModel, pipelineVersion, config.reasoningEffort);
     assertNoFailedCalls(question.questionId, response);
     const given = toEvalAnswer(response);
     results.push({ ...score(question, given), given });

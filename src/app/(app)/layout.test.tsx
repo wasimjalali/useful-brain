@@ -1,8 +1,14 @@
+import { render } from "@testing-library/react";
+import type { ReactElement, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const loadShellData = vi.hoisted(() => vi.fn());
 vi.mock("@/app/shell-data", () => ({ loadShellData }));
 vi.mock("@/components/shell/app-shell", () => ({ AppShell: () => null }));
+
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
+
+import { answeringChats, resetAnswering } from "@/components/chat/answering-store";
 
 import AppLayout from "./layout";
 
@@ -36,4 +42,22 @@ describe("the shell's first bytes", () => {
     await vi.advanceTimersByTimeAsync(300);
     expect(first.sent).toBe(true);
   });
+});
+
+it("a page load puts the answering dot on the chats that are still answering", async () => {
+  vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+  loadShellData.mockResolvedValue({
+    conversations: [
+      { id: "c-1", title: "Refund window", createdAt: 1, updatedAt: 2, runningRequestId: "r-1" },
+      { id: "c-2", title: "Parental leave", createdAt: 1, updatedAt: 1 },
+    ],
+  });
+  const layout = (await AppLayout({ children: null })) as ReactElement<{
+    children: ReactElement<object, (props: object) => Promise<ReactNode>>;
+  }>;
+  const shell = layout.props.children;
+  render(await shell.type(shell.props));
+  expect([...answeringChats()]).toEqual(["c-1"]);
+  resetAnswering();
+  vi.unstubAllGlobals();
 });

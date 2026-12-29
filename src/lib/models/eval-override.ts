@@ -1,6 +1,5 @@
 import type { Model } from "@earendil-works/pi-ai";
 
-import { FIRST_SEARCH_MODES, type FirstSearchMode } from "../agent/first-search";
 import type { IdentityMode } from "../auth/identity-mode";
 import { GLM_5_3_FLASH_ID } from "./glm-5-3-flash";
 import { workersAiChatModel } from "./workers-ai-chat-model";
@@ -111,31 +110,6 @@ export function parseEvalReasoningEffort(
     );
   }
   return effort;
-}
-
-/**
- * Parse who makes an unsaved eval turn's first search, guarded like `parseEvalReasoningEffort`. Unsaved turns ignore
- * the FIRST_SEARCH var, so this field is the only way to run one in host mode, and it needs loopback identity, which
- * no deployed Brain runs with. Host mode is for the production model only (see `resolveFirstSearch`).
- */
-export function parseEvalFirstSearch(
-  identityMode: IdentityMode,
-  raw: unknown,
-  answerModelId: string,
-): FirstSearchMode | undefined {
-  if (raw === undefined || raw === null) {
-    return undefined;
-  }
-  if (identityMode !== "loopback") {
-    throw new EvalModelOverrideForbidden();
-  }
-  const mode = FIRST_SEARCH_MODES.find((candidate) => candidate === raw);
-  if (!mode || (mode === "host" && answerModelId !== CHAT_MODEL_ID)) {
-    throw new EvalModelOverrideInvalid(
-      `evalFirstSearch must be one of ${FIRST_SEARCH_MODES.join(", ")}, host on the production model only`,
-    );
-  }
-  return mode;
 }
 
 /**

@@ -26,6 +26,7 @@ type Evidence = {
 };
 type Turn = {
   id: string;
+  requestId?: string;
   question: string;
   error: string | null;
   cancelled?: boolean;
@@ -56,6 +57,7 @@ describe("GET /conversations/:id additive fields", () => {
   it("a grounded turn carries metrics, defaults and per-evidence document id and title", async () => {
     const turn = await seedGroundedAnswer({ owner: "member-maya", requestId: "payload-grounded", generationId });
     const [shown] = await turnsOf(turn.conversationId, cookies["member-maya"]);
+    expect(shown.requestId).toBe("payload-grounded");
     expect(shown.answerType).toBe("grounded");
     expect(shown.latencyMs).toBe(1234);
     expect(shown.passagesRetrieved).toBe(2);
@@ -213,6 +215,7 @@ describe("GET /conversations/:id additive fields", () => {
       .run();
     const [shown] = await turnsOf(turn.conversationId, cookies["member-maya"]);
     expect(shown.id).toBe(turn.assistantMessageId);
+    expect(shown.requestId).toBe("payload-failed");
     expect(shown.answer).toBeNull();
     expect(shown.cancelled).toBe(true);
     expect(shown.errorRetryable).toBe(true);

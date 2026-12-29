@@ -1,8 +1,9 @@
 /* App shell: flat rail on the canvas, white stage, optional second stage.
    Tokens only. Desktop only (decision 0004): the rail is always docked; from
    1200px the evidence panel is a second stage, narrower it's a right sheet.
-   The rail and stage are the base Sidebar parts (src/components/ui/sidebar.tsx);
-   these rules keep the app look over the base classes. */
+   The rail and stage are drawn as the base Sidebar's parts (rail-parts.tsx, copied
+   from src/components/ui/sidebar.tsx); these rules keep the app look over the base
+   classes. */
 
 .ub-shell {
   display: flex;

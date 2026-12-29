@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense, type ReactNode } from "react";
 
 import { loadShellData } from "@/app/shell-data";
+import { AnsweringSeed } from "@/components/shell/answering-seed";
 import { AppShell } from "@/components/shell/app-shell";
 import { ShellSkeleton } from "@/components/shell/shell-skeleton";
 import { WorkspaceLoadError } from "@/components/shell/workspace-load-error";
@@ -35,16 +36,19 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
 async function LoadedShell({ children }: { children: ReactNode }) {
   const data = await loadShellData();
   return (
-    <AppShell
-      embeddingStorageStatus={data.embeddingStorageStatus}
-      identity={data.identity}
-      initialConversations={data.conversations}
-      retrievalMode={data.retrievalMode}
-      retrievalReady={data.retrievalReady}
-      unseenOutcomeAt={data.unseenOutcomeAt}
-      workspace={data.workspace}
-    >
-      {data.error ? <WorkspaceLoadError message={data.error} /> : children}
-    </AppShell>
+    <>
+      <AppShell
+        embeddingStorageStatus={data.embeddingStorageStatus}
+        identity={data.identity}
+        initialConversations={data.conversations}
+        retrievalMode={data.retrievalMode}
+        retrievalReady={data.retrievalReady}
+        unseenOutcomeAt={data.unseenOutcomeAt}
+        workspace={data.workspace}
+      >
+        {data.error ? <WorkspaceLoadError message={data.error} /> : children}
+      </AppShell>
+      <AnsweringSeed conversations={data.conversations} />
+    </>
   );
 }

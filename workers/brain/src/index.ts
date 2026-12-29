@@ -14,7 +14,7 @@ import { FirstSearchConfigError, resolveFirstSearch } from "../../../src/lib/age
 import { parseBoundedId } from "../../../src/lib/cf/bounded-id";
 import { writeOperationalLog } from "../../../src/lib/cf/operational-log";
 import { resolveRequestId, withRequestId } from "../../../src/lib/cf/request-id";
-import { turnFailureCode, type TurnProgress } from "../../../src/lib/cf/turn-progress";
+import { turnFailureCode, type TurnProgress, type TurnProgressReply } from "../../../src/lib/cf/turn-progress";
 import { turnChannelName } from "../../../src/lib/cf/turn-events";
 import { assertWorkerStartup } from "../../../src/lib/cf/startup";
 import { toPublicWorkerError, WorkerForbiddenError, WorkerValidationError, workerErrorResponse } from "../../../src/lib/cf/worker-errors";
@@ -44,7 +44,6 @@ import {
   EvalModelOverrideForbidden,
   EvalModelOverrideInvalid,
   parseEvalModelOverride,
-  parseEvalFirstSearch,
   parseEvalReasoningEffort,
 } from "../../../src/lib/models/eval-override";
 import { handlePublicAuthRoute, isPublicAuthPath } from "../../../src/lib/auth/session-routes";
@@ -829,7 +828,6 @@ const brainWorker = {
           persistConversation?: boolean;
           evalModel?: unknown;
           evalReasoningEffort?: unknown;
-          evalFirstSearch?: unknown;
         };
         try {
           body = (await request.json()) as typeof body;
@@ -888,7 +886,6 @@ const brainWorker = {
             saved ||
             body.evalModel !== undefined ||
             body.evalReasoningEffort !== undefined ||
-            body.evalFirstSearch !== undefined ||
             body.persistConversation === true
           ) {
             throw new WorkerValidationError();
@@ -927,16 +924,13 @@ const brainWorker = {
         }
         let evalModelOverride;
         let evalReasoningEffort;
-        let evalFirstSearch;
         try {
           evalModelOverride = parseEvalModelOverride(identityMode, body.evalModel);
-          const answerModelId = evalModelOverride ?? chatModelFor(chatBackend.backend).id;
           evalReasoningEffort = parseEvalReasoningEffort(
             identityMode,
             body.evalReasoningEffort,
-            answerModelId,
+            evalModelOverride ?? chatModelFor(chatBackend.backend).id,
           );
-          evalFirstSearch = parseEvalFirstSearch(identityMode, body.evalFirstSearch, answerModelId);
         } catch (error) {
           if (error instanceof EvalModelOverrideForbidden) {
             throw new WorkerForbiddenError();
@@ -945,10 +939,6 @@ const brainWorker = {
             throw new WorkerValidationError();
           }
           throw error;
-        }
-        // A stored turn follows FIRST_SEARCH; the eval field is for unsaved turns.
-        if (evalFirstSearch && (saved || body.persistConversation !== false)) {
-          throw new WorkerValidationError();
         }
         const turnRequestId = parseBoundedId(body.requestId ?? requestId, "request id");
         const conversationId = saved
@@ -961,7 +951,6 @@ const brainWorker = {
           assumedPrincipal,
           evalModelOverride,
           evalReasoningEffort,
-          evalFirstSearch,
           scopeDocumentId,
           question,
           conversationId,
@@ -1025,7 +1014,8 @@ const brainWorker = {
           status: "ok",
           durationMs: Date.now() - started,
         });
-        const response = json(progress, requestId);
+        const reply: TurnProgressReply = { ...progress, conversationId: handle.conversationId };
+        const response = json(reply, requestId);
         response.headers.set("cache-control", "no-store");
         return response;
       }

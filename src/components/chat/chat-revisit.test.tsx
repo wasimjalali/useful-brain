@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => import("@/components/shell/test-router"));
@@ -9,15 +9,17 @@ vi.mock("@/lib/full-load", () => ({ fullLoad }));
 vi.mock("@/lib/theme", () => ({ useTheme: () => ({ choice: "system", resolved: "light", setChoice: vi.fn() }) }));
 
 import { AppShell } from "@/components/shell/app-shell";
+import { useShell } from "@/components/shell/shell-context";
 import { TestApp, testRouter, travel } from "@/components/shell/test-router";
 import { admin, clearViewport, pickInChatMenu } from "@/components/shell/test-support";
 import type { ConversationView, RunningTurnView } from "@/lib/contracts/chat";
 import type { DocumentResponse } from "@/lib/contracts/library";
 import { actionFailure, actionSuccess, AppError, CHAT_UNAVAILABLE_MESSAGE, type ActionResult } from "@/lib/rag/app-errors";
+import type { GroundedAnswerResponse } from "@/lib/rag/grounded-answer";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
 import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
-import { resetAnswering } from "./answering-store";
+import { answeringChats, markAnswering, resetAnswering, seedAnswering, watchUntilDone } from "./answering-store";
 import { forgetChats, recallChat } from "./chat-memory";
 import { ChatSession } from "./chat-view";
 import { NEW_CHAT, writeDraft } from "./drafts";
@@ -80,10 +82,21 @@ function renderApp({
   askAction,
   cancelAction,
   blankPage,
-}: { start?: string; askAction?: AskAction; cancelAction?: CancelAction; blankPage?: Promise<ReactNode> } = {}) {
+  arrives,
+}: {
+  start?: string;
+  askAction?: AskAction;
+  cancelAction?: CancelAction;
+  blankPage?: Promise<ReactNode>;
+  /** Holds back every page switched to until it resolves. */
+  arrives?: () => Promise<void>;
+} = {}) {
   // The page's own copy is what the server sent at the first visit: it never gets newer, as in Next's cache.
   const pages = vi.fn((href: string): ReactNode | Promise<ReactNode> => {
     if (href === "/chat" && blankPage) return blankPage;
+    return arrives && href !== start ? arrives().then(() => pageOf(href)) : pageOf(href);
+  });
+  const pageOf = (href: string) => {
     const id = /^\/chat\/([^?]+)/.exec(href)?.[1] ?? null;
     if (!href.startsWith("/chat")) return <p>the library</p>;
     return (
@@ -96,7 +109,13 @@ function renderApp({
         initialConversation={id ? { id, turns: brain[id].turns as ChatTurnState[], running: brain[id].running } : null}
       />
     );
-  });
+  };
+  let current: ReturnType<typeof useShell>;
+  const Shell = () => {
+    const shell = useShell();
+    useEffect(() => void (current = shell));
+    return null;
+  };
   const now = Date.now();
   render(
     <TestApp
@@ -114,13 +133,23 @@ function renderApp({
           retrievalReady
           workspace={DEFAULT_WORKSPACE_BRANDING}
         >
+          <Shell />
           {children}
         </AppShell>
       )}
       start={start}
     />,
   );
-  return { pages };
+  return {
+    pages,
+    navigate: (href: string) => act(async () => current.navigate(href)),
+    /** Ask about this, as Search and the reader do it. */
+    askAbout: (id: string) =>
+      act(async () => {
+        current.newChat({ pushUrl: false });
+        current.navigate(`/chat?scope=${id}`);
+      }),
+  };
 }
 
 describe("a question put back in its chat to ask again", () => {
@@ -146,6 +175,28 @@ describe("a question put back in its chat to ask again", () => {
     expect(askAction.mock.calls[1][0].repeatOfMessageId).toBeUndefined();
   });
 });
+
+/** Turn feeds a test speaks for, in the order they were opened. */
+function stubFeeds() {
+  const feeds: Array<{ url: string; closed: boolean; send: (event: object) => Promise<void> }> = [];
+  class Feed {
+    listeners: Record<string, (event: { data: string }) => void> = {};
+    own;
+    constructor(url: string) {
+      const send = (event: object) => act(async () => this.listeners.turn({ data: JSON.stringify(event) }));
+      this.own = { url, closed: false, send };
+      feeds.push(this.own);
+    }
+    addEventListener(type: string, listener: (event: { data: string }) => void) {
+      this.listeners[type] = listener;
+    }
+    close() {
+      this.own.closed = true;
+    }
+  }
+  vi.stubGlobal("EventSource", Feed);
+  return feeds;
+}
 
 const never = () => new Promise<never>(() => {});
 const rereads = (id: string) => requests.filter((url) => url === `/api/conversations/${id}`).length;
@@ -193,24 +244,43 @@ describe("revisiting a chat", () => {
     expect(screen.getAllByText("a slow question")).toHaveLength(1);
   });
 
-  it("keeps a half-written answer when the person leaves the chat and comes back", async () => {
-    const feeds: Array<{ url: string; closed: boolean; send: (event: object) => Promise<void> }> = [];
-    class Feed {
-      listeners: Record<string, (event: { data: string }) => void> = {};
-      own;
-      constructor(url: string) {
-        const send = (event: object) => act(async () => this.listeners.turn({ data: JSON.stringify(event) }));
-        this.own = { url, closed: false, send };
-        feeds.push(this.own);
-      }
-      addEventListener(type: string, listener: (event: { data: string }) => void) {
-        this.listeners[type] = listener;
-      }
-      close() {
-        this.own.closed = true;
-      }
+  describe("the rail's dot, when Brain says nothing runs in the chat", () => {
+    const listed = (runningRequestId: string) => [{ id: "c1", title: "Chat one", createdAt: 1, updatedAt: 1, runningRequestId }];
+    /** Opens the chat and lets its reread answer after `meanwhile`. */
+    async function openWhile(meanwhile: () => void) {
+      const read = Promise.withResolvers<ActionResult<ConversationView>>();
+      reread.c1 = () => read.promise;
+      renderApp({ start: "/library" });
+      await open(/^Chat one/);
+      await waitFor(() => expect(rereads("c1")).toBe(1));
+      act(meanwhile);
+      expect([...answeringChats()]).toEqual(["c1"]);
+      brain.c1 = view("c1", [turn("m1", "first question"), turn("m2", "its answer")]);
+      await act(async () => read.resolve(actionSuccess(brain.c1)));
+      expect(await screen.findByText("its answer")).toBeInTheDocument();
     }
-    vi.stubGlobal("EventSource", Feed);
+
+    it("goes, though the turn's end never reached this tab", async () => {
+      seedAnswering(listed("r1"));
+      await openWhile(() => {});
+      expect([...answeringChats()]).toEqual([]);
+    });
+
+    it("stays for a turn that started after the chat was read", async () => {
+      await openWhile(() => seedAnswering(listed("r2")));
+      expect([...answeringChats()]).toEqual(["c1"]);
+    });
+
+    it("stays for a question just sent, which Brain may not have stored yet", async () => {
+      markAnswering("c1", "r3");
+      watchUntilDone("c1", "r3");
+      await openWhile(() => {});
+      expect([...answeringChats()]).toEqual(["c1"]);
+    });
+  });
+
+  it("keeps a half-written answer when the person leaves the chat and comes back", async () => {
+    const feeds = stubFeeds();
     const shown = { seq: 1, at: 1, kind: "paragraph", index: 0, text: "Leave lasts sixteen weeks.", citations: ["[1]"] };
     const running = { requestId: "r1", question: "a slow question", startedAt: Date.now() };
     brain.c1 = view("c1", [turn("m1", "first question")], running);
@@ -227,7 +297,7 @@ describe("revisiting a chat", () => {
     expect(await screen.findAllByText(/Leave lasts sixteen weeks/)).toHaveLength(1);
 
     // It fails in the end: what was read stays, and still does after another visit settles on the stored turn.
-    brain.c1 = view("c1", [turn("m1", "first question"), turn("m2", "a slow question")]);
+    brain.c1 = view("c1", [turn("m1", "first question"), { ...turn("m2", "a slow question"), requestId: "r1" }]);
     await feeds.at(-1)!.send({ seq: 2, at: 2, kind: "failed" });
     await waitFor(() => expect(screen.getAllByText(/stopped before it finished/)).toHaveLength(2));
     expect(screen.getAllByText(/Leave lasts sixteen weeks/)).toHaveLength(1);
@@ -362,6 +432,7 @@ describe("revisiting a chat", () => {
 
   it("Retry after a revisit never sends an id Brain didn't give", async () => {
     // It failed before Brain stored anything.
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("not found", { status: 404 })));
     const askAction = vi.fn<AskAction>(async () => actionFailure(new AppError("INTERNAL_ERROR", "x", true)));
     brain.c1 = view("c1", []);
     renderApp({ askAction });
@@ -374,6 +445,122 @@ describe("revisiting a chat", () => {
     expect(askAction).toHaveBeenCalledTimes(2);
     expect(askAction.mock.calls[1]![0]).toMatchObject({ question: "never stored" });
     expect(askAction.mock.calls[1]![0]).not.toHaveProperty("retryOfMessageId");
+  });
+
+  it.each(["while Retry still checks", "with the answer, before its reply"])("a retried question's answer shows once when the reread lands %s", async (when) => {
+    const early = when === "while Retry still checks";
+    const lookup = Promise.withResolvers<Response>();
+    const reply = Promise.withResolvers<Awaited<ReturnType<AskAction>>>();
+    const read = Promise.withResolvers<ActionResult<ConversationView>>();
+    const others = globalThis.fetch;
+    vi.stubGlobal("fetch", (url: string) => (/^\/api\/turns\/[^/]+$/.test(url) ? lookup.promise : others(url)));
+    const askAction = vi
+      .fn<AskAction>(() => reply.promise)
+      .mockResolvedValueOnce(actionFailure(new AppError("INTERNAL_ERROR", "x", true)));
+    renderApp({ askAction });
+    fireEvent.change(screen.getByLabelText("Question"), { target: { value: "never received" } });
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Send" })));
+    await open("Library");
+    reread.c1 = () => read.promise;
+    await open(/^Chat one/);
+    await act(async () => void fireEvent.click(screen.getAllByRole("button", { name: "Retry" }).at(-1)!));
+
+    if (early) await act(async () => read.resolve(actionSuccess(brain.c1)));
+    await act(async () => lookup.resolve(new Response("not found", { status: 404 })));
+    expect(askAction).toHaveBeenCalledTimes(2);
+    const { requestId } = askAction.mock.calls[1][0];
+    const answer: GroundedAnswerResponse = {
+      question: "never received",
+      answer: "Leave lasts sixteen weeks. [1]",
+      answerModel: "model",
+      structuredAnswer: { answerType: "grounded", paragraphs: [{ text: "Leave lasts sixteen weeks.", citations: ["[1]"] }] },
+      retrieval: { embeddingModel: "embed", embeddingDimensions: 1024, results: [] },
+      conversationId: "c1",
+      assistantMessageId: "m2",
+    };
+    brain.c1 = view("c1", [turn("m1", "first question"), { ...turn("m2", "never received"), requestId, answer, error: null }]);
+    if (!early) await act(async () => read.resolve(actionSuccess(brain.c1)));
+    await act(async () => reply.resolve(actionSuccess(answer)));
+    expect(await screen.findAllByText(/Leave lasts sixteen weeks/)).toHaveLength(1);
+    expect(screen.getAllByText("never received")).toHaveLength(1);
+    expect(recallChat("c1")?.turns.map((shown) => shown.question)).toEqual(["first question", "never received"]);
+  });
+
+  it("Retry on a question another chat holds lists and opens that chat, and the open one stays as it was", async () => {
+    const lost = { code: "INTERNAL_ERROR" as const, message: "x", retryable: true };
+    const askAction = vi
+      .fn<AskAction>(never)
+      .mockResolvedValueOnce({ ok: false, error: lost })
+      .mockResolvedValueOnce({ ok: false, error: { ...lost, turn: { conversationId: "c2", assistantMessageId: "m9" } } });
+    renderApp({ start: "/chat", askAction });
+    for (const question of ["asked first", "another chat"]) {
+      fireEvent.change(screen.getByLabelText("Question"), { target: { value: question } });
+      await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Send" })));
+    }
+    brain.c9 = view("c9", [{ ...turn("m5", "asked first"), requestId: askAction.mock.calls[0][0].requestId }]);
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ stage: "done", conversationId: "c9" })));
+    await act(async () => void fireEvent.click(screen.getAllByRole("button", { name: "Retry" })[0]));
+    await waitFor(() => expect(window.location.pathname).toBe("/chat/c9"));
+    expect(within(rail()).getByRole("link", { name: /^asked first/ })).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByText("another chat")).toBeNull();
+    expect(recallChat("c2")?.turns.map((shown) => shown.question)).toEqual(["asked first", "another chat"]);
+    expect(askAction).toHaveBeenCalledTimes(2);
+  });
+
+  it("a lost answer that Retry found still running shows its question once after leaving and coming back", async () => {
+    const askAction = vi.fn<AskAction>(async () => actionFailure(new AppError("INTERNAL_ERROR", "x", true)));
+    renderApp({ askAction, cancelAction: never });
+    fireEvent.change(screen.getByLabelText("Question"), { target: { value: "a slow question" } });
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Send" })));
+    const { requestId } = askAction.mock.calls[0][0];
+    brain.c1 = view("c1", [turn("m1", "first question")], { requestId, question: "a slow question", startedAt: Date.now() });
+    const others = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string) =>
+      url === `/api/turns/${requestId}` ? Response.json({ stage: "searching", conversationId: "c1" }) : others(url),
+    );
+    const retry = (await screen.findAllByRole("button", { name: "Retry" })).at(-1)!;
+    await act(async () => void fireEvent.click(retry));
+    expect(await screen.findByRole("button", { name: "Stop" })).toBeInTheDocument();
+    expect(screen.getAllByText("a slow question")).toHaveLength(1);
+
+    await open("Library");
+    const read = Promise.withResolvers<ActionResult<ConversationView>>();
+    reread.c1 = () => read.promise;
+    await open(/^Chat one/);
+    for (const settle of [() => {}, () => read.resolve(actionSuccess(brain.c1))]) {
+      await act(async () => settle());
+      expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument();
+      expect(screen.getAllByText("a slow question")).toHaveLength(1);
+    }
+    expect(askAction).toHaveBeenCalledOnce();
+  });
+
+  describe("a new chat left before its first live step", () => {
+    const reply = { conversationId: "c9", assistantMessageId: "m5" };
+    const answered = actionSuccess({
+      question: "asked, then left",
+      answer: "Yes. [1]",
+      answerModel: "model",
+      structuredAnswer: { answerType: "grounded", paragraphs: [{ text: "Yes.", citations: ["[1]"] }] },
+      retrieval: { embeddingModel: "embed", embeddingDimensions: 1024, results: [] },
+      ...reply,
+    } as GroundedAnswerResponse);
+    const failed = { ok: false as const, error: { code: "PROVIDER_TEMPORARY" as const, message: "x", retryable: true, turn: reply } };
+    it.each([
+      ["Library", "is answered", answered],
+      ["Library", "fails", failed],
+      ["New chat", "is answered", answered],
+    ])("left for %s, joins the rail once when it %s, and the page stays", async (to, _how, result) => {
+      const asked = Promise.withResolvers<Awaited<ReturnType<AskAction>>>();
+      renderApp({ start: "/chat", askAction: () => asked.promise });
+      fireEvent.change(screen.getByLabelText("Question"), { target: { value: "asked, then left" } });
+      await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Send" })));
+      await open(new RegExp(`^${to}`));
+      const page = window.location.pathname;
+      await act(async () => asked.resolve(result));
+      expect(within(rail()).getAllByRole("link", { name: /^asked, then left/ })).toHaveLength(1);
+      expect(window.location.pathname).toBe(page);
+    });
   });
 
   it("a turn retried while the reread was on its way stays one turn, in its place", async () => {
@@ -511,6 +698,221 @@ describe("revisiting a chat", () => {
       await act(async () => void fireEvent.click(await within(search).findByRole("option", { name: /New chat/ })));
       expect(screen.queryByText("first question")).toBeNull();
       expect(`${window.location.pathname}${window.location.search}`).toBe("/chat");
+    });
+  });
+
+  describe("while a page is on its way", () => {
+    const handbook = { id: "d1", title: "Handbook", version: "1.0", effectiveDate: "2026-02-01", reviewBy: null, ownerDepartment: "HR" };
+    const rest = { fileName: "handbook.md", readers: { kind: "everyone" as const, names: [] }, hasOriginal: false };
+    const sections = [{ heading: "Leave", text: "Ask your manager." }];
+    let arrive: () => void;
+    let arrives: Promise<void>;
+    const holdPages = () => void (arrives = new Promise((resolve) => (arrive = resolve)));
+    beforeEach(() => {
+      holdPages();
+      loadDocument.mockResolvedValue(actionSuccess({ ...handbook, ...rest, sections }));
+    });
+    afterEach(() => void loadDocument.mockResolvedValue(actionFailure(new AppError("NOT_FOUND", "x", false))));
+    const land = () => act(async () => arrive());
+    const thread = () => within(screen.getByRole("log"));
+    const askNow = async (question: string) => {
+      fireEvent.change(screen.getByLabelText("Question"), { target: { value: question } });
+      await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Send" })));
+    };
+    const address = () => `${window.location.pathname}${window.location.search}`;
+    const askAboutThis = async () => {
+      fireEvent.click(await screen.findByRole("button", { name: "Expand" }));
+      await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Ask about this" })));
+    };
+
+    it.each([
+      ["New chat", "/chat/c1", () => open(/New chat/), undefined],
+      ["Ask about this in a saved chat", "/chat/c1?evidence=cited&doc=d1", askAboutThis, "d1"],
+      ["Ask about this in a blank chat", "/chat?doc=d1", askAboutThis, "d1"],
+    ])("a question sent right after %s shows in the new chat, keeps its document and gets its own address", async (_name, start, leave, scope) => {
+      const feeds = stubFeeds();
+      const askAction = vi.fn<AskAction>(never);
+      renderApp({ start, askAction, arrives: () => arrives });
+      await leave();
+      await askNow("asked early");
+      expect(thread().getByText("asked early")).toBeInTheDocument();
+      await land();
+      expect(askAction).toHaveBeenCalledOnce();
+      expect(askAction.mock.calls[0][0]).toMatchObject({ question: "asked early", conversationId: null });
+      expect(askAction.mock.calls[0][0].scopeDocumentId).toBe(scope);
+      await feeds.at(-1)!.send({ seq: 1, at: 1, kind: "started", conversationId: "c9" });
+      expect(window.location.pathname).toBe("/chat/c9");
+      expect(new URLSearchParams(window.location.search).has("scope")).toBe(false);
+      expect(thread().getByText("asked early")).toBeInTheDocument();
+      expect(screen.queryByText("first question")).toBeNull();
+      expect(screen.getByLabelText("Question")).toHaveValue("");
+    });
+
+    it("a question sent early is unsent again when the person goes elsewhere first, or stops it", async () => {
+      const askAction = vi.fn<AskAction>(never);
+      const { navigate } = renderApp({ askAction, cancelAction: never, arrives: () => arrives });
+      await open(/New chat/);
+      await askNow("asked early");
+      await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Stop" })));
+      expect(screen.getByLabelText("Question")).toHaveValue("asked early");
+      await askNow("asked again");
+      await navigate("/library");
+      await land();
+      expect(screen.getByText("the library")).toBeInTheDocument();
+      await open(/New chat/);
+      expect(screen.getByLabelText("Question")).toHaveValue("asked again");
+      expect(askAction).not.toHaveBeenCalled();
+    });
+
+    type App = ReturnType<typeof renderApp>;
+    /** From a blank page to a saved chat that lands, then Ask about this, a question and Back, before the next page. */
+    const backToBlank = async (app: App) => {
+      await open(/^Chat one/);
+      await land();
+      holdPages();
+      await app.askAbout("d1");
+      await askNow("asked early");
+      await travel("back");
+    };
+    it.each<[string, string, (app: App) => Promise<void>, string]>([
+      [
+        "New chat after Ask about this",
+        "/chat/c1",
+        async (app) => {
+          await app.askAbout("d1");
+          await askNow("asked early");
+          await open(/New chat/);
+        },
+        "/chat",
+      ],
+      [
+        "Ask about this after New chat",
+        "/chat/c1",
+        async (app) => {
+          await open(/New chat/);
+          await askNow("asked early");
+          await app.askAbout("d1");
+        },
+        "/chat?scope=d1",
+      ],
+      ["Back to a blank chat", "/chat", backToBlank, "/chat"],
+      ["Back to View as", "/chat?viewAs=p1", backToBlank, "/chat?viewAs=p1"],
+    ])("a question sent early goes back in the field, unsent, when another page lands: %s", async (_name, start, move, landed) => {
+      const askAction = vi.fn<AskAction>(never);
+      await move(renderApp({ start, askAction, arrives: () => arrives }));
+      await land();
+      const { pathname, search } = window.location;
+      const params = new URLSearchParams(search);
+      // The reader beside a scoped chat adds its own.
+      for (const name of ["evidence", "doc"]) params.delete(name);
+      expect(`${pathname}${params.size ? `?${params}` : ""}`).toBe(landed);
+      expect(askAction).not.toHaveBeenCalled();
+      expect(screen.getByLabelText("Question")).toHaveValue("asked early");
+      expect(screen.queryByRole("log")).toBeNull();
+    });
+
+    it("New chat in View as says at once who asks", async () => {
+      const askAction = vi.fn<AskAction>(never);
+      renderApp({ start: "/chat?viewAs=p1", askAction, arrives: () => arrives });
+      expect(screen.getByText(/^Viewing as/)).toBeInTheDocument();
+      await open(/New chat/);
+      expect(screen.queryByText(/^Viewing as/)).toBeNull();
+      await askNow("asked early");
+      expect(askAction).not.toHaveBeenCalled();
+      await land();
+      expect(askAction).toHaveBeenCalledOnce();
+      expect(askAction.mock.calls[0][0]).toMatchObject({ question: "asked early" });
+      expect(askAction.mock.calls[0][0].assumePrincipalId).toBeUndefined();
+    });
+
+    it("leaving View as for another page keeps its chat on screen until that page is here", async () => {
+      const askAction = vi.fn<AskAction>(async () => actionFailure(new AppError("INTERNAL_ERROR", "x", true)));
+      const app = renderApp({ start: "/chat?viewAs=p1", askAction, arrives: () => arrives });
+      await app.askAbout("d1");
+      await travel("back");
+      await askNow("asked as someone else");
+      await open("Library");
+      expect(screen.getByText(/^Viewing as/)).toBeInTheDocument();
+      expect(thread().getByText("asked as someone else")).toBeInTheDocument();
+      await land();
+      expect(screen.getByText("the library")).toBeInTheDocument();
+    });
+
+    it.each<[string, (app: App) => Promise<void>]>([
+      [
+        "another new chat lands",
+        async (app) => {
+          await app.askAbout("d1");
+          await land();
+        },
+      ],
+      ["it's stopped", () => act(async () => void fireEvent.click(screen.getByRole("button", { name: "Stop" })))],
+      [
+        "the Library lands",
+        async (app) => {
+          await app.navigate("/library");
+          await land();
+          await open(/New chat/);
+        },
+      ],
+    ])("what's typed after a question sent early stays behind it in the field when %s", async (_name, move) => {
+      const askAction = vi.fn<AskAction>(never);
+      const app = renderApp({ askAction, cancelAction: never, arrives: () => arrives });
+      await open(/New chat/);
+      await askNow("asked early");
+      fireEvent.change(screen.getByLabelText("Question"), { target: { value: "typed next" } });
+      await move(app);
+      expect(screen.getByLabelText("Question")).toHaveValue("asked early\ntyped next");
+      expect(askAction).not.toHaveBeenCalled();
+    });
+
+    it("a new chat that gets its address then moves to it once the page is here, and keeps what the page opened", async () => {
+      const feeds = stubFeeds();
+      const { navigate } = renderApp({ start: "/chat", askAction: never, arrives: () => arrives });
+      await askNow("a slow question");
+      await navigate("/chat?doc=d1");
+      await feeds[0].send({ seq: 1, at: 1, kind: "started", conversationId: "c9" });
+      await land();
+      expect(window.location.pathname).toBe("/chat/c9");
+      expect(new URLSearchParams(window.location.search).get("doc")).toBe("d1");
+      expect(await screen.findByRole("heading", { level: 2, name: "Handbook" })).toBeInTheDocument();
+      expect(thread().getByText("a slow question")).toBeInTheDocument();
+    });
+
+    it("one document's link gives way to another's", async () => {
+      const { navigate } = renderApp({ start: "/chat?doc=d1", arrives: () => arrives });
+      await screen.findByRole("heading", { level: 2, name: "Handbook" });
+      await navigate("/chat?doc=d2");
+      await land();
+      expect(new URLSearchParams(window.location.search).get("doc")).toBe("d2");
+      expect(loadDocument).toHaveBeenLastCalledWith({ documentId: "d2" });
+    });
+
+    it("dropping the document doesn't cancel the page, nor take another document from it", async () => {
+      const { navigate } = renderApp({ start: "/chat?scope=d1", arrives: () => arrives });
+      await navigate("/chat?scope=d2");
+      await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Ask about every document instead" })));
+      await land();
+      expect(new URLSearchParams(window.location.search).get("scope")).toBe("d2");
+      expect(screen.getByRole("group", { name: /^Asking about/ })).toBeInTheDocument();
+    });
+
+    it("Exit from View as doesn't cancel the page", async () => {
+      const { navigate } = renderApp({ start: "/chat?viewAs=p1", arrives: () => arrives });
+      await navigate("/library");
+      await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Exit" })));
+      await land();
+      expect(address()).toBe("/library");
+      expect(screen.getByText("the library")).toBeInTheDocument();
+    });
+
+    it("Settings opens over the page once it's here", async () => {
+      renderApp({ arrives: () => arrives });
+      await open("Library");
+      await act(async () => void fireEvent.click(within(rail()).getByRole("button", { name: "Settings" })));
+      await land();
+      expect(address()).toBe("/library?settings=1");
+      expect(screen.getByText("the library")).toBeInTheDocument();
     });
   });
 

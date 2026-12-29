@@ -4,14 +4,15 @@
 #   HEAVY_MAX_SECONDS=10800 ~/.agents/tools/heavy-lock.sh evals/results/2026-12-29-host-first-rewrite/run.sh 1
 #   ... run.sh 2 3
 # Finished runs are skipped and a stopped one goes on where it stopped, so the same command resumes. The first call
-# makes a throwaway checkout of HEAD (or COMMIT=<sha>) with trace.patch in verify/host-first-rewrite/brain; every pair
-# must measure that same commit.
+# makes a throwaway checkout in verify/host-first-rewrite/brain: 76c5088d (or COMMIT=<sha>) with app-and-harness.patch,
+# which holds host mode's rewrite and the eval's switch, and trace.patch. Every pair must measure that same commit.
+# The runs kept here measured 0417706f, the same code before it was taken out of the branch.
 set -euo pipefail
 [ $# -gt 0 ] || { echo "usage: run.sh <pair> [<pair> ...]" >&2; exit 2; }
 HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(git -C "$HERE" rev-parse --show-toplevel)"
 WORK="$ROOT/verify/host-first-rewrite"; BRAIN="$WORK/brain"; OUT="$WORK/out"; STATE="$WORK/state"
 BIN="$ROOT/node_modules/.bin"; PORT="${PORT:-8798}"; URL="http://127.0.0.1:$PORT"; LOG="$OUT/brain.txt"
-COMMIT="$(git -C "$ROOT" rev-parse "${COMMIT:-HEAD}")"
+COMMIT="$(git -C "$ROOT" rev-parse "${COMMIT:-76c5088d}^{commit}")"
 mkdir -p "$OUT/questions" "$STATE"
 # Workers AI allows 20 DeepSeek calls a minute on the account, so two evals at once stop each other.
 if pgrep -f "live-[a-z-]*eval.ts" > /dev/null; then echo "another live eval is running" >&2; exit 75; fi
@@ -19,6 +20,7 @@ if lsof -ti "tcp:$PORT" -sTCP:LISTEN > /dev/null 2>&1; then echo "port $PORT is 
 
 if [ ! -d "$BRAIN" ]; then
   git -C "$ROOT" worktree add -q --detach "$BRAIN" "$COMMIT"
+  git -C "$BRAIN" apply --index "$HERE/app-and-harness.patch"
   git -C "$BRAIN" apply --index "$HERE/trace.patch"
   git -C "$BRAIN" commit -q -m "test: trace each turn for a local eval" -m "Verified: nothing, a local throwaway commit"
 fi

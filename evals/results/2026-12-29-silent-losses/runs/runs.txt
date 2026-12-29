@@ -1,0 +1,13 @@
+base3-whole-1 brain=ab2d29d9 harness=ab2d29d9 started=2026-12-29T14:44:46Z ended=2026-12-29T14:50:50Z finished
+base3-two-1 brain=ab2d29d9 harness=ab2d29d9 started=2026-12-29T14:50:50Z ended=2026-12-29T14:59:14Z finished
+base3-tuning-1 started=2026-12-29T14:59:14Z ended=2026-12-29T14:59:28Z STOPPED: bt001: a search failed inside the turn, so it wasn't scored. Workers AI may be rate limiting: wait a minute, then run it again (with --resume where the eval has it)
+base3-partial-1 brain=ab2d29d9 harness=ab2d29d9 started=2026-12-29T14:59:53Z ended=2026-12-29T15:02:15Z finished
+base3-whole-2 brain=ab2d29d9 harness=ab2d29d9 started=2026-12-29T15:02:16Z ended=2026-12-29T15:05:25Z finished
+base3-two-2 brain=ab2d29d9 harness=ab2d29d9 started=2026-12-29T15:07:05Z ended=2026-12-29T15:15:27Z finished
+base3-partial-2 brain=ab2d29d9 harness=ab2d29d9 started=2026-12-29T15:15:27Z ended=2026-12-29T15:17:45Z finished
+base3-whole-3 brain=ab2d29d9 harness=ab2d29d9 started=2026-12-29T15:17:45Z ended=2026-12-29T15:20:45Z finished
+base3-two-3 brain=ab2d29d9 harness=ab2d29d9 started=2026-12-29T15:20:45Z ended=2026-12-29T15:29:11Z finished
+base3-partial-3 brain=ab2d29d9 harness=ab2d29d9 started=2026-12-29T15:29:12Z ended=2026-12-29T15:31:29Z finished
+base3-silent-1 brain=ab2d29d9 harness=784cc944 started=2026-12-29T15:42:33Z ended=2026-12-29T15:46:09Z finished
+base3-silent-2 brain=ab2d29d9 harness=784cc944 started=2026-12-29T15:46:09Z ended=2026-12-29T15:49:29Z finished
+base3-silent-3 brain=ab2d29d9 harness=784cc944 started=2026-12-29T15:49:29Z ended=2026-12-29T15:52:56Z finished

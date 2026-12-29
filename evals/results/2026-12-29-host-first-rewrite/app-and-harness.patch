@@ -1,0 +1,816 @@
+diff --git a/docs/features/admin-activity.md b/docs/features/admin-activity.md
+index 9c39fe82..489602f1 100644
+--- a/docs/features/admin-activity.md
++++ b/docs/features/admin-activity.md
+@@ -11,7 +11,7 @@ Activity: read a question's trace
+             Coming back within a minute paints the kept page and reads it again behind. Newer rows join the list they belong to, above what Load more added; a list with other filters than the URL, or a pick still loading, stays as it is.
+             Rows are grouped by day, newest first, with each question's time, both in the viewer's time zone (UTC, and labelled so, until the browser takes over). Each has the asker, the outcome, their thumbs up or down, the sources cited and the time it took. An outcome that went wrong is the only one in full ink.
+             A question wraps to two lines, with the full text on hover; on a narrower table the person sits under their question and Sources goes (the trace has it).
+-            One row is open at a time, on a redacted step timeline (no evidence text). The open row is a base Trace: each step's name, headline detail and time on one line; a step with more details opens them below (TraceCollapsible), and a ticket proposal and its approval nest under Write answer, which starts open. The approval step shows the approval's current status (waiting, approved, denied or expired), read when the trace loads. The rewrite step counts the search query's words, not model tokens. With Brain's FIRST_SEARCH=host, a conversation's first question is searched as asked, so its trace has no rewrite step; follow-ups and View as keep the model's search. No activity, or none for the picked filters, is an empty state; the second offers Show all outcomes.
++            One row is open at a time, on a redacted step timeline (no evidence text). The open row is a base Trace: each step's name, headline detail and time on one line; a step with more details opens them below (TraceCollapsible), and a ticket proposal and its approval nest under Write answer, which starts open. The approval step shows the approval's current status (waiting, approved, denied or expired), read when the trace loads. The rewrite step counts the search query's words, not model tokens. With Brain's FIRST_SEARCH=host, a conversation's first question is searched as asked, so its trace has no rewrite step unless that search found too little and the model wrote its own query; follow-ups and View as keep the model's search. No activity, or none for the picked filters, is an empty state; the second offers Show all outcomes.
+   Covered:  src/components/admin/activity/activity.test.tsx, src/components/admin/activity/activity-view.test.tsx,
+             src/components/admin/activity/trace-timeline.test.tsx, src/app/(app)/admin/activity/mappers.test.ts, src/app/(app)/admin/activity/page.test.tsx,
+             workers/brain/test/admin-activity.test.ts, src/components/admin/admin-table-columns.test.tsx, e2e/admin.spec.ts, e2e/visual.spec.ts
+diff --git a/src/lib/agent/first-search.test.ts b/src/lib/agent/first-search.test.ts
+index 2d4ebf5c..761f1ba1 100644
+--- a/src/lib/agent/first-search.test.ts
++++ b/src/lib/agent/first-search.test.ts
+@@ -12,7 +12,9 @@ import { IdempotentExecutor, MemoryIdempotencyStore } from "./approvals";
+ import { AGENT_BUDGETS } from "./budgets";
+ import {
+   FirstSearchConfigError,
++  FIRST_SEARCH_MIN_SCORE,
+   HOST_FIRST_SEARCH_CALL_ID,
++  isThinFirstSearch,
+   resolveFirstSearch,
+   type FirstSearchMode,
+ } from "./first-search";
+@@ -56,7 +58,7 @@ function hit(topic: Topic, score: number): SearchHit {
+ }
+ 
+ /** The question finds leave and carry-over; "refund" finds the refund rule. */
+-function recordingPipeline(options: { fail?: boolean } = {}) {
++function recordingPipeline(options: { fail?: boolean; questionFinds?: SearchHit[] } = {}) {
+   const queries: string[] = [];
+   return {
+     queries,
+@@ -64,7 +66,8 @@ function recordingPipeline(options: { fail?: boolean } = {}) {
+       queries.push(args.query);
+       if (options.fail) throw new Error("vector index unavailable");
+       const topics: Topic[] = args.query === "refund" ? ["refund"] : ["leave", "carry"];
+-      const hits = topics.map((topic, index) => hit(topic, 0.9 - index * 0.1));
++      const found = topics.map((topic, index) => hit(topic, 0.9 - index * 0.1));
++      const hits = args.query.endsWith("?") ? (options.questionFinds ?? found) : found;
+       return {
+         hits,
+         trace: {
+@@ -227,20 +230,42 @@ describe("host-first search", () => {
+     expect(host.result.refusalReason).toBe("model_abstained_with_evidence");
+   });
+ 
+-  it("spends the search budget: the host's search counts toward the cap", async () => {
+-    // Host search plus four model searches is one over the cap of four.
++  it("leaves the model its whole search budget: the host's search doesn't count toward the cap", async () => {
++    // Five model searches is one over the cap of four.
+     const host = await run({
+       mode: "host",
+-      script: [search("m1", ["refund", "refund", "refund", "refund"]), answer(LEAVE_ANSWER)],
++      script: [search("m1", ["refund", "refund", "refund", "refund", "refund"]), answer(LEAVE_ANSWER)],
+     });
+ 
+-    expect(host.queries).toHaveLength(AGENT_BUDGETS.maxSearchKnowledge);
+-    expect(host.result.toolCalls.map((call) => call.status)).toEqual(["ok", "ok", "ok", "ok", "error"]);
+-    expect(host.result.toolCalls[4]?.redactedResult).toContain("search_knowledge budget exhausted");
++    expect(host.queries).toHaveLength(1 + AGENT_BUDGETS.maxSearchKnowledge);
++    expect(host.result.toolCalls.map((call) => call.status)).toEqual(["ok", "ok", "ok", "ok", "ok", "error"]);
++    expect(host.result.toolCalls[5]?.redactedResult).toContain("search_knowledge budget exhausted");
+     // After a cap block only the model's own valid draft may stand.
+     expect(host.result.finalResponse).toBe(LEAVE_ANSWER);
+   });
+ 
++  it("leaves the model its whole turn budget", async () => {
++    // One search a message until the turn limit stops the run: the same number of model calls in both modes.
++    const searches = (mode: FirstSearchMode) =>
++      run({ mode, script: Array.from({ length: AGENT_BUDGETS.maxTurns + 2 }, (_, index) => search(`m${index}`, ["refund"])) });
++    const model = await searches("model");
++    const host = await searches("host");
++
++    expect(host.modelSaw).toHaveLength(model.modelSaw.length);
++  });
++
++  it("doesn't let a model's call id pass as the host's search", async () => {
++    const forged = fauxAssistantMessage(
++      Array.from({ length: AGENT_BUDGETS.maxSearchKnowledge + 1 }, () =>
++        fauxToolCall(SEARCH_KNOWLEDGE_TOOL, { query: "refund" }, { id: HOST_FIRST_SEARCH_CALL_ID }),
++      ),
++      { stopReason: "toolUse" },
++    );
++    const model = await run({ mode: "model", script: [forged, answer(LEAVE_ANSWER)] });
++
++    expect(model.queries).toHaveLength(AGENT_BUDGETS.maxSearchKnowledge);
++  });
++
+   it("satisfies the ticket barrier: a proposal in the model's first call goes to approval", async () => {
+     const ticket = createCreateTicketTool({
+       principal: policyPrincipal,
+@@ -349,3 +374,48 @@ describe("host-first search", () => {
+     ).rejects.toThrow("firstSearch host needs the search_knowledge tool");
+   });
+ });
++
++describe("a thin host search", () => {
++  const weak = hit("carry", FIRST_SEARCH_MIN_SCORE - 0.01);
++
++  it.each([
++    ["nothing", [], QUESTION],
++    ["only hits a lower relevance floor lets through", [weak], QUESTION],
++    ["one document for a question with several asked facts", [hit("leave", 0.9), weak], "How much leave do I accrue and what is the refund window?"],
++  ])("has the model write its own query when it finds %s", async (_name, questionFinds, question) => {
++    const host = await run({
++      mode: "host",
++      question,
++      pipeline: recordingPipeline({ questionFinds }),
++      script: [search("m1", ["refund"]), answer(`${SENTENCES.refund}[${questionFinds.length + 1}]`)],
++    });
++
++    expect(host.queries).toEqual([question, "refund"]);
++    // The model's first call reads the question alone, as in model mode, so it can't refuse on what the host found.
++    expect(host.modelSaw[0]!.map((message) => message.role)).toEqual(["user"]);
++    // Its next call reads both searches, and labels continue after the host's.
++    expect(host.modelSaw[1]!.map((message) => message.role)).toEqual(["user", "assistant", "toolResult", "assistant", "toolResult"]);
++    expect(host.result.finalResponse).toBe(`${SENTENCES.refund}[${questionFinds.length + 1}]`);
++  });
++
++  it("still leaves the model four searches", async () => {
++    const host = await run({
++      mode: "host",
++      pipeline: recordingPipeline({ questionFinds: [] }),
++      script: [search("m1", ["refund", "refund", "refund", "refund"]), answer(`${SENTENCES.refund}[1]`)],
++    });
++
++    expect(host.queries).toHaveLength(1 + AGENT_BUDGETS.maxSearchKnowledge);
++    expect(host.result.toolCalls.every((call) => call.status === "ok")).toBe(true);
++    expect(host.result.finalResponse).toBe(`${SENTENCES.refund}[1]`);
++  });
++
++  it("counts documents at the minimum score, not hits", () => {
++    const at = (documentId: string, score: number | null) => ({ documentId, score });
++    expect(isThinFirstSearch([], false)).toBe(true);
++    expect(isThinFirstSearch([at("a", FIRST_SEARCH_MIN_SCORE)], false)).toBe(false);
++    expect(isThinFirstSearch([at("a", 0.9), at("a", 0.8)], true)).toBe(true);
++    expect(isThinFirstSearch([at("a", 0.9), at("b", null)], true)).toBe(true);
++    expect(isThinFirstSearch([at("a", 0.9), at("b", 0.06)], true)).toBe(false);
++  });
++});
+diff --git a/src/lib/agent/first-search.ts b/src/lib/agent/first-search.ts
+index 9a7c026b..c2af0b9a 100644
+--- a/src/lib/agent/first-search.ts
++++ b/src/lib/agent/first-search.ts
+@@ -2,6 +2,7 @@ import {
+   createAssistantMessageEventStream,
+   type AssistantMessage,
+   type AssistantMessageEventStream,
++  type Context,
+   type Model,
+ } from "@earendil-works/pi-ai";
+ 
+@@ -13,7 +14,9 @@ import { SEARCH_KNOWLEDGE_TOOL } from "./host-grounding";
+  * question (Brain's FIRST_SEARCH var). "model": the model's first call only
+  * asks for a search. "host": the host writes that first assistant message
+  * itself, a search for the member's own question, so the model's first call
+- * writes the answer. Every other turn (a follow-up, View as) keeps "model".
++ * writes the answer. When that search is thin (isThinFirstSearch), the model
++ * writes its own query first, as in "model". Every other turn (a follow-up,
++ * View as) keeps "model".
+  */
+ export const FIRST_SEARCH_MODES = ["model", "host"] as const;
+ export type FirstSearchMode = (typeof FIRST_SEARCH_MODES)[number];
+@@ -24,6 +27,57 @@ export const DEFAULT_FIRST_SEARCH: FirstSearchMode = "model";
+ /** The id of the host's search call; the model reads its result under it. */
+ export const HOST_FIRST_SEARCH_CALL_ID = "host-first-search";
+ 
++/** Ends the configuration version of an eval turn that ran in host mode, so an eval can check that it did. */
++export const HOST_FIRST_SEARCH_VERSION = "|first-search-host";
++
++/** The provider on the host's message. A model's message carries its own, so its call ids can't pass as the host's. */
++const HOST_PROVIDER = "useful-brain-host";
++
++/**
++ * The rerank score a document needs to count toward isThinFirstSearch. A constant of its own, not the relevance floor:
++ * a lower floor returns more weak hits, and they don't make a thin search look full. A higher floor returns fewer
++ * documents, so more searches are thin.
++ */
++export const FIRST_SEARCH_MIN_SCORE = 0.05;
++
++/**
++ * Whether the host's search found too little to answer from: no document at FIRST_SEARCH_MIN_SCORE, or only one for a
++ * question that asks for several facts. Checked on the 100 tuning questions
++ * (evals/results/2026-12-29-host-first-rewrite/thin-rule.txt).
++ */
++export function isThinFirstSearch(
++  hits: Iterable<{ documentId: string; score?: number | null }>,
++  asksSeveralFacts: boolean,
++): boolean {
++  const found = new Set<string>();
++  for (const hit of hits) {
++    if ((hit.score ?? 0) >= FIRST_SEARCH_MIN_SCORE) {
++      found.add(hit.documentId);
++    }
++  }
++  return found.size < (asksSeveralFacts ? 2 : 1);
++}
++
++/** Whether the host wrote this assistant message. */
++export function isHostFirstSearch(message: { role: string; provider?: string }): boolean {
++  return message.role === "assistant" && message.provider === HOST_PROVIDER;
++}
++
++/**
++ * What the model reads after a thin host search: the turn as if nothing had been searched, so it writes its own query
++ * instead of refusing on what the host found. Its later calls read the host's hits too.
++ */
++export function withoutHostSearch(context: Context): Context {
++  return {
++    ...context,
++    messages: context.messages.filter(
++      (message) =>
++        !isHostFirstSearch(message) &&
++        !(message.role === "toolResult" && message.toolCallId === HOST_FIRST_SEARCH_CALL_ID),
++    ),
++  };
++}
++
+ export class FirstSearchConfigError extends StartupConfigError {
+   readonly code = "FIRST_SEARCH_MISCONFIGURED";
+ 
+@@ -55,7 +109,8 @@ export function resolveFirstSearch(env: { FIRST_SEARCH?: string; CHAT_BACKEND?:
+  * The host's first assistant message: one search_knowledge call for the
+  * member's question, with no text and no token usage. It goes through the
+  * agent loop like a model message, so the call meets the same
+- * beforeToolCall barrier, budgets, ledger and trace as a model's search.
++ * beforeToolCall barrier, ledger and trace as a model's search. It spends none
++ * of the model's turn, tool-call or search budget.
+  */
+ export function hostFirstSearchStream(
+   model: Model<string>,
+@@ -74,7 +129,7 @@ export function hostFirstSearchStream(
+       },
+     ],
+     api: model.api,
+-    provider: "useful-brain-host",
++    provider: HOST_PROVIDER,
+     model: "host-first-search",
+     usage: {
+       input: 0,
+diff --git a/src/lib/agent/run.ts b/src/lib/agent/run.ts
+index c70bd1b1..43524632 100644
+--- a/src/lib/agent/run.ts
++++ b/src/lib/agent/run.ts
+@@ -53,7 +53,13 @@ import {
+ } from "./host-grounding";
+ import type { PolicyPrincipal } from "./policy";
+ import { createSearchKnowledgeTool, withInForceRule } from "./search-knowledge";
+-import { hostFirstSearchStream, type FirstSearchMode } from "./first-search";
++import {
++  hostFirstSearchStream,
++  isHostFirstSearch,
++  isThinFirstSearch,
++  withoutHostSearch,
++  type FirstSearchMode,
++} from "./first-search";
+ import type { StoredToolCall } from "../store/agent-runs";
+ 
+ export type KnowledgeRunResult = {
+@@ -343,7 +349,8 @@ export async function runKnowledgeAgent(input: {
+   /**
+    * Who makes the first search_knowledge call. "host": the host writes the
+    * first assistant message itself, a search for the question as asked, and
+-   * the model's first call reads its result. Pass it only for a conversation's
++   * the model's first call reads its result, or writes its own query when
++   * that result is thin. Pass it only for a conversation's
+    * first question, which the caller reads from the stored conversation: a
+    * follow-up keeps "model", because only the model can turn "and in Dublin?"
+    * into a query. Defaults to "model".
+@@ -406,14 +413,14 @@ export async function runKnowledgeAgent(input: {
+   if (input.firstSearch === "host" && priorMessageCount > 0) {
+     throw new Error("firstSearch host is for a conversation's first question, which has no history");
+   }
+-  // Set until the agent's first stream call, which the host then answers.
+-  let hostSearchPending = input.firstSearch === "host";
++  // The host answers the agent's first stream call; the model's first call then reads what that search found.
++  let hostSearch: "pending" | "searched" | null = input.firstSearch === "host" ? "pending" : null;
+   const faux = fauxProvider({ provider: "useful-brain-phase5-faux" });
+   const query = input.searchQuery ?? input.question;
+   const defaultTool = tools[0]?.name ?? SEARCH_KNOWLEDGE_TOOL;
+   if (!input.runtime) {
+     faux.setResponses([
+-      ...(hostSearchPending
++      ...(hostSearch
+         ? []
+         : [
+             fauxAssistantMessage([fauxText("Searching."), fauxToolCall(defaultTool, { query })], {
+@@ -448,7 +455,10 @@ export async function runKnowledgeAgent(input: {
+     signal?.throwIfAborted();
+     budgets.assertWithinWallTime();
+     try {
+-      budgets.noteToolCall(context.toolCall.name);
++      // The host's own search leaves the model all of its budget.
++      if (!isHostFirstSearch(context.assistantMessage)) {
++        budgets.noteToolCall(context.toolCall.name);
++      }
+     } catch (error) {
+       if (error instanceof BudgetExceededError) {
+         // A search cap block in a message that holds only search_knowledge
+@@ -566,10 +576,20 @@ export async function runKnowledgeAgent(input: {
+         Math.min(AGENT_BUDGETS.modelTimeoutMs, budgets.remainingWallTimeMs()),
+         streamOptions?.signal,
+       );
+-      if (hostSearchPending) {
+-        hostSearchPending = false;
++      if (hostSearch === "pending") {
++        hostSearch = "searched";
+         return hostFirstSearchStream(nextModel, input.question, signal);
+       }
++      if (hostSearch === "searched") {
++        hostSearch = null;
++        // A failed search already decides the turn (searchFailed below); only one that ran can be thin.
++        if (
++          !evidenceLedger.searchError &&
++          isThinFirstSearch(evidenceLedger.byLabel.values(), isMultiPartQuestion(input.question))
++        ) {
++          return streamFn(nextModel, withoutHostSearch(context), { ...streamOptions, signal });
++        }
++      }
+       const stream = streamFn(nextModel, withInForceRule(context, evidenceLedger), { ...streamOptions, signal });
+       return early ? early.watch(stream, earlyCheck(context.messages), signal, nextModel) : stream;
+     },
+@@ -587,7 +607,9 @@ export async function runKnowledgeAgent(input: {
+     shouldStopAfterTurn: async (context) => {
+       try {
+         budgets.assertWithinWallTime();
+-        budgets.noteTurn();
++        if (!isHostFirstSearch(context.message)) {
++          budgets.noteTurn();
++        }
+         const tokens = assistantTokenTotals(context.newMessages);
+         budgets.assertTokenTotals(tokens.input, tokens.output);
+         return false;
+diff --git a/src/lib/brain/execute-turn.ts b/src/lib/brain/execute-turn.ts
+index 59be7e53..e9e75612 100644
+--- a/src/lib/brain/execute-turn.ts
++++ b/src/lib/brain/execute-turn.ts
+@@ -54,7 +54,7 @@ import {
+ } from "../models/workers-ai-citation-repair";
+ import { CHAT_MODEL_ID, type ReasoningEffort } from "../models/selection";
+ import type { EarlyParagraphsMode } from "../agent/early-paragraphs";
+-import type { FirstSearchMode } from "../agent/first-search";
++import { HOST_FIRST_SEARCH_VERSION, type FirstSearchMode } from "../agent/first-search";
+ import type { ChatBackendConfig } from "../models/chat-backend";
+ import { TokenMeter, watchedRunner } from "../models/token-usage";
+ import { VERTEX_GATEWAY_READING } from "../models/vertex-gateway-chat-model";
+@@ -121,6 +121,11 @@ export type ExecuteTurnInput = {
+   evalModelOverride?: string;
+   /** Loopback-only reasoning effort of the production model for evals. Parsed by the Brain route like the override above. */
+   evalReasoningEffort?: ReasoningEffort;
++  /**
++   * Loopback-only: who makes the first search of an unsaved eval turn, which `firstSearch` never changes. Parsed by the
++   * Brain route like the overrides above.
++   */
++  evalFirstSearch?: FirstSearchMode;
+   /** Where the answer model runs (Brain's CHAT_BACKEND). Unset is Workers AI. */
+   chatBackend?: ChatBackendConfig;
+   /**
+@@ -316,8 +321,9 @@ async function executeTurnFull(
+         },
+         onCheckingCitations: () => events.emit({ kind: "checking" }),
+         // An ephemeral turn (View as, an unsaved eval turn) has no stored
+-        // conversation to show it is a first question, so the model searches.
+-        firstSearch: "model",
++        // conversation to show it is a first question, so the model searches,
++        // unless a local eval, whose questions all stand alone, says otherwise.
++        firstSearch: input.evalFirstSearch ?? "model",
+         onParagraph,
+       });
+       // No caller can cancel an ephemeral turn, so an aborted run is a model
+@@ -331,7 +337,12 @@ async function executeTurnFull(
+       const shown = result.evidence.map((item) => ({ ...item, inForce: undefined }));
+       const evidence = await withDocumentDetails(corpusForTitles, generationIdValue, retrievalPrincipal, shown);
+       const response = withTurnDiagnostics(
+-        responseFromAgent(input.question, result, evidence, answerConfigVersion(input)),
++        responseFromAgent(
++          input.question,
++          result,
++          evidence,
++          `${answerConfigVersion(input)}${input.evalFirstSearch === "host" ? HOST_FIRST_SEARCH_VERSION : ""}`,
++        ),
+         { ...result, failedModelCalls: tokenMeter.failedCalls },
+         input.assumedPrincipal,
+       );
+diff --git a/src/lib/eval/live-brightwell-eval.test.ts b/src/lib/eval/live-brightwell-eval.test.ts
+index ddb79c0f..5454dbbd 100644
+--- a/src/lib/eval/live-brightwell-eval.test.ts
++++ b/src/lib/eval/live-brightwell-eval.test.ts
+@@ -257,6 +257,25 @@ describe("the live layer with Brightwell's config", () => {
+     await expect(run(production)).rejects.toThrow(/expected reasoning effort low/);
+   });
+ 
++  it("asks for the first search's mode and scores only a turn that ran in it", async () => {
++    const asked: unknown[] = [];
++    const answering = (retrievalConfigVersion: string) =>
++      brain(CHAT_MODEL_ID, (body) => {
++        asked.push(body.evalFirstSearch);
++        return { retrievalConfigVersion };
++      });
++    vi.stubGlobal("fetch", answering("test|effort-low|first-search-host"));
++    await expect(run({ ...production, firstSearch: "host" })).resolves.toMatchObject({
++      pipelineVersion: "test|test|effort-low|first-search-host",
++    });
++    await expect(run({ ...production, firstSearch: "model" })).rejects.toThrow(/expected the model to make the first search/);
++    expect(asked).toEqual(["host", "model"]);
++    vi.stubGlobal("fetch", answering("test|effort-low"));
++    await expect(run({ ...production, firstSearch: "host" })).rejects.toThrow(/expected the host to make the first search/);
++    vi.stubGlobal("fetch", answering("test|effort-high|first-search-host"));
++    await expect(run({ ...production, firstSearch: "host" })).rejects.toThrow(/expected reasoning effort low/);
++  });
++
+   it("stops on a turn with a failed model call instead of scoring it", async () => {
+     vi.stubGlobal("fetch", brain(VERTEX_CHAT_MODEL_ID, () => ({ failedModelCalls: 1 })));
+     await expect(run()).rejects.toThrow(/1 model call\(s\) failed inside the turn.*--resume/);
+diff --git a/src/lib/eval/live-brightwell-eval.ts b/src/lib/eval/live-brightwell-eval.ts
+index 3473a934..ade5f2c7 100644
+--- a/src/lib/eval/live-brightwell-eval.ts
++++ b/src/lib/eval/live-brightwell-eval.ts
+@@ -12,7 +12,7 @@
+  * has CHAT_BACKEND=vertex-gateway and the gateway settings) and fails closed on any other.
+  *
+  * `--effort high|low|none` runs the production model at that reasoning effort (loopback Brain only) and writes to files
+- * of its own. `--pace <seconds>` is the least time between two turn starts: the model allows 20 requests a minute and a
++ * of its own. `--first-search model|host` does the same for who makes each question's first search. `--pace <seconds>` is the least time between two turn starts: the model allows 20 requests a minute and a
+  * turn makes about 3. A turn with a failed model call stops the run; continue it with `--resume`.
+  *
+  * Permission questions run as the question's principal and pass only by abstaining without retrieving a forbidden
+@@ -23,6 +23,7 @@ import { createHash } from "node:crypto";
+ import { mkdirSync, writeFileSync } from "node:fs";
+ import path from "node:path";
+ 
++import { FIRST_SEARCH_MODES, type FirstSearchMode } from "../agent/first-search";
+ import { CHAT_MODEL_ID, EVAL_REASONING_EFFORTS, type ReasoningEffort } from "../models/selection";
+ import type { SeedDocumentInput } from "../store/corpus-seed";
+ import { SCORED_AS } from "./asked-questions";
+@@ -126,10 +127,10 @@ export async function assertBrightwellCorpus(brainUrl: string, seedIds: string[]
+ 
+ /**
+  * `lockedDir` keeps another harness's locked set, such as the conversations, off this one's files, and an asked-for
+- * `effort` keeps its run off the other efforts'.
++ * `effort` or `firstSearch` keeps its run off the others'.
+  */
+-export function brightwellOutputPaths(model: string, questionsFile?: string, lockedDir = "locked", effort?: ReasoningEffort) {
+-  const suffix = `.${model.replace(/^@cf\//, "").replace(/[^a-zA-Z0-9.-]+/g, "-")}${effort ? `.effort-${effort}` : ""}`;
++export function brightwellOutputPaths(model: string, questionsFile?: string, lockedDir = "locked", effort?: ReasoningEffort, firstSearch?: FirstSearchMode) {
++  const suffix = `.${model.replace(/^@cf\//, "").replace(/[^a-zA-Z0-9.-]+/g, "-")}${effort ? `.effort-${effort}` : ""}${firstSearch ? `.first-${firstSearch}` : ""}`;
+   // Tuning sets sit one folder down, so no file name can land on the locked run's outputs.
+   const dir = questionsFile
+     ? path.join(
+@@ -166,6 +167,12 @@ export function parseBrightwellArgs(argv: string[], lockedFile = BRIGHTWELL_LOCK
+   if (effort && (model ?? expectModel ?? CHAT_MODEL_ID) !== CHAT_MODEL_ID) {
+     throw new Error("--effort is for the production model: drop --model and --expect-model");
+   }
++  const firstSearchFlag = value("--first-search");
++  const firstSearch = FIRST_SEARCH_MODES.find((candidate) => candidate === firstSearchFlag);
++  if (firstSearchFlag && !firstSearch) throw new Error(`--first-search must be one of ${FIRST_SEARCH_MODES.join(", ")}`);
++  if (firstSearch === "host" && (model ?? expectModel ?? CHAT_MODEL_ID) !== CHAT_MODEL_ID) {
++    throw new Error("--first-search host is for the production model: drop --model and --expect-model");
++  }
+   const pace = value("--pace");
+   const paceMs = pace === undefined ? 0 : Number(pace) * 1000;
+   if (pace !== undefined && !(paceMs > 0 && Number.isFinite(paceMs))) throw new Error("--pace needs a number of seconds above 0");
+@@ -179,6 +186,7 @@ export function parseBrightwellArgs(argv: string[], lockedFile = BRIGHTWELL_LOCK
+     model,
+     expectModel,
+     effort,
++    firstSearch,
+     paceMs,
+     questionsFile,
+     resume: argv.includes("--resume"),
+@@ -247,7 +255,7 @@ export async function runEvalSet(set: EvalSet, argv: string[]): Promise<void> {
+   const { questions } = loadBrightwellQuestions(args.questionsFile ?? set.questionsFile);
+   if (questions.length === 0) throw new Error("the question file has no questions");
+   const model = args.model ?? args.expectModel ?? CHAT_MODEL_ID;
+-  const paths = brightwellOutputPaths(model, args.questionsFile, set.lockedDir, args.effort);
++  const paths = brightwellOutputPaths(model, args.questionsFile, set.lockedDir, args.effort, args.firstSearch);
+   const { seed } = set;
+   const seedIds = seed.map((document) => document.documentId);
+   const evalQuestions = questions.map(toEvalQuestion);
+@@ -265,6 +273,7 @@ export async function runEvalSet(set: EvalSet, argv: string[]): Promise<void> {
+       paths,
+       expectedModel: model,
+       reasoningEffort: args.effort,
++      firstSearch: args.firstSearch,
+       paceMs: args.paceMs,
+     },
+   );
+diff --git a/src/lib/eval/live-follow-up-eval.test.ts b/src/lib/eval/live-follow-up-eval.test.ts
+index b5e1372e..8995acee 100644
+--- a/src/lib/eval/live-follow-up-eval.test.ts
++++ b/src/lib/eval/live-follow-up-eval.test.ts
+@@ -83,6 +83,7 @@ describe("follow-up eval arguments and outputs", () => {
+   it("refuses the locked file as a tuning set, and flags it doesn't support", () => {
+     expect(() => parseFollowUpArgs(["--live", "http://b", "--questions", FOLLOW_UP_LOCKED_FILE])).toThrow(/tuning sets/);
+     expect(() => parseFollowUpArgs(["--live", "http://b", "--resume"])).toThrow(/--resume/);
++    expect(() => parseFollowUpArgs(["--live", "http://b", "--first-search", "host"])).toThrow(/--first-search/);
+     expect(parseFollowUpArgs(["--live", "http://b", "--questions", FOLLOW_UP_TUNING_FILE]).questionsFile).toBe(FOLLOW_UP_TUNING_FILE);
+   });
+ 
+diff --git a/src/lib/eval/live-follow-up-eval.ts b/src/lib/eval/live-follow-up-eval.ts
+index c8083727..53c96ae2 100644
+--- a/src/lib/eval/live-follow-up-eval.ts
++++ b/src/lib/eval/live-follow-up-eval.ts
+@@ -172,7 +172,13 @@ export function summarizeFollowUps(rows: FollowUpRow[], conversations: Brightwel
+ }
+ 
+ export function parseFollowUpArgs(argv: string[]) {
+-  const { brainUrl, model, expectModel, effort, paceMs, questionsFile, resume, scoreUnavailable } = parseBrightwellArgs(argv, FOLLOW_UP_LOCKED_FILE);
++  const { brainUrl, model, expectModel, effort, firstSearch, paceMs, questionsFile, resume, scoreUnavailable } = parseBrightwellArgs(
++    argv,
++    FOLLOW_UP_LOCKED_FILE,
++  );
++  if (firstSearch) {
++    throw new Error("follow-up turns are stored, so they follow the Brain's FIRST_SEARCH: drop --first-search");
++  }
+   if (resume || scoreUnavailable) {
+     throw new Error("a follow-up run always starts over and stops on an unavailable turn: drop --resume and --score-unavailable");
+   }
+diff --git a/src/lib/eval/live-northwind-eval.ts b/src/lib/eval/live-northwind-eval.ts
+index 23330e4e..79c4e244 100644
+--- a/src/lib/eval/live-northwind-eval.ts
++++ b/src/lib/eval/live-northwind-eval.ts
+@@ -20,6 +20,7 @@ import {
+   type NorthwindAnswerForEval,
+   type NorthwindAnswerScore,
+ } from "./score-northwind-answer";
++import { HOST_FIRST_SEARCH_VERSION, type FirstSearchMode } from "../agent/first-search";
+ import type { FailedTurnRef } from "../rag/app-errors";
+ import type { GroundedAnswerResponse } from "../rag/grounded-answer";
+ import { CHAT_MODEL_ID, type ReasoningEffort } from "../models/selection";
+@@ -414,6 +415,7 @@ export function confirmedPipelineVersion(
+   expectedModel: string,
+   pipelineVersion: string | undefined,
+   expectedEffort?: ReasoningEffort,
++  firstSearch: FirstSearchMode = "model",
+ ): string {
+   if (response.answerModel !== expectedModel) {
+     throw new Error(`${questionId}: Brain answered with ${response.answerModel}, expected ${expectedModel}`);
+@@ -421,7 +423,16 @@ export function confirmedPipelineVersion(
+   if (!response.promptVersion || !response.retrievalConfigVersion) {
+     throw new Error(`${questionId}: Brain did not report its pipeline version`);
+   }
+-  if (expectedEffort && !response.retrievalConfigVersion.endsWith(`|effort-${expectedEffort}`)) {
++  const hostSearched = response.retrievalConfigVersion.endsWith(HOST_FIRST_SEARCH_VERSION);
++  if (hostSearched !== (firstSearch === "host")) {
++    throw new Error(
++      `${questionId}: expected the ${firstSearch} to make the first search, Brain reported ${response.retrievalConfigVersion}`,
++    );
++  }
++  const answerVersion = hostSearched
++    ? response.retrievalConfigVersion.slice(0, -HOST_FIRST_SEARCH_VERSION.length)
++    : response.retrievalConfigVersion;
++  if (expectedEffort && !answerVersion.endsWith(`|effort-${expectedEffort}`)) {
+     throw new Error(
+       `${questionId}: expected reasoning effort ${expectedEffort}, Brain reported ${response.retrievalConfigVersion}`,
+     );
+@@ -468,6 +479,8 @@ export type LiveLayerConfig = {
+   expectedModel?: string;
+   /** Asks the Brain to run the production model at this effort, and scores only turns that did. */
+   reasoningEffort?: ReasoningEffort;
++  /** Who makes each question's first search. Asks the Brain for it, and scores only turns that ran that way. */
++  firstSearch?: FirstSearchMode;
+   /** The least time between two turn starts. */
+   paceMs?: number;
+ };
+@@ -544,6 +557,7 @@ export async function runLiveLayer(
+           },
+           ...(model ? { evalModel: model } : {}),
+           ...(config.reasoningEffort ? { evalReasoningEffort: config.reasoningEffort } : {}),
++          ...(config.firstSearch ? { evalFirstSearch: config.firstSearch } : {}),
+         }),
+       };
+       response = await liveTurn(brainUrl, question.questionId, () => {
+@@ -579,7 +593,14 @@ export async function runLiveLayer(
+         })`,
+       );
+     }
+-    pipelineVersion = confirmedPipelineVersion(question.questionId, response, expectedModel, pipelineVersion, config.reasoningEffort);
++    pipelineVersion = confirmedPipelineVersion(
++      question.questionId,
++      response,
++      expectedModel,
++      pipelineVersion,
++      config.reasoningEffort,
++      config.firstSearch,
++    );
+     assertNoFailedCalls(question.questionId, response);
+     const given = toEvalAnswer(response);
+     results.push({ ...score(question, given), given });
+diff --git a/src/lib/models/eval-override.test.ts b/src/lib/models/eval-override.test.ts
+index f8ac12ad..8428dcd6 100644
+--- a/src/lib/models/eval-override.test.ts
++++ b/src/lib/models/eval-override.test.ts
+@@ -6,6 +6,7 @@ import {
+   EvalModelOverrideInvalid,
+   evalChatModel,
+   parseEvalModelOverride,
++  parseEvalFirstSearch,
+   parseEvalReasoningEffort,
+ } from "./eval-override";
+ import { GLM_5_3_FLASH_ID, glm53FlashModel } from "./glm-5-3-flash";
+@@ -74,3 +75,19 @@ describe("eval reasoning effort override", () => {
+     },
+   );
+ });
++
++describe("eval first search override", () => {
++  it("accepts model and host, in loopback mode, host for the production model only", () => {
++    expect(parseEvalFirstSearch("session", undefined, CHAT_MODEL_ID)).toBeUndefined();
++    expect(parseEvalFirstSearch("loopback", "host", CHAT_MODEL_ID)).toBe("host");
++    expect(parseEvalFirstSearch("loopback", "model", VERTEX_CHAT_MODEL_ID)).toBe("model");
++    expect(() => parseEvalFirstSearch("loopback", "host", VERTEX_CHAT_MODEL_ID)).toThrow(EvalModelOverrideInvalid);
++    expect(() => parseEvalFirstSearch("loopback", "Host", CHAT_MODEL_ID)).toThrow(EvalModelOverrideInvalid);
++  });
++
++  it.each(["access", "session", "disabled"] as const)("is refused in %s identity mode", (mode) => {
++    for (const raw of ["host", "model", "anything"]) {
++      expect(() => parseEvalFirstSearch(mode, raw, CHAT_MODEL_ID)).toThrow(EvalModelOverrideForbidden);
++    }
++  });
++});
+diff --git a/src/lib/models/eval-override.ts b/src/lib/models/eval-override.ts
+index 5c650a08..1986189c 100644
+--- a/src/lib/models/eval-override.ts
++++ b/src/lib/models/eval-override.ts
+@@ -1,5 +1,6 @@
+ import type { Model } from "@earendil-works/pi-ai";
+ 
++import { FIRST_SEARCH_MODES, type FirstSearchMode } from "../agent/first-search";
+ import type { IdentityMode } from "../auth/identity-mode";
+ import { GLM_5_3_FLASH_ID } from "./glm-5-3-flash";
+ import { workersAiChatModel } from "./workers-ai-chat-model";
+@@ -112,6 +113,31 @@ export function parseEvalReasoningEffort(
+   return effort;
+ }
+ 
++/**
++ * Parse who makes an unsaved eval turn's first search, guarded like `parseEvalReasoningEffort`. Unsaved turns ignore
++ * the FIRST_SEARCH var, so this field is the only way to run one in host mode, and it needs loopback identity, which
++ * no deployed Brain runs with. Host mode is for the production model only (see `resolveFirstSearch`).
++ */
++export function parseEvalFirstSearch(
++  identityMode: IdentityMode,
++  raw: unknown,
++  answerModelId: string,
++): FirstSearchMode | undefined {
++  if (raw === undefined || raw === null) {
++    return undefined;
++  }
++  if (identityMode !== "loopback") {
++    throw new EvalModelOverrideForbidden();
++  }
++  const mode = FIRST_SEARCH_MODES.find((candidate) => candidate === raw);
++  if (!mode || (mode === "host" && answerModelId !== CHAT_MODEL_ID)) {
++    throw new EvalModelOverrideInvalid(
++      `evalFirstSearch must be one of ${FIRST_SEARCH_MODES.join(", ")}, host on the production model only`,
++    );
++  }
++  return mode;
++}
++
+ /**
+  * The runtime model descriptor for an eval override, built by the same
+  * `workersAiChatModel` the production path uses.
+diff --git a/workers/brain/src/index.ts b/workers/brain/src/index.ts
+index 50bb2dfd..62ca44f5 100644
+--- a/workers/brain/src/index.ts
++++ b/workers/brain/src/index.ts
+@@ -44,6 +44,7 @@ import {
+   EvalModelOverrideForbidden,
+   EvalModelOverrideInvalid,
+   parseEvalModelOverride,
++  parseEvalFirstSearch,
+   parseEvalReasoningEffort,
+ } from "../../../src/lib/models/eval-override";
+ import { handlePublicAuthRoute, isPublicAuthPath } from "../../../src/lib/auth/session-routes";
+@@ -828,6 +829,7 @@ const brainWorker = {
+           persistConversation?: boolean;
+           evalModel?: unknown;
+           evalReasoningEffort?: unknown;
++          evalFirstSearch?: unknown;
+         };
+         try {
+           body = (await request.json()) as typeof body;
+@@ -886,6 +888,7 @@ const brainWorker = {
+             saved ||
+             body.evalModel !== undefined ||
+             body.evalReasoningEffort !== undefined ||
++            body.evalFirstSearch !== undefined ||
+             body.persistConversation === true
+           ) {
+             throw new WorkerValidationError();
+@@ -924,13 +927,16 @@ const brainWorker = {
+         }
+         let evalModelOverride;
+         let evalReasoningEffort;
++        let evalFirstSearch;
+         try {
+           evalModelOverride = parseEvalModelOverride(identityMode, body.evalModel);
++          const answerModelId = evalModelOverride ?? chatModelFor(chatBackend.backend).id;
+           evalReasoningEffort = parseEvalReasoningEffort(
+             identityMode,
+             body.evalReasoningEffort,
+-            evalModelOverride ?? chatModelFor(chatBackend.backend).id,
++            answerModelId,
+           );
++          evalFirstSearch = parseEvalFirstSearch(identityMode, body.evalFirstSearch, answerModelId);
+         } catch (error) {
+           if (error instanceof EvalModelOverrideForbidden) {
+             throw new WorkerForbiddenError();
+@@ -940,6 +946,10 @@ const brainWorker = {
+           }
+           throw error;
+         }
++        // A stored turn follows FIRST_SEARCH; the eval field is for unsaved turns.
++        if (evalFirstSearch && (saved || body.persistConversation !== false)) {
++          throw new WorkerValidationError();
++        }
+         const turnRequestId = parseBoundedId(body.requestId ?? requestId, "request id");
+         const conversationId = saved
+           ? saved.conversationId
+@@ -951,6 +961,7 @@ const brainWorker = {
+           assumedPrincipal,
+           evalModelOverride,
+           evalReasoningEffort,
++          evalFirstSearch,
+           scopeDocumentId,
+           question,
+           conversationId,
+diff --git a/workers/brain/test/assume-principal.test.ts b/workers/brain/test/assume-principal.test.ts
+index 17af55fc..178819e7 100644
+--- a/workers/brain/test/assume-principal.test.ts
++++ b/workers/brain/test/assume-principal.test.ts
+@@ -400,9 +400,11 @@ describe("view as another person (assumePrincipalId)", () => {
+     expect(await response.json()).not.toHaveProperty("assumedPrincipal");
+   });
+ 
+-  it("refuses an evalModel, an eval effort or a persisted view-as turn", async () => {
++  it("refuses an evalModel, an eval effort, an eval first search or a persisted view-as turn", async () => {
+     const evalModel = await asPriya(cookies["member-jordan"], "va-eval", { evalModel: "glm" });
+     const evalEffort = await asPriya(cookies["member-jordan"], "va-effort", { evalReasoningEffort: "low" });
++    const evalFirst = await asPriya(cookies["member-jordan"], "va-first", { evalFirstSearch: "host" });
++    expect(evalFirst.status).toBe(400);
+     const persisted = await asPriya(cookies["member-jordan"], "va-persist", { persistConversation: true });
+     expect(evalModel.status).toBe(400);
+     expect(evalEffort.status).toBe(400);
+diff --git a/workers/brain/test/first-search.test.ts b/workers/brain/test/first-search.test.ts
+index 7abf00d4..f4ed58b6 100644
+--- a/workers/brain/test/first-search.test.ts
++++ b/workers/brain/test/first-search.test.ts
+@@ -264,6 +264,7 @@ async function ask(
+   extraEnv: Record<string, unknown>,
+   json: Record<string, unknown>,
+   headers: Record<string, string> = {},
++  status = 200,
+ ) {
+   const ai = workersAi();
+   const ctx = createExecutionContext();
+@@ -277,9 +278,13 @@ async function ask(
+     ctx,
+   );
+   await waitOnExecutionContext(ctx);
+-  expect(response.status).toBe(200);
+-  const body = (await response.json()) as { conversationId?: string };
+-  return { conversationId: body.conversationId, hostSearched: ai.hostSearched() };
++  expect(response.status).toBe(status);
++  const body = (await response.json()) as { conversationId?: string; retrievalConfigVersion?: string };
++  return {
++    conversationId: body.conversationId,
++    configVersion: body.retrievalConfigVersion,
++    hostSearched: status === 200 && ai.hostSearched(),
++  };
+ }
+ 
+ describe("FIRST_SEARCH through Brain", () => {
+@@ -318,3 +323,36 @@ describe("FIRST_SEARCH through Brain", () => {
+     }
+   });
+ });
++
++describe("evalFirstSearch, the local eval's own switch", () => {
++  const loopback = { IDENTITY_MODE: "loopback", LOOPBACK_RUNTIME: "true", LOOPBACK_SUBJECT: "dev@localhost" };
++  const unsaved = (requestId: string, extra: Record<string, unknown> = {}) => ({
++    question: QUESTION,
++    requestId,
++    persistConversation: false,
++    ...extra,
++  });
++
++  it("runs an unsaved loopback turn in host mode and says so in its configuration version", async () => {
++    const host = await ask(loopback, unsaved("fs-eval-host", { evalFirstSearch: "host" }));
++    expect(host.hostSearched).toBe(true);
++    expect(host.configVersion).toMatch(/\|effort-high\|first-search-host$/);
++
++    const model = await ask(loopback, unsaved("fs-eval-model", { evalFirstSearch: "model" }));
++    expect(model.hostSearched).toBe(false);
++    expect(model.configVersion).toMatch(/\|effort-high$/);
++  });
++
++  it("is refused outside loopback identity, which every deployed Brain runs without", async () => {
++    await ask({}, unsaved("fs-eval-session", { evalFirstSearch: "host" }), { cookie: cookies["member-jordan"] }, 403);
++  });
++
++  it("isn't reachable through FIRST_SEARCH: an unsaved turn without the field keeps the model's search", async () => {
++    const turnOnVar = await ask({ ...loopback, FIRST_SEARCH: "host" }, unsaved("fs-eval-var"));
++    expect(turnOnVar.hostSearched).toBe(false);
++  });
++
++  it("is refused on a stored turn, which follows FIRST_SEARCH", async () => {
++    await ask(loopback, { question: QUESTION, requestId: "fs-eval-stored", evalFirstSearch: "host" }, {}, 400);
++  });
++});

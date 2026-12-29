@@ -53,13 +53,7 @@ import {
 } from "./host-grounding";
 import type { PolicyPrincipal } from "./policy";
 import { createSearchKnowledgeTool, withInForceRule } from "./search-knowledge";
-import {
-  hostFirstSearchStream,
-  isHostFirstSearch,
-  isThinFirstSearch,
-  withoutHostSearch,
-  type FirstSearchMode,
-} from "./first-search";
+import { hostFirstSearchStream, type FirstSearchMode } from "./first-search";
 import type { StoredToolCall } from "../store/agent-runs";
 
 export type KnowledgeRunResult = {
@@ -349,8 +343,7 @@ export async function runKnowledgeAgent(input: {
   /**
    * Who makes the first search_knowledge call. "host": the host writes the
    * first assistant message itself, a search for the question as asked, and
-   * the model's first call reads its result, or writes its own query when
-   * that result is thin. Pass it only for a conversation's
+   * the model's first call reads its result. Pass it only for a conversation's
    * first question, which the caller reads from the stored conversation: a
    * follow-up keeps "model", because only the model can turn "and in Dublin?"
    * into a query. Defaults to "model".
@@ -413,14 +406,14 @@ export async function runKnowledgeAgent(input: {
   if (input.firstSearch === "host" && priorMessageCount > 0) {
     throw new Error("firstSearch host is for a conversation's first question, which has no history");
   }
-  // The host answers the agent's first stream call; the model's first call then reads what that search found.
-  let hostSearch: "pending" | "searched" | null = input.firstSearch === "host" ? "pending" : null;
+  // Set until the agent's first stream call, which the host then answers.
+  let hostSearchPending = input.firstSearch === "host";
   const faux = fauxProvider({ provider: "useful-brain-phase5-faux" });
   const query = input.searchQuery ?? input.question;
   const defaultTool = tools[0]?.name ?? SEARCH_KNOWLEDGE_TOOL;
   if (!input.runtime) {
     faux.setResponses([
-      ...(hostSearch
+      ...(hostSearchPending
         ? []
         : [
             fauxAssistantMessage([fauxText("Searching."), fauxToolCall(defaultTool, { query })], {
@@ -455,10 +448,7 @@ export async function runKnowledgeAgent(input: {
     signal?.throwIfAborted();
     budgets.assertWithinWallTime();
     try {
-      // The host's own search leaves the model all of its budget.
-      if (!isHostFirstSearch(context.assistantMessage)) {
-        budgets.noteToolCall(context.toolCall.name);
-      }
+      budgets.noteToolCall(context.toolCall.name);
     } catch (error) {
       if (error instanceof BudgetExceededError) {
         // A search cap block in a message that holds only search_knowledge
@@ -576,19 +566,9 @@ export async function runKnowledgeAgent(input: {
         Math.min(AGENT_BUDGETS.modelTimeoutMs, budgets.remainingWallTimeMs()),
         streamOptions?.signal,
       );
-      if (hostSearch === "pending") {
-        hostSearch = "searched";
+      if (hostSearchPending) {
+        hostSearchPending = false;
         return hostFirstSearchStream(nextModel, input.question, signal);
-      }
-      if (hostSearch === "searched") {
-        hostSearch = null;
-        // A failed search already decides the turn (searchFailed below); only one that ran can be thin.
-        if (
-          !evidenceLedger.searchError &&
-          isThinFirstSearch(evidenceLedger.byLabel.values(), isMultiPartQuestion(input.question))
-        ) {
-          return streamFn(nextModel, withoutHostSearch(context), { ...streamOptions, signal });
-        }
       }
       const stream = streamFn(nextModel, withInForceRule(context, evidenceLedger), { ...streamOptions, signal });
       return early ? early.watch(stream, earlyCheck(context.messages), signal, nextModel) : stream;
@@ -607,9 +587,7 @@ export async function runKnowledgeAgent(input: {
     shouldStopAfterTurn: async (context) => {
       try {
         budgets.assertWithinWallTime();
-        if (!isHostFirstSearch(context.message)) {
-          budgets.noteTurn();
-        }
+        budgets.noteTurn();
         const tokens = assistantTokenTotals(context.newMessages);
         budgets.assertTokenTotals(tokens.input, tokens.output);
         return false;

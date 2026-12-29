@@ -11,7 +11,7 @@ Shell: open the workspace
             load doesn't fail hydration when the two days differ (just after local midnight east of UTC, say). On either
             side of UTC, a header can change just after load when the two days differ. A render a few seconds either side of UTC midnight
             can still differ.
-            Desktop only (decision 0004): the rail is the base Sidebar, docked at every width with no menu button, and
+            Desktop only (decision 0004): the rail is drawn as the base Sidebar (rail-parts.tsx), docked at every width with no menu button, and
             every rail control is a native link or button in reading order. From 1200px the side panel (evidence or a
             document) is a second stage beside the page, 560px wide to start; its grip (separator "Resize panel") resizes
             it by pointer or by the arrow keys (Left widens, Right narrows, 24px a press) between 380px and 900px, never
@@ -29,7 +29,7 @@ Shell: open the workspace
             A crash inside the evidence panel, search or Settings closes that overlay with a toast and leaves the page
             working; so does a failed load of search's or Settings' code, and the next open loads it again. A crash
             anywhere else shows a short "Something went wrong" page with Reload, never the raw error.
-  Covered:  src/components/shell/app-shell.test.tsx, src/components/shell/rail.test.tsx, src/lib/chat/groups.test.ts, src/components/shell/panel-grip.test.ts,
+  Covered:  src/components/shell/app-shell.test.tsx, src/components/shell/rail.test.tsx, src/components/shell/rail-parts.test.tsx, src/lib/chat/groups.test.ts, src/components/shell/panel-grip.test.ts,
             src/components/shell/lazy-overlays.test.tsx, src/app/shell-data.test.ts, src/proxy.test.ts, src/app/error.test.tsx, src/components/chat/chat-view.test.tsx, src/components/chat/evidence/document-panel.test.tsx, src/components/library/library-client.test.tsx,
             e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
 
@@ -38,6 +38,7 @@ Shell: fast first paint and instant switching
   Selector: the rail's links; the busy skeletons ([aria-busy="true"]) on a full page load or a slow switch
   Expected: the first bytes wait up to 300 ms for the identity and chat list, so the real shell usually paints first. A slower load sends the shell's skeleton (rail rows and an empty stage), then the real shell streams in over it. Its page shows a quiet skeleton (a thread for a saved chat), never a blank screen. A saved chat loads without waiting on the starter questions, which join when Brain answers.
             Switching never paints a loading state on the way: the rail marks the clicked row at once, the page being left stays whole until the next one is ready, and only a switch slower than 400 ms shows the next page's skeleton. There's no fade in or out. A link loads its page once the pointer or focus rests on it for 60 ms, or when pressed.
+            Opening Settings while a page is on its way doesn't cancel that page: Settings opens over it once it's here.
             New chat blanks the open chat at once, before its own page arrives. Leaving it before then (the browser's
             Back, the chat's row or Undo) shows that chat again. So does Back or Forward to a chat started in this tab,
             whose history entry still holds the blank page: it paints what the tab last showed, reads it again and reattaches a
@@ -53,8 +54,11 @@ Shell: fast first paint and instant switching
 Shell: chats still answering
   Path:     rail, while a chat's answer runs (here or after leaving it)
   Selector: the chat's link, named "<title>, answering"
-  Expected: a quiet pulsing dot on each chat whose answer is running in this tab, from the run's first step (a new chat joins the rail then) until that same turn ends, even after the person leaves the chat. Only the turn that set the dot clears it. A first step that arrives after the answer sets none.
-  Covered:  src/components/shell/rail.test.tsx, src/components/chat/use-chat-turn.test.tsx, e2e/visual.spec.ts
+  Expected: a quiet pulsing dot on each chat whose answer is running, from the run's first step (a new chat joins the rail then) until that same turn is answered, fails or is stopped, even after the person leaves the chat. A new chat left before its first step shows no dot: it joins the rail when its answer or stored failure arrives, or at the next load of the chat list. If the connection to an answer is lost, its dot stays when a step had already arrived; otherwise it goes until the chat list is loaded again. Only the turn that set the dot clears it. A first step that arrives after the answer sets none.
+            A reload, or a tab opened later, shows the dot on every listed chat still answering, open or not. A tab that was already open learns of an answer started in another tab the next time it loads the chat list. View as adds none. If an answer's end never reaches the tab, switching to its chat clears the dot. A run that died shows no dot in a tab loaded over 10 minutes after it started; in a tab following it in the background, the dot goes at most 10 minutes after it began following. While its chat is open, that limit doesn't apply.
+  Covered:  src/components/shell/rail.test.tsx, src/components/chat/use-chat-turn.test.tsx, src/components/chat/answering-store.test.tsx,
+            src/components/chat/chat-revisit.test.tsx,
+            src/app/(app)/layout.test.tsx, workers/brain/test/turn-events.test.ts, e2e/visual.spec.ts
 
 Shell: shortcuts and layers
   Path:     anywhere in the workspace

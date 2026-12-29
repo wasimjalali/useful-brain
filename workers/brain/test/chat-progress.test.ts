@@ -98,21 +98,23 @@ describe("progress route payload", () => {
 
   it("returns exactly the closed shapes, integers only", async () => {
     const pending = await pendingFor("req-prog-shapes");
+    // The chat the owner's turn is stored in, on every shape.
+    const at = { conversationId: pending.conversationId };
     const stub = env.CONVERSATION.getByName(pending.conversationId);
     await stub.acquire(pending.assistantMessageId);
 
     await stub.setStage(pending.assistantMessageId, "searching", 12);
     let res = await call("/turns/req-prog-shapes/progress", cookies["member-maya"]);
     expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(await res.json()).toEqual({ stage: "searching", readableDocuments: 12 });
+    expect(await res.json()).toEqual({ stage: "searching", readableDocuments: 12, ...at });
 
     await stub.setStage(pending.assistantMessageId, "reading", 6);
     res = await call("/turns/req-prog-shapes/progress", cookies["member-maya"]);
-    expect(await res.json()).toEqual({ stage: "reading", passages: 6 });
+    expect(await res.json()).toEqual({ stage: "reading", passages: 6, ...at });
 
     await stub.setStage(pending.assistantMessageId, "writing");
     res = await call("/turns/req-prog-shapes/progress", cookies["member-maya"]);
-    expect(await res.json()).toEqual({ stage: "writing", passages: 6 });
+    expect(await res.json()).toEqual({ stage: "writing", passages: 6, ...at });
   });
 
   it("writing carries the passage count the run read, and omits it when none was read", async () => {
@@ -134,7 +136,7 @@ describe("progress route payload", () => {
     await stub.acquire(pending.assistantMessageId);
     await stub.setStage(pending.assistantMessageId, "checking_citations");
     const res = await call("/turns/req-prog-legacy/progress", cookies["member-maya"]);
-    expect(await res.json()).toEqual({ stage: "writing" });
+    expect(await res.json()).toEqual({ stage: "writing", conversationId: pending.conversationId });
   });
 
   it("before the lock reports a stage, searching carries the asker's readable count, never the corpus total", async () => {

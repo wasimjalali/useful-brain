@@ -17,6 +17,9 @@ export type WorkspaceIdentity = {
   readableDocumentCount: number;
 };
 
+/** A chat in the rail. `runningRequestId` is there only while its newest turn is still being answered. */
+export type RecentChat = Pick<Conversation, "id" | "title" | "createdAt" | "updatedAt"> & { runningRequestId?: string };
+
 /** The corpus state behind the admin setup notice: never the inventory itself. */
 export type CorpusStatus = {
   embeddingStorageStatus: EmbeddingStorageStatus;
@@ -29,7 +32,7 @@ export type CorpusStatus = {
  */
 export type ShellResponse = {
   identity: WorkspaceIdentity;
-  conversations: Array<Pick<Conversation, "id" | "title" | "createdAt" | "updatedAt">>;
+  conversations: RecentChat[];
   workspace: WorkspaceBranding;
   corpus: CorpusStatus | null;
   /** When the person's newest unseen request outcome was set: the dot on Library. Null when there's none. */
