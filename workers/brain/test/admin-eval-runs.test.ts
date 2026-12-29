@@ -771,6 +771,66 @@ describe("a question whose turn had a failed model call", () => {
     await worker.queue({ messages: [message] }, { ...sessionEnv, AI: repairLimitedAi(true) } as unknown as typeof env);
     expect(settled).toEqual([{ delaySeconds: EVAL_STEP_DELAY_SECONDS }]);
   });
+
+  it("isn't scored when the answer came back with a search that failed", async () => {
+    await seedRun({ id: "eval-half-searched", status: "running", startedAt: Date.now() });
+    const search = (query: string) => ({
+      id: `call-${query.split(" ")[0]}`,
+      type: "function",
+      function: { name: "search_knowledge", arguments: JSON.stringify({ query }) },
+    });
+    // A fresh chat model for every ask: two searches, then an answer from the one that worked.
+    const aiForOneTurn = () => {
+      let chatCalls = 0;
+      return {
+        run: async (_model: string, input: Record<string, unknown>) => {
+          if ("contexts" in input) {
+            return { response: (input.contexts as unknown[]).map((_, id) => ({ id, score: 0.9 })) };
+          }
+          chatCalls += 1;
+          const message =
+            chatCalls === 1
+              ? { content: null, tool_calls: [search("release notes 2026"), search("zebra policy")] }
+              : { content: "These release notes cover the Brightwell Hub releases shipped in 2026 [1]." };
+          return { choices: [{ finish_reason: chatCalls === 1 ? "tool_calls" : "stop", message }] };
+        },
+      };
+    };
+    // D1 fails the second search only, so no model call fails.
+    const corpus = {
+      batch: env.CORPUS_DB.batch.bind(env.CORPUS_DB),
+      prepare: (sql: string) => {
+        const statement = env.CORPUS_DB.prepare(sql);
+        return {
+          bind: (...values: unknown[]) => {
+            if (values.some((value) => typeof value === "string" && value.includes("zebra"))) {
+              const down = async () => { throw new Error("D1_ERROR: network connection lost"); };
+              return { all: down, first: down, run: down };
+            }
+            return statement.bind(...values);
+          },
+          all: () => statement.all(),
+          first: () => statement.first(),
+          run: () => statement.run(),
+        };
+      },
+    } as unknown as typeof env.CORPUS_DB;
+    const askOnce = (attempt: number) =>
+      advanceEvalRun({
+        operations: env.OPERATIONS_DB,
+        corpus: env.CORPUS_DB,
+        runId: "eval-half-searched",
+        index: 0,
+        attempt,
+        queue,
+        turn: { corpus, ai: aiForOneTurn(), lockFor: (id: string) => env.CONVERSATION.getByName(id) },
+      });
+    expect(await askOnce(1)).toBe("ask_again");
+    expect(await cases("eval-half-searched")).toEqual([]);
+    expect(await askOnce(EVAL_QUESTION_TRIES)).toBe("done");
+    // Grounded: the turn kept a partial answer, and it's neither a pass nor a fail.
+    expect(await cases("eval-half-searched")).toMatchObject([{ status: "unchecked", answerType: "grounded" }]);
+  });
 });
 
 describe("eval run messages on the Brain queue", () => {
