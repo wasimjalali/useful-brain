@@ -11,7 +11,7 @@ Shell: open the workspace
             load doesn't fail hydration when the two days differ (just after local midnight east of UTC, say). On either
             side of UTC, a header can change just after load when the two days differ. A render a few seconds either side of UTC midnight
             can still differ.
-            Desktop only (decision 0004): the rail is the base Sidebar, docked at every width with no menu button, and
+            Desktop only (decision 0004): the rail is drawn as the base Sidebar (rail-parts.tsx), docked at every width with no menu button, and
             every rail control is a native link or button in reading order. From 1200px the side panel (evidence or a
             document) is a second stage beside the page, 560px wide to start; its grip (separator "Resize panel") resizes
             it by pointer or by the arrow keys (Left widens, Right narrows, 24px a press) between 380px and 900px, never

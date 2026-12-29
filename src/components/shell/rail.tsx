@@ -5,12 +5,6 @@ import { useSyncExternalStore } from "react";
 import type { WorkspaceIdentity } from "@/app/actions";
 import { SettingsIcon } from "@/components/icons";
 import { Empty, EmptyDescription } from "@/components/ui/empty";
-import {
-  Sidebar,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-} from "@/components/ui/sidebar";
 import { MARK_VIEWBOX, UsefulBrainMarkPaths } from "@/components/useful-brain-logo";
 import { IconButton } from "@/ui/button";
 import { ScrollPane } from "@/ui/scroll-pane";
@@ -27,6 +21,7 @@ import { prefetchSettings } from "./lazy-overlays";
 import { ADMIN_NAV, PRIMARY_NAV, type NavItem } from "./nav";
 import { NavLink } from "./nav-link";
 import { ariaShortcut, shortcutKeys, useIsMac } from "./platform";
+import { Sidebar, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "./rail-parts";
 import type { ConversationSummary } from "./shell-context";
 import { useWorkspaceBranding } from "./workspace-branding";
 
@@ -88,10 +83,10 @@ export function Rail({
       ? departmentLabel(identity.department)
       : null;
 
-  // The base Sidebar, docked at every width (AppShell turns off its phone sheet, cookie and Cmd+B). shell.css keeps
-  // the rail's look over the base parts: .ub-row over SidebarMenuButton, .ub-rail-group over SidebarMenu.
+  // The base Sidebar's own markup, docked at every width (rail-parts.tsx). shell.css keeps the rail's look over it:
+  // .ub-row over SidebarMenuButton, .ub-rail-group over SidebarMenu.
   return (
-    <Sidebar aria-label="Workspace" className="ub-rail" id="app-rail" role="complementary" variant="inset">
+    <Sidebar aria-label="Workspace" className="ub-rail" id="app-rail" role="complementary">
       <div className="ub-rail-logo">
         <svg
           aria-hidden="true"
