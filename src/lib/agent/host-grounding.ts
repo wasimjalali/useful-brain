@@ -1,9 +1,11 @@
 import {
   INSUFFICIENT_EVIDENCE_ANSWER,
   claimChecker,
+  hasShortSentence,
   normalizeSupportText,
   paragraphClaims,
   previousChunkPassages,
+  quotesFactLine,
   textSupportedByPassages,
   withoutMarkers,
 } from "../answer/contract";
@@ -153,10 +155,11 @@ export function markersValidForLedger(text: string, ledger: TurnEvidenceLedger):
         return false;
       }
       const items = cited.filter((item): item is EvidenceIdentity => Boolean(item));
-      return textSupportedByPassages(
-        withoutMarkers(paragraph).trim(),
-        items.flatMap((item) => [item.section, item.text]),
-        previousChunkPassages(items, ledger.identities),
+      const text = withoutMarkers(paragraph).trim();
+      const context = previousChunkPassages(items, ledger.identities);
+      return (
+        textSupportedByPassages(text, items.flatMap((item) => [item.section, item.text]), context) ||
+        quotesFactLine(text, items.map((item) => item.text), context)
       );
     });
 }
@@ -255,6 +258,9 @@ export function completeProseCitations(text: string, ledger: TurnEvidenceLedger)
       const cited = new Set(citedMarkerIndexes(trimmed));
       // Sentences, and a table's rows: a table is one paragraph, cited as a block.
       const claims = paragraphClaims(withoutMarkers(trimmed));
+      if (hasShortSentence(claims)) {
+        return paragraph;
+      }
       const additions: number[] = [];
       for (const { label, supports } of labels) {
         if (!cited.has(label) && claims.some(supports)) {
@@ -298,6 +304,25 @@ export function salvageVerbatimQuotes(
     // A paragraph that reads as a refusal must not donate quotes: its
     // quoted spans are narrative about the corpus, not answers.
     if (sentenceSignalsInsufficientEvidence(paragraph)) {
+      continue;
+    }
+    // A whole "Label: value" line stays whole, under the labels it was written with: cut into sentences, "Impact:
+    // Critical." would be dropped as too short.
+    const factLabels = [...new Set(citedMarkerIndexes(paragraph))].filter((label) => {
+      const identity = ledger.byLabel.get(label);
+      return (
+        identity &&
+        !textSupportedByPassages(stripped, [identity.text]) &&
+        quotesFactLine(stripped, [identity.text], previousChunkPassages([identity], ledger.identities))
+      );
+    });
+    if (factLabels.length > 0) {
+      order += 1;
+      validated.push({
+        key: normalizeSupportText(stripped),
+        paragraph: `${stripped}${factLabels.map((label) => `[${label}]`).join("")}`,
+        order,
+      });
       continue;
     }
     const candidates: string[] = [];
