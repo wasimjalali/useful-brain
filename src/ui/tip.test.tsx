@@ -1,0 +1,37 @@
+import { act, render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+
+import { focusAs } from "@/test/focus";
+
+import { IconButton } from "./button";
+import { Tip } from "./tip";
+
+function iconButton() {
+  render(
+    <Tip text="More">
+      <IconButton aria-label="More">
+        <span />
+      </IconButton>
+    </Tip>,
+  );
+  return screen.getByRole("button", { name: "More" });
+}
+
+describe("Tip on focus", () => {
+  it("opens on an icon button's keyboard focus and closes when it leaves", () => {
+    const button = iconButton();
+    focusAs("keyboard", button);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("More");
+    expect(button).toHaveAccessibleDescription("More");
+    act(() => button.blur());
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  // What a menu does after a mouse pick: it hands focus back to its button.
+  it("stays shut when focus isn't the keyboard's", () => {
+    const button = iconButton();
+    focusAs("mouse", button);
+    expect(button).toHaveFocus();
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+});

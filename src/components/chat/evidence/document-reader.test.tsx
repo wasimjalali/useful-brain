@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { focusAs } from "@/test/focus";
 import { AppShell } from "@/components/shell/app-shell";
 import { ShellPanel } from "@/components/shell/shell-context";
 import { member } from "@/components/shell/test-support";
@@ -117,7 +118,7 @@ describe("the reader as a sheet, below 1200px", () => {
   it("says what each header button does", async () => {
     const sheet = await openSheet();
     for (const name of ["Ask about this", "Contents", "Close document"]) {
-      await act(async () => within(sheet).getByRole("button", { name }).focus());
+      focusAs("keyboard", within(sheet).getByRole("button", { name }));
       expect(screen.getByRole("tooltip")).toHaveTextContent(name);
     }
   });

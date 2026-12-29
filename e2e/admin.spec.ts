@@ -192,6 +192,21 @@ test.describe("on the shared demo visitor", () => {
     await expect(documents.getByRole("columnheader", { name: "Department" })).toBeVisible();
   });
 
+  test("a document title too long for its column shows whole in a hint on hover", async ({ page }) => {
+    const title = "Headcount by Department and Office (Nov 2026)";
+    // Narrow enough that the title column can't hold the longest title.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/admin/sources");
+    const text = page.getByRole("table", { name: "Documents" }).getByText(title, { exact: true });
+    await text.scrollIntoViewIfNeeded();
+    expect(await text.evaluate((el) => el.scrollWidth > el.clientWidth), "the title is cut off").toBe(true);
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+    // The hint mounts as the pointer comes in and opens as it moves on, so it takes a second move.
+    await text.hover({ position: { x: 4, y: 4 } });
+    await text.hover({ position: { x: 24, y: 8 } });
+    await expect(page.getByRole("tooltip")).toHaveText(title);
+  });
+
   test("People lists everyone with what they can read, and View as answers with that person's grants", async ({
     page,
   }) => {

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
+import { hover } from "@/test/hover";
 import type { TraceStepView } from "@/lib/contracts/admin-insights-view";
 
 import { TraceTimeline } from "./trace-timeline";
@@ -65,10 +66,10 @@ describe("TraceTimeline", () => {
     render(<TraceTimeline steps={steps} />);
     open(/^Search/);
     open(/^Write answer/);
-    fireEvent.focus(screen.getByText("g-55d7d6cf"));
+    hover(() => screen.getByText("g-55d7d6cf"));
     expect(await screen.findByRole("tooltip")).toHaveTextContent(GEN);
-    fireEvent.blur(screen.getByText("g-55d7d6cf"));
-    fireEvent.focus(screen.getByText("DeepSeek V4.1 Flash"));
+    fireEvent.keyDown(document, { key: "Escape" });
+    hover(() => screen.getByText("DeepSeek V4.1 Flash"));
     expect(await screen.findByRole("tooltip")).toHaveTextContent("@cf/deepseek-ai/deepseek-v4.1-flash-1214");
   });
 

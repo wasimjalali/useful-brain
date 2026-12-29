@@ -559,6 +559,41 @@ test("below 1200px the reader is a sheet with Ask about this in its header", asy
   }
 });
 
+test("a mouse pick from a header menu leaves no hint behind, so one Escape closes the sheet", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.setViewportSize({ width: 1100, height: 800 });
+  const id = "bw_hr_parental_leave_policy";
+  await page.goto(`/library?doc=${id}`);
+  const sheet = page.getByRole("dialog", { name: "Document" });
+  await expect(sheet.getByRole("heading", { level: 2, name: titleOf(id) })).toBeVisible();
+
+  // Each menu hands focus back to its button. A hint there would stay up and take the next Escape.
+  const more = sheet.getByRole("button", { name: "More" });
+  await more.click();
+  await page.getByRole("menuitem", { name: "Copy link" }).click();
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(more).toBeFocused();
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+
+  const contents = sheet.getByRole("button", { name: "Contents" });
+  await contents.click();
+  const list = page.getByRole("dialog", { name: "Contents" });
+  await list.getByRole("button").last().click();
+  await expect(list).toHaveCount(0);
+  await expect(contents).toBeFocused();
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+
+  // The keyboard still gets the hint: back from the text lands on the header's last button.
+  await page.goto(`/library?doc=${id}`);
+  await expect(sheet.getByRole("article")).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(sheet.getByRole("button", { name: "Close document" })).toBeFocused();
+  await expect(page.getByRole("tooltip")).toHaveText("Close document");
+});
+
 test("Cmd+K finds a document and opens it in the reader, and Escape gives focus back", async ({ page }) => {
   await newChat(page);
   const composer = page.getByRole("textbox", { name: "Question" });
