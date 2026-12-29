@@ -1,5 +1,5 @@
 import { MAX_PAGE_PIXELS } from "./pdf-limits";
-import type { Picture, Pixels } from "./vision";
+import { shrinkOf, type Picture, type Pixels } from "./vision";
 
 /** What a PDF page paints, as the pictures worth reading: strips and tiles joined, layers and repeats left out. */
 
@@ -9,7 +9,7 @@ const MIN_SCAN_PIXELS = 200 * 200;
 const MIN_TILED_PIXELS = 500_000;
 /** How far apart, in points, two strips or tiles of one picture may be drawn. */
 const MAX_STRIP_GAP = 2;
-/** The part of a picture that's inside a sharper one when it's a layer or a detail of it. */
+/** The part of both that two pictures share when they're layers of one. */
 const MIN_LAYER_OVERLAP = 0.75;
 
 type PdfImage = { data?: Uint8Array | Uint8ClampedArray; width?: number; height?: number };
@@ -151,14 +151,21 @@ function joinPieces<T>(pieces: T[], spanOf: (piece: T) => Span): T[][] {
 }
 
 const totalWidth = (tiles: Sized[]) => tiles.reduce((total, { width }) => total + width, 0);
+const sizeOf = (picture: Picture<Sized>): Sized => ({ width: totalWidth(picture[0]!), height: picture.reduce((total, tiles) => total + tiles[0]!.height, 0) });
 
 /**
  * Images as pictures, top to bottom. Images of one height drawn side by side are one strip, and strips of one width drawn
- * under each other are one picture, so a page cut into strips, vertical slices or tiles is whole again.
+ * under each other are one picture, so a page cut into strips, vertical slices or tiles is whole again. Two that would
+ * lose detail as one stay two: they're the pages of a spread.
  */
 function joinImages(images: PaintedImage[]): Picture<PaintedImage>[] {
   const strips = joinPieces(images, ({ height, bottom, left, right }) => ({ size: height, side: bottom, start: left, end: right }));
-  return joinPieces(strips, (tiles) => ({ size: totalWidth(tiles), side: tiles[0]!.left, start: -tiles[0]!.top, end: -tiles[0]!.bottom }));
+  const pictures = joinPieces(strips, (tiles) => ({ size: totalWidth(tiles), side: tiles[0]!.left, start: -tiles[0]!.top, end: -tiles[0]!.bottom }));
+  return pictures.flatMap((picture) => {
+    if (!picture.every((tiles) => tiles.length === 2 && tiles[0]!.width === picture[0]![0]!.width)) return [picture];
+    const halves = [0, 1].map((side) => picture.map((tiles) => [tiles[side]!]));
+    return shrinkOf(sizeOf(picture)) > Math.max(...halves.map((half) => shrinkOf(sizeOf(half)))) ? halves : [picture];
+  });
 }
 
 const boxOf = (picture: PaintedImage[]) =>
@@ -167,16 +174,16 @@ const boxOf = (picture: PaintedImage[]) =>
     [Infinity, Infinity, -Infinity, -Infinity],
   );
 
-function isInside(a: Box, b: Box): boolean {
+function isSamePlace(a: Box, b: Box): boolean {
   const size = ([left, bottom, right, top]: Box) => Math.max(0, right - left) * Math.max(0, top - bottom);
   const shared = size([Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])]);
-  return shared > 0 && shared >= MIN_LAYER_OVERLAP * size(a);
+  return shared > 0 && shared >= MIN_LAYER_OVERLAP * Math.max(size(a), size(b));
 }
 
 /**
- * The pictures to read, top to bottom: the page's largest and any at least a quarter of its size. One drawn mostly inside
- * one with more pixels is part of that: a layer (a compact scan's colours under its text) or a photo on a scan. One the
- * page repeats elsewhere counts once. Null when they're more pixels than a page may decode.
+ * The pictures to read, top to bottom: the page's largest and any at least a quarter of its size. Pictures drawn over
+ * the same place are layers of one (a compact scan's text over its colours), and only the sharpest counts. One the page
+ * repeats elsewhere counts once. Null when they're more pixels than a page may decode.
  */
 function picturesToRead(painted: PaintedImage[]): Picture<PaintedImage>[] | null {
   const pictures = worthReading(joinImages(topLayer(painted.filter(({ key }) => key !== null))));
@@ -187,7 +194,7 @@ function picturesToRead(painted: PaintedImage[]): Picture<PaintedImage>[] | null
     const images = picture.flat();
     const keys = images.map(({ key }) => key).join(" ");
     const box = boxOf(images);
-    if (seen.has(keys) || [...kept.values()].some((other) => isInside(box, other))) {
+    if (seen.has(keys) || [...kept.values()].some((other) => isSamePlace(box, other))) {
       continue;
     }
     seen.add(keys);
@@ -198,6 +205,16 @@ function picturesToRead(painted: PaintedImage[]): Picture<PaintedImage>[] | null
     }
   }
   return pictures.filter((picture) => kept.has(picture));
+}
+
+/** How many pictures a page has to read, from what it paints alone. 0 for a page that's more than it may decode. */
+export async function pictureCount(pdf: PdfDocument, number: number, ops: PageOps): Promise<number> {
+  const page = await pdf.getPage(number);
+  try {
+    return picturesToRead(await paintedImages(page, ops))?.length ?? 0;
+  } finally {
+    page.cleanup();
+  }
 }
 
 /**

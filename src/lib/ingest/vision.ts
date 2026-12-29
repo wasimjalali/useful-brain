@@ -107,6 +107,9 @@ export type Pixels = { data: Uint8ClampedArray | Uint8Array; width: number; heig
 /** A picture as its strips, top to bottom, each as its tiles, left to right. Uncut, it's one strip of one tile. */
 export type Picture<T> = T[][];
 
+/** How many times smaller a picture this size is sent. */
+export const shrinkOf = ({ width, height }: { width: number; height: number }) => Math.max(1, Math.ceil(Math.max(width, height) / PAGE_MAX_SIDE));
+
 /**
  * Decoded page pixels (1 grey, 3 RGB or 4 RGBA channels) as a PNG, box-averaged down by a whole
  * factor until the long side is at most 2,048 px. Alpha is dropped: scans are opaque. Strips are
@@ -124,26 +127,33 @@ export async function encodePng(strips: Picture<Pixels>): Promise<Uint8Array> {
   }
   const rows = strips.flatMap((tiles) => Array.from({ length: tiles[0]!.height }, (_, y) => ({ tiles, y })));
   const height = rows.length;
-  const step = Math.max(1, Math.ceil(Math.max(width, height) / PAGE_MAX_SIDE));
+  const step = shrinkOf({ width, height });
   const outWidth = Math.floor(width / step);
   const outHeight = Math.floor(height / step);
   const outChannels = strips.flat().every(({ channels }) => channels === 1) ? 1 : 3;
   const stride = outWidth * outChannels + 1;
   const raw = new Uint8Array(outHeight * stride);
   const area = step * step;
-  const sums = new Float64Array(outWidth * outChannels);
+  const sums = new Uint32Array(outWidth * outChannels);
   for (let y = 0; y < outHeight; y += 1) {
     sums.fill(0);
     for (const { tiles, y: tileRow } of rows.slice(y * step, (y + 1) * step)) {
       let left = 0;
       for (const { data, width: across, channels } of tiles) {
         const start = tileRow * across * channels;
-        const end = Math.min(across, outWidth * step - left);
-        for (let x = 0; x < end; x += 1) {
-          const to = Math.floor((left + x) / step) * outChannels;
+        const end = start + Math.min(across, outWidth * step - left) * channels;
+        // Grey is the same in every colour.
+        const colour = channels === 1 ? 0 : 1;
+        let to = Math.floor(left / step) * outChannels;
+        let room = step - (left % step);
+        for (let from = start; from < end; from += channels) {
           for (let c = 0; c < outChannels; c += 1) {
-            // Grey is the same in every colour.
-            sums[to + c]! += data[start + x * channels + (channels === 1 ? 0 : c)]!;
+            sums[to + c]! += data[from + c * colour]!;
+          }
+          room -= 1;
+          if (room === 0) {
+            to += outChannels;
+            room = step;
           }
         }
         left += across;

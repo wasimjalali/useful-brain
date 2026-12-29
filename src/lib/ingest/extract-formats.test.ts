@@ -341,6 +341,13 @@ describe("images and scanned pages go through the vision model", () => {
     const parts: Buffer[] = [];
     const objects: (string | [string, Buffer])[] = ["<</Type/Catalog/Pages 2 0 R>>", "", "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"];
     const kids: string[] = [];
+    // Pages often paint the same image, which is slow to compress.
+    const packed = new Map<string, Buffer>();
+    const pack = (bytes: number, shade: number) => {
+      const key = `${bytes} ${shade}`;
+      if (!packed.has(key)) packed.set(key, deflateSync(Buffer.alloc(bytes, shade)));
+      return packed.get(key)!;
+    };
     for (const { side = 0, text, copies = side ? 1 : 0, sizes = Array<[number, number]>(copies).fill([side, side]), mask, broken, content: raw = "", colorSpace = "/DeviceGray", softMask, layout, shades, masks, rgb, drawn, referenced } of pages) {
       const id = objects.length + 1;
       kids.push(`${id} 0 R`);
@@ -363,7 +370,7 @@ describe("images and scanned pages go through the vision model", () => {
       for (const [index, [width, height]] of sizes.entries()) {
         const isMask = masks?.[index] ?? mask;
         const rowBytes = isMask ? Math.ceil(width / 8) : width * (rgb?.[index] ? 3 : 1);
-        const pixels = deflateSync(Buffer.alloc(rowBytes * height, shades?.[index] ?? (isMask ? 0 : 0x80)));
+        const pixels = pack(rowBytes * height, shades?.[index] ?? (isMask ? 0 : 0x80));
         const kind = isMask ? "/ImageMask true/BitsPerComponent 1" : `/ColorSpace${rgb?.[index] ? "/DeviceRGB" : colorSpace}${broken ? "" : "/BitsPerComponent 8"}${softMask ? `/SMask ${objects.length + 2} 0 R` : ""}`;
         const size = referenced ? [objects.length + 2, objects.length + 3].map((number) => `${number} 0 R`) : [width, height];
         objects.push([`<</Type/XObject/Subtype/Image/Width ${size[0]}/Height ${size[1]}${kind}/Filter/FlateDecode/Length ${pixels.length}>>stream\n`, pixels]);
@@ -616,17 +623,26 @@ describe("images and scanned pages go through the vision model", () => {
     expect(bands.map((_, index) => samples((index + 0.5) * rowHeight))).toEqual(bands);
   });
 
-  it("counts photos inside a scan as part of it, so 20 such pages are read once each", async () => {
+  it.each<[string, PhotoPage]>([
+    ["a screenshot drawn over a larger background", { sizes: [[1_000, 1_400], [700, 600]], content: [paintAt(0, 0, 0, 612, 792), paintAt(1, 60, 60, 300, 250)].join(" ") }],
+    ["two pages side by side, each at full size", { sizes: [[1_240, 1_754], [1_240, 1_754]], content: [paintAt(0, 0, 0, 306, 433), paintAt(1, 306, 0, 306, 433)].join(" ") }],
+  ])("reads %s as its own picture", async (_, page) => {
     const { ai, calls } = fakeVision();
-    const page: PhotoPage = { sizes: [[1_000, 1_400], [700, 600], [700, 600]], content: [paintAt(0, 0, 0, 612, 792), paintAt(1, 60, 60, 300, 250), paintAt(2, 60, 450, 300, 250)].join(" ") };
-    await extractUploadText("scan.pdf", photoPdf(Array<PhotoPage>(MAX_SCANNED_PAGES).fill(page)), ai);
-    expect(calls.map(({ image }) => pngSize(image))).toEqual(Array(MAX_SCANNED_PAGES).fill({ width: 1_000, height: 1_400 }));
+    await extractUploadText("scan.pdf", photoPdf([page]), ai);
+    expect(calls.map(({ image }) => pngSize(image))).toEqual(page.sizes!.map(([width, height]) => ({ width, height })));
   });
 
-  it("refuses a scan with more separate pictures than a file may have before any model call", async () => {
+  it("reads a page in two columns of tiles as one picture when that loses no detail", async () => {
     const { ai, calls } = fakeVision();
-    const page: PhotoPage = { sizes: Array(3).fill([700, 600]), content: [0, 1, 2].map((index) => paintAt(index, 60, 20 + index * 260, 300, 230)).join(" ") };
-    expect(await failureOf(() => extractUploadText("scan.pdf", photoPdf(Array<PhotoPage>(14).fill(page)), ai))).toBe("PAGE_UNREADABLE");
+    const tiles = Array.from({ length: 8 }, (_, index) => paintAt(index, (index % 2) * 306, 594 - Math.floor(index / 2) * 198, 306, 198));
+    await extractUploadText("scan.pdf", photoPdf([{ sizes: Array(8).fill([1_275, 825]), content: tiles.join(" ") }]), ai);
+    expect(calls.map(({ image }) => pngSize(image))).toEqual([{ width: 1_275, height: 1_650 }]);
+  });
+
+  it("refuses a scan whose pages hold more pictures than a file may have before any model call", async () => {
+    const { ai, calls } = fakeVision();
+    const page: PhotoPage = { sizes: [[1_000, 1_400], [700, 600], [700, 600]], content: [paintAt(0, 0, 0, 612, 792), paintAt(1, 60, 60, 300, 250), paintAt(2, 60, 450, 300, 250)].join(" ") };
+    expect(await failureOf(() => extractUploadText("scan.pdf", photoPdf(Array<PhotoPage>(MAX_SCANNED_PAGES).fill(page)), ai))).toBe("PAGE_UNREADABLE");
     expect(calls).toEqual([]);
   });
 
