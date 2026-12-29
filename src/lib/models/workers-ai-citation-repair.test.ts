@@ -671,6 +671,73 @@ describe("Workers AI citation repair", () => {
     ).resolves.toMatchObject({ additions: "ESC-3 complaints are owned by the VP of Support. [2]" });
   });
 
+  describe("words the answer already shows", () => {
+    const passage = (label: string, documentId: string, section: string, text: string): CitedRetrievalResult => ({
+      ...evidence[0],
+      chunkId: `${documentId}__${label}`,
+      source: `${documentId}.md`,
+      documentId,
+      section,
+      text,
+      citationLabel: label,
+    });
+    const additions = async (question: string, draft: string, passages: CitedRetrievalResult[], quotes: Array<[string, string]>) =>
+      (
+        await createWorkersAiCoveragePass({
+          run: async () => ({
+            choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ quotes: quotes.map(([quote, citation]) => ({ quote, citation })), unanswered: [] }) } }],
+          }),
+        })({ question, draft, evidence: passages })
+      ).additions?.split("\n\n") ?? [];
+
+    // Recorded on b2019 (evals/results/2026-12-23-two-documents/final-3): [2] and [4] are neighbouring chunks that overlap.
+    it("aren't added again from an overlapping chunk of the same section, but are from another document", async () => {
+      const short = "Brightwell answers a request within 30 days.";
+      const long = `${short} A request that is complex or has high volume can be extended once, by up to 60 days, with notice to the requester.`;
+      const policy = `${short} A complex or high-volume request can be extended once, by up to 60 days, and Brightwell tells the requester before the extension starts.`;
+      await expect(
+        additions(
+          "A data subject request is dragging on. By how many days can we extend the window for a complex one, and how long do we keep the deletion logs afterwards?",
+          "Deletion logs are kept for 3 years. [9]",
+          [
+            passage("[1]", "privacy-policy", "Individual Rights", policy),
+            passage("[2]", "dpa-handbook", "Body", long),
+            passage("[4]", "dpa-handbook", "Body", `Brightwell responds directly only if the DPA says so. ${short}`),
+          ],
+          [[policy, "[1]"], [long, "[2]"], [short, "[4]"]],
+        ),
+      ).resolves.toEqual([`${policy} [1]`, `${long} [2]`]);
+    });
+
+    it("are added from another section of the same document, which can be the other thing asked about", async () => {
+      const impact = "- **Impact:** Critical. Sync stops for every customer.";
+      const text = `${impact}\n- **Causes:** An expired certificate.`;
+      await expect(
+        additions(
+          "What impact do the broker handshake error and the queue storage error have?",
+          `${impact} [1]`,
+          [passage("[1]", "error-reference", "E1: Broker handshake error", text), passage("[2]", "error-reference", "E2: Queue storage error", text)],
+          [[impact, "[2]"]],
+        ),
+      ).resolves.toEqual([`${impact} [2]`]);
+    });
+
+    it("are matched as whole words, so 5 days isn't found in 15 days", async () => {
+      const quote = "5 days of notice are needed.";
+      await expect(
+        additions(
+          "How much notice does a major release need, and a minor release?",
+          "15 days of notice are needed. [1]",
+          [
+            passage("[1]", "release-policy", "Notice", "For a major release, 15 days of notice are needed."),
+            passage("[2]", "release-policy", "Notice", "For a minor release, 5 days of notice are needed."),
+          ],
+          [[quote, "[2]"]],
+        ),
+      ).resolves.toEqual([`${quote} [2]`]);
+    });
+  });
+
   it("recovers the quotes object when the model narrates before the JSON", async () => {
     const run = vi.fn().mockResolvedValue({
       choices: [
