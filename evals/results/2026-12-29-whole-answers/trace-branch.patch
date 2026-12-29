@@ -1,0 +1,55 @@
+diff --git a/src/lib/agent/run.ts b/src/lib/agent/run.ts
+index eceff892..fc2fdef6 100644
+--- a/src/lib/agent/run.ts
++++ b/src/lib/agent/run.ts
+@@ -970,6 +970,11 @@ export async function runKnowledgeAgent(input: {
+   ) {
+     early.releaseFinished(answerParagraphs(grounded, evidence) ?? [], covers);
+   }
++  const trace: Record<string, unknown> = {
++    question: input.question, rawFinal: wholeDraft, beforeCover: grounded, multi: isMultiPartQuestion(input.question),
++    canCover, covers, refusalFinal, refusalReason, searches: toolCallsFromMessages(agent.state.messages).map((c) => c.normalizedArguments),
++    evidence: evidence.map((e) => [e.citationLabel, e.documentId, e.section]), ticketDetails: ticketAsk?.details, pendingApproval,
++  };
+   // The draft's own last words say a part is missing, and the citation passes above drop that sentence.
+   missingPart ||= answerProse(grounded) && draftSaysPartMissing(rawFinal);
+   if (covers && typeof grounded === "string") {
+@@ -985,6 +990,7 @@ export async function runKnowledgeAgent(input: {
+           input.abort?.signal,
+         ),
+       });
++      trace.coverage = coverage;
+       const extra = coverage.additions?.trim();
+       // enforce() passes text through unvalidated once the run counts as
+       // interrupted, so a wall timeout during the coverage call must drop
+@@ -1003,6 +1009,10 @@ export async function runKnowledgeAgent(input: {
+     }
+   }
+ 
++  trace.final = grounded;
++  trace.missingPart = missingPart;
++  console.log(`TRACE ${JSON.stringify(trace)}`);
++
+   // The repair, recovery and coverage passes above run on their own
+   // deadlines, which can fire before the wall signal; their catches keep the
+   // earlier refusal or draft. Recheck the budget after all of them: a run
+diff --git a/src/lib/models/workers-ai-citation-repair.ts b/src/lib/models/workers-ai-citation-repair.ts
+index 7b753c84..a72a8206 100644
+--- a/src/lib/models/workers-ai-citation-repair.ts
++++ b/src/lib/models/workers-ai-citation-repair.ts
+@@ -220,6 +220,7 @@ function validatedRepairText(
+   if (!raw) {
+     return null;
+   }
++  console.log(`REPAIRRAW ${JSON.stringify({ evidence: evidence.length, strict: strictTokens ?? null, raw })}`);
+   const parsed = parseExactQuotes(raw, evidence);
+   if (
+     parsed &&
+@@ -398,6 +399,7 @@ export function createWorkersAiCoveragePass(
+       .map((part) => part.text)
+       .join("")
+       .trim();
++    console.log(`COVERRAW ${JSON.stringify({ question, raw })}`);
+     const unanswered = parseQuotesObject(raw)?.unanswered;
+     const missing = !Array.isArray(unanswered) || unanswered.length > 0;
+     // A quote is a duplicate only when a draft paragraph already carries both
