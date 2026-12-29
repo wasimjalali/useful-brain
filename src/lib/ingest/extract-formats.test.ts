@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { deflateSync, inflateSync } from "node:zlib";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { WorkersAiRunner } from "../embeddings/workers-ai-embed";
 import { UploadFailure } from "./error-codes";
@@ -691,13 +691,22 @@ describe("images and scanned pages go through the vision model", () => {
     expect((await extractUploadText("page.pdf", textPdf(entries, packed), null)).text).toBe(TYPED);
   });
 
-  it("measures a file of very many small streams in time that grows with its size", async () => {
+  it("reads each byte of a file of very many small streams only a few times", async () => {
     // None ends, so a search for each one's end would read the rest of the file every time.
-    const file = Buffer.from("1 0 obj<</Filter/ASCII85Decode>>stream\n123456789 ".repeat(200_000));
-    const start = performance.now();
-    await checkDecodedSize(file);
-    await checkImageSizes(file);
-    expect(performance.now() - start).toBeLessThan(3_000);
+    const file = Buffer.from("1 0 obj<</Filter/ASCII85Decode>>stream\n123456789 ".repeat(2_000));
+    const find = vi.spyOn(Buffer.prototype, "indexOf");
+    const read = vi.spyOn(Buffer.prototype, "toString");
+    try {
+      await checkDecodedSize(file);
+      await checkImageSizes(file);
+      expect(find.mock.calls.filter(([text]) => text === "endstream").length).toBeLessThan(10);
+      const bytes = (read.mock.calls as [string?, number?, number?][])
+        .reduce((sum, [, start = 0, end], call) => sum + (end ?? (read.mock.contexts[call] as Buffer).length) - start, 0);
+      expect(bytes).toBeLessThan(5 * file.length);
+    } finally {
+      find.mockRestore();
+      read.mockRestore();
+    }
   });
 
   /** A palette of greys, whose bytes are also brackets, or a long one, as text in the image's dictionary. */
