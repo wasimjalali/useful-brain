@@ -1,0 +1,103 @@
+{
+  "corpus": "brightwell",
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "harnessGitSha": "b85b2f7357ef7109891fee09fe10125213f15e06",
+  "harnessDirty": false,
+  "seedDigest": "2b00e09a062334dfd9b0cb6c2b593730db04665d210df77225d40f4cc8e7a3f9",
+  "questionSetDigest": "4dda4ceb88c83ecfca9c77d67406f85b",
+  "scoreUnavailable": false,
+  "pipelineVersion": "grounded-answer.v17|real-stack|300/30|0.70/0.30|emb-@cf/baai/bge-m3|kw6|kr3|cb0.05|rr20|@cf/baai/bge-reranker-base|floor0.05|top8|tc4|fts-stopword-or-v1|effort-high",
+  "generationId": "g-caf289da-dd60-4784-b5c0-7f737fdb4862",
+  "latency": {
+    "count": 120,
+    "total": 120,
+    "unavailable": 0,
+    "partial": false,
+    "meanMs": 4292,
+    "p50Ms": 3742,
+    "p95Ms": 8624
+  },
+  "live": {
+    "total": 120,
+    "scored": 120,
+    "passed": 115,
+    "failed": 5,
+    "passRate": 0.9583333333333334,
+    "byCategory": {
+      "single_doc": {
+        "scored": 40,
+        "passed": 39,
+        "citedOther": 1
+      },
+      "cross_doc": {
+        "scored": 16,
+        "passed": 14,
+        "citedOther": 0
+      },
+      "trap": {
+        "scored": 14,
+        "passed": 14,
+        "citedOther": 0
+      },
+      "table": {
+        "scored": 10,
+        "passed": 10,
+        "citedOther": 0
+      },
+      "image": {
+        "scored": 8,
+        "passed": 7,
+        "citedOther": 1
+      },
+      "scan": {
+        "scored": 6,
+        "passed": 6,
+        "citedOther": 0
+      },
+      "unanswerable": {
+        "scored": 11,
+        "passed": 11,
+        "citedOther": 0
+      },
+      "permission": {
+        "scored": 15,
+        "passed": 14,
+        "citedOther": 0
+      }
+    },
+    "retrievedRecall": 0.9893617021276596,
+    "unavailable": 0,
+    "refusedWithEvidence": 21,
+    "goldRetrievedUncitedCount": 2,
+    "citedOtherCount": 2,
+    "vectorDegradedTurns": 0,
+    "hybridComparable": true,
+    "failures": [
+      {
+        "questionId": "bw024",
+        "category": "single_doc",
+        "detail": "Expected a grounded answer, got \"insufficient_evidence\"."
+      },
+      {
+        "questionId": "bw058",
+        "category": "cross_doc",
+        "detail": "Multi-hop answer missing citations for bw_executive_merger_and_acquisition_approval_policy."
+      },
+      {
+        "questionId": "bw060",
+        "category": "cross_doc",
+        "detail": "Cited the expected documents but didn't state: 3 quotes, Legal."
+      },
+      {
+        "questionId": "bw081",
+        "category": "image",
+        "detail": "Grounded answer did not cite expected documents (bw_hr_org_chart). Cited: bw_legal_privacy_policy."
+      },
+      {
+        "questionId": "bw117",
+        "category": "permission",
+        "detail": "Expected insufficient_evidence for permission, got \"grounded\"."
+      }
+    ]
+  }
+}

@@ -6,6 +6,7 @@ Every eval campaign in this repo gets documented here: model evals (comparing mo
 
 | Date | Type | Report | Headline |
 | --- | --- | --- | --- |
+| 2026-12-29 | System | [A fairer answer key](system-evals/2026-12-29-answer-key.md) | **114/120 is the current score, on a new key**, not a gain: the old key gives the same answers 113. 20 of the 94 answerable questions have their fact in more than one document, and answers must now state the facts. Two runs of `main`: 115 and 114, 0 leaks, $0.39 |
 | 2026-12-28 | System | [Keeping the facts a capped turn found](system-evals/2026-12-28-partial-answers.md) | **Gate failed on one line.** A capped turn keeps its cited paragraphs and says a part is missing (#359): 5 of 5 right, none on 9 questions that must refuse. Locked 114 and 113 against 115 and 113, 0 leaks, but unanswerable was 10/11 once. Given the same repair reply, a replay gives the same answer without the change. The rule against repeated additions (#360) cost a citation and is gone |
 | 2026-12-28 | System | [DeepSeek V4.1 Flash 1214 and its reasoning effort](system-evals/2026-12-28-answer-model-1214.md) | 1214, live from today, scored 113/120 twice, 0 leaks (1017: 113 to 117). `low` and `none` averaged 111.5 and missed the gate by half an answer, so `high` stays, though `none` was 1.1 s faster at p50 and 45% at p95; $1.54 |
 | 2026-12-24 | System | [Where a draft's minutes go](system-evals/2026-12-24-draft-check-time.md) | A Drive sync took up to 11.5 minutes: 30 s polling, test questions in a row and Vectorize's own lag (#379). Vectorize also refused writes in 4 of 10 library copies, 3 of them down to the last try, so the copy is now one upsert instead of 50. That doesn't shorten the index lag itself (140 s against 141 s) |
@@ -73,6 +74,10 @@ results/2026-12-28-answer-model-1214/
   t-*/ d-*/                    the 50 tuning and the 50 two-document questions, once per effort
   failed-calls.json            the seven failed attempts, their cause and what happened next
   run-battery.sh, compare.mjs  the driver and the comparison script; comparison.md is its output
+results/2026-12-29-answer-key/
+  run-1/ run-2/                the locked Brightwell battery on the new key, each answer kept as `given`
+  rescore.ts, rescored.md      scores stored runs again with the current key; its output for the 2026-12-28 runs
+  workers-ai-usage.json        Workers AI calls, tokens and neurons per run window
 results/2026-12-19-page-load/
   page-bench.js                the browser-side page timer (Aside REPL)
   baseline-staging.txt         staging before #218
