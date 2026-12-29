@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { focusAs } from "@/test/focus";
 import { AppShell } from "@/components/shell/app-shell";
 import { ShellPanel } from "@/components/shell/shell-context";
 import { member } from "@/components/shell/test-support";
@@ -72,7 +73,7 @@ function Reader({ onAsk }: { onAsk: () => void }) {
         Open reader
       </button>
       <ShellPanel label="Document" onClose={() => setOpen(false)} open={open}>
-        <DocumentReader activeN={null} doc={doc} onAsk={onAsk} onClose={() => setOpen(false)} />
+        <DocumentReader activeN={null} doc={doc} onCopyLink={() => {}} onAsk={onAsk} onClose={() => setOpen(false)} />
       </ShellPanel>
     </>
   );
@@ -98,7 +99,57 @@ async function openSheet(onAsk = () => {}) {
   return screen.getByRole("dialog", { name: "Document" });
 }
 
+// Radix starts listening for outside presses, and settles a press, on a timer.
+const tick = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+
+/** A mouse press with every event Radix's outside-press check reads. */
+async function press(element: Element) {
+  await tick();
+  await act(async () => {
+    fireEvent.pointerDown(element, { button: 0, pointerType: "mouse" });
+    fireEvent.mouseDown(element);
+    fireEvent.pointerUp(element);
+    fireEvent.mouseUp(element);
+    fireEvent.click(element);
+  });
+  await tick();
+}
+
 describe("the reader as a sheet, below 1200px", () => {
+  it("stays open through a mouse pick in More and Contents, and a press on the scrim closes it", async () => {
+    const sheet = await openSheet();
+    await press(within(sheet).getByRole("button", { name: "More" }));
+    await press(screen.getByRole("menuitem", { name: "Copy link" }));
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(sheet).toBeInTheDocument();
+
+    await press(within(sheet).getByRole("button", { name: "Contents" }));
+    await press(within(screen.getByRole("dialog", { name: "Contents" })).getByRole("button", { name: "First week" }));
+    expect(screen.queryByRole("dialog", { name: "Contents" })).toBeNull();
+    expect(sheet).toBeInTheDocument();
+
+    await press(document.querySelector('[data-slot="sheet-overlay"]')!);
+    expect(screen.queryByRole("dialog", { name: "Document" })).toBeNull();
+  });
+
+  it.each(["More", "Contents"])("shows no hint when Escape closes %s after a mouse open, so one more closes the sheet", async (name) => {
+    const sheet = await openSheet();
+    const button = within(sheet).getByRole("button", { name });
+    // Chrome calls the focus a menu hands back visible, even after a mouse open.
+    const matches = button.matches.bind(button);
+    button.matches = ((selector: string) => selector === ":focus-visible" || matches(selector)) as typeof button.matches;
+    await press(button);
+    const escape = async () => {
+      await act(async () => fireEvent.keyDown(document.activeElement!, { key: "Escape" }));
+      await tick();
+    };
+    await escape();
+    expect(button).toHaveFocus();
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    await escape();
+    expect(screen.queryByRole("dialog", { name: "Document" })).toBeNull();
+  });
+
   it("offers Ask about this", async () => {
     const onAsk = vi.fn();
     const sheet = await openSheet(onAsk);
@@ -117,7 +168,7 @@ describe("the reader as a sheet, below 1200px", () => {
   it("says what each header button does", async () => {
     const sheet = await openSheet();
     for (const name of ["Ask about this", "Contents", "Close document"]) {
-      await act(async () => within(sheet).getByRole("button", { name }).focus());
+      focusAs("keyboard", within(sheet).getByRole("button", { name }));
       expect(screen.getByRole("tooltip")).toHaveTextContent(name);
     }
   });

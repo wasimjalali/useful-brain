@@ -578,6 +578,12 @@ export function AppShell({
           <SheetContent
             aria-describedby={undefined}
             className="ub-sheet-right"
+            // Only a press on the scrim dismisses. The panel is portaled here from the page's React tree, so Radix
+            // takes its menus and popovers for outside the sheet, and a pick in one would close it.
+            onPointerDownOutside={(event) => {
+              const target = event.detail.originalEvent.target as Element;
+              if (!target.closest('[data-slot="sheet-overlay"]')) event.preventDefault();
+            }}
             onCloseAutoFocus={(event) => {
               const opener = fallbackOpener.current?.();
               if (!opener?.isConnected) return;
