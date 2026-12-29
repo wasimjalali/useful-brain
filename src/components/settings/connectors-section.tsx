@@ -189,7 +189,8 @@ export function ConnectorList({
               }
               key={connector.id}
               media={<ConnectorLogo id={connector.id} />}
-              stack
+              // Its longer line leaves no room beside it on a phone.
+              stack={connector.id === "connected-apps"}
               title={connection ? <ConnectionTitle name={connector.name} subject={connection.subject} /> : connector.name}
               wrap
             >
