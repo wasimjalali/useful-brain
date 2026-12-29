@@ -200,8 +200,8 @@ function joinSlices(columns: PaintedImage[][]): Columns<PaintedImage>[] {
  * scan's text over its colours), and only the sharpest counts. One the page repeats elsewhere counts once.
  * Slices are joined after that, so joining only ever adds to what's read: a slice that was picked is read as part of its
  * whole, and slices too small to pick are read when they're a picture together, if that fits what a page may decode. Only a
- * joined picture that copies a sharper joined one is left out again. Null when the picked columns alone are more than a
- * page may decode.
+ * joined picture that copies a sharper joined one, and is drawn nowhere else, is left out again. Null when the picked
+ * columns alone are more than a page may decode.
  */
 function picturesToRead(painted: PaintedImage[]): Columns<PaintedImage>[] | null {
   const images = topLayer(painted.filter(({ key }) => key !== null)).sort((a, b) => b.top - a.top);
@@ -239,7 +239,12 @@ function picturesToRead(painted: PaintedImage[]): Columns<PaintedImage>[] | null
   const read = columns.filter((column) => wholes.has(column) || picked.has(column));
   const pictures = [...new Set(read.map((column) => wholes.get(column) ?? [column]))];
   const copies = joinedCopies(pictures);
-  return pictures.filter((picture) => !copies.has(picture));
+  // One the page also draws elsewhere was counted once, at this place, so leaving it out would lose the other.
+  const isDrawnElsewhere = (picture: Columns<PaintedImage>) => {
+    const keys = new Set(picture.flat().map(({ key }) => key));
+    return columns.some((column) => !picture.includes(column) && column.some(({ key }) => keys.has(key)));
+  };
+  return pictures.filter((picture) => !copies.has(picture) || isDrawnElsewhere(picture));
 }
 
 /** How many pictures a page has to read, from what it paints alone. 0 for a page that's more than it may decode. */

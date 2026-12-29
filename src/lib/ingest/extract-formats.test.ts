@@ -682,6 +682,14 @@ describe("images and scanned pages go through the vision model", () => {
       },
       [[1_000, 1_300], [1_800, 1_300]],
     ],
+    [
+      "a picture in slices drawn twice, once under a sharper one",
+      {
+        sizes: [...Array<[number, number]>(6).fill([200, 1_000]), ...Array<[number, number]>(4).fill([400, 1_650])],
+        content: [396, 0].flatMap((bottom) => Array.from({ length: 6 }, (_, slice) => paintAt(slice, slice * 102, bottom, 102, bottom || 380))).concat([0, 1, 2, 3].map((slice) => paintAt(slice + 6, slice * 153, 396, 153, 396))).join(" "),
+      },
+      [[1_200, 1_000], [1_600, 1_650]],
+    ],
     ["one label over and over", { sizes: [[1_240, 700]], content: Array.from({ length: 32 }, (_, index) => paintAt(0, (index % 4) * 124, 700 - Math.floor(index / 4) * 70, 124, 70)).join(" ") }, [[413, 1_866]]],
   ])("loses nothing of a page of %s", async (_, page, sent) => {
     const { ai, calls } = fakeVision();
