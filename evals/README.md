@@ -6,6 +6,7 @@ Every eval campaign in this repo gets documented here: model evals (comparing mo
 
 | Date | Type | Report | Headline |
 | --- | --- | --- | --- |
+| 2026-12-29 | System | [What the coverage pass adds](system-evals/2026-12-29-coverage-additions.md) | No app code changes. Free replay of 1,953 turns: of 47 added paragraphs on tuning, 13 are right, 32 repeats and 2 from the wrong section. A same-section rule stops a repeat in 2 answers but can hide a second fact in a document without headings, so it isn't built; #495's rule would lose right answers, and headings in salvage (#448) change nothing. 6 tuning turns still lose a part silently (#442) |
 | 2026-12-29 | System | [Wrong answers that passed the fact check](system-evals/2026-12-29-wrong-statements.md) | **The score stays 115/120 on the tightened key.** Five wrong answers that had the right words now fail (#469). All 11 locked runs with stored answers rescored: no result changes; no model run, $0 |
 | 2026-12-29 | System | [Header-row citations and short facts](system-evals/2026-12-29-table-headers.md) | **Gate passed**, free replay: 9 of 1,953 recorded answers change, all bw058, each gaining its missing part. The follow-up passes take 2 more quotes, both whole fact lines, and lose none (#481, #472). The score stays 115 until a paid run |
 | 2026-12-29 | System | [Whole answers](system-evals/2026-12-29-whole-answers.md) | **115/120 is the current score**, from one run of the code that ships, 0 leaks. Gate passed twice: 117 and 114 against 115 and 114 before the merge with #463, then 115. An answer now says when a part wasn't found (10 of 10 on tuning; the host used to drop that sentence), the abstention recheck is gone and a ticket asks for its missing details. bw058 still loses a part, cause found; $0.95 |
@@ -79,6 +80,12 @@ results/2026-12-28-answer-model-1214/
   t-*/ d-*/                    the 50 tuning and the 50 two-document questions, once per effort
   failed-calls.json            the seven failed attempts, their cause and what happened next
   run-battery.sh, compare.mjs  the driver and the comparison script; comparison.md is its output
+results/2026-12-29-coverage-additions/
+  replay.ts, compare.py        every recorded turn through one version of the code, and the answers that differ (changes-*.txt)
+  labels.json, make-labels.py  each paragraph the coverage pass adds on the tuning sets, labelled by hand
+  check-rules.ts, rules.txt    the rules tried on those labels
+  *.patch                      the two changes tried and not built: the same-section rule, and headings in salvage
+  lost-parts.ts, .txt          the tuning answers that lose a part, and the draft sentences that were dropped
 results/2026-12-29-wrong-statements/
   rescored.md, rescored-key-before.md   the 11 locked runs with stored answers, on the new key and the one before
 results/2026-12-29-table-headers/
