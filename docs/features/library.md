@@ -5,11 +5,12 @@ Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format an
 Library: browse readable documents
   Path:     /library
   Selector: tab "Documents", label "Search titles and sections", radio group "Filter by department" ("All", "HR", ...), table "Documents" (columns "Document", "Who can read", "Effective"; each row's title is its button; the Document and Effective headers are sort buttons)
-  Expected: only documents the person can read, one line each (the title, who can read it and the effective date, right-aligned) in proportional columns that start on the page's left edge, filtered by department and as they type, and in the chosen order. Documents are by title A to Z by default; the Document header flips between A to Z and Z to A, and the Effective header sorts newest first then oldest first, with "Not set" always last. The active column says its order with aria-sort and a small arrow that leaves the labels in place, and the order stays through filtering and searching without going in the URL.
+  Expected: only documents the person can read, one line each (the title, who can read it and the effective date, right-aligned) in proportional columns that start on the page's left edge, filtered by department and as they type, and in the chosen order.
+            Titles and headings match at once as typed. From two characters, documents that hold every searched word inside (the same index and everyday-word rules as Cmd+K, with no typo correction and no eight-result stop) join below them when the server answers, each with one quiet line saying why (the section and passage); opening one lands on that section. The server only narrows the list the page holds, and only the first 200 characters are searched. If that search fails, the title matches stay and the page says so with Retry, or Sign in when the session ended. A screen reader hears the count once it settles. Documents are by title A to Z by default; the Document header flips between A to Z and Z to A, and the Effective header sorts newest first then oldest first, with "Not set" always last. The active column says its order with aria-sort and a small arrow that leaves the labels in place, and the order stays through filtering and searching without going in the URL.
             The effective date is the catalog's, read by the same ACL'd query as the list: a seeded document's own date, the date an upload was given, "Not set" for one given none and for a GitHub-synced file (it carries none).
             The table follows its own width, not the window's: beside the docked reader (under 42rem of table) Who can read leaves and the title takes its room. A title too long for its column shows whole in a hint on hover; the count matches the readable count. The department chips are one radio group: arrows move to a chip and pick it (the radio pattern), a click picks one, and the picked chip stays picked. A hovered chip's count keeps at least 4.5:1.
   Covered:  src/components/library/library-client.test.tsx, src/components/library/library-body.test.tsx,
-            src/lib/library/mappers.test.ts, workers/brain/test/library.test.ts,
+            src/lib/library/mappers.test.ts, workers/brain/test/library.test.ts, workers/brain/test/search-library.test.ts,
             workers/brain/test/document-catalog.test.ts, workers/ingestion/test/workflow.test.ts,
             workers/ingestion/test/connector-sync.test.ts, e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
 
@@ -23,7 +24,7 @@ Library: read a document
 
 Library: no match
   Selector: label "Search titles and sections"
-  Expected: a query nothing readable matches shows the shared empty state with the query, why it may be missing, Request this document and Clear search. A person with nothing readable sees "No documents you can read yet".
+  Expected: while the server is still looking and no title matches, the page says "Searching inside documents…", never "nothing found". A query nothing readable matches, by title or inside, shows the shared empty state with the query, why it may be missing, Request this document and Clear search. A person with nothing readable sees "No documents you can read yet".
   Covered:  src/components/library/library-body.test.tsx
 
 Library: request a document

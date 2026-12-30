@@ -10,6 +10,7 @@ import type {
   DocumentSection,
   DocumentSpan,
   LibraryDocument,
+  LibraryMatch,
 } from "../contracts/library";
 import { findMatches, ftsAnyPrefixQuery, matchedTerms, snippetAround, termCounts, withoutMarks } from "../search/match";
 import type { SuspectWord } from "../search/typos";
@@ -635,6 +636,92 @@ export async function searchDocuments(
     };
   });
   return { documents, unmatched: unmatchedWords([...candidates.values()], suspects) };
+}
+
+/**
+ * For the Library's own list: every readable document whose title, headings or body hold all the words, each matched
+ * as a word prefix by the same indexes Cmd+K reads. Unlike `searchDocuments` there is no result cap, so the
+ * department filter and counts see every match. The ACL predicate is in every statement.
+ */
+export async function findDocumentsByContent(
+  db: SqlExecutor,
+  generationId: string,
+  principal: Principal,
+  terms: string[],
+): Promise<LibraryMatch[]> {
+  const any = ftsAnyPrefixQuery(terms);
+  if (!any) {
+    return [];
+  }
+  const readable = readableDocumentPredicate(generationId, principal);
+  const holders = await Promise.all(
+    terms.map(async (term) => {
+      const match = ftsAnyPrefixQuery([term]);
+      const { results } = await db
+        .prepare(
+          `SELECT c.document_id FROM document_catalog_fts f
+           JOIN document_catalog c ON c.id = f.rowid
+           WHERE document_catalog_fts MATCH ? AND ${readable.sql}
+           UNION
+           SELECT c.document_id FROM chunks_fts f
+           JOIN chunks kc ON kc.id = f.rowid
+           JOIN document_catalog c ON c.document_id = kc.document_id
+           WHERE chunks_fts MATCH ? AND kc.generation_id = ? AND ${readable.sql}`,
+        )
+        .bind(match, ...readable.params, match, generationId, ...readable.params)
+        .all<{ document_id: string }>();
+      return new Set(results.map((row) => row.document_id));
+    }),
+  );
+  const ids = [...holders[0]].filter((id) => holders.every((set) => set.has(id)));
+  if (ids.length === 0) {
+    return [];
+  }
+  const held = new Set(ids);
+  const [passages, catalog] = await Promise.all([
+    db
+      .prepare(
+        `SELECT c.document_id, kc.heading, kc.content FROM chunks_fts f
+         JOIN chunks kc ON kc.id = f.rowid
+         JOIN document_catalog c ON c.document_id = kc.document_id
+         WHERE chunks_fts MATCH ? AND kc.generation_id = ? AND ${readable.sql}
+         ORDER BY kc.id`,
+      )
+      .bind(any, generationId, ...readable.params)
+      .all<{ document_id: string; heading: string; content: string }>(),
+    db
+      .prepare(`SELECT c.document_id, c.title, c.department, c.headings_json FROM document_catalog c WHERE ${readable.sql}`)
+      .bind(...readable.params)
+      .all<CatalogMatchRow>(),
+  ]);
+  const candidates = new Map<string, SearchCandidate>(
+    catalog.results
+      .filter((row) => held.has(row.document_id))
+      .map((row) => [
+        row.document_id,
+        {
+          documentId: row.document_id,
+          title: row.title,
+          department: row.department,
+          headings: parseList(row.headings_json),
+          passages: [],
+        },
+      ]),
+  );
+  for (const row of passages.results) {
+    candidates.get(row.document_id)?.passages.push({ heading: row.heading, content: row.content });
+  }
+  // Cmd+K's choice of passage, so both quote the same one.
+  return rankDocuments([...candidates.values()], terms).map(({ candidate, passage }) => {
+    // Words only in the title or headings: no passage to quote, so the heading that holds one says where.
+    const heading =
+      passage?.heading ?? candidate.headings.find((each) => matchedTerms(each, terms, "prefix").size > 0) ?? "";
+    return {
+      id: candidate.documentId,
+      section: sectionOf(heading, candidate.title),
+      snippet: passage ? snippetAround(withoutMarks(passage.content, { citations: false }), terms, "stem") : null,
+    };
+  });
 }
 
 function escapeLike(value: string): string {

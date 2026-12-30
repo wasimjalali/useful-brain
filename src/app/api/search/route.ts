@@ -24,6 +24,8 @@ export async function GET(request: Request): Promise<Response> {
   const q = (params.get("q") ?? "").trim();
   // The words exactly as typed, with no typo correction.
   const exact = params.get("exact") === "1" ? "&exact=1" : "";
+  // The Library's list asks which documents hold the words, not for Cmd+K's results.
+  const scope = params.get("for") === "library" ? "&for=library" : "";
   if (q.length < MIN_QUERY || q.length > SEARCH_QUERY_MAX) {
     return noStore(
       JSON.stringify({ code: "VALIDATION_FAILED", message: `Search needs ${MIN_QUERY} to ${SEARCH_QUERY_MAX} characters.` }),
@@ -33,7 +35,7 @@ export async function GET(request: Request): Promise<Response> {
   }
   let upstream: Response;
   try {
-    upstream = await brainFetch(`/search?q=${encodeURIComponent(q)}${exact}`);
+    upstream = await brainFetch(`/search?q=${encodeURIComponent(q)}${exact}${scope}`);
   } catch (error) {
     // brainFetch throws only when this worker has no Brain binding.
     if (error instanceof AppError) {

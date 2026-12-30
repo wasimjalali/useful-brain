@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -74,10 +74,16 @@ const renderLibrary = (ui: ReactElement, identity = member) => render(inShell(ui
 beforeEach(() => {
   setViewport(1440);
   window.history.replaceState(null, "", "/library");
+  // The search inside documents finds nothing unless a test says otherwise.
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ documents: [] }))),
+  );
 });
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   clearViewport();
   nav.search = "";
   push.mockClear();
@@ -206,7 +212,7 @@ describe("LibraryClient", () => {
     requestDocumentByQuestionAction.mockResolvedValue({ ok: true, data: { requested: true } });
     renderLibrary(<LibraryClient documents={documents} requests={[]} />);
     fireEvent.change(screen.getByLabelText("Search titles and sections"), { target: { value: "zzz" } });
-    expect(screen.getByText("Nothing you can read matches “zzz”")).toBeInTheDocument();
+    expect(await screen.findByText("Nothing you can read matches “zzz”")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Request this document" }));
     await waitFor(() => expect(screen.getByText("Requested")).toBeInTheDocument());
     expect(requestDocumentByQuestionAction).toHaveBeenCalledWith("zzz");
@@ -219,7 +225,7 @@ describe("LibraryClient", () => {
     requestDocumentByQuestionAction.mockResolvedValue({ ok: false, error: { code: "INTERNAL_ERROR", message: "x", retryable: true } });
     renderLibrary(<LibraryClient documents={documents} requests={[]} />);
     fireEvent.change(screen.getByLabelText("Search titles and sections"), { target: { value: "zzz" } });
-    fireEvent.click(screen.getByRole("button", { name: "Request this document" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Request this document" }));
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Couldn't send the request. Try again."));
     expect(screen.getByRole("button", { name: "Request this document" })).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("button", { name: "Clear search" }).at(-1)!);
@@ -433,7 +439,7 @@ describe("LibraryClient", () => {
     renderLibrary(<LibraryClient documents={documents} requests={[]} />);
     const search = screen.getByLabelText("Search titles and sections");
     fireEvent.change(search, { target: { value: "zzz" } });
-    fireEvent.click(screen.getByRole("button", { name: "Request this document" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Request this document" }));
     await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
     fireEvent.change(search, { target: { value: "yyy" } });
     expect(screen.queryByRole("alert")).toBeNull();
@@ -544,5 +550,116 @@ describe("Your requests", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load your requests.");
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Documents" }), { button: 0 });
     expect(documentRows()).toHaveLength(3);
+  });
+});
+
+describe("LibraryClient search inside documents", () => {
+  const hit = (id: string, section: string | null = "Leave", text = "Carry five days over.") => ({
+    id,
+    section,
+    snippet: { text, matches: [] },
+  });
+  const answer = (documents: ReturnType<typeof hit>[]) => new Response(JSON.stringify({ documents }));
+  const type = (value: string) =>
+    fireEvent.change(screen.getByLabelText("Search titles and sections"), { target: { value } });
+  const settle = () => act(() => vi.advanceTimersByTimeAsync(250));
+  let fetched: ReturnType<typeof vi.fn<typeof fetch>>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    fetched = vi.fn<typeof fetch>();
+    vi.stubGlobal("fetch", fetched);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("only narrows the rows the page holds, whatever ids the server returns", async () => {
+    fetched.mockImplementation(async () => answer([hit("d2"), hit("not-on-this-page")]));
+    renderLibrary(<LibraryClient documents={documents} requests={[]} />);
+    type("carry over");
+    await settle();
+    expect(rowTitles()).toEqual(["On-Call Rotation"]);
+    expect(screen.getByRole("radio", { name: /^All/ })).toHaveTextContent("1");
+    expect(fetched.mock.calls[0][0]).toBe("/api/search?q=carry%20over&for=library");
+  });
+
+  it("shows title matches at once, then adds content matches below them with why", async () => {
+    fetched.mockImplementation(async () => answer([hit("d1"), hit("d3")]));
+    renderLibrary(<LibraryClient documents={documents} requests={[]} />);
+    type("leave policy");
+    expect(rowTitles()).toEqual(["Leave Policy"]);
+    await settle();
+    expect(rowTitles()).toEqual(["Leave Policy", "Employee Handbook"]);
+    expect(screen.getByRole("button", { name: "Employee Handbook" })).toHaveAccessibleDescription(
+      "Leave · Carry five days over.",
+    );
+    expect(screen.getByRole("button", { name: "Leave Policy" })).toHaveAccessibleDescription("");
+    expect(screen.getByText("2 documents")).toHaveAttribute("role", "status");
+  });
+
+  it("doesn't say nothing was found while the server is still looking", async () => {
+    fetched.mockImplementation(async () => answer([]));
+    renderLibrary(<LibraryClient documents={documents} requests={[]} />);
+    type("zeppelin");
+    expect(screen.getByText("Searching inside documents…")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Request this document" })).toBeNull();
+    await settle();
+    expect(screen.getByRole("button", { name: "Request this document" })).toBeInTheDocument();
+  });
+
+  it("never lets an older answer replace a newer one", async () => {
+    const pending: Array<(response: Response) => void> = [];
+    fetched.mockImplementation(() => new Promise<Response>((resolve) => pending.push(resolve)));
+    renderLibrary(<LibraryClient documents={documents} requests={[]} />);
+    type("carry");
+    await settle();
+    type("carry over");
+    await settle();
+    await act(async () => pending[1](answer([hit("d2")])));
+    await act(async () => pending[0](answer([hit("d1")])));
+    expect(rowTitles()).toEqual(["On-Call Rotation"]);
+  });
+
+  it("keeps the title matches and offers Retry when the server search fails", async () => {
+    fetched.mockImplementationOnce(async () => new Response("", { status: 500 }));
+    fetched.mockImplementation(async () => answer([hit("d2")]));
+    renderLibrary(<LibraryClient documents={documents} requests={[]} />);
+    type("handbook");
+    await settle();
+    expect(rowTitles()).toEqual(["Employee Handbook"]);
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't search inside documents.");
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await settle();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(rowTitles()).toEqual(["Employee Handbook", "On-Call Rotation"]);
+  });
+
+  it("offers no request when the search failed and nothing matches by title", async () => {
+    fetched.mockImplementation(async () => new Response("", { status: 401 }));
+    renderLibrary(<LibraryClient documents={documents} requests={[]} />);
+    type("zeppelin");
+    await settle();
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Request this document" })).toBeNull();
+  });
+
+  it("works with the department filter and opens a content match at its section", async () => {
+    fetched.mockImplementation(async () => answer([hit("d1", "Leave"), hit("d2", "Paging")]));
+    loadDocumentAction.mockResolvedValue(actionSuccess(handbook));
+    renderLibrary(<LibraryClient documents={documents} requests={[]} />);
+    type("carry over");
+    await settle();
+    fireEvent.click(screen.getByRole("radio", { name: /^HR/ }));
+    expect(rowTitles()).toEqual(["Employee Handbook"]);
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    fireEvent.click(screen.getByRole("button", { name: "Employee Handbook" }));
+    await settle();
+    expect(scrolled.mock.contexts.map((element) => (element as HTMLElement).textContent)).toContainEqual(
+      expect.stringContaining("Leave is booked in PeopleDesk."),
+    );
+    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
   });
 });

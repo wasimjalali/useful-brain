@@ -16,6 +16,7 @@ import { StatusDot } from "@/ui/status";
 
 import { LibraryBody } from "./library-body";
 import { DEFAULT_LIBRARY_SORT, sortLibraryDocuments, type LibrarySort } from "./library-sort";
+import { useContentMatches } from "./use-content-matches";
 import { YourRequests } from "./your-requests";
 
 type LibraryView = "documents" | "requests";
@@ -45,14 +46,30 @@ export function LibraryClient({
     else setTimeout(() => void warmLateParts(), 200);
   }, []);
 
-  const matched = useMemo(() => filterDocuments(documents, query), [documents, query]);
+  // Titles and headings match at once; the server's matches by content only ever pick more of the rows held here.
+  const content = useContentMatches(query);
+  const named = useMemo(() => filterDocuments(documents, query), [documents, query]);
+  const inside = useMemo(() => {
+    const listed = new Set(named.map((document) => document.id));
+    return documents.filter((document) => content.matches.has(document.id) && !listed.has(document.id));
+  }, [content.matches, documents, named]);
+  const matched = useMemo(() => [...named, ...inside], [named, inside]);
   const chips = useMemo(() => buildChips(matched), [matched]);
   // A chip that no longer exists for this query must not leave the table filtered to nothing.
   const activeDepartment = chips.some((chip) => chip.label === department) ? department : "All";
-  const rows = useMemo(
-    () => toRows(sortLibraryDocuments(matched, sort), activeDepartment),
-    [matched, activeDepartment, sort],
-  );
+  // Content matches join below the title matches, so a late answer moves no row the person is looking at.
+  const rows = useMemo(() => {
+    const ordered = [...sortLibraryDocuments(named, sort), ...sortLibraryDocuments(inside, sort)];
+    return toRows(ordered, activeDepartment).map((row) => {
+      const match = content.matches.get(row.id);
+      const why = inside.some((document) => document.id === row.id) && match
+        ? [match.section, match.snippet?.text].filter(Boolean).join(" · ")
+        : "";
+      return why ? { ...row, why } : row;
+    });
+  }, [named, inside, sort, activeDepartment, content.matches]);
+  // The heading to open at, when the row was found by what's inside it.
+  const [landing, setLanding] = useState<{ id: string; section: string | null } | null>(null);
 
   // The document open in the shared reader beside the list. A link that names one (?doc=<id>) opens it, and so does
   // any later change of the URL's document (the rail's Library link to a bare /library closes it).
@@ -162,7 +179,11 @@ export function LibraryClient({
           chips={chips}
           department={activeDepartment}
           onDepartmentChange={setDepartment}
-          onOpen={setOpenId}
+          onOpen={(id) => {
+            const found = rows.find((row) => row.id === id)?.why;
+            setLanding({ id, section: found ? (content.matches.get(id)?.section ?? null) : null });
+            setOpenId(id);
+          }}
           onQueryChange={setQuery}
           onRequest={async (question) => {
             const result = await requestDocumentByQuestionAction(question);
@@ -180,6 +201,9 @@ export function LibraryClient({
           requestError={failedQuery !== null && failedQuery === query.trim()}
           requested={requestedQueries.has(query.trim())}
           rows={rows}
+          searchError={content.error}
+          searching={content.searching}
+          onRetrySearch={content.retry}
           sort={sort}
         />
       )}
@@ -192,6 +216,7 @@ export function LibraryClient({
           onClose={closeReader}
           onCopyLink={() => void copyLink()}
           opener={() => openRowButtonRef.current}
+          section={landing?.id === openId ? landing.section : null}
           title={documents.find((document) => document.id === openId)?.title ?? ""}
         />
       ) : null}

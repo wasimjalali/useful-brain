@@ -21,6 +21,7 @@ import {
   loadReliedOnSpans,
   searchChats,
   searchDocuments,
+  findDocumentsByContent,
 } from "../../../../src/lib/store/library-queries";
 import { correctQuery } from "../../../../src/lib/store/search-typos";
 import { searchTerms } from "../../../../src/lib/search/match";
@@ -160,6 +161,13 @@ export async function handleLibraryRoute(input: {
     const query = (url.searchParams.get("q") ?? "").trim();
     if (query.length < MIN_QUERY || query.length > MAX_QUERY) {
       throw new WorkerValidationError();
+    }
+    // The Library narrows its own list by these: every match, no chats and no typo correction.
+    if (url.searchParams.get("for") === "library") {
+      const documents =
+        corpus && generationId ? await findDocumentsByContent(corpus, generationId, reader, searchTerms(query)) : [];
+      done("search");
+      return json({ documents }, requestId);
     }
     const find = async (text: string, suspects: SuspectWord[]) => {
       const terms = searchTerms(text);

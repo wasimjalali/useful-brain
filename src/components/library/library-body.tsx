@@ -1,12 +1,16 @@
 "use client";
 
-import type { RefObject } from "react";
+import { useId, type RefObject } from "react";
+
+import { SESSION_ENDED, SIGN_IN } from "@/components/auth/sign-in-again";
 
 import { ArrowUpIcon, CheckIcon, FileTextIcon, SearchIcon } from "@/components/icons";
+import { SEARCH_SIGNED_OUT } from "@/components/search/search-client";
 import { cn } from "@/lib/utils";
 import { Button, iconButtonClass } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { FilterChips } from "@/ui/filter-chip";
+import { InlineAlert } from "@/ui/inline-alert";
 import { SearchField } from "@/ui/field";
 import {
   HIDDEN_UNDER_42REM,
@@ -90,6 +94,9 @@ export function LibraryBody({
   requested = false,
   requestError = false,
   openRowButtonRef,
+  searching = false,
+  searchError = null,
+  onRetrySearch,
 }: {
   rows: LibraryRowView[];
   chips: LibraryChipView[];
@@ -111,7 +118,13 @@ export function LibraryBody({
   requestError?: boolean;
   /** Filled with the open row's title button, so closing the reader can return focus to it. */
   openRowButtonRef?: RefObject<HTMLButtonElement | null>;
+  /** The server is still looking inside documents. */
+  searching?: boolean;
+  /** Why looking inside documents failed; the title matches stay. */
+  searchError?: string | null;
+  onRetrySearch?: () => void;
 }) {
+  const whyId = useId();
   const empty = rows.length === 0;
   const hasQuery = query.trim() !== "";
   return (
@@ -131,7 +144,22 @@ export function LibraryBody({
           .map((chip) => ({ value: chip.label, label: chip.label, count: chip.count }))}
         value={department}
       />
-      {empty ? (
+      {/* Always mounted, so a screen reader hears the count once the search settles. */}
+      <p className="sr-only" role="status">
+        {hasQuery && !searching ? `${rows.length} ${rows.length === 1 ? "document" : "documents"}` : ""}
+      </p>
+      {searchError ? (
+        searchError === SEARCH_SIGNED_OUT ? (
+          <InlineAlert action={SIGN_IN}>{SESSION_ENDED}</InlineAlert>
+        ) : (
+          <InlineAlert action={onRetrySearch ? { label: "Retry", onClick: onRetrySearch } : undefined}>
+            Couldn&apos;t search inside documents. Only titles and headings are matched.
+          </InlineAlert>
+        )
+      ) : null}
+      {empty && hasQuery && searching ? (
+        <p className="m-0 text-[12.5px] text-foreground-3">Searching inside documents…</p>
+      ) : empty && hasQuery && searchError ? null : empty ? (
         <EmptyState
           description={hasQuery ? "It may not exist yet, or it may be restricted to another team." : undefined}
           icon={hasQuery ? <SearchIcon /> : <FileTextIcon />}
@@ -196,6 +224,7 @@ export function LibraryBody({
                   <PlainTableCell className="min-w-0">
                     <button
                       aria-current={open ? "true" : undefined}
+                      aria-describedby={row.why ? `${whyId}-${row.id}` : undefined}
                       className="ub-ring block w-full min-w-0 rounded-sm text-left text-[13.5px] leading-5 font-medium text-foreground after:absolute after:inset-0 after:rounded-lg after:content-['']"
                       onClick={() => onOpen(row.id)}
                       ref={
@@ -211,6 +240,11 @@ export function LibraryBody({
                         <span className="relative z-[1] block max-w-fit truncate">{row.title}</span>
                       </TextTip>
                     </button>
+                    {row.why ? (
+                      <span className="block truncate text-xs leading-4 text-muted-foreground" id={`${whyId}-${row.id}`}>
+                        {row.why}
+                      </span>
+                    ) : null}
                   </PlainTableCell>
                   <TableCell className={`text-[12.5px] text-foreground-3 ${HIDDEN_UNDER_42REM}`}>{row.readers}</TableCell>
                   <TableCell className="text-right text-[12.5px] text-foreground-3 tabular-nums">{row.effective}</TableCell>
