@@ -2,7 +2,7 @@
 
 ## 1. The design bar
 
-Every screen must be effortless to use without instructions (one clear primary action, minimal steps, must-haves only) and finished to a high craft. Fewer elements, each one sharp; fewer words, never sloppy. Design real interactive states (default, hover, focus, active, disabled, loading, empty, error) with realistic Brightwell content, full keyboard navigation, visible focus rings, reduced-motion support, and no clipped text or sideways scroll from 1024px up (`/open` also on a phone).
+Every screen must be effortless to use without instructions (one clear primary action, minimal steps, must-haves only) and finished to a high craft. Fewer elements, each one sharp; fewer words, never sloppy. Design real interactive states (default, hover, focus, active, disabled, loading, empty, error) with realistic Brightwell content, full keyboard navigation, visible focus rings, reduced-motion support, and no clipped text or sideways scroll from 1024px up. Chat, Library, search, Settings and `/open` also work on a phone, from 390px, with new controls at least 44px (decision 0027). Admin pages are desktop only.
 
 Trust is the product: the evidence behind an answer is always one step away, refusals are honest and plain, and an action shows exactly what will happen before anyone approves it.
 
@@ -10,7 +10,7 @@ Trust is the product: the evidence behind an answer is always one step away, ref
 
 Keep it. It's applied as app overrides on top of `ui-base`, never by editing base files.
 
-- Layout: a left rail and a left-aligned workspace on a white stage over a soft grey canvas. The evidence inspector stays visible beside an answer (a sheet below 1200px), with graphite highlights on cited spans.
+- Layout: a left rail (under 768px a sheet behind the menu button) and a left-aligned workspace on a white stage over a soft grey canvas. The evidence inspector stays visible beside an answer (a sheet below 1200px), with graphite highlights on cited spans.
 - Palette: neutral graphite. Ink is near-black, the accent is ink (no brand hue), and color is kept for status (success, warning, danger) and health dots.
 - Type: the system UI stack (SF Pro on the Mac) for text, Geist Mono for ids, scores and code. The logo is Two pages: an open book seen from above, which is also two hemispheres, in ink only, with the workspace name set in Newsreader Medium (the brand's one serif, `--app-font-brand`, wordmark only). Mark, avatar and lockup live in `src/components/useful-brain-logo.tsx`; the icon files are `src/app/icon.svg`, `src/app/favicon.ico` and `public/brand/`.
 - A connected product's logo (`src/components/connector-logo.tsx`) is the one exception to ink: its maker's current official file, unchanged, on a neutral tile beside its name.

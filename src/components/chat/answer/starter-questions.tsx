@@ -100,7 +100,7 @@ function Starters({ pool, idle, onPick }: StarterQuestionsProps) {
       <Suggestions className="ub-starters">
         {rows.map((row, i) => (
           <Suggestion
-            className="ub-ring group flex h-11 w-full justify-start gap-4 rounded-lg px-5 text-left font-normal whitespace-normal duration-[120ms] hover:bg-fill active:bg-fill-hover"
+            className="ub-ring group flex h-11 max-md:h-14 w-full justify-start gap-4 rounded-lg px-5 text-left font-normal whitespace-normal duration-[120ms] hover:bg-fill active:bg-fill-hover"
             key={i}
             onClick={onPick}
             suggestion={row.now.question}
