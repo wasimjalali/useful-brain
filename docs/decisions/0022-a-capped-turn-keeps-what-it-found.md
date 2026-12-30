@@ -46,10 +46,17 @@ Anything else is refused as before. Played without a model, each of 7,401 corpus
 
 A draft that left a part out without saying so got no line, even when the coverage pass listed that part as open. Now that list brings the line too, on a turn with searches left.
 
-- **Only the pass's own `unanswered` list counts.** A dropped quote or a reply that can't be read never brings the line. They only keep one the draft asked for.
-- **A part answered after all doesn't count.** The pass writes the list with its own quotes in mind. When those quotes let the host work out a sum the pass wasn't told about, one listed fact counts as answered. Beside a proposed action the list isn't used, since the pass can't see the action and may call it open.
+- **Only the pass's own `unanswered` list brings the line.** Empty entries, "none", "n/a" and "nothing" don't count. A dropped quote or a reply that can't be read never brings it. They only keep one the draft asked for.
+- **A late sum takes one fact off the list.** The pass writes the list with its own quotes in mind, but it can't know that those quotes let the host work out a sum. So one listed fact counts as answered then, also when the draft itself said a part is missing.
+- **Beside a proposed action the list never brings the line**, since the pass can't see the action and may call it open. When the draft itself says a part is missing, any entry still keeps the line, so an entry about the action alone can leave it under a complete answer.
 - **It never hints at a hidden document.** The pass reads only passages the asker may read, the line is the same fixed sentence, and the listed words are counted, never shown or stored.
 
 Replayed without a model over 2,259 recorded turns: of 500 replies with a list, 49 weren't empty, and 46 of those already showed the line. The other 3 (`bs011`, `bt039` and `bw117`) gain it, and each part was really open. None of the 451 with an empty list gains it, and no answer's text changes.
 
 The price: the scorers never pass an answer with the line, so a wrong entry in the list costs a right answer its point. The replies come from prompts v17 and v18, so the combined eval (#571) has to show that no right answer carries the line. When the pass lists nothing, as it did for most missing sums, the asker still isn't told.
+
+What it still gets wrong, since the host counts the entries and can't tell them apart:
+
+- The pass lists a part the answer or its own quote states: the line shows under a complete answer.
+- A late sum, and the pass left the total off its list but named one other open part: the line stays away.
+- A question that also asks for a ticket, and none is proposed: the pass may list the ticket, and the line shows.

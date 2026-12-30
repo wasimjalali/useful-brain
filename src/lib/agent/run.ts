@@ -101,7 +101,8 @@ export type AgentRuntime = {
  * for asked facts the draft left unanswered (null when there are none), and
  * whether an asked fact is still unanswered after them. Returned text is only
  * kept if it re-validates against the evidence ledger. `unanswered` counts the
- * facts the pass itself lists as open; `missing` is also true when it can't tell.
+ * facts the pass itself lists as open, `unsure` says its reply can't be relied
+ * on for that, and `missing` is either.
  */
 export type AnswerCoveragePass = (input: {
   question: string;
@@ -110,7 +111,7 @@ export type AnswerCoveragePass = (input: {
   signal?: AbortSignal;
 }) => Promise<AnswerCoverage>;
 
-export type AnswerCoverage = { additions: string | null; missing: boolean; unanswered: number };
+export type AnswerCoverage = { additions: string | null; missing: boolean; unsure: boolean; unanswered: number };
 
 export type GroundedAnswerRepair = (input: {
   question: string;
@@ -1042,7 +1043,8 @@ export async function runKnowledgeAgent(input: {
         if (enforce(candidate) === candidate) {
           grounded = candidate;
           // The additions may be the part the draft missed.
-          missingPart &&= coverage.missing;
+          // Its list counts through openFacts, except beside a proposed action.
+          missingPart &&= pendingApproval ? coverage.missing : coverage.unsure;
         }
       }
     } catch (error) {
