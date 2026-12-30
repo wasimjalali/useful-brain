@@ -30,17 +30,24 @@ const STRUCTURE = new RegExp(
 );
 /** An HTML block's first line: a mark before it would make it a paragraph. Indented 4 or more, it's code. */
 const HTML_BLOCK = /^[ \t]{0,3}<(?:[a-zA-Z][a-zA-Z0-9-]*(?:[\s/>]|$)|\/[a-zA-Z]|[!?])/;
-/** What opens a line before its text: indentation, quote marks, list items (nested on one line, a task box), a heading, a table's pipe. */
-const LINE_PREFIX = /^[ \t]*(?:>[ \t]?)*[ \t]*(?:(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)(?:\[[ xX]\][ \t]+)?)*(?:#{1,6}(?:[ \t]+|$)|\|[ \t]*)?/;
+/** What opens a line before its text: indentation, quote marks, list items (nested on one line, a task box, a quote), a heading, a table's pipe. */
+const LINE_PREFIX = /^[ \t]*(?:>[ \t]?)*[ \t]*(?:(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)(?:\[[ xX]\][ \t]+)?(?:>[ \t]?)*)*(?:#{1,6}(?:[ \t]+|$)|\|[ \t]*)?/;
+/** A line's quote marks: a setext underline or a delimiter row behind them is structure all the same. */
+const QUOTE = /^[ \t]*(?:>[ \t]?)+/;
+/** A table's delimiter row, read without its quote marks and surrounding spaces; one with no `|` or `:` is a rule. */
+const DELIMITER_ROW = /^(?=.*[|:])\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?$/;
+/** A list item's first line, and a line indented as code. */
+const LIST_ITEM = /^[ \t>]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/;
+const INDENTED = /^(?: {4}| {0,3}\t)/;
 /** A heading's opening, after any quote marks, up to and including the space after its hashes. */
 const HEADING_OPEN = /^(?:>[ \t]?)*[ \t]*#{1,6}[ \t]/;
-const FENCE = /^[ \t>]*(`{3,}|~{3,})/;
+const FENCE = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+(?:>[ \t>]*)?)*(`{3,}(?=[^`]*$)|~{3,})/;
 const isSpace = (char: string | undefined) => char === " " || char === "\t";
 /**
  * A structure line, tested without its surrounding spaces: patterns that read them next to other spaces would
  * backtrack over a long run of them, once per space.
  */
-const isStructure = (content: string) => STRUCTURE.test(content.trim()) || HTML_BLOCK.test(content);
+const isStructure = (content: string) => STRUCTURE.test(content.replace(QUOTE, "").trim()) || HTML_BLOCK.test(content);
 /**
  * How many characters a heading's optional closing hashes take at the end of the line (with the spaces around them),
  * or 0. Scanned back from the end: a regex for it backtracks over long runs of spaces.
@@ -69,11 +76,14 @@ const CLOSING_FENCE = /^[ \t>]*(?:`{3,}|~{3,})[ \t]*$/;
 const ATOM_KINDS = [
   /\]\((?:[^()\n]|\([^()\n]*\))*\)/g,
   /\]\[[^\]\n]*\]/g,
-  /<[a-z][a-z0-9+.-]*:[^>\s]*>/gi,
+  /<[a-z][a-z0-9+.-]*:[^<>\s]*>/gi,
   /&#?[a-z0-9]+;/gi,
 ];
-/** A bare web address. GFM reads one up to the next space, so a mark anywhere in it or right after it joins the link. */
-const BARE_URL = /(?:https?:\/\/|www\.)[^\s<|]*/gi;
+/**
+ * A bare web address. GFM reads one up to the next space (`|` and `<` too), except in a table, where `|` ends the
+ * cell; so a mark anywhere in it or right after it joins the link.
+ */
+const BARE_URL = /(?:https?:\/\/|www\.)\S*/gi;
 /** A link reference definition's label, and a bracketed label that may use one (`[label]`, a shortcut reference). */
 const DEFINITION = /^[ \t>]*\[([^\]\n]+)\]:/gm;
 const BRACKETED = /\[([^[\]\n]+)\]/g;
@@ -88,9 +98,39 @@ type Span = readonly [start: number, end: number];
 const spansOf = (text: string, pattern: RegExp): Span[] =>
   [...text.matchAll(pattern)].map((match) => [match.index, match.index + match[0].length]);
 
+/** Where each of `kinds` matches; a `<` a backslash escapes opens no autolink. */
+const kindSpans = (text: string, kinds: readonly RegExp[]): Span[] =>
+  kinds.flatMap((kind) => spansOf(text, kind)).filter(([start]) => text[start] !== "<" || !escaped(text, start));
+
+/** Spans in start order, with how far the spans up to each one reach: what `firstReaching` searches. */
+interface Spans {
+  spans: readonly Span[];
+  reach: readonly number[];
+}
+function indexed(spans: readonly Span[]): Spans {
+  let far = 0;
+  return { spans, reach: spans.map(([, end]) => (far = Math.max(far, end))) };
+}
+/** The first span that ends at or after `end` (none before it does); the number of spans if none does. */
+function firstReaching({ reach }: Spans, end: number): number {
+  let low = 0;
+  let high = reach.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (reach[middle] < end) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+/** The first span `pos` is strictly inside, if any. */
+function around(all: Spans, pos: number): Span | undefined {
+  const span = all.spans[firstReaching(all, pos + 1)];
+  return span && span[0] < pos ? span : undefined;
+}
+
 /** The text's atoms, in order: the fixed kinds, plus a shortcut reference whose label is defined (a mark would undefine it). */
-function atomsOf(text: string): Span[] {
-  const atoms = [...ATOM_KINDS, BARE_URL].flatMap((pattern) => spansOf(text, pattern));
+function atomsOf(text: string, urls: readonly Span[]): Span[] {
+  const atoms = [...kindSpans(text, ATOM_KINDS), ...urls];
   const defined = new Set([...text.matchAll(DEFINITION)].map((definition) => label(definition[1])));
   for (const bracketed of defined.size > 0 ? text.matchAll(BRACKETED) : []) {
     if (defined.has(label(bracketed[1]))) atoms.push([bracketed.index, bracketed.index + bracketed[0].length]);
@@ -106,10 +146,12 @@ function escaped(text: string, i: number): boolean {
 }
 
 /** The nearest place at or after `pos` that splits no syntax: out of an atom, a delimiter run, an escape. */
-function settle(text: string, atoms: readonly Span[], pos: number): number {
+function settle(text: string, atoms: Spans, pos: number): number {
   for (let before = -1; before !== pos; ) {
     before = pos;
-    for (const [start, end] of atoms) {
+    // Spans that end at or before `pos` can't move it.
+    for (let i = firstReaching(atoms, pos + 1); i < atoms.spans.length; i += 1) {
+      const [start, end] = atoms.spans[i];
       if (start >= pos) break;
       if (pos < end) pos = end;
     }
@@ -170,19 +212,51 @@ function lineAt(text: string, pos: number): { start: number; end: number } {
   return { start, end: newline < 0 ? text.length : newline };
 }
 
-/** The starts of the lines inside a fenced code block, its fences included: code, where a mark would be lost. */
-function fencedLines(text: string): Set<number> {
-  const fenced = new Set<number>();
+/**
+ * The starts of the lines of code, where a mark would be lost: a fenced block, its fences included, and an indented
+ * one. In a list, indented lines are taken for the item's own text.
+ */
+function codeLines(text: string): Set<number> {
+  const code = new Set<number>();
+  let list = false;
+  let blank = true;
+  let indented = false;
   let open: { char: string; length: number } | null = null;
   let start = 0;
   for (const line of text.split("\n")) {
     const fence = FENCE.exec(line);
-    if (open || fence) fenced.add(start);
+    if (LIST_ITEM.test(line)) list = true;
+    else if (blank && /^\S/.test(line)) list = false;
+    // Indented code starts after a blank line and goes on while the lines stay indented.
+    indented = !list && INDENTED.test(line) && line.trim() !== "" && (indented || blank);
+    blank = !line.trim();
+    if (open || fence || indented) code.add(start);
     if (!open && fence) open = { char: fence[1][0], length: fence[1].length };
     else if (open && fence && fence[1][0] === open.char && fence[1].length >= open.length && CLOSING_FENCE.test(line)) open = null;
     start += line.length + 1;
   }
-  return fenced;
+  return code;
+}
+
+/** The starts of the lines of the paragraphs that hold a table. */
+function tableLines(text: string): Set<number> {
+  const table = new Set<number>();
+  let block: number[] = [];
+  let delimited = false;
+  let start = 0;
+  for (const line of [...text.split("\n"), ""]) {
+    const content = line.replace(QUOTE, "").trim();
+    if (content) {
+      block.push(start);
+      delimited ||= DELIMITER_ROW.test(content);
+    } else {
+      if (delimited) for (const at of block) table.add(at);
+      block = [];
+      delimited = false;
+    }
+    start += line.length + 1;
+  }
+  return table;
 }
 
 /** A table row: its pipes and cell padding are syntax, and a mark among them would move text between cells. */
@@ -191,23 +265,29 @@ const isCellGap = (text: string, i: number) => text[i] === " " || text[i] === "\
 
 interface Layout {
   text: string;
-  atoms: readonly Span[];
-  urls: readonly Span[];
-  fenced: Set<number>;
+  atoms: Spans;
+  urls: Spans;
+  code: Set<number>;
 }
 /** The bare web address `pos` is inside or right after, if any. */
-const urlAt = (urls: readonly Span[], pos: number) => urls.find(([start, end]) => start <= pos && pos <= end);
+function urlAt(urls: Spans, pos: number): Span | undefined {
+  const url = urls.spans[firstReaching(urls, pos)];
+  return url && url[0] <= pos ? url : undefined;
+}
+
+/** Where a line's text ends: before its trailing spaces (a mark after them would keep them) and closing hashes. */
+const textEnd = (content: string) => content.slice(0, content.length - headingClose(content)).trimEnd().length;
 
 /**
  * Where a mark that starts at `pos` can start: on text, never on a blank, structure or code line, never inside a
  * line's opening syntax or touching a run's outside, and in a table row on a cell's text (a line with no text left goes
  * on to the next).
  */
-function startAt({ text, atoms, urls, fenced }: Layout, pos: number): number | null {
+function startAt({ text, atoms, urls, code }: Layout, pos: number): number | null {
   for (;;) {
     const line = lineAt(text, pos);
     const content = text.slice(line.start, line.end);
-    if (!isStructure(content) && !fenced.has(line.start)) {
+    if (!isStructure(content) && !code.has(line.start)) {
       const opening = line.start + (LINE_PREFIX.exec(content)?.[0].length ?? 0);
       pos = Math.max(pos, opening);
       const row = isRow(content);
@@ -220,11 +300,11 @@ function startAt({ text, atoms, urls, fenced }: Layout, pos: number): number | n
         if (url) for (pos = url[1]; pos < line.end && SPACE.includes(text[pos]); ) pos += 1;
         // Still against its end (no space after it): one on, so the mark doesn't join it.
         if (url && pos === url[1] && pos < line.end) pos += 1;
-        const atom = atoms.find(([start, end]) => start < pos && pos < end);
+        const atom = around(atoms, pos);
         if (atom) pos = atom[1];
       }
-      // Some of this line's text after `pos` (not only its end, or a heading's closing hashes): here.
-      if (pos < line.end - headingClose(content)) return pos;
+      // Some of this line's text after `pos` (not only its end, its trailing spaces or closing hashes): here.
+      if (pos < line.start + textEnd(content)) return pos;
     }
     if (line.end + 1 >= text.length) return null;
     pos = line.end + 1;
@@ -236,14 +316,14 @@ function startAt({ text, atoms, urls, fenced }: Layout, pos: number): number | n
  * line's opening syntax or a heading's closing hashes or touching a run's outside, and in a table row right after a
  * cell's text (a line with no text before it goes back to the line before).
  */
-function endAt({ text, atoms, urls, fenced }: Layout, pos: number): number | null {
+function endAt({ text, atoms, urls, code }: Layout, pos: number): number | null {
   // An end just past a newline belongs to the line before it.
   if (pos > 0 && text[pos - 1] === "\n") pos -= 1;
   for (;;) {
     const line = lineAt(text, pos);
     const content = text.slice(line.start, line.end);
-    if (!isStructure(content) && !fenced.has(line.start)) {
-      pos = Math.min(pos, line.end - headingClose(content));
+    if (!isStructure(content) && !code.has(line.start)) {
+      pos = Math.min(pos, line.start + textEnd(content));
       const row = isRow(content);
       for (let before = -1; before !== pos; ) {
         before = pos;
@@ -254,7 +334,7 @@ function endAt({ text, atoms, urls, fenced }: Layout, pos: number): number | nul
         if (url) for (pos = url[0]; pos > line.start && SPACE.includes(text[pos - 1]); ) pos -= 1;
         // Still against its start (no space before it): one back, so the mark can't make or unmake the link.
         if (url && pos === url[0] && pos > line.start) pos -= 1;
-        const atom = atoms.find(([start, end]) => start < pos && pos < end);
+        const atom = around(atoms, pos);
         if (atom) pos = atom[0];
       }
       // Some of this line's text before `pos` (past its opening syntax): here.
@@ -277,12 +357,21 @@ export function encodeMarks(raw: string, marks: readonly TextMark[]): string {
     .replace(SENTINEL, "\uFFFD")
     .replace(HEX_REFERENCE, (_, x: string, zeros: string) => `&#${x}${zeros}FFFD;`)
     .replace(DECIMAL_REFERENCE, (_, zeros: string) => `&#${zeros}65533;`);
-  const atoms = atomsOf(text);
   // A web address inside a link's target or an autolink is part of that, not a bare one: those are blanked first.
+  // Unless it starts inside an address (`https://a[1](…)`): then GFM reads no link there.
   const blanked = text.split("");
-  for (const [start, end] of ATOM_KINDS.slice(0, 3).flatMap((kind) => spansOf(text, kind))) blanked.fill(" ", start, end);
-  const urls = spansOf(blanked.join(""), BARE_URL);
-  const layout: Layout = { text, atoms, urls, fenced: fencedLines(text) };
+  const inAddress = new Uint8Array(text.length);
+  for (const [start, end] of spansOf(text, BARE_URL)) inAddress.fill(1, start + 1, end);
+  for (const [start, end] of kindSpans(text, ATOM_KINDS.slice(0, 3))) {
+    if (!inAddress[start]) blanked.fill(" ", start, end);
+  }
+  const table = tableLines(text);
+  const urls = spansOf(blanked.join(""), BARE_URL).map(([start, end]): Span => {
+    const pipe = table.has(lineAt(text, start).start) ? text.slice(start, end).indexOf("|") : -1;
+    return [start, pipe < 0 ? end : start + pipe];
+  });
+  const atoms = atomsOf(text, urls);
+  const layout: Layout = { text, atoms: indexed(atoms), urls: indexed(urls), code: codeLines(text) };
   const at = (pos: number) => settle(text, layout.atoms, Math.min(text.length, Math.max(0, pos)));
   // Inserted back to front; at one place a close comes first, then chips, then opens (each in the order given).
   const inserts: Array<{ at: number; order: number; value: string }> = [];
