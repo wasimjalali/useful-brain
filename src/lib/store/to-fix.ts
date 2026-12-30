@@ -147,6 +147,7 @@ async function loadRequestAnswers(db: OperationsDatabase, owner: string | null):
          AND m.created_at > (SELECT MIN(created_at) FROM document_requests WHERE status = 'open')
          AND EXISTS (SELECT 1 FROM document_requests r WHERE r.status = 'open'
                        AND r.principal_id = c.owner_principal_id AND r.created_at < m.created_at)
+         AND ${ABOUT_DOCUMENTS}
          AND (? IS NULL OR c.owner_principal_id = ?)
          AND NOT ${missesPart("m")}
          AND NOT EXISTS (SELECT 1 FROM ${ASKER_DOWN})

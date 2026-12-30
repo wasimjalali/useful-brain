@@ -27,6 +27,7 @@ import {
 import { requestDocumentChange } from "../../../src/lib/store/draft-actions";
 import { claimDiscard, ensureOpenDraft, getOpenDraft } from "../../../src/lib/store/drafts";
 import { runDriveSyncJob, type DriveSyncHost } from "../src/drive-sync-job";
+import { holdForArrival, holdForReading } from "../src/memory";
 import { DOC_MIME, driveError, FakeDrive, fakeServiceAccountKey, ROOT, serve, TOKEN_CANARY } from "./fake-drive";
 import { ACTIVE_DOCUMENTS, db, docxBytes, resetPipeline } from "./helpers";
 import { imagePdf } from "../../../src/test/pdf-fixtures";
@@ -719,6 +720,23 @@ describe("PDFs an older reader read", () => {
       ).results.map((row) => row.file_name);
     expect(await readable("engineering")).toEqual([]);
     expect(await readable("hr")).toEqual(["Engineering/Deploys.md", "Lease.pdf", "Leave policy.docx"]);
+    expect(await issueCodes()).toEqual({ "Lease.pdf": "NO_TEXT" });
+  });
+
+  it("reads an old one again only once no file from a chat is held, and lets no new one in meanwhile", async () => {
+    await liveLease({ original: UNREADABLE });
+    const release = (await holdForArrival(1, { waitMs: 0, holdMs: 60_000 }))!;
+    let isDone = false;
+    // Nothing else changed, so the second read is the only one of this sync.
+    const sync = run(await queue()).then((outcome) => ((isDone = true), outcome));
+    await vi.waitFor(async () => {
+      const turn = await holdForReading({ waitMs: 0, holdMs: 1_000 });
+      turn?.();
+      expect(turn).toBeNull();
+    }, { timeout: 4_000, interval: 20 });
+    expect(isDone).toBe(false);
+    release();
+    expect(await sync).toBe("no_changes");
     expect(await issueCodes()).toEqual({ "Lease.pdf": "NO_TEXT" });
   });
 

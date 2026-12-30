@@ -11,6 +11,7 @@ describe("parseAskInput", () => {
       requestId: "req-1",
       assumePrincipal: { userId: "u", roles: ["standard"], departments: ["hr"] },
       scopeDocumentId: "bw_hr_leave_and_time_off_policy",
+      chatFileId: "cf-1",
       assumePrincipalId: "member-maya",
       retryOfMessageId: "m-1",
       repeatOfMessageId: "m-2",
@@ -37,6 +38,7 @@ describe("parseAskInput", () => {
       { ...base, assumePrincipal: { userId: "u", roles: "admin", departments: [] } },
       { ...base, assumePrincipal: { userId: "u", roles: [], departments: [], isAdmin: true } },
       { ...base, scopeDocumentId: 3 },
+      { ...base, chatFileId: ["cf-1"] },
       { ...base, repeatOfMessageId: {} },
     ];
     for (const body of bad) {
@@ -46,7 +48,7 @@ describe("parseAskInput", () => {
 
   it("property: a parsed body holds only known fields of the right type", () => {
     const pool: unknown[] = ["text", "", 0, null, undefined, [], ["a"], {}, true];
-    const keys = ["question", "conversationId", "requestId", "assumePrincipal", "scopeDocumentId", "assumePrincipalId", "retryOfMessageId", "repeatOfMessageId", "history", "role"];
+    const keys = ["question", "conversationId", "requestId", "assumePrincipal", "scopeDocumentId", "chatFileId", "assumePrincipalId", "retryOfMessageId", "repeatOfMessageId", "history", "role"];
     for (let seed = 1; seed <= 2000; seed += 1) {
       const random = seededRandom(seed);
       const body: Record<string, unknown> = {};

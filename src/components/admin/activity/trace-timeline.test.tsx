@@ -54,6 +54,12 @@ describe("TraceTimeline", () => {
     expect(screen.queryByText(/queryTokens|toolProposals|score1/)).toBeNull();
   });
 
+  it("says that a file of the person's own was read, and no more", () => {
+    render(<TraceTimeline steps={[{ step: "generate", detail: "citations: 1 · ownFile: true", duration: "900 ms" }]} />);
+    open(/^Writ|^Answer|^Generat/);
+    expect(screen.getByText("Also read a file of the person's own")).toBeInTheDocument();
+  });
+
   it("opens a step from its line and says so", () => {
     render(<TraceTimeline steps={steps} />);
     const search = screen.getByRole("button", { name: /^Search/ });
