@@ -1,9 +1,9 @@
-import type { ConversationView, RunningTurnView } from "@/lib/contracts/chat";
+import type { ConversationView } from "@/lib/contracts/chat";
 
-import { messageIdOf, unsavedTurnId, type ChatTurnState } from "./turn-model";
+import { messageIdOf, unsavedTurnId, type ChatTurnState, type RunningTurn } from "./turn-model";
 
 /** A conversation as a chat view paints it. */
-export type ChatPaint = { id: string; title?: string; turns: ChatTurnState[]; running?: RunningTurnView | null };
+export type ChatPaint = { id: string; title?: string; turns: ChatTurnState[]; running?: RunningTurn | null };
 
 const MAX_CHATS = 40;
 
@@ -16,10 +16,13 @@ const chats = new Map<string, ChatPaint>();
 
 export function rememberChat(chat: ChatPaint): void {
   chats.delete(chat.id);
+  // The ids Brain stores them under, so settling updates the turns in place. "turn_" ids are this view's own.
+  const turns = chat.turns.map((turn, index) => ({ ...turn, id: messageIdOf(turn) ?? unsavedTurnId(index) }));
+  const retried = chat.turns.findIndex((turn) => turn.id === chat.running?.retryOf);
   chats.set(chat.id, {
     ...chat,
-    // The ids Brain stores them under, so settling updates the turns in place. "turn_" ids are this view's own.
-    turns: chat.turns.map((turn, index) => ({ ...turn, id: messageIdOf(turn) ?? unsavedTurnId(index) })),
+    turns,
+    ...(chat.running && retried >= 0 ? { running: { ...chat.running, retryOf: turns[retried].id } } : {}),
   });
   if (chats.size > MAX_CHATS) chats.delete(chats.keys().next().value!);
 }

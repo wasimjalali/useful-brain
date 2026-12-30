@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { addCitationLabels, PROMPT_VERSION } from "../../../src/lib/answer/contract";
+import { RUNNING_TURN_MAX_AGE_MS } from "../../../src/lib/cf/turn-events";
 import { createBrainServiceRequest } from "../../../src/lib/cf/service-binding-identity";
 import {
   completeTurn,
@@ -219,7 +220,7 @@ describe("turn progress route", () => {
       ownerPrincipalId: "principal-alice",
       requestId: "req-live-stage",
       question: "What is the refund window?",
-      now: 20,
+      now: Date.now(),
     });
     const stub = env.CONVERSATION.getByName(pending.conversationId);
     await stub.acquire(pending.assistantMessageId);
@@ -237,7 +238,7 @@ describe("turn progress route", () => {
       ownerPrincipalId: "principal-alice",
       requestId: "req-not-started",
       question: "What is the refund window?",
-      now: 30,
+      now: Date.now(),
     });
 
     const response = await authed("/turns/req-not-started/progress");
@@ -250,7 +251,7 @@ describe("turn progress route", () => {
       ownerPrincipalId: "principal-alice",
       requestId: "req-stale-lock",
       question: "What is the refund window?",
-      now: 40,
+      now: Date.now(),
     });
     const stub = env.CONVERSATION.getByName(pending.conversationId);
     await stub.acquire("m-stale-run");
@@ -259,6 +260,26 @@ describe("turn progress route", () => {
     const response = await authed("/turns/req-stale-lock/progress");
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ stage: "searching", readableDocuments: 0, conversationId: pending.conversationId });
+  });
+
+  it("reports a run that died as failed, as the chat does", async () => {
+    const turn = { ownerPrincipalId: "principal-alice", question: "What is the refund window?" };
+    const old = await createPendingTurn(env.OPERATIONS_DB, {
+      ...turn,
+      requestId: "req-died",
+      now: Date.now() - RUNNING_TURN_MAX_AGE_MS - 1_000,
+    });
+    const at = { conversationId: old.conversationId };
+    const failed = { stage: "failed", errorCode: "INTERNAL_ERROR", ...at };
+    expect(await (await authed("/turns/req-died/progress")).json()).toEqual(failed);
+
+    // Not old, but a later question ran after it. One refused as busy proves nothing.
+    await createPendingTurn(env.OPERATIONS_DB, { ...turn, ...at, requestId: "req-overtaken", now: Date.now() - 50 });
+    const refused = await createPendingTurn(env.OPERATIONS_DB, { ...turn, ...at, requestId: "req-refused", now: Date.now() - 40 });
+    await failTurn(env.OPERATIONS_DB, { ...refused, ownerPrincipalId: turn.ownerPrincipalId, errorCode: "RATE_LIMITED", now: Date.now() });
+    expect(await (await authed("/turns/req-overtaken/progress")).json()).toMatchObject({ stage: "searching" });
+    await createPendingTurn(env.OPERATIONS_DB, { ...turn, ...at, requestId: "req-later", now: Date.now() - 30 });
+    expect(await (await authed("/turns/req-overtaken/progress")).json()).toEqual(failed);
   });
 
   it("reports the D1 terminal snapshot for a completed turn", async () => {

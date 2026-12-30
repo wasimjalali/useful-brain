@@ -22,6 +22,8 @@ import {
   assertConversationOwner,
   ConversationStoreError,
   pairCompletedHistoryTurns,
+  REFUSED_AS_BUSY,
+  runningMessageSql,
   type OperationsDatabase,
   type HistoryMessageRow,
 } from "./conversations";
@@ -69,7 +71,16 @@ type EvidenceRow = {
   rerank_score: number | null;
 };
 
-/** The owner's newest chats. One still answering names its running turn, by the same rule as `runningTurn` below. */
+/** Never stored: how a turn whose run died reads. */
+const RUN_DIED = "RUN_DIED";
+
+/** `runningMessageSql`'s rule over loaded rows. */
+function runningMessage(assistants: AssistantRow[], now: number): AssistantRow | null {
+  const newest = assistants.filter((assistant) => assistant.error_code !== REFUSED_AS_BUSY).at(-1);
+  return newest?.status === "pending" && now - newest.created_at <= RUNNING_TURN_MAX_AGE_MS ? newest : null;
+}
+
+/** The owner's newest chats. One still answering names its running turn. */
 export async function listRecentConversations(
   db: OperationsDatabase,
   ownerPrincipalId: string,
@@ -79,10 +90,7 @@ export async function listRecentConversations(
   const rows = await db
     .prepare(
       `SELECT id, title, created_at, updated_at,
-              (SELECT CASE WHEN m.status = 'pending' AND m.created_at >= ? THEN m.request_id END
-               FROM messages m
-               WHERE m.conversation_id = conversations.id AND m.role = 'assistant'
-               ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS running_request_id
+              ${runningMessageSql("request_id", "conversations.id")} AS running_request_id
        FROM conversations
        WHERE owner_principal_id = ?
        ORDER BY updated_at DESC, id DESC
@@ -209,7 +217,7 @@ export async function loadConversationForUi(
   const diagnostics = options.diagnostics === true;
   // Three waves of reads. The owner check runs beside the first and must pass before anything is returned: a
   // failed check rejects the whole wave, so another person's rows never leave this function.
-  const [, header, messages, assistants] = await Promise.all([
+  const [, header, messages, stored] = await Promise.all([
     assertConversationOwner(db, conversationId, ownerPrincipalId),
     db
       .prepare(`SELECT id, title, created_at, updated_at FROM conversations WHERE id = ?`)
@@ -235,7 +243,13 @@ export async function loadConversationForUi(
   if (!header) {
     throw new ConversationStoreError("FORBIDDEN");
   }
-  const completed = assistants.results.filter(
+  const running = runningMessage(stored.results, options.now ?? Date.now());
+  const assistants = stored.results.map((assistant) =>
+    assistant.status === "pending" && assistant !== running
+      ? { ...assistant, status: "failed", error_code: RUN_DIED }
+      : assistant,
+  );
+  const completed = assistants.filter(
     (assistant) => assistant.status === "completed" && assistant.parent_user_message_id,
   );
   const byId = new Map(messages.results.map((row) => [row.id, row]));
@@ -361,27 +375,25 @@ export async function loadConversationForUi(
     }
   }
   // Attempts at one saved user message collapse to one: the newest completed
-  // answer, else the newest failed one. A pending attempt (in flight, or stuck)
-  // never hides a failed attempt, so its Retry stays reachable.
+  // answer, else the newest failed one, else one refused as busy, which ran
+  // nothing and says nothing of the others. The running attempt never hides a failed
+  // one: `running` names it, and the page shows the question once.
+  const rank = ({ status, error_code: code }: AssistantRow) =>
+    status === "completed" ? 2 : code === REFUSED_AS_BUSY ? 0 : 1;
   const bestAttempt = new Map<string, AssistantRow>();
-  for (const assistant of assistants.results) {
+  for (const assistant of assistants) {
     const parentId = assistant.parent_user_message_id;
     if (!parentId || (assistant.status !== "completed" && assistant.status !== "failed")) {
       continue;
     }
     const best = bestAttempt.get(parentId);
-    const better =
-      !best ||
-      (assistant.status === "completed" && best.status === "failed") ||
-      (assistant.status === best.status &&
-        (assistant.created_at > best.created_at ||
-          (assistant.created_at === best.created_at && assistant.id > best.id)));
-    if (better) {
+    // Oldest first, so the newer of two alike wins.
+    if (!best || rank(assistant) >= rank(best)) {
       bestAttempt.set(parentId, assistant);
     }
   }
   const supersededIds = new Set(
-    assistants.results
+    assistants
       .filter(
         (assistant) =>
           assistant.parent_user_message_id &&
@@ -394,7 +406,7 @@ export async function loadConversationForUi(
   const asked = new Map(messages.results.map((row, index) => [row.id, index]));
   const askedAt = (assistant: AssistantRow) => asked.get(assistant.parent_user_message_id ?? "") ?? -1;
   const turns: ChatTurnView[] = [];
-  for (const assistant of [...assistants.results].sort((a, b) => askedAt(a) - askedAt(b))) {
+  for (const assistant of [...assistants].sort((a, b) => askedAt(a) - askedAt(b))) {
     const parent = assistant.parent_user_message_id
       ? byId.get(assistant.parent_user_message_id)
       : null;
@@ -414,9 +426,14 @@ export async function loadConversationForUi(
         answer: null,
         error: cancelled ? null : "The previous answer could not be completed.",
         errorRetryable:
-          cancelled || assistant.error_code === "RATE_LIMITED" || assistant.error_code === "PROVIDER_TEMPORARY",
-        // Only the unavailable code reaches the client: it picks the copy.
-        ...(assistant.error_code === "PROVIDER_TEMPORARY" ? { errorCode: "PROVIDER_TEMPORARY" as const } : {}),
+          cancelled ||
+          assistant.error_code === RUN_DIED ||
+          assistant.error_code === REFUSED_AS_BUSY ||
+          assistant.error_code === "PROVIDER_TEMPORARY",
+        // Only the codes that pick the copy reach the client.
+        ...(assistant.error_code === "PROVIDER_TEMPORARY" || assistant.error_code === REFUSED_AS_BUSY
+          ? { errorCode: assistant.error_code }
+          : {}),
         cancelled,
         answerType: null,
         latencyMs: null,
@@ -530,32 +547,27 @@ export async function loadConversationForUi(
     createdAt: header.created_at,
     updatedAt: header.updated_at,
     turns,
-    running: runningTurn(assistants.results, byId, options.now ?? Date.now()),
+    running: runningTurn(running, byId, bestAttempt),
   };
 }
 
-/**
- * The newest assistant message when it is still pending, fresh and has its
- * question: the turn a reloaded page follows by its request id. Anything
- * after it, or an older pending row, is not a running turn.
- */
+/** The running message as the turn a page follows by its request id, naming the failed attempt it retries. */
 function runningTurn(
-  assistants: AssistantRow[],
+  running: AssistantRow | null,
   byId: Map<string, HistoryMessageRow>,
-  now: number,
+  bestAttempt: Map<string, AssistantRow>,
 ): ConversationView["running"] {
-  const newest = assistants[assistants.length - 1];
-  if (!newest || newest.status !== "pending" || !newest.request_id) {
+  const parent = running?.parent_user_message_id ? byId.get(running.parent_user_message_id) : undefined;
+  if (!running?.request_id || parent?.role !== "user" || !parent.content) {
     return null;
   }
-  if (now - newest.created_at > RUNNING_TURN_MAX_AGE_MS) {
-    return null;
-  }
-  const parent = newest.parent_user_message_id ? byId.get(newest.parent_user_message_id) : undefined;
-  if (parent?.role !== "user" || !parent.content) {
-    return null;
-  }
-  return { requestId: newest.request_id, question: parent.content, startedAt: newest.created_at };
+  const retried = bestAttempt.get(parent.id);
+  return {
+    requestId: running.request_id,
+    question: parent.content,
+    startedAt: running.created_at,
+    ...(retried ? { retryOf: retried.id } : {}),
+  };
 }
 
 /** The search count a retrieve step recorded, or 1 (a retrieve step means at least one search). */

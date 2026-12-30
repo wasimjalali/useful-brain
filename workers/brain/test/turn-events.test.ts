@@ -8,7 +8,7 @@ import { executeTurn } from "../../../src/lib/brain/execute-turn";
 import { runViewAsTurn } from "../../../src/lib/brain/view-as-turn";
 import { MAX_TURN_EVENTS, RUNNING_TURN_MAX_AGE_MS, turnChannelName, type TurnEvent } from "../../../src/lib/cf/turn-events";
 import { listRecentConversations, loadConversationForUi } from "../../../src/lib/store/conversation-queries";
-import { createPendingTurn } from "../../../src/lib/store/conversations";
+import { createPendingTurn, failTurn } from "../../../src/lib/store/conversations";
 import { TURN_EVENTS_RETENTION_MS } from "../src/conversation-lock";
 import { MAYA, call, seedChatCorpus } from "./chat-helpers";
 import { seedPersonas, seedPrincipals, type PersonaId } from "./seed";
@@ -309,6 +309,47 @@ describe("resume after a reload", () => {
     expect(await running(id)).toBe("rail-second");
     await end(second.assistantMessageId, "completed");
     expect(await running(id)).toBeUndefined();
+  });
+
+  it("a question refused as busy doesn't hide the running one, and a running retry names the attempt it retries", async () => {
+    const now = Date.now();
+    const start = (requestId: string, at: number, extra: { conversationId?: string; reuseUserMessageId?: string } = {}) =>
+      createPendingTurn(env.OPERATIONS_DB, { ownerPrincipalId: MAYA.id, requestId, question: `asked as ${requestId}`, now: at, ...extra });
+    const fail = (assistantMessageId: string, errorCode: string) =>
+      failTurn(env.OPERATIONS_DB, { assistantMessageId, ownerPrincipalId: MAYA.id, errorCode, now });
+    const chat = async (id: string) => {
+      const view = await loadConversationForUi(env.OPERATIONS_DB, id, MAYA.id, undefined, { now });
+      const listed = (await listRecentConversations(env.OPERATIONS_DB, MAYA.id, 1000, now)).find((row) => row.id === id);
+      // The rail and the open chat always agree.
+      expect(listed?.runningRequestId).toBe(view.running?.requestId);
+      return view;
+    };
+
+    const first = await start("busy-first", now - 50);
+    const { conversationId } = first;
+    const refused = await start("busy-second", now - 40, { conversationId });
+    await fail(refused.assistantMessageId, "RATE_LIMITED");
+    const busy = await chat(conversationId);
+    expect(busy.running).toMatchObject({ requestId: "busy-first" });
+    expect(busy.running).not.toHaveProperty("retryOf");
+    expect(busy.turns).toMatchObject([{ id: refused.assistantMessageId, errorCode: "RATE_LIMITED", errorRetryable: true }]);
+
+    await fail(first.assistantMessageId, "INTERNAL_ERROR");
+    expect((await chat(conversationId)).running).toBeNull();
+    const user = await env.OPERATIONS_DB.prepare("SELECT parent_user_message_id AS id FROM messages WHERE id = ?")
+      .bind(first.assistantMessageId)
+      .first<{ id: string }>();
+    await start("busy-retry", now - 30, { conversationId, reuseUserMessageId: user!.id });
+    const retrying = await chat(conversationId);
+    expect(retrying.running).toMatchObject({ requestId: "busy-retry", retryOf: first.assistantMessageId });
+
+    // A later question that did run proves the retry's own run is over, though it never said so.
+    const last = await start("busy-last", now - 20, { conversationId });
+    const after = await chat(conversationId);
+    expect(after.running).toMatchObject({ requestId: "busy-last" });
+    expect(after.turns.map((turn) => turn.requestId)).toEqual(["busy-retry", "busy-second"]);
+    await fail(last.assistantMessageId, "CANCELLED");
+    expect((await chat(conversationId)).turns.at(-1)).toMatchObject({ requestId: "busy-last", cancelled: true });
   });
 
   it("a finished turn carries its steps: names, durations and the search count only", async () => {

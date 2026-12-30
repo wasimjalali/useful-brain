@@ -92,7 +92,7 @@ describe("progress route payload", () => {
       ownerPrincipalId: owner,
       requestId,
       question: "How does leave work?",
-      now: 100,
+      now: Date.now(),
     });
   }
 

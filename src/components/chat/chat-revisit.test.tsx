@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useEffect, type ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => import("@/components/shell/test-router"));
 const fullLoad = vi.hoisted(() => vi.fn());
@@ -24,6 +24,7 @@ import { answeringChats, markAnswering, resetAnswering, seedAnswering, watchUnti
 import { forgetChats, recallChat } from "./chat-memory";
 import { ChatSession } from "./chat-view";
 import { NEW_CHAT, writeDraft } from "./drafts";
+import { warmLateParts } from "./late-parts";
 import type { ChatTurnState } from "./turn-model";
 import type { AskAction, CancelAction } from "./use-chat-turn";
 
@@ -48,6 +49,9 @@ let brain: Record<string, ConversationView>;
 let reread: Record<string, () => Promise<ActionResult<ConversationView>>>;
 let requests: string[];
 const loadDocument = vi.fn(async (): Promise<ActionResult<DocumentResponse>> => actionFailure(new AppError("NOT_FOUND", "x", false)));
+
+// So a test that needs an answer on screen passes on its own too, as in chat-view.test.tsx.
+beforeAll(warmLateParts);
 
 beforeEach(() => {
   clearViewport();
@@ -239,7 +243,7 @@ describe("revisiting a chat", () => {
 
     await open("Library");
     delete reread.c1;
-    brain.c1 = view("c1", [turn("m1", "first question"), turn("m2", "a slow question")]);
+    brain.c1 = view("c1", [turn("m1", "first question"), { ...turn("m2", "a slow question"), requestId: "r1" }]);
     await open(/^Chat one/);
     await waitFor(() => expect(recallChat("c1")).toMatchObject({ running: null }));
     expect(screen.getAllByText("a slow question")).toHaveLength(1);
@@ -534,6 +538,46 @@ describe("revisiting a chat", () => {
       expect(screen.getAllByText("a slow question")).toHaveLength(1);
     }
     expect(askAction).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["Brain stored", "m1"],
+    ["Brain never got", undefined],
+  ])("a question %s shows once while its Retry runs, after leaving and coming back", async (_name, retryOf) => {
+    const askAction = vi.fn<AskAction>(never);
+    if (!retryOf) askAction.mockResolvedValueOnce(actionFailure(new AppError("INTERNAL_ERROR", "x", true)));
+    const others = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string) =>
+      /^\/api\/turns\/[^/]+$/.test(url) ? new Response("not found", { status: 404 }) : others(url),
+    );
+    const question = retryOf ? "first question" : "asked offline";
+    brain.c1 = view("c1", [{ ...turn("m1", "first question"), errorRetryable: true }]);
+    renderApp({ askAction, cancelAction: never });
+    if (!retryOf) {
+      fireEvent.change(screen.getByLabelText("Question"), { target: { value: question } });
+      await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Send" })));
+    }
+    await act(async () => void fireEvent.click(screen.getAllByRole("button", { name: "Retry" }).at(-1)!));
+    expect(screen.getAllByText(question)).toHaveLength(1);
+
+    const { requestId } = askAction.mock.calls.at(-1)![0];
+    brain.c1 = view("c1", brain.c1.turns as ChatTurnState[], { requestId, question, startedAt: Date.now(), ...(retryOf ? { retryOf } : {}) });
+    await open("Library");
+    const read = Promise.withResolvers<ActionResult<ConversationView>>();
+    reread.c1 = () => read.promise;
+    await open(/^Chat one/);
+    for (const settle of [() => {}, () => read.resolve(actionSuccess(brain.c1))]) {
+      await act(async () => settle());
+      expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument();
+      expect(screen.getAllByText(question)).toHaveLength(1);
+    }
+  });
+
+  it("a question being retried shows once after a reload", () => {
+    brain.c1 = view("c1", [turn("m1", "first question")], { requestId: "r2", question: "first question", startedAt: Date.now(), retryOf: "m1" });
+    renderApp({ cancelAction: never });
+    expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument();
+    expect(screen.getAllByText("first question")).toHaveLength(1);
   });
 
   describe("a new chat left before its first live step", () => {
