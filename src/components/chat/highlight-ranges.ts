@@ -1,3 +1,4 @@
+import { flatTableRanges } from "@/lib/answer/contract";
 import { findRelianceSentences, hasTableRows } from "@/lib/answer/sentence-match";
 import type { HighlightRange } from "@/lib/contracts/chat-view";
 
@@ -13,7 +14,8 @@ function contentWords(text: string): string[] {
 /**
  * Sentences of a passage the answer relied on, found by word overlap with the
  * paragraphs that cite it. No overlap means no highlight, never a guess. A passage
- * with a table is matched row by row, as the reader matches it.
+ * with a table is matched row by row, as the reader matches it, and so are the lines of a table a PDF wrote without
+ * columns: another table's rows often hold the same words.
  */
 export function highlightRanges(chunkText: string, citingParagraphs: string[]): HighlightRange[] {
   if (!chunkText || citingParagraphs.length === 0) {
@@ -22,6 +24,12 @@ export function highlightRanges(chunkText: string, citingParagraphs: string[]): 
   if (hasTableRows(chunkText)) {
     const found = citingParagraphs.flatMap((paragraph) => findRelianceSentences(chunkText, paragraph));
     const unique = new Map(found.map((range) => [range.start, range]));
+    return [...unique.values()].sort((a, b) => a.start - b.start);
+  }
+  const flatRows = citingParagraphs.map((paragraph) => flatTableRanges(paragraph, chunkText));
+  if (flatRows.some((rows) => rows.length > 0)) {
+    const others = citingParagraphs.filter((_, at) => flatRows[at].length === 0);
+    const unique = new Map([...flatRows.flat(), ...highlightRanges(chunkText, others)].map((range) => [range.start, range]));
     return [...unique.values()].sort((a, b) => a.start - b.start);
   }
   const answerWords = new Set(contentWords(citingParagraphs.join(" ").replace(/\[\d+\]/g, " ")));

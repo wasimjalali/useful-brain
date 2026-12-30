@@ -47,6 +47,7 @@ import {
   enforceBrainGrounding,
   modelSignalsInsufficientEvidence,
   salvageVerbatimQuotes,
+  withFlatTablesAsLines,
   SEARCH_KNOWLEDGE_TOOL,
   sentenceSignalsInsufficientEvidence,
   type TranscriptMessage,
@@ -741,7 +742,7 @@ export async function runKnowledgeAgent(input: {
   const { draft, calculation } = takeCalculation(
     typeof lastAssistant?.content === "string" ? lastAssistant.content : BRAIN_MUST_RETRIEVE,
   );
-  const wholeDraft = withTableDelimiters(draft);
+  const wholeDraft = withFlatTablesAsLines(withTableDelimiters(draft), evidenceLedger);
   // Asked for a ticket it may not propose yet, the model names what is missing. The host writes that sentence, so it
   // leaves the draft here, and the rest is checked like any other draft but never repaired or added to.
   const ticketAsk =

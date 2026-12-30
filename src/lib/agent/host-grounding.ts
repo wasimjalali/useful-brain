@@ -1,13 +1,17 @@
 import {
   INSUFFICIENT_EVIDENCE_ANSWER,
   claimChecker,
+  flatTableLines,
+  hasMarkdownTable,
   hasShortSentence,
   normalizeSupportText,
   paragraphClaims,
   previousChunkPassages,
   quotesFactLine,
+  tableRanges,
   textSupportedByPassages,
   withoutMarkers,
+  withoutTableQuote,
 } from "../answer/contract";
 import type { InForce } from "../answer/in-force";
 
@@ -276,6 +280,42 @@ export function completeProseCitations(text: string, ledger: TurnEvidenceLedger)
     .join("\n\n");
 }
 
+/**
+ * The draft with each table that was copied from a flat one (a PDF's bare lines) written as the document's own lines,
+ * since no check can say which column a bare line's words belong to. Any other table stays as the model drew it and is
+ * checked as one. Lines right above such a table (a lead-in, a heading) become a paragraph of their own, checked like any
+ * other, so one that isn't in the documents doesn't take the table with it. Labels count for both when only one has them.
+ */
+export function withFlatTablesAsLines(text: string, ledger: TurnEvidenceLedger): string {
+  if (!hasMarkdownTable(text)) return text;
+  const parts = text.split(/(\n\s*\n)/u);
+  return parts
+    .map((paragraph, at) => {
+      const lines = withoutTableQuote(paragraph).split("\n");
+      const start = tableRanges(lines)[0]?.[0];
+      if (start === undefined) return paragraph;
+      const above = lines.slice(0, start).join("\n");
+      // A paragraph that reads as a refusal gives no quotes, and its table is one.
+      if (sentenceSignalsInsufficientEvidence(above)) return paragraph;
+      const table = lines.slice(start).join("\n");
+      const below = parts[at + 2] ?? "";
+      const labelsBelow = withoutMarkers(below).trim() === "" ? citedMarkerIndexes(below) : [];
+      const [ofTable, ofAbove] = [citedMarkerIndexes(table), citedMarkerIndexes(above)];
+      const isLabelledBelow = ofTable.length === 0 && ofAbove.length === 0;
+      const labels = [...new Set([ofTable, ofAbove, labelsBelow].find((found) => found.length > 0) ?? [])];
+      const items = labels.flatMap((label) => ledger.byLabel.get(label) ?? []);
+      const texts = items.map((item) => item.text);
+      const drawn = withoutMarkers(table).trim();
+      if (textSupportedByPassages(drawn, texts, previousChunkPassages(items, ledger.identities))) return paragraph;
+      const copied = flatTableLines(table, texts);
+      if (copied === null) return paragraph;
+      const marks = labels.map((label) => `[${label}]`).join("");
+      const cited = `${copied}${isLabelledBelow ? "" : marks}`;
+      return above.trim() === "" ? cited : `${above}${ofAbove.length > 0 ? "" : marks}\n\n${cited}`;
+    })
+    .join("");
+}
+
 const SALVAGE_MAX_PARAGRAPHS = 6;
 
 /**
@@ -307,7 +347,7 @@ export function salvageVerbatimQuotes(
       continue;
     }
     // A whole "Label: value" line stays whole, under the labels it was written with: cut into sentences, "Impact:
-    // Critical." would be dropped as too short.
+    // Critical." would be dropped as too short. So do a flat table's lines, or rows would lose their header.
     const factLabels = [...new Set(citedMarkerIndexes(paragraph))].filter((label) => {
       const identity = ledger.byLabel.get(label);
       return (
