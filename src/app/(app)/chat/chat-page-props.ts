@@ -1,3 +1,5 @@
+import { getCloudflareContext } from "@opennextjs/cloudflare";
+
 import { cancelGroundedQuestionAction } from "@/app/actions";
 import {
   decideApprovalAction,
@@ -10,6 +12,7 @@ import {
 } from "@/app/chat-actions";
 import type { ChatActions } from "@/components/chat/chat-view";
 import type { SuggestionView } from "@/lib/contracts/chat-view";
+import { isDemoMode } from "@/lib/demo/demo-mode";
 
 /**
  * Everything the chat client calls. Both chat routes pass the same set.
@@ -28,6 +31,12 @@ export const chatPageProps = {
     decideApproval: decideApprovalAction,
   } satisfies ChatActions,
 };
+
+/** Whether a question can be dictated here. The public demo has no speech model to download (decision 0025). */
+export async function dictationOffered(): Promise<boolean> {
+  const { env } = await getCloudflareContext({ async: true });
+  return !isDemoMode(env as { DEMO_MODE?: string });
+}
 
 /**
  * Starter questions the asker can read. A Brain failure shows none rather

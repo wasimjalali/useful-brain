@@ -21,6 +21,7 @@ import { EmptyState } from "./answer/empty-state";
 import { StatusLine } from "./answer/status-line";
 import { UserBubble } from "./answer/user-bubble";
 import { ChatComposer } from "./chat-composer";
+import type { DictationOption } from "./dictation/use-dictation";
 import { draftRepeatOf, readDraft, unsentThen, writeDraft } from "./drafts";
 import { LiveAnswer } from "./late-parts";
 import type { LiveTurn } from "./live-turn";
@@ -40,6 +41,8 @@ type ChatWorkspaceProps = {
   banner?: ReactNode;
   /** Which chat an unsent question is kept for, or null to keep none (View as). */
   draftKey?: string | null;
+  /** Puts a mic in the composer. */
+  dictation?: DictationOption;
   title: string;
   /** The rendered turns, in order. */
   children: ReactNode;
@@ -69,6 +72,7 @@ export function ChatWorkspace({
   banner,
   field,
   draftKey = null,
+  dictation,
   title,
   children,
   hasTurns,
@@ -107,6 +111,11 @@ export function ChatWorkspace({
   // the dock, which mounts a new field, and a picked suggestion should be ready to send with Enter.
   const [focusRequest, setFocusRequest] = useState(0);
   const hasConversation = hasTurns || pendingQuestion !== null;
+  // Whether the composer is in the dock. A first question that ends without a turn brings the empty state back, with a
+  // field of its own: not while someone dictates into this one, which would turn their microphone off.
+  const [dictating, setDictating] = useState(false);
+  const [docked, setDocked] = useState(hasConversation);
+  if (docked !== hasConversation && (hasConversation || !dictating)) setDocked(hasConversation);
 
   useEffect(() => {
     const field = fieldRef.current;
@@ -119,10 +128,12 @@ export function ChatWorkspace({
 
   // A new chat is for typing: the field has focus from the start, unless the person is already somewhere else on the
   // page that takes keys (a window over it, another field).
-  const blank = ready && !hasConversation;
+  const blank = ready && !docked;
   useEffect(() => {
     if (!blank || document.activeElement?.closest('[role="dialog"], input, textarea')) return;
-    fieldRef.current?.focus({ preventScroll: true });
+    const field = fieldRef.current;
+    field?.focus({ preventScroll: true });
+    field?.setSelectionRange(field.value.length, field.value.length);
   }, [blank]);
 
   function send() {
@@ -150,9 +161,11 @@ export function ChatWorkspace({
 
   const composer = (
     <ChatComposer
+      dictation={dictation}
       disabled={!ready}
       fieldRef={fieldRef}
       onChange={setQuestion}
+      onDictating={setDictating}
       onSend={send}
       onStop={onStop}
       pending={pendingQuestion !== null}
@@ -177,7 +190,7 @@ export function ChatWorkspace({
 
       {!ready ? (
         <SetupNotice onOpenKnowledge={onOpenKnowledge} />
-      ) : !hasConversation ? (
+      ) : !docked ? (
         <ScrollPane className="flex-1">
           <div className="mx-auto w-full max-w-[768px] px-6 max-sm:px-1.5">
             <EmptyState

@@ -14,6 +14,7 @@ import type { ConversationView, FeedbackReason, FeedbackValue, RequestDocumentRe
 import type { ReaderDocumentView, RetrievedPassageView, SuggestionView } from "@/lib/contracts/chat-view";
 import type { DocumentResponse } from "@/lib/contracts/library";
 import { markPagesChanged } from "@/components/shell/page-freshness";
+import { knownTitles, loadTitles } from "@/lib/dictation/title-list";
 import { fullLoad } from "@/lib/full-load";
 import { CHAT_UNAVAILABLE_MESSAGE, type ActionResult } from "@/lib/rag/app-errors";
 import { deriveConversationTitle } from "@/lib/rag/chat-history";
@@ -32,6 +33,7 @@ import { rememberChat, type ChatPaint } from "./chat-memory";
 import { NEW_CHAT } from "./drafts";
 import { ChatWorkspace, type QuestionField } from "./chat-workspace";
 import type { AssistantTurnProps } from "./conversation-turn";
+import type { DictationOption } from "./dictation/use-dictation";
 import { CitationLinkProvider, CitationScope } from "./evidence/citation-link";
 import type { CitationKey, CitationPreview } from "./evidence/citation-link";
 import { applyEvidenceUrl, parseEvidenceUrl } from "./evidence-url";
@@ -85,6 +87,8 @@ export type ChatViewProps = {
   /** With the newest turn, when it's still running: the page reattaches to it. */
   initialConversation?: ChatPaint | null;
   loadError?: string | null;
+  /** Whether a question can be dictated. Not on the public demo, which has no speech model. */
+  dictation?: boolean;
   /** Starter questions, or the promise of them: the page paints first and they join when they arrive. */
   suggestions?: SuggestionView[] | Promise<SuggestionView[]>;
   /** Draws one answer. Left out, its code loads late, once the page is idle (late-parts.tsx). */
@@ -267,6 +271,7 @@ function ChatView({
   actions = {},
   initialConversation = null,
   loadError = null,
+  dictation = false,
   scopeDocumentId,
   suggestions: suggestionSource = NO_SUGGESTIONS,
   turnView: TurnView = AssistantTurn,
@@ -295,6 +300,18 @@ function ChatView({
   const isAdmin = shell.identity?.isAdmin === true;
   const readable = shell.identity?.readableDocumentCount ?? 0;
   const suggestions = useSuggestions(suggestionSource);
+  const { showToast } = shell;
+  const dictationOption = useMemo<DictationOption | undefined>(
+    () =>
+      dictation
+        ? {
+            notify: (text) => showToast({ key: "dictation", text }),
+            // In View as the list would be the admin's own, so it isn't used for the person viewed as.
+            ...(viewAsId === null && { prepare: () => void loadTitles(), titles: knownTitles }),
+          }
+        : undefined,
+    [dictation, showToast, viewAsId],
+  );
   // Safari has no requestIdleCallback.
   useEffect(() => {
     if (window.requestIdleCallback) window.requestIdleCallback(() => void warmLateParts(), { timeout: 2000 });
@@ -526,7 +543,6 @@ function ChatView({
   // A scoped new chat opens its document beside it. The scope can arrive after mount (Ask about this from the
   // reader starts a new chat, then navigates), so this follows the prop, once per document. Below 1200px the reader
   // would be a sheet over the question field, so only the document's title is read, for the chip.
-  const { showToast } = shell;
   const loadDocument = actions.loadDocument;
   const openedScope = useRef<string | null>(null);
   const hasTurns = turns.length > 0;
@@ -887,6 +903,7 @@ function ChatView({
           viewAsId && (viewed || isAdmin) ? <ViewAsBanner onExit={onExitViewAs} person={viewed} /> : null
         }
         // In View as the count is the admin's own, so it isn't said for the person viewed as.
+        dictation={dictationOption}
         documents={viewAsId ? undefined : readable}
         field={questionField}
         draftKey={viewAsId ? null : (chatId ?? NEW_CHAT)}

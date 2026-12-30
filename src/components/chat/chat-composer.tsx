@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type RefObject } from "react";
 
 import { PromptInput, PromptInputSubmit, PromptInputTextarea } from "@/components/ai-elements/prompt-input";
-import { ArrowUpIcon, FileTextIcon, SquareIcon, XIcon } from "@/components/icons";
+import { ArrowUpIcon, FileTextIcon, MicIcon, SquareIcon, XIcon } from "@/components/icons";
 import { InputGroupAddon } from "@/components/ui/input-group";
 import { cn } from "@/lib/utils";
 
+import { useDictation, type DictationOption } from "./dictation/use-dictation";
+import { needsBox } from "./dictation/view";
 import { QUESTION_MAX_LENGTH, withoutControls } from "./question-text";
 
 const LINE_HEIGHT = 24;
@@ -15,10 +17,14 @@ const MAX_HEIGHT = 192;
 const COUNT_FROM = 1800;
 
 type ChatComposerProps = {
+  /** Puts a mic beside Send. Leave it out and there's none. */
+  dictation?: DictationOption;
   disabled?: boolean;
   /** The field, for a caller that moves focus into it (after a send or a picked suggestion). */
   fieldRef?: RefObject<HTMLTextAreaElement | null>;
   onChange: (value: string) => void;
+  /** Someone started dictating, or the last of their words is in the field. */
+  onDictating?: (on: boolean) => void;
   onSend: () => void;
   onStop?: () => void;
   pending: boolean;
@@ -34,12 +40,14 @@ const CUT_NOTE = `Your paste was cut to fit ${count(QUESTION_MAX_LENGTH)} charac
 
 /**
  * A 52px pill that grows into a 22px-radius box when the text wraps. AI Elements' prompt input gives the keys and the
- * one button, which is Send (36px circle), and Stop while an answer is running.
+ * main button, which is Send (36px circle), and Stop while an answer is running. Beside it is the mic (dictation/).
  */
 export function ChatComposer({
+  dictation: dictationOption,
   disabled = false,
   fieldRef,
   onChange,
+  onDictating,
   onSend,
   onStop,
   pending,
@@ -50,48 +58,69 @@ export function ChatComposer({
 }: ChatComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  /** The mic and Send. */
+  const buttonsRef = useRef<HTMLDivElement>(null);
+  const expandedRef = useRef(false);
+  const touchedRef = useRef(false);
   const [wraps, setWraps] = useState(false);
   const [atMax, setAtMax] = useState(false);
   const [pasteCut, setPasteCut] = useState(false);
 
+  const box = useCallback(() => buttonRef.current?.closest<HTMLElement>("[data-slot=input-group]") ?? null, []);
+  const { offered, ui, control, view, press, warm, typed } = useDictation(dictationOption, {
+    box,
+    field: () => textareaRef.current,
+    touched: () => touchedRef.current,
+    boxed: () => expandedRef.current,
+    set: onChange,
+    limit: QUESTION_MAX_LENGTH,
+    value,
+  });
+  const dictating = view.phase !== "idle";
+  const { inkHeight } = view;
+  const running = dictating || view.layered;
+  useEffect(() => onDictating?.(running), [onDictating, running]);
+
   const hasText = value.trim().length > 0;
   const stopMode = pending && onStop !== undefined;
-  const canSend = hasText && !disabled && !pending;
+  // Half a question can't go out while the rest of it is being said.
+  const canSend = hasText && !disabled && !pending && !dictating;
   const buttonDisabled = stopMode ? stopping : !canSend;
-  const showCount = value.length >= COUNT_FROM;
+  // Dictation's own words stand in the same place.
+  const showCount = value.length >= COUNT_FROM && view.foot === null;
   const showCutNote = pasteCut && value.length >= QUESTION_MAX_LENGTH;
   // The scope chip sits above the field, so a scoped composer is always the box.
-  const expanded = wraps || showCount || scope !== undefined;
+  const expanded = wraps || value.length >= COUNT_FROM || scope !== undefined || needsBox(view, value);
 
   // Read by measure(), which also runs from the resize observer, outside a render.
-  const expandedRef = useRef(expanded);
   useLayoutEffect(() => {
     expandedRef.current = expanded;
   }, [expanded]);
 
   /**
    * Sizes the field to its text, up to 192px, and picks pill or box. The box puts Send below the text instead of
-   * beside it, so its field is wider by Send's width. The choice is always made at the pill's width, so switching
+   * beside it, so its field is wider by the buttons' width. The choice is always made at the pill's width, so switching
    * layout never changes it: the composer can't flip between the two at the wrap point.
    */
   const measure = useCallback(() => {
     const area = textareaRef.current;
-    const button = buttonRef.current;
-    if (!area || !button) {
+    const buttons = buttonsRef.current;
+    if (!area || !buttons) {
       return;
     }
     area.style.height = "0px";
     let pillHeight: number | null = null;
     if (expandedRef.current) {
-      area.style.width = `${area.offsetWidth - button.offsetWidth}px`;
+      area.style.width = `${area.offsetWidth - buttons.offsetWidth}px`;
       pillHeight = area.scrollHeight;
       area.style.width = "";
     }
-    const next = Math.min(Math.max(area.scrollHeight, LINE_HEIGHT), MAX_HEIGHT);
+    // While dictation draws the field's words, the voice trace among them can push them onto one more line.
+    const next = Math.min(Math.max(area.scrollHeight, inkHeight, LINE_HEIGHT), MAX_HEIGHT);
     area.style.height = `${next}px`;
     setWraps((pillHeight ?? area.scrollHeight) > LINE_HEIGHT + 4);
     setAtMax(next >= MAX_HEIGHT);
-  }, []);
+  }, [inkHeight]);
 
   useLayoutEffect(() => {
     measure();
@@ -126,6 +155,7 @@ export function ChatComposer({
     if (next.length < QUESTION_MAX_LENGTH) {
       setPasteCut(false);
     }
+    typed();
     onChange(next);
   }
 
@@ -150,6 +180,12 @@ export function ChatComposer({
 
   return (
     <PromptInput
+      data-boxed={expanded ? "" : undefined}
+      data-dictates={ui ? "" : undefined}
+      data-dictation={dictating ? view.phase : undefined}
+      data-dictation-panel={view.row?.kind === "setup" ? "" : undefined}
+      data-dictation-slot={view.slot ? "" : undefined}
+      data-layered={view.layered ? "" : undefined}
       groupClassName={cn(
         "h-auto border-0 bg-fill-picked text-foreground shadow-[0_0_0_1px_var(--app-edge),var(--elevation-float)] transition-shadow duration-[120ms] focus-within:shadow-[0_0_0_1px_var(--border-strong),var(--elevation-float)] has-disabled:opacity-100 has-[[data-slot=input-group-control]:focus]:shadow-[0_0_0_1px_var(--border-strong),var(--elevation-float)]",
         expanded
@@ -160,12 +196,14 @@ export function ChatComposer({
       )}
       onSubmit={() => {
         if (canSend) {
+          typed();
           onSend();
         }
       }}
     >
+      {ui && control ? <ui.Row control={control} view={view} /> : null}
       {scope ? (
-        <InputGroupAddon align="block-start" className="cursor-auto p-0 pb-2">
+        <InputGroupAddon align="block-start" className="cursor-auto p-0 pb-2" data-dictation-moves="">
           <span
             aria-label={`Asking about ${scope.title}`}
             className="inline-flex h-[26px] max-w-full min-w-0 items-center gap-1.5 rounded-lg bg-fill pr-1 pl-2.5 text-xs font-normal text-foreground max-sm:h-auto max-sm:gap-1 max-sm:py-1 max-sm:pr-0.5 max-sm:pl-2"
@@ -191,37 +229,52 @@ export function ChatComposer({
       <label className="sr-only" htmlFor="chat-question">
         Question
       </label>
-      <PromptInputTextarea
-        className={cn(
-          "block min-h-0 w-full min-w-0 resize-none border-0 bg-transparent p-0 text-[15px] leading-6 text-foreground outline-none field-sizing-fixed placeholder:text-muted-foreground focus:outline-none disabled:text-muted-foreground disabled:opacity-100",
-          // In the pill the field takes the width beside Send. In the box (a column) a flex-1 basis would override
-          // the measured height and hold the field at one line, so it keeps its own height there.
-          expanded ? "flex-none" : "flex-1",
-          atMax ? "overflow-y-auto" : "overflow-hidden",
-        )}
-        data-composer="true"
-        disabled={disabled}
-        id="chat-question"
-        maxLength={QUESTION_MAX_LENGTH}
-        onChange={(event) => change(event.target.value)}
-        onPaste={handlePaste}
-        placeholder={placeholder}
-        ref={(node) => {
-          textareaRef.current = node;
-          if (fieldRef) {
-            fieldRef.current = node;
-          }
-        }}
-        rows={1}
-        value={value}
-      />
+      {/* In the pill the field takes the width beside the buttons. In the box (a column) it's as tall as its text. */}
+      <div
+        className={cn("relative min-w-0", expanded ? "w-full flex-none" : "flex-1")}
+        data-composer-field=""
+        data-dictation-moves=""
+      >
+        <PromptInputTextarea
+          className={cn(
+            "block min-h-0 w-full min-w-0 resize-none border-0 bg-transparent p-0 text-[15px] leading-6 text-foreground outline-none field-sizing-fixed placeholder:text-muted-foreground focus:outline-none disabled:text-muted-foreground disabled:opacity-100",
+            // InputGroupTextarea grows with its row. Here the measured height is the field's own.
+            "flex-none",
+            atMax ? "overflow-y-auto" : "overflow-hidden",
+          )}
+          data-composer="true"
+          disabled={disabled}
+          id="chat-question"
+          maxLength={QUESTION_MAX_LENGTH}
+          onChange={(event) => change(event.target.value)}
+          onFocus={() => {
+            touchedRef.current = true;
+            void warm();
+          }}
+          onPaste={handlePaste}
+          placeholder={placeholder}
+          readOnly={dictating && view.layered}
+          ref={(node) => {
+            textareaRef.current = node;
+            if (fieldRef) {
+              fieldRef.current = node;
+            }
+          }}
+          rows={1}
+          value={value}
+        />
+        {ui && control && view.layered ? <ui.Layer control={control} /> : null}
+      </div>
+      {ui && control ? <ui.Slot onDismiss={() => control.dismiss()} view={view} /> : null}
       <InputGroupAddon
         align={expanded ? "block-end" : "inline-end"}
         className={cn(
           "cursor-auto gap-0 p-0 has-[>button]:mr-0",
           expanded ? "w-full justify-end pt-1.5" : "shrink-0",
         )}
+        data-composer-end=""
       >
+        {ui && expanded ? <ui.Foot hint={view.foot} /> : null}
         {showCount ? (
           <span className="mr-auto self-center text-xs leading-4 font-normal text-muted-foreground">
             {showCutNote ? (
@@ -233,25 +286,42 @@ export function ChatComposer({
         ) : null}
         {/* Always on the page, so a screen reader hears the note when it's filled in. */}
         <span className="sr-only" role="status">
-          {showCutNote ? CUT_NOTE : ""}
+          {showCutNote ? CUT_NOTE : view.said}
         </span>
-        <PromptInputSubmit
-          aria-label={stopMode ? "Stop" : "Send"}
-          className={cn(
-            "ub-ring grid size-9 place-items-center gap-0 rounded-full p-0 transition-[background-color,color,opacity,scale] duration-(--app-dur-tone) ease-out not-disabled:active:scale-(--app-press-glyph) disabled:opacity-100",
-            stopMode
-              ? "bg-primary text-primary-foreground hover:bg-primary hover:opacity-[0.86] disabled:opacity-60"
-              : canSend
-                ? "bg-primary text-primary-foreground hover:bg-primary hover:opacity-[0.86]"
-                : "cursor-not-allowed bg-fill text-faint hover:bg-fill disabled:pointer-events-auto",
-          )}
-          disabled={buttonDisabled}
-          onStop={onStop}
-          ref={buttonRef}
-          status={stopMode ? "streaming" : "ready"}
-        >
-          {stopMode ? <SquareIcon className="size-3.5 animate-in duration-150 zoom-in-75 fade-in" /> : <ArrowUpIcon className="size-4" />}
-        </PromptInputSubmit>
+        <div className="relative flex shrink-0 gap-1" data-dictation-moves="" ref={buttonsRef}>
+          {ui && control ? <ui.Running control={control} view={view} /> : null}
+          {offered ? (
+            // A computer's: on a phone the keyboard has its own.
+            <button
+              aria-label={view.micLabel}
+              className="ub-press-glyph ub-ring relative grid size-9 place-items-center rounded-full text-foreground-3 transition-[background-color,color] duration-(--app-dur-tone) ease-out hover:bg-fill hover:text-foreground disabled:cursor-not-allowed disabled:bg-transparent disabled:text-faint max-sm:hidden pointer-coarse:hidden"
+              data-armed={view.armed ? "" : undefined}
+              data-composer-mic=""
+              disabled={disabled}
+              onClick={() => void press()}
+              type="button"
+            >
+              {ui ? <ui.MicFace view={view} /> : <MicIcon className="size-4.5" />}
+            </button>
+          ) : null}
+          <PromptInputSubmit
+            aria-label={stopMode ? "Stop" : "Send"}
+            className={cn(
+              "ub-ring grid size-9 place-items-center gap-0 rounded-full p-0 transition-[background-color,color,opacity,scale] duration-(--app-dur-tone) ease-out not-disabled:active:scale-(--app-press-glyph) disabled:opacity-100",
+              stopMode
+                ? "bg-primary text-primary-foreground hover:bg-primary hover:opacity-[0.86] disabled:opacity-60"
+                : canSend
+                  ? "bg-primary text-primary-foreground hover:bg-primary hover:opacity-[0.86]"
+                  : "cursor-not-allowed bg-fill text-faint hover:bg-fill disabled:pointer-events-auto",
+            )}
+            disabled={buttonDisabled}
+            onStop={onStop}
+            ref={buttonRef}
+            status={stopMode ? "streaming" : "ready"}
+          >
+            {stopMode ? <SquareIcon className="size-3.5 animate-in duration-150 zoom-in-75 fade-in" /> : <ArrowUpIcon className="size-4" />}
+          </PromptInputSubmit>
+        </div>
       </InputGroupAddon>
     </PromptInput>
   );

@@ -1,7 +1,7 @@
 import { loadConversationViewAction } from "@/app/chat-actions";
 import { SavedChatSession } from "@/components/chat/saved-chat-session";
 
-import { chatPageProps } from "../chat-page-props";
+import { chatPageProps, dictationOffered } from "../chat-page-props";
 
 export const dynamic = "force-dynamic";
 /**
@@ -16,11 +16,12 @@ export default async function ConversationPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const result = await loadConversationViewAction(id);
+  const [result, dictation] = await Promise.all([loadConversationViewAction(id), dictationOffered()]);
   return (
     <SavedChatSession
       {...chatPageProps}
       conversationId={id}
+      dictation={dictation}
       initialConversation={result.ok ? result.data : null}
       key={id}
       loadError={result.ok ? null : result.error.message}

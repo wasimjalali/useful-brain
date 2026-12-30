@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatWorkspace } from "./chat-workspace";
 // Turns load this on first use. Compiled here, so a busy machine doesn't spend a test's waits on it.
 import "./conversation-turn";
+import { makeScriptedEngine } from "./dictation/scripted-engine";
 import { NEW_CHAT, readDraft, writeDraft } from "./drafts";
 import { EMPTY_LIVE_TURN, type LiveTurn } from "./live-turn";
 
@@ -96,6 +97,45 @@ function LiveWorkspace({ hasTurns = false, onSubmit }: { hasTurns?: boolean; onS
 }
 
 const question = () => screen.getByRole("textbox", { name: "Question" });
+
+it("a dictation outlives a new chat's first question that ends without a turn, and its text lands", async () => {
+  const stop = vi.fn();
+  vi.stubGlobal("AudioWorkletNode", class {});
+  vi.stubGlobal("Worker", class {});
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+  Element.prototype.animate = function () {
+    const animation = { cancel() {}, onfinish: null as (() => void) | null };
+    queueMicrotask(() => animation.onfinish?.());
+    return animation as unknown as Animation;
+  };
+  for (const [name, value] of Object.entries({
+    mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ stop, onended: null }] }) },
+    storage: { getDirectory: async () => Promise.reject(new DOMException("x", "NotFoundError")) },
+    locks: {},
+  }))
+    Object.defineProperty(navigator, name, { configurable: true, value });
+  const engine = makeScriptedEngine({ text: "The travel policy?", finishMs: 0 });
+  const dictation = { notify: vi.fn(), engine: async () => engine };
+  const workspace = (pendingQuestion: string | null) => (
+    <ChatWorkspace dictation={dictation} hasTurns={false} live={null} onSubmit={vi.fn()} pendingQuestion={pendingQuestion} placeholder="Ask" ready startedAt={null} suggestions={SUGGESTIONS} title="">
+      {null}
+    </ChatWorkspace>
+  );
+  const { rerender } = render(workspace("First"));
+  fireEvent.click(screen.getByRole("button", { name: "Dictate" }));
+  const finish = await screen.findByRole("button", { name: "Finish" });
+  rerender(workspace(null));
+  expect(stop).not.toHaveBeenCalled();
+  expect(finish).toBeInTheDocument();
+  fireEvent.click(finish);
+  await waitFor(() => expect(screen.getByLabelText("Question")).toHaveValue("The travel policy?"));
+  // Then the blank chat is back, with the text in its field.
+  expect(await screen.findByText(/How long are system logs kept\?/)).toBeInTheDocument();
+  expect(screen.getByLabelText<HTMLTextAreaElement>("Question")).toHaveValue("The travel policy?");
+  expect(screen.getByLabelText("Question")).toHaveFocus();
+  expect(screen.getByLabelText<HTMLTextAreaElement>("Question").selectionStart).toBe("The travel policy?".length);
+  vi.unstubAllGlobals();
+});
 
 describe("ChatWorkspace composer focus and sending", () => {
   it("starts a new chat with focus in the field, but a saved one leaves focus alone", () => {

@@ -22,6 +22,7 @@ import type { ConversationTitle } from "@/lib/contracts/chat";
 import type { ActionResult } from "@/lib/rag/app-errors";
 import type { EmbeddingStorageStatus } from "@/lib/rag/storage-records";
 import type { KnowledgeInventory } from "@/lib/store/knowledge-inventory";
+import { forgetTitles } from "@/lib/dictation/title-list";
 import { fullLoad } from "@/lib/full-load";
 import type { WorkspaceBranding } from "@/lib/workspace-branding";
 
@@ -339,7 +340,10 @@ export function AppShell({
     if (last.asker !== null && asker !== null && last.asker !== asker) {
       fullLoad(`${window.location.pathname}${window.location.search}`);
     }
-    if (last.access !== access || last.viewAs !== viewAs) forgetChats();
+    if (last.access !== access || last.viewAs !== viewAs) {
+      forgetChats();
+      forgetTitles();
+    }
     if (last.viewAs !== viewAs) router.refresh();
   }, [access, asker, router, viewAs]);
 

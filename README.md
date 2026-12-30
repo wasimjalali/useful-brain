@@ -22,6 +22,7 @@ Open source under MIT, built to deploy to your own Cloudflare account.
 - **Evidence panel.** Every passage the answer cites, with the sentences it used highlighted, and the ones it read but didn't cite.
 - **Honest refusals.** When the evidence isn't there, the answer says so and offers a document request.
 - **Approvals.** An action binds the exact arguments you approve. An approved action creates a persisted `SUP` ticket.
+- **Dictation.** Speak a question instead of typing it. The speech model runs in your browser, so the recording never leaves your computer.
 - **Library and Cmd+K search.** Browse the documents you can read, ask about just one, or jump to one from anywhere.
 - **Claude and ChatGPT.** Connect either one to search and read the documents you can read, and nothing else. It's off until an admin turns it on.
 - **Settings.** Light, dark or system theme, and the apps you connected.
