@@ -20,6 +20,8 @@ type ChatComposerProps = {
   /** Puts a mic beside Send. Leave it out and there's none. */
   dictation?: DictationOption;
   disabled?: boolean;
+  /** The mic is off: this composer is about to be replaced, which would lose what is said. */
+  micOff?: boolean;
   /** The field, for a caller that moves focus into it (after a send or a picked suggestion). */
   fieldRef?: RefObject<HTMLTextAreaElement | null>;
   onChange: (value: string) => void;
@@ -45,6 +47,7 @@ const CUT_NOTE = `Your paste was cut to fit ${count(QUESTION_MAX_LENGTH)} charac
 export function ChatComposer({
   dictation: dictationOption,
   disabled = false,
+  micOff = false,
   fieldRef,
   onChange,
   onDictating,
@@ -297,7 +300,7 @@ export function ChatComposer({
               className="ub-press-glyph ub-ring relative grid size-9 place-items-center rounded-full text-foreground-3 transition-[background-color,color] duration-(--app-dur-tone) ease-out hover:bg-fill hover:text-foreground disabled:cursor-not-allowed disabled:bg-transparent disabled:text-faint max-sm:hidden pointer-coarse:hidden"
               data-armed={view.armed ? "" : undefined}
               data-composer-mic=""
-              disabled={disabled}
+              disabled={disabled || micOff}
               onClick={() => void press()}
               type="button"
             >

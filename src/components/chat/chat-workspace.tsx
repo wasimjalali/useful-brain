@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
+import { Children, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 
 import { LayersIcon } from "@/components/icons";
 import {
@@ -43,6 +43,8 @@ type ChatWorkspaceProps = {
   draftKey?: string | null;
   /** Puts a mic in the composer. */
   dictation?: DictationOption;
+  /** The mic is off: this composer is about to be replaced. */
+  micOff?: boolean;
   title: string;
   /** The rendered turns, in order. */
   children: ReactNode;
@@ -60,6 +62,8 @@ type ChatWorkspaceProps = {
   onSubmit: (value: string, repeatOf?: string) => void;
   onStop?: () => void;
   pendingQuestion: string | null;
+  /** How many of the turns stand above the pending question. Left out, all of them do. */
+  pendingAt?: number;
   /** The running turn's live steps, or null before the server takes the send. */
   live: LiveTurn | null;
   /** When the running turn's clock started. */
@@ -73,6 +77,7 @@ export function ChatWorkspace({
   field,
   draftKey = null,
   dictation,
+  micOff,
   title,
   children,
   hasTurns,
@@ -85,6 +90,7 @@ export function ChatWorkspace({
   onSubmit,
   onStop,
   pendingQuestion,
+  pendingAt,
   live,
   startedAt,
   stopError = null,
@@ -164,6 +170,7 @@ export function ChatWorkspace({
       dictation={dictation}
       disabled={!ready}
       fieldRef={fieldRef}
+      micOff={micOff}
       onChange={setQuestion}
       onDictating={setDictating}
       onSend={send}
@@ -175,6 +182,25 @@ export function ChatWorkspace({
       value={question}
     />
   );
+
+  // One keyed list, so a turn asked after the running one stays mounted when that one ends above it.
+  const thread = Children.toArray(children);
+  if (pendingQuestion) {
+    thread.splice(
+      pendingAt ?? thread.length,
+      0,
+      <MessageScrollerItem className="flex flex-col gap-4" key="pending">
+        <UserBubble>{pendingQuestion}</UserBubble>
+        {live && live.paragraphs.length > 0 ? <LiveAnswer paragraphs={live.paragraphs} /> : null}
+        <StatusLine live={live} startedAt={startedAt} />
+        {stopError ? (
+          <p className="m-0 text-xs leading-4 text-destructive" role="alert">
+            {stopError}
+          </p>
+        ) : null}
+      </MessageScrollerItem>,
+    );
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -207,19 +233,7 @@ export function ChatWorkspace({
           <MessageScroller className="app-thread flex-1">
             <MessageScrollerViewport>
               <MessageScrollerContent className="mx-auto w-full max-w-[768px] gap-8 px-6 pt-4 pb-14">
-                {children}
-                {pendingQuestion ? (
-                  <MessageScrollerItem className="flex flex-col gap-4">
-                    <UserBubble>{pendingQuestion}</UserBubble>
-                    {live && live.paragraphs.length > 0 ? <LiveAnswer paragraphs={live.paragraphs} /> : null}
-                    <StatusLine live={live} startedAt={startedAt} />
-                    {stopError ? (
-                      <p className="m-0 text-xs leading-4 text-destructive" role="alert">
-                        {stopError}
-                      </p>
-                    ) : null}
-                  </MessageScrollerItem>
-                ) : null}
+                {thread}
               </MessageScrollerContent>
             </MessageScrollerViewport>
             <MessageScrollerButton />

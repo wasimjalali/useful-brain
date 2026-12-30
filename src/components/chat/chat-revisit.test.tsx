@@ -88,6 +88,7 @@ function renderApp({
   cancelAction,
   blankPage,
   arrives,
+  dictation,
 }: {
   start?: string;
   askAction?: AskAction;
@@ -95,6 +96,7 @@ function renderApp({
   blankPage?: Promise<ReactNode>;
   /** Holds back every page switched to until it resolves. */
   arrives?: () => Promise<void>;
+  dictation?: boolean;
 } = {}) {
   // The page's own copy is what the server sent at the first visit: it never gets newer, as in Next's cache.
   const pages = vi.fn((href: string): ReactNode | Promise<ReactNode> => {
@@ -110,6 +112,7 @@ function renderApp({
         askAction={askAction ?? (async () => actionFailure(new AppError("INTERNAL_ERROR", "x", true)))}
         cancelAction={cancelAction}
         conversationId={id}
+        dictation={dictation}
         suggestions={[STARTER]}
         initialConversation={id ? { id, turns: brain[id].turns as ChatTurnState[], running: brain[id].running } : null}
       />
@@ -281,6 +284,55 @@ describe("revisiting a chat", () => {
       watchUntilDone("c1", "r3");
       await openWhile(() => {});
       expect([...answeringChats()]).toEqual(["c1"]);
+    });
+  });
+
+  describe("a question refused because another tab's was being answered", () => {
+    const first = turn("m1", "first question");
+    const running = { requestId: "r1", question: "asked in the first tab", startedAt: Date.now(), before: "m3" };
+    const refused = { ...turn("m3", "asked in the second tab"), errorCode: "RATE_LIMITED" as const };
+    const answered = { ...turn("m2", "asked in the first tab"), requestId: "r1" };
+    const shown = () =>
+      [...screen.getByRole("log").textContent!.matchAll(/first question|asked in the \w+ tab/g)].map(([text]) => text)
+        .filter((text, at, all) => all.indexOf(text) === at);
+    const ORDER = ["first question", "asked in the first tab", "asked in the second tab"];
+
+    it("stands below it in the second tab, while it runs and once it ended", async () => {
+      const feeds = stubFeeds();
+      const turnIds = { conversationId: "c1", assistantMessageId: "m3" };
+      renderApp({
+        askAction: async () => ({ ok: false, error: { code: "RATE_LIMITED", message: "x", retryable: true, turn: turnIds } }),
+      });
+      brain.c1 = view("c1", [first, refused], running);
+      fireEvent.change(screen.getByLabelText("Question"), { target: { value: "asked in the second tab" } });
+      await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Send" })));
+      expect(shown()).toEqual(ORDER);
+      const card = screen.getByText("asked in the second tab");
+      brain.c1 = view("c1", [first, answered, refused]);
+      await act(async () => {});
+      await feeds.at(-1)!.send({ seq: 1, at: 1, kind: "failed" });
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Stop" })).toBeNull());
+      expect(shown()).toEqual(ORDER);
+      // The same card, not a new one in its place.
+      expect(card).toBeInTheDocument();
+    });
+
+    it("stands below it after a reload", async () => {
+      stubFeeds();
+      brain.c1 = view("c1", [first, refused], running);
+      renderApp();
+      await act(async () => {});
+      expect(shown()).toEqual(ORDER);
+    });
+
+    it("stands below it in the first tab too, once that has read the chat again", async () => {
+      stubFeeds();
+      brain.c1 = view("c1", [first], { ...running, before: undefined });
+      renderApp();
+      await open("Library");
+      brain.c1 = view("c1", [first, refused], running);
+      await open(/^Chat one/);
+      await waitFor(() => expect(shown()).toEqual(ORDER));
     });
   });
 
@@ -1057,6 +1109,26 @@ describe("revisiting a chat", () => {
     await open(/New chat/);
     expect(screen.queryByText("first question")).toBeNull();
     expect(screen.getByRole("heading", { name: "Ask about Brightwell" })).toBeInTheDocument();
+  });
+
+  it("the mic is off from New chat until its page is here, so no dictation is lost with the composer", async () => {
+    vi.stubGlobal("AudioWorkletNode", class {});
+    vi.stubGlobal("Worker", class {});
+    for (const [name, value] of Object.entries({
+      mediaDevices: { getUserMedia: never },
+      storage: { getDirectory: async () => Promise.reject(new DOMException("x", "NotFoundError")) },
+      locks: {},
+    }))
+      Object.defineProperty(navigator, name, { configurable: true, value });
+    let arrive = () => {};
+    const arrives = new Promise<void>((resolve) => (arrive = resolve));
+    renderApp({ dictation: true, arrives: () => arrives });
+    const mic = () => screen.getByRole("button", { name: "Dictate" });
+    expect(mic()).toBeEnabled();
+    await open(/New chat/);
+    expect(mic()).toBeDisabled();
+    await act(async () => arrive());
+    expect(mic()).toBeEnabled();
   });
 
   it("View as is never remembered", async () => {

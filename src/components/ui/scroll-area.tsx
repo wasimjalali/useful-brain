@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils"
 import { ScrollArea as ScrollAreaPrimitive } from "radix-ui"
 
 // From shadcn/ui radix-nova (ui.shadcn.com/r/styles/radix-nova/scroll-area.json), fetched 2026-11-25. Restyled for ui-base.
-// The root clips its overflow, so the viewport draws the global focus outline inside its edge.
+// The root clips its overflow, so the viewport draws its focus ring inside its edge (globals.css).
 function ScrollArea({
   className,
   children,
@@ -19,7 +19,7 @@ function ScrollArea({
     >
       <ScrollAreaPrimitive.Viewport
         data-slot="scroll-area-viewport"
-        className="size-full rounded-[inherit] focus-visible:-outline-offset-2"
+        className="size-full rounded-[inherit] ub-ring-inset"
       >
         {children}
       </ScrollAreaPrimitive.Viewport>

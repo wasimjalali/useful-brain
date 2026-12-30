@@ -117,6 +117,32 @@ describe("DocumentPanel", () => {
     loadDocumentAction.mockResolvedValue({ ok: false, error: { code: "NOT_FOUND", message: "x", retryable: false } });
     const { reader } = renderPanel(admin);
     expect(await within(reader()).findByText("This document isn't available")).toBeInTheDocument();
+    expect(within(reader()).getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["Close document"]);
+    expect(within(reader()).getByRole("article")).toHaveAttribute("tabindex", "-1");
+  });
+
+  it("can still be collapsed when it was expanded before it turned out unavailable", async () => {
+    let refuse: (value: unknown) => void = () => {};
+    loadDocumentAction.mockReturnValue(new Promise((r) => (refuse = r)));
+    const { reader } = renderPanel();
+    fireEvent.click(within(reader()).getByRole("button", { name: "Expand" }));
+    refuse({ ok: false, error: { code: "NOT_FOUND", message: "x", retryable: false } });
+    await within(reader()).findByText("This document isn't available");
+    fireEvent.click(within(reader()).getByRole("button", { name: "Collapse" }));
+    expect(within(reader()).getAllByRole("button")).toHaveLength(1);
+  });
+
+  it("in a sheet the text has focus without a ring until focus comes back to it", async () => {
+    setViewport(1100);
+    loadDocumentAction.mockResolvedValue(actionSuccess(handbook));
+    renderPanel();
+    const text = within(await screen.findByRole("dialog")).getByRole("article");
+    expect(text).toHaveFocus();
+    // The ring's class, and what holds it back (reader.css).
+    expect(text).toHaveClass("ub-ring-inset");
+    expect(text).toHaveAttribute("data-opened");
+    fireEvent.blur(text);
+    expect(text).not.toHaveAttribute("data-opened");
   });
 
   it("says so when the load fails", async () => {

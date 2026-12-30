@@ -1,7 +1,7 @@
 // Dictation clean-up: what people say aloud to a knowledge assistant, written as its documents write it. A pure
 // function, kept conservative: each rule needs a word that says what the numbers are, and every other word comes back
 // exactly as it was.
-//   "section seven point three b"         ->  "section 7.3(b)"
+//   "section seven point three b"         ->  "section 7.3(b)"      (also "section 7.3b", as the speech model writes it)
 //   "E R R seven seven zero two"          ->  "ERR-7702"         "sev one"        ->  "SEV-1"
 //   "EX dash 2026 dash 0147"              ->  "EX-2026-0147"     "a P zero"       ->  "a P0"
 //   "ticket four eight two one three"     ->  "ticket 48213"     (an "oh" between two digits is a zero)
@@ -288,6 +288,15 @@ function code(words: readonly Word[], i: number): Replaced | null {
   return parts.length > 1 ? { count: next - i, text: parts.join("-") } : null;
 }
 
+/** "ERR7702", as the speech model can write it. Runs last: by then an amount after it ("$12") isn't a number going on. */
+function gluedCode(words: readonly Word[], i: number): Replaced | null {
+  const [, letters, digits] = /^([A-Za-z]{3})(\d+)$/.exec(words[i].core) ?? [];
+  const known = letters && own(CODES, letters.toUpperCase());
+  if (!known || !(known.anyCase || letters === letters.toUpperCase())) return null;
+  if (digits.length < known.least || digits.length > known.most || goesOn(words, i + 1)) return null;
+  return { count: 1, text: `${letters.toUpperCase()}-${digits}` };
+}
+
 const PRIORITIES: Readonly<Record<string, string>> = {
   zero: "0",
   oh: "0",
@@ -311,13 +320,27 @@ function priority(words: readonly Word[], i: number): Replaced | null {
 
 const SECTION = /^(?:section|clause|article|paragraph|appendix|annex|schedule)$/;
 
-/** "section seven point three b", "clause 6.4 c", "section 7 (b)". */
+/** The speech model's own "7.3b", "7.3-b", "7.3.b" and "three-b": a number and its letter in one word. */
+const GLUED = /^(\d+(?:\.\d+)*)[-.]?([A-Za-z])$|^([A-Za-z-]+)-([A-Za-z])$/;
+/** Could be a size or a time: "a section 1.5x longer", "paragraph 2.5g of sugar", "schedule 9.30a". */
+const isUnit = (letter: string, name: string) => /[ghklmsx]/i.test(letter) || (name === "schedule" && /[ap]/i.test(letter));
+
+/** "section seven point three b", "clause 6.4 c", "section 7 (b)", "section 7.3b". */
 function section(words: readonly Word[], i: number): Replaced | null {
   if (!SECTION.test(low(words[i])) || !follows(words, i + 1)) return null;
   const parts: string[] = [];
   let next = i + 1;
   let spoken = false;
   for (;;) {
+    const [, figures, after, said, afterSaid] = GLUED.exec(words[next].core) ?? [];
+    const last = figures ?? (said && belowHundred([{ ...words[next], core: said }], 0)?.value);
+    if (last !== undefined) {
+      const letter = after ?? afterSaid;
+      const number = [...parts, last].join(".");
+      // "Section 7b" can be a section's own number (7A comes after 7), so only a dotted one is taken apart.
+      if (!number.includes(".") || isUnit(letter, low(words[i]))) return null;
+      return { count: next + 1 - i, text: `${words[i].core} ${number}(${letter.toLowerCase()})` };
+    }
     if (/^\d+(?:\.\d+)*$/.test(words[next].core)) {
       parts.push(words[next].core);
       next += 1;
@@ -425,6 +448,6 @@ function percent(words: readonly Word[], i: number): Replaced | null {
 
 export function cleanDictation(text: string): string {
   const end = /\s*$/.exec(text)![0];
-  const words = [code, priority, section, id, money, percent].reduce<Word[]>(pass, split(text));
+  const words = [code, priority, section, id, money, percent, gluedCode].reduce<Word[]>(pass, split(text));
   return words.map(({ gap, lead, core, trail }) => gap + lead + core + trail).join("") + end;
 }

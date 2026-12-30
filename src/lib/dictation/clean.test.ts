@@ -29,12 +29,38 @@ describe("section numbers", () => {
     ["What's in section 7.3 a?", "What's in section 7.3(a)?"],
     ["open article four.", "open article 4."],
     ["see schedule two", "see schedule 2"],
+    // One word, as the speech model writes it.
+    ["What does Section 7.3b say?", "What does Section 7.3(b) say?"],
+    ["Is it section 7.3B, or 7.4?", "Is it section 7.3(b), or 7.4?"],
+    ["(clause 6.4c)", "(clause 6.4(c))"],
+    ["section 7.3-b", "section 7.3(b)"],
+    ["section 7.3.b", "section 7.3(b)"],
+    ["section 12.4.1c", "section 12.4.1(c)"],
+    ["section seven point three-b", "section 7.3(b)"],
+    ["appendix two point twenty-two-B?", "appendix 2.22(b)?"],
+    ["Schedule 2.1b", "Schedule 2.1(b)"],
+    ["section seven point 3b", "section 7.3(b)"],
   ])("%s -> %s", (from, to) => expect(cleanDictation(from)).toBe(to));
 
   it.each([
     "section 7.3",
     "section 7.3(b)",
-    "section 7.3b",
+    "section 7b",
+    "Section 7A",
+    "version 7.3b",
+    "a section 1.5x longer",
+    "a section 2.2k words long",
+    "Schedule 1.5h with Sam",
+    "the section 3.5s delay",
+    "paragraph 2.5g of sugar",
+    "section 2.5h",
+    "article 1.5l",
+    "clause 2.5m",
+    "schedule 9.30a",
+    "schedule 10.15p",
+    "section seven point three-s",
+    "section three-b",
+    "section 7.3bc",
     "Does article 6 G D P R apply?",
     "Is that section 4 U S law?",
     "section 7.3 B C",
@@ -64,6 +90,9 @@ describe("codes", () => {
     ["ERR dash 7702.", "ERR-7702."],
     ["err dash seven seven oh two", "ERR-7702"],
     ["ERR 77 02", "ERR-7702"],
+    ["What does ERR7702 mean?", "What does ERR-7702 mean?"],
+    ["ERR7702 twelve dollars", "ERR-7702 $12"],
+    ["a Sev1 on INC20931.", "a SEV-1 on INC-20931."],
     ["the postmortem for INC 20931", "the postmortem for INC-20931"],
     ["I N C two oh nine three one", "INC-20931"],
     ["Is this a sev one?", "Is this a SEV-1?"],
@@ -78,7 +107,12 @@ describe("codes", () => {
 
   it.each([
     "ERR-7702",
-    "ERR7702",
+    "ERR12",
+    "Inc20931",
+    "esc3",
+    "ABC7702",
+    "ERR7702b",
+    "ERR770 2",
     "To err is human",
     "to err one time",
     "the err two hundred",
@@ -285,6 +319,16 @@ describe("ordinary sentences", () => {
         random() < 0.3 ? pick(random, numbers) : pick(random, words),
       ).join(" ");
       expect(cleanDictation(text)).toBe(text);
+    }
+  });
+
+  it("cleaning twice is cleaning once, with numbers and letters in one word", () => {
+    const random = seeded(13);
+    const parts = ["section", "clause", "schedule", "7.3b", "7b", "1.5x", "three-b", "ERR7702", "SEV1", "ERR", "point", "seven", "3", "b", "twelve"];
+    for (let run = 0; run < 3000; run += 1) {
+      const text = times(1 + Math.floor(random() * 7), () => pick(random, parts)).join(" ");
+      const once = cleanDictation(text);
+      expect(cleanDictation(once), text).toBe(once);
     }
   });
 
