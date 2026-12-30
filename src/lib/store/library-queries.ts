@@ -641,10 +641,18 @@ export async function searchDocuments(
   return { documents, unmatched: unmatchedWords([...candidates.values()], suspects) };
 }
 
+/** `column` holds `json_each` value `w` as plain text: how a heading is checked for a word without another match. */
+const holdsWord = (column: string) => `SELECT COUNT(*) FROM json_each(?) w WHERE instr(lower(${column}), w.value) > 0`;
+
 /**
  * For the Library's own list: every readable document whose title, headings or body hold all the words, each matched
  * as a word prefix by the same indexes Cmd+K reads. Unlike `searchDocuments` there is no result cap, so the
- * department filter and counts see every match. The ACL predicate is in every statement.
+ * department filter and counts see every match.
+ *
+ * One statement, because the index also holds every stored generation: each word is matched once per index and joined
+ * to the active generation's rows by id (CROSS JOIN keeps that order), the ACL predicate runs once per document, and
+ * one passage comes back for each listed document, the one with the most words, then the most in its heading.
+ * Nothing of an unreadable document leaves the database.
  */
 export async function findDocumentsByContent(
   db: SqlExecutor,
@@ -652,70 +660,60 @@ export async function findDocumentsByContent(
   principal: Principal,
   terms: string[],
 ): Promise<LibraryMatch[]> {
-  const any = ftsAnyPrefixQuery(terms);
-  if (!any) {
+  if (terms.length === 0) {
     return [];
   }
   const readable = readableDocumentPredicate(generationId, principal);
-  const holders = await Promise.all(
-    terms.map(async (term) => {
-      const match = ftsAnyPrefixQuery([term]);
-      const { results } = await db
-        .prepare(
-          `SELECT c.document_id FROM document_catalog_fts f
-           JOIN document_catalog c ON c.id = f.rowid
-           WHERE document_catalog_fts MATCH ? AND ${readable.sql}
-           UNION
-           SELECT c.document_id FROM chunks_fts f
-           JOIN chunks kc ON kc.id = f.rowid
-           JOIN document_catalog c ON c.document_id = kc.document_id
-           WHERE chunks_fts MATCH ? AND kc.generation_id = ? AND ${readable.sql}`,
-        )
-        .bind(match, ...readable.params, match, generationId, ...readable.params)
-        .all<{ document_id: string }>();
-      return new Set(results.map((row) => row.document_id));
-    }),
-  );
-  const ids = [...holders[0]].filter((id) => holders.every((set) => set.has(id)));
-  if (ids.length === 0) {
-    return [];
-  }
-  const held = new Set(ids);
-  const [passages, catalog] = await Promise.all([
-    db
-      .prepare(
-        `SELECT c.document_id, kc.heading, kc.content FROM chunks_fts f
-         JOIN chunks kc ON kc.id = f.rowid
-         JOIN document_catalog c ON c.document_id = kc.document_id
-         WHERE chunks_fts MATCH ? AND kc.generation_id = ? AND ${readable.sql}
-         ORDER BY kc.id`,
-      )
-      .bind(any, generationId, ...readable.params)
-      .all<{ document_id: string; heading: string; content: string }>(),
-    db
-      .prepare(`SELECT c.document_id, c.title, c.department, c.headings_json FROM document_catalog c WHERE ${readable.sql}`)
-      .bind(...readable.params)
-      .all<CatalogMatchRow>(),
-  ]);
-  const candidates = new Map<string, SearchCandidate>(
-    catalog.results
-      .filter((row) => held.has(row.document_id))
-      .map((row) => [
-        row.document_id,
-        {
-          documentId: row.document_id,
-          title: row.title,
-          department: row.department,
-          headings: parseList(row.headings_json),
-          passages: [],
-        },
-      ]),
-  );
-  for (const row of passages.results) {
-    candidates.get(row.document_id)?.passages.push({ heading: row.heading, content: row.content });
-  }
-  // Cmd+K's choice of passage, so both quote the same one.
-  return rankDocuments([...candidates.values()], terms).map(({ candidate, passage }) => {
+  const matches = JSON.stringify(terms.map((term) => ftsAnyPrefixQuery([term])));
+  const words = JSON.stringify(terms);
+  const { results } = await db
+    .prepare(
+      `WITH readable AS MATERIALIZED (
+         SELECT c.id, c.document_id, c.title, c.department, c.headings_json FROM document_catalog c WHERE ${readable.sql}
+       ),
+       hits AS MATERIALIZED (
+         SELECT t.key AS term, kc.document_id, kc.id AS chunk
+         FROM json_each(?) t
+         CROSS JOIN chunks_fts f
+         CROSS JOIN chunks kc ON kc.id = f.rowid
+         WHERE chunks_fts MATCH t.value AND kc.generation_id = ?
+         UNION ALL
+         SELECT t.key, r.document_id, NULL
+         FROM json_each(?) t
+         CROSS JOIN document_catalog_fts d
+         CROSS JOIN readable r ON r.id = d.rowid
+         WHERE document_catalog_fts MATCH t.value
+       ),
+       held AS MATERIALIZED (
+         SELECT r.document_id, r.title, r.department, r.headings_json FROM readable r
+         JOIN hits h ON h.document_id = r.document_id
+         GROUP BY r.document_id HAVING COUNT(DISTINCT h.term) = ?
+       ),
+       best AS (
+         SELECT kc.document_id, kc.heading, kc.content,
+                ROW_NUMBER() OVER (
+                  PARTITION BY kc.document_id
+                  ORDER BY COUNT(*) DESC, (${holdsWord("kc.heading")}) DESC, kc.id
+                ) AS place
+         FROM hits h
+         JOIN chunks kc ON kc.id = h.chunk
+         WHERE kc.document_id IN (SELECT document_id FROM held)
+         GROUP BY kc.id
+       )
+       SELECT held.document_id, held.title, held.department, held.headings_json, best.heading, best.content
+       FROM held LEFT JOIN best ON best.document_id = held.document_id AND best.place = 1`,
+    )
+    .bind(...readable.params, matches, generationId, matches, terms.length, words)
+    .all<CatalogMatchRow & { heading: string | null; content: string | null }>();
+  const candidates = results.map((row) => ({
+    documentId: row.document_id,
+    title: row.title,
+    department: row.department,
+    headings: parseList(row.headings_json),
+    passages: row.content === null ? [] : [{ heading: row.heading ?? "", content: row.content }],
+  }));
+  // Cmd+K's ordering, over the passage each document is listed with.
+  return rankDocuments(candidates, terms).map(({ candidate, passage }) => {
     // Words only in the title or headings: no passage to quote, so the heading that holds one says where.
     const heading =
       passage?.heading ?? candidate.headings.find((each) => matchedTerms(each, terms, "prefix").size > 0) ?? "";

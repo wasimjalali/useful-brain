@@ -624,6 +624,7 @@ describe("LibraryClient search inside documents", () => {
     expect(rowTitles()).toEqual(["Employee Handbook", "Leave Policy", "On-Call Rotation"]);
     expect(header()).toHaveAttribute("aria-sort", "ascending");
     type("leave");
+    await settle();
     expect(header()).toHaveAttribute("aria-sort", "none");
   });
 
@@ -689,5 +690,54 @@ describe("LibraryClient search inside documents", () => {
       expect.stringContaining("Leave is booked in PeopleDesk."),
     );
     Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  });
+
+  it("sends one search for a word typed letter by letter, and none for one letter", async () => {
+    fetched.mockImplementation(async () => answer([]));
+    renderLibrary(<LibraryClient documents={documents} requests={[]} />);
+    type("c");
+    await settle();
+    expect(fetched).not.toHaveBeenCalled();
+    for (const value of ["ca", "car", "carr", "carry"]) {
+      type(value);
+      await act(() => vi.advanceTimersByTimeAsync(50));
+    }
+    await settle();
+    expect(fetched.mock.calls.map(([url]) => url)).toEqual(["/api/search?q=carry&for=library"]);
+  });
+
+  it("forgets the old matches once the search is cleared", async () => {
+    fetched.mockImplementationOnce(async () => answer([hit("d2")]));
+    fetched.mockImplementation(() => new Promise<Response>(() => {}));
+    renderLibrary(<LibraryClient documents={documents} requests={[]} />);
+    type("carry over");
+    await settle();
+    type("");
+    type("zeppelin");
+    expect(screen.queryByRole("table", { name: "Documents" })).toBeNull();
+    expect(screen.getByText("Searching inside documents…")).toBeInTheDocument();
+    type("");
+    type("carry over");
+    expect(screen.getByText("Searching inside documents…")).toBeInTheDocument();
+  });
+
+  it("still gets an answer when an emoji straddles the 200th character", async () => {
+    fetched.mockImplementation(async () => answer([]));
+    renderLibrary(<LibraryClient documents={documents} requests={[]} />);
+    type(`${"a".repeat(199)}\u{1F600}`);
+    await settle();
+    expect(screen.queryByText("Searching inside documents…")).toBeNull();
+    expect(fetched.mock.calls[0][0]).toBe(`/api/search?q=${"a".repeat(199)}&for=library`);
+  });
+
+  it("keeps focus in the search field through Retry", async () => {
+    fetched.mockImplementation(async () => new Response("", { status: 500 }));
+    renderLibrary(<LibraryClient documents={documents} requests={[]} />);
+    type("handbook");
+    await settle();
+    const retry = screen.getByRole("button", { name: "Retry" });
+    retry.focus();
+    fireEvent.click(retry);
+    expect(screen.getByLabelText("Search documents")).toHaveFocus();
   });
 });

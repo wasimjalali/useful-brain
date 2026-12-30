@@ -14,7 +14,8 @@ const NONE: ReadonlyMap<string, LibraryMatch> = new Map();
  * stays, so the list doesn't jump; an older request is aborted, so its answer never lands.
  */
 export function useContentMatches(query: string) {
-  const q = query.trim().slice(0, SEARCH_QUERY_MAX).trim();
+  // A cut can halve an emoji, and half of one can't go in a URL.
+  const q = query.trim().slice(0, SEARCH_QUERY_MAX).replace(/[\uD800-\uDBFF]$/, "").trim();
   const remote = q.length >= MIN_QUERY;
   const [matches, setMatches] = useState(NONE);
   // The last query the server answered or failed on.
@@ -22,6 +23,11 @@ export function useContentMatches(query: string) {
   // Bumped by Retry to run the same search again.
   const [attempt, setAttempt] = useState(0);
   const answered = settled?.query === q;
+  // A cleared search takes its answer with it, so the next one starts from nothing.
+  if (!remote && settled) {
+    setSettled(null);
+    setMatches(NONE);
+  }
 
   useEffect(() => {
     if (!remote) return;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type RefObject } from "react";
+import { useId, useRef, type RefObject } from "react";
 
 import { SESSION_ENDED, SIGN_IN } from "@/components/auth/sign-in-again";
 
@@ -126,17 +126,20 @@ export function LibraryBody({
   onRetrySearch?: () => void;
 }) {
   const whyId = useId();
+  const searchRef = useRef<HTMLDivElement>(null);
   const empty = rows.length === 0;
   const hasQuery = query.trim() !== "";
   return (
     <div className="flex flex-col gap-4 px-12 pb-8 pt-5">
-      <SearchField
-        label="Search documents"
-        onChange={onQueryChange}
-        placeholder="Search documents"
-        value={query}
-        width={340}
-      />
+      <div ref={searchRef}>
+        <SearchField
+          label="Search documents"
+          onChange={onQueryChange}
+          placeholder="Search documents"
+          value={query}
+          width={340}
+        />
+      </div>
       <FilterChips
         label="Filter by department"
         onChange={onDepartmentChange}
@@ -153,7 +156,20 @@ export function LibraryBody({
         searchError === SEARCH_SIGNED_OUT ? (
           <InlineAlert action={SIGN_IN}>{SESSION_ENDED}</InlineAlert>
         ) : (
-          <InlineAlert action={onRetrySearch ? { label: "Retry", onClick: onRetrySearch } : undefined}>
+          <InlineAlert
+            action={
+              onRetrySearch
+                ? {
+                    label: "Retry",
+                    // The alert and its button leave while the search runs again.
+                    onClick: () => {
+                      searchRef.current?.querySelector("input")?.focus();
+                      onRetrySearch();
+                    },
+                  }
+                : undefined
+            }
+          >
             Couldn&apos;t search inside documents. Only titles and headings are matched.
           </InlineAlert>
         )

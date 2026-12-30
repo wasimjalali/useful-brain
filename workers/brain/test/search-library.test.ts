@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { LibraryMatchesResponse, LibraryResponse, SearchResponse } from "../../../src/lib/contracts/library";
 import { brightwellSeedDocuments } from "../../../src/lib/eval/brightwell-seed";
 import { searchTerms } from "../../../src/lib/search/match";
-import { promoteGeneration } from "../../../src/lib/store/corpus-d1";
+import { promoteGeneration, type SqlExecutor } from "../../../src/lib/store/corpus-d1";
 import { seedCorpusDocuments } from "../../../src/lib/store/corpus-seed";
 import { findDocumentsByContent } from "../../../src/lib/store/library-queries";
 import worker from "../src";
@@ -73,6 +73,43 @@ describe("Library search over the Brightwell corpus", () => {
   it("lists the remote work policy first for \"work from home\"", async () => {
     const found = await findDocumentsByContent(env.CORPUS_DB, generationId, reader, searchTerms("work from home"));
     expect(found[0].id).toBe("bw_hr_hybrid_and_remote_work_policy");
+  });
+
+  it("runs each word's match once, never once per stored chunk", async () => {
+    const statements: Array<{ sql: string; params: unknown[] }> = [];
+    const recording: SqlExecutor = {
+      ...env.CORPUS_DB,
+      prepare: (sql: string) => {
+        const statement = env.CORPUS_DB.prepare(sql);
+        return {
+          ...statement,
+          bind: (...params: unknown[]) => {
+            statements.push({ sql, params });
+            return statement.bind(...params);
+          },
+        } as ReturnType<SqlExecutor["prepare"]>;
+      },
+    };
+    await findDocumentsByContent(recording, generationId, reader, searchTerms("work from home"));
+    expect(statements).toHaveLength(1);
+    const { results } = await env.CORPUS_DB.prepare(`EXPLAIN QUERY PLAN ${statements[0].sql}`)
+      .bind(...statements[0].params)
+      .all<{ detail: string }>();
+    const plan = results.map((row) => row.detail).join("\n");
+    // Chunks are reached from a match's row ids. Walking the generation's chunks instead re-runs the match for each.
+    expect(plan).toContain("SEARCH kc USING INTEGER PRIMARY KEY");
+    expect(plan).not.toMatch(/kc USING (COVERING )?INDEX idx_chunks_generation/);
+  });
+
+  it("answers for a person with more roles and departments than two predicates could bind", async () => {
+    const departments = ["hr", ...Array.from({ length: 39 }, (_, i) => `department-${i}`)];
+    const found = await findDocumentsByContent(
+      env.CORPUS_DB,
+      generationId,
+      { ...reader, departments },
+      searchTerms("how many days can I work from home each week and who has to approve it"),
+    );
+    expect(found.map((match) => match.id)).toContain("bw_hr_hybrid_and_remote_work_policy");
   });
 
   it("is not stopped at the eight Cmd+K shows", async () => {
