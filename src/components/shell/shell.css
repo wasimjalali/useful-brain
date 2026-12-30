@@ -508,6 +508,8 @@
 
   .ub-page-header {
     flex-wrap: wrap;
+  }
+  .ub-library .ub-page-header {
     padding: 24px 20px 0;
   }
 }

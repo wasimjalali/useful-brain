@@ -47,6 +47,10 @@ async function look(page: Page, name: string) {
 test("chat: a question is asked and its source read, and the menu holds every page and starts a new chat", async ({ page }) => {
   await page.goto("/chat");
   await expect(page.getByRole("heading", { name: "Ask about Brightwell", exact: true })).toBeVisible();
+  const cutStarters = await page.locator(".ub-starter-in").evaluateAll((words) =>
+    words.filter((el) => el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth).map((el) => el.textContent),
+  );
+  expect(cutStarters).toEqual([]);
   await look(page, "chat-empty");
   await (await findStarter(page, "How much parental leave do I get, and when am I eligible?")).tap();
   await page.getByRole("button", { name: "Send" }).tap();
@@ -57,10 +61,11 @@ test("chat: a question is asked and its source read, and the menu holds every pa
   await look(page, "chat");
 
   await thread.getByRole("button", { name: "Citation 1" }).first().tap();
-  const reader = page.getByRole("dialog", { name: "Document" });
-  await expect(reader.getByRole("heading", { level: 2 })).toBeVisible();
+  // In a chat the reader is in the evidence sheet; the Library's own is named Document.
+  const reader = page.getByRole("dialog", { name: "Evidence" });
+  await expect(reader.getByRole("article", { name: "Parental Leave Policy" })).toBeVisible();
   await look(page, "reader");
-  await reader.getByRole("button", { name: "Close" }).tap();
+  await reader.getByRole("button", { name: "Close document" }).tap();
   await expect(reader).toHaveCount(0);
 
   await openMenu(page);
@@ -129,7 +134,7 @@ test("search: it opens from the menu, takes the whole width, and a tap opens a r
   await search.getByRole("combobox").fill("parental leave");
   await found.tap();
   await expect(page).toHaveURL(/[?&]doc=/);
-  await expect(page.getByRole("dialog", { name: "Document" }).getByRole("heading", { level: 2 })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Evidence" }).getByRole("article", { name: "Parental Leave Policy" })).toBeVisible();
 });
 
 test("Settings: it opens from the menu, and every section reads in one column", async ({ page }) => {

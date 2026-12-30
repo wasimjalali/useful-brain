@@ -518,7 +518,7 @@ test("Library filters by department and by title, and says when nothing matches"
   for (const doc of PRIVATE) {
     await expect(rows.filter({ hasText: doc.title })).toHaveCount(0);
   }
-  await expect(page.getByText(`${READABLE.length} documents you can read`, { exact: true })).toBeVisible();
+  await expect(page.getByRole("main").getByText(`${READABLE.length} documents you can read`, { exact: true })).toBeVisible();
   const all = filters.getByRole("radio", { name: `All ${READABLE.length}`, exact: true });
   await expect(all).toHaveAttribute("aria-checked", "true");
   // Every department has a document the visitor can read, so each gets a chip (an empty one gets none: unit-tested).

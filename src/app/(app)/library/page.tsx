@@ -26,7 +26,7 @@ export default async function LibraryPage() {
   }
   const requests = await requestsRead;
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+    <div className="ub-library flex min-h-0 flex-1 flex-col overflow-y-auto">
       <PageHeader
         subtitle={documents ? `${documents.length} documents you can read` : undefined}
         title="Library"
@@ -34,7 +34,7 @@ export default async function LibraryPage() {
       {documents ? (
         <LibraryClient documents={documents} requests={requests} />
       ) : (
-        <div className="px-12 pt-6">
+        <div className="px-12 pt-6 max-md:px-5">
           <PageProblem message="Couldn't load the Library." signedOut={failure?.code === "AUTH_REQUIRED"} />
         </div>
       )}
