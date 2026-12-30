@@ -24,18 +24,40 @@ export function normalizeRequestQuestion(question: string): string {
     .trim();
 }
 
+/** The question an answer replied to, with the one document it was asked about. */
 export async function loadParentQuestion(
   db: OperationsDatabase,
   parentUserMessageId: string | null,
-): Promise<string | null> {
+): Promise<{ content: string; scopeDocumentId: string | null } | null> {
   if (!parentUserMessageId) {
     return null;
   }
-  const row = await db
-    .prepare(`SELECT content FROM messages WHERE id = ? AND role = 'user'`)
+  return db
+    .prepare(`SELECT content, scope_document_id AS scopeDocumentId FROM messages WHERE id = ? AND role = 'user'`)
     .bind(parentUserMessageId)
-    .first<{ content: string }>();
-  return row?.content ?? null;
+    .first<{ content: string; scopeDocumentId: string | null }>();
+}
+
+/**
+ * Whether an admin answered this person's request behind an answer: the one made from it, or for a refusal, the one for
+ * the same question.
+ */
+export async function requestWasAnswered(
+  db: OperationsDatabase,
+  input: { principalId: string; messageId: string; refusedQuestion: string | null },
+): Promise<boolean> {
+  const row = await db
+    .prepare(
+      `SELECT 1 AS answered FROM document_requests
+       WHERE principal_id = ? AND status = 'answered' AND (message_id = ? OR question_normalized = ?) LIMIT 1`,
+    )
+    .bind(
+      input.principalId,
+      input.messageId,
+      input.refusedQuestion === null ? null : normalizeRequestQuestion(input.refusedQuestion),
+    )
+    .first<{ answered: number }>();
+  return row !== null;
 }
 
 /**
@@ -46,16 +68,25 @@ export async function loadParentQuestion(
  */
 export async function recordDocumentRequest(
   db: OperationsDatabase,
-  input: { principalId: string; messageId: string | null; question: string; askedAt: number; now: number },
+  input: {
+    principalId: string;
+    messageId: string | null;
+    question: string;
+    /** The one document the question was asked about, kept after its chat is deleted. */
+    scopeDocumentId: string | null;
+    askedAt: number;
+    now: number;
+  },
 ): Promise<OwnRequest["status"]> {
   const normalized = normalizeRequestQuestion(input.question);
   await db
     .prepare(
-      `INSERT INTO document_requests (id, principal_id, message_id, question, question_normalized, created_at)
-       VALUES (?, ?, ?, ?, ?, ?)
+      `INSERT INTO document_requests (id, principal_id, message_id, question, question_normalized, scope_document_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(principal_id, question_normalized) DO UPDATE SET
          id = excluded.id, message_id = excluded.message_id, question = excluded.question,
-         created_at = excluded.created_at, status = 'open', resolved_at = NULL, resolved_by = NULL, seen_at = NULL
+         scope_document_id = excluded.scope_document_id, created_at = excluded.created_at, status = 'open',
+         resolved_at = NULL, resolved_by = NULL, seen_at = NULL
        WHERE document_requests.status <> 'open' AND document_requests.resolved_at <= ?`,
     )
     .bind(
@@ -64,6 +95,7 @@ export async function recordDocumentRequest(
       input.messageId,
       input.question.trim(),
       normalized,
+      input.scopeDocumentId,
       input.now,
       input.askedAt,
     )
@@ -105,9 +137,7 @@ export async function listOwnRequests(db: OperationsDatabase, principalId: strin
   const { results } = await db
     .prepare(
       `SELECT id, COALESCE(question, question_normalized) AS question, status, created_at, resolved_at, seen_at, message_id,
-              question_normalized AS normalized, ${EARLIER} AS earlier,
-              (SELECT own.scope_document_id FROM messages answer JOIN messages own ON own.id = answer.parent_user_message_id
-               WHERE answer.id = document_requests.message_id) AS scope_document_id
+              question_normalized AS normalized, ${EARLIER} AS earlier, scope_document_id
        FROM document_requests WHERE principal_id = ?
        ORDER BY COALESCE(resolved_at, created_at) DESC, id DESC LIMIT ?`,
     )

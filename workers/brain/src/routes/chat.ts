@@ -33,6 +33,7 @@ import {
   markOutcomesSeen,
   normalizeRequestQuestion,
   recordDocumentRequest,
+  requestWasAnswered,
 } from "../../../../src/lib/store/document-requests";
 import {
   deleteFeedback,
@@ -188,13 +189,16 @@ export async function resolveTurnRetry(
  * 404 for a message that isn't an assistant message of this conversation and this person (same answer for all), 400
  * for one that isn't completed. The question is the saved one. `repeatOfUserMessageId` is the user message whose place
  * in the chat the question is read in: the first one, when the named turn was itself asked again. `scopeDocumentId` is
- * the document the question was asked about; the caller checks it can still be read.
+ * the document the question was asked about; the caller checks it can still be read. Once an admin answered the
+ * person's request for it, there's none: the answer may be in another document.
  */
 export async function resolveTurnRepeat(
   env: ChatRouteEnv,
   principal: DirectoryRecord,
   repeatOfMessageId: unknown,
   conversationIdInput: unknown,
+  /** This turn's own request id: a replay keeps the documents it was first sent with. */
+  requestId?: unknown,
 ): Promise<{ question: string; conversationId: string; repeatOfUserMessageId: string; scopeDocumentId?: string }> {
   if (typeof repeatOfMessageId !== "string" || typeof conversationIdInput !== "string") {
     throw new WorkerValidationError();
@@ -203,26 +207,44 @@ export async function resolveTurnRepeat(
   const conversationId = parseBoundedId(conversationIdInput, "conversation id");
   const row = await operations(env)
     .prepare(
-      `SELECT a.status, u.content, COALESCE(u.parent_user_message_id, u.id) AS repeat_of, u.scope_document_id
+      `SELECT a.status, a.answer_type, u.content, COALESCE(u.parent_user_message_id, u.id) AS repeat_of,
+              u.scope_document_id, sent.id AS sent_id, sent.scope_document_id AS sent_scope
        FROM messages a
        JOIN conversations c ON c.id = a.conversation_id AND c.owner_principal_id = ?
        JOIN messages u
          ON u.id = a.parent_user_message_id AND u.role = 'user' AND u.conversation_id = a.conversation_id
+       LEFT JOIN request_id_claims claim ON claim.request_id = ? AND claim.owner_principal_id = c.owner_principal_id
+       LEFT JOIN messages sent ON sent.id = claim.user_message_id
        WHERE a.id = ? AND a.conversation_id = ? AND a.role = 'assistant'`,
     )
-    .bind(principal.id, messageId, conversationId)
-    .first<{ status: string; content: string; repeat_of: string; scope_document_id: string | null }>();
+    .bind(principal.id, typeof requestId === "string" ? requestId : "", messageId, conversationId)
+    .first<{
+      status: string;
+      answer_type: string | null;
+      content: string;
+      repeat_of: string;
+      scope_document_id: string | null;
+      sent_id: string | null;
+      sent_scope: string | null;
+    }>();
   if (!row) {
     throw new WorkerNotFoundError();
   }
   if (row.status !== "completed") {
     throw new WorkerValidationError();
   }
+  let scope = row.sent_id === null ? row.scope_document_id : row.sent_scope;
+  if (row.sent_id === null && scope !== null) {
+    const refusedQuestion = row.answer_type === "insufficient_evidence" ? row.content : null;
+    if (await requestWasAnswered(operations(env), { principalId: principal.id, messageId, refusedQuestion })) {
+      scope = null;
+    }
+  }
   return {
     question: row.content,
     conversationId,
     repeatOfUserMessageId: row.repeat_of,
-    scopeDocumentId: row.scope_document_id ?? undefined,
+    scopeDocumentId: scope ?? undefined,
   };
 }
 
@@ -404,6 +426,7 @@ export async function handleChatRoute(context: ChatRouteContext): Promise<Respon
       principalId: principal.id,
       messageId: null,
       question,
+      scopeDocumentId: null,
       askedAt: now,
       now,
     });
@@ -421,14 +444,15 @@ export async function handleChatRoute(context: ChatRouteContext): Promise<Respon
     if (message.answerType !== "insufficient_evidence") {
       throw new WorkerValidationError();
     }
-    const question = await loadParentQuestion(operations(env), message.parentUserMessageId);
-    if (!question || !normalizeRequestQuestion(question)) {
+    const asked = await loadParentQuestion(operations(env), message.parentUserMessageId);
+    if (!asked || !normalizeRequestQuestion(asked.content)) {
       throw new WorkerValidationError();
     }
     const status = await recordDocumentRequest(operations(env), {
       principalId: principal.id,
       messageId,
-      question,
+      question: asked.content,
+      scopeDocumentId: asked.scopeDocumentId,
       askedAt: message.createdAt,
       now: Date.now(),
     });
