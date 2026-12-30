@@ -500,8 +500,9 @@
     bottom: 0;
     padding: 0 8px 0 12px;
   }
-  /* The sheet's own Close, level with the name. */
+  /* The sheet's own Close, level with the name and over that row, which is opaque and full width. */
   .ub-menu > button {
+    z-index: 3;
     top: 8px;
     right: 8px;
     width: 44px;

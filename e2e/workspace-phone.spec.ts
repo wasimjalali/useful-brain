@@ -92,6 +92,11 @@ test("chat: a question is asked and its source read, and the menu holds every pa
   for (const height of [664, 500]) {
     await page.setViewportSize({ width: 390, height });
     for (const control of controls) await control.tap({ trial: true });
+    // Scrolled to either end, the two that stay in place are still on top.
+    for (const end of [0, 9999]) {
+      await menu(page).locator('[data-slot="sidebar-inner"]').evaluate((el, top) => el.scrollTo({ top }), end);
+      for (const name of ["Close", "Settings"]) await menu(page).getByRole("button", { name }).tap({ trial: true });
+    }
     await expect(menu(page).getByRole("button", { name: "Settings" })).toBeInViewport({ ratio: 1 });
     await expect(menu(page).getByRole("button", { name: "Close" })).toBeInViewport({ ratio: 1 });
   }
