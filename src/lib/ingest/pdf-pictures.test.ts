@@ -7,6 +7,7 @@ import { seededRandom } from "../../test/seeded-random";
 import type { WorkersAiRunner } from "../embeddings/workers-ai-embed";
 import { UploadFailure } from "./error-codes";
 import { extractUploadText } from "./extract";
+import { imageBudget } from "./pdf-limits";
 
 /** What was going on each time a page of the file itself was about to be decoded: bytes pdf.js still held for later pages, and calls to the model. */
 const opened: { heldBytes: number; calls: number }[] = [];
@@ -41,8 +42,19 @@ vi.mock("unpdf", async (load) => {
   };
 });
 
+/** Takes room away from a page's pictures, so a small file can fill it. */
+let taken = 0;
+vi.mock("./pdf-limits", async (load) => {
+  const limits = await load<typeof import("./pdf-limits")>();
+  return { ...limits, imageBudget: (fileBytes: number) => limits.imageBudget(fileBytes) - taken };
+});
+const leaveRoom = (bytes: number) => {
+  taken = imageBudget(0) - bytes;
+};
+
 beforeEach(() => {
   opened.length = 0;
+  taken = 0;
 });
 
 type Part = string | [head: string, data: Buffer];
@@ -74,6 +86,7 @@ const pack = (bytes: number, value: number) => {
   return packed.get(key)!;
 };
 const GREY = "/ColorSpace/DeviceGray/BitsPerComponent 8";
+const rgb = "/ColorSpace/DeviceRGB/BitsPerComponent 8";
 /** A deflated grey picture or mask, 8 bits a pixel unless `kind` says otherwise. */
 const image = (side: number, more = "", kind = GREY, bytes = side * side, value = 0x80): Part => [`/Subtype/Image/Width ${side}/Height ${side}${kind}/Filter/FlateDecode${more}`, pack(bytes, value)];
 const place = (index: number) => `q 180 0 0 180 ${20 + (index % 3) * 190} ${600 - Math.floor(index / 3) * 190} cm`;
@@ -167,7 +180,6 @@ describe("a page's picture limit", () => {
     expect(opened).toHaveLength(1);
   });
 
-  const rgb = "/ColorSpace/DeviceRGB/BitsPerComponent 8";
   it.each<[string, () => Uint8Array, string]>([
     ["reads a picture whose data ends a byte early", () => pdf([draws([10])], [image(220, "", rgb, 3 * 220 * 220 - 1)]), "READ"],
     ["reads one under a mask whose last row is missing", () => pdf([draws([11])], [image(220), image(220, "/SMask 10 0 R", rgb, 3 * 220 * 219)]), "READ"],
@@ -306,9 +318,10 @@ describe("the room for one page's pictures", () => {
 
 describe("what's held from one page to the next", () => {
   it("holds the file once while its pictures are decoded", async () => {
-    // A page scanned at 300 dpi, packed as differences between rows, takes 84 MB. Beside it there's room for this file once.
-    const page: Part = ["/Subtype/Image/Width 2480/Height 3508/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/FlateDecode/DecodeParms<</Predictor 15/Colors 3/Columns 2480>>", pack((3 * 2_480 + 1) * 3_508, 0)];
-    const file = pdf([draws([10])], [page, ["", Buffer.alloc(23_000_000, 32)]]);
+    // Packed as differences between rows, this page takes 3.3 MB. Beside it there's room for the file once.
+    const page: Part = ["/Subtype/Image/Width 500/Height 500/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/FlateDecode/DecodeParms<</Predictor 15/Colors 3/Columns 500>>", pack((3 * 500 + 1) * 500, 0)];
+    leaveRoom(6_600_000);
+    const file = pdf([draws([10])], [page, ["", Buffer.alloc(3_000_000, 32)]]);
     expect((await read(file)).answer).toBe("READ");
     expect(file.byteLength).toBe(0);
   });
@@ -321,16 +334,19 @@ describe("what's held from one page to the next", () => {
     expect(opened.map(({ heldBytes }) => heldBytes)).toEqual(Array(10).fill(0));
   });
 
-  it("waits for the last page's pictures to be sent before it opens one that needs their room", async () => {
+  it.each([
+    ["opens the next page while the last one's picture is being sent, when both fit", 210, 1],
+    ["waits until it's sent when the next page needs its room", 400, 0],
+  ])("%s", async (_, side, calls) => {
+    // The first page's picture is noise, which doesn't pack: 0.6 MB while it's sent. The next one takes 0.5 or 1.9 MB.
     const random = seededRandom(5);
-    // Noise doesn't pack, so it's sent at its full size.
-    const noise = Buffer.from(Uint8Array.from({ length: 3 * 1_800 * 1_800 }, () => random.int(0, 255)));
-    const rgb = "/ColorSpace/DeviceRGB/BitsPerComponent 8";
-    const second = (side: number) => pdf([draws([10]), draws([11])], [[`/Subtype/Image/Width 1800/Height 1800${rgb}`, noise], image(side, "", rgb, 3 * side * side)]);
-    const slowly = () => new Promise<void>((resolve) => setImmediate(() => setImmediate(resolve)));
-    await read(second(300), slowly);
-    const fitting = opened.at(-1)!.calls;
-    await read(second(LARGE), slowly);
-    expect([fitting, opened.at(-1)!.calls]).toEqual([1, 0]);
+    const noise = Buffer.from(Uint8Array.from({ length: 3 * 220 * 220 }, () => random.int(0, 255)));
+    leaveRoom(2_200_000);
+    const file = pdf([draws([10]), draws([11])], [[`/Subtype/Image/Width 220/Height 220${rgb}`, noise], image(side, "", rgb, 3 * side * side)]);
+    // The model answers once the next page is open, or after far more turns than opening it takes.
+    const { answer } = await read(file, async () => {
+      for (let turn = 0; opened.length < 2 && turn < 2_000; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+    });
+    expect([answer, opened.map((page) => page.calls)]).toEqual(["READ\n\nREAD", [0, calls]]);
   });
 });
