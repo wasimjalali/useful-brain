@@ -227,17 +227,26 @@ test("a narrow composer keeps every control on it", async ({ page }) => {
   await open(page, { model: "none", downloadMs: 60_000 }, { calm: true });
   // As wide as the chat gets beside an open evidence panel.
   await page.locator("[data-check]").evaluate((el) => ((el as HTMLElement).style.maxWidth = "360px"));
+  // Every box from one moment: read one call at a time, the panel can open between the form's box and a button's.
   const inside = async () => {
-    const box = (await form(page).boundingBox())!;
-    for (const each of await form(page).getByRole("button").all()) {
-      if (!(await each.isVisible())) continue;
-      const at = (await each.boundingBox())!;
+    const { box, shown } = await form(page)
+      .getByRole("button")
+      .evaluateAll((buttons) => {
+        const rect = (el: Element) => el.getBoundingClientRect().toJSON() as DOMRect;
+        return {
+          box: rect(buttons[0]!.closest("form")!),
+          shown: buttons.filter((el) => el.checkVisibility({ visibilityProperty: true })).map(rect).filter((at) => at.width && at.height),
+        };
+      });
+    expect(shown.length).toBeGreaterThan(0);
+    for (const at of shown) {
       expect(at.x).toBeGreaterThanOrEqual(box.x);
       expect(at.x + at.width).toBeLessThanOrEqual(box.x + box.width);
       expect(at.y + at.height).toBeLessThanOrEqual(box.y + box.height);
     }
   };
   await button(page, "Dictate").click();
+  await expect(panel(page)).toBeVisible();
   await inside();
   await button(page, "Download and start").click();
   await expect(panel(page)).toContainText("Downloading");
