@@ -23,6 +23,20 @@
 .ub-starter-swap:first-child > .ub-starter-out { inset-inline: 0; }
 .ub-starter-swap:last-child > .ub-starter-out { inset-inline-end: 0; }
 
+/* A phone has no room for a question on one line: it takes two, in a row tall enough for both, so a turn moves nothing. */
+@media (max-width: 767px) {
+  .ub-starter-swap:first-child > * {
+    display: -webkit-box;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .ub-starter-swap:first-child > .ub-starter-out {
+    inset-block: auto;
+    align-self: center;
+  }
+}
+
 /* Row by row, top to bottom. */
 .ub-starters > :nth-child(2) { --starter-delay: 40ms; }
 .ub-starters > :nth-child(3) { --starter-delay: 80ms; }

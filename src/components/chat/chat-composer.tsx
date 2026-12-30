@@ -194,8 +194,6 @@ export function ChatComposer({
         expanded
           ? "flex-col items-stretch rounded-[22px] pb-2 pl-5 pr-2 pt-3.5"
           : "min-h-[52px] items-center rounded-full pl-5 pr-2",
-        // On a phone the stage beside the rail is about 130px: the chip needs the padding for the document's name.
-        scope && "max-sm:px-1.5",
       )}
       onSubmit={() => {
         if (canSend) {
