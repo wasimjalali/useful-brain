@@ -35,6 +35,14 @@ describe("AnswerText", () => {
     expect(screen.getByText(/Bogus/)).toBeInTheDocument();
   });
 
+  it("keeps each chip and the space before it in one box that never wraps, and leaves the words as they were", () => {
+    const { container } = render(
+      <AnswerText paragraphs={[{ text: "You get sixteen weeks [1]. **Apply early**[2].", citations: [1, 2] }]} />,
+    );
+    expect([...container.querySelectorAll(".ub-cite-join")].map((join) => join.textContent)).toEqual([" 1", "2"]);
+    expect(container.querySelector("p")?.textContent).toBe("You get sixteen weeks 1. Apply early2.");
+  });
+
   it("falls back to chips at the paragraph end when the text has no valid markers", () => {
     const { container } = render(
       <CitationLinkProvider>
@@ -44,7 +52,7 @@ describe("AnswerText", () => {
     const buttons = screen.getAllByRole("button");
     expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual(["Citation 3", "Citation 1"]);
     const p = container.querySelector("p")!;
-    expect(p.lastElementChild).toBe(buttons[1]);
+    expect(p.lastElementChild).toContainElement(buttons[1]);
   });
 
   it("renders one paragraph per entry and mutes partial text", () => {

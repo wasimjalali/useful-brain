@@ -62,6 +62,7 @@ export type ChatActions = {
     documentId: string;
     messageId?: string;
     citation?: string;
+    viewAs?: string;
   }) => Promise<ActionResult<DocumentResponse>>;
   loadConversation: LoadConversationAction;
   startApproval: (
@@ -518,6 +519,10 @@ function ChatView({
     void fetchReader(readerSeq.current, parsed.doc, parsed.c, linkedTurn);
   }, [urlDoc, urlC, urlSection, urlMessage, readerDocumentId, readerSection, fetchReader, turns]);
 
+  // View as: the chip names the document only from a read that also passed for the person viewed as. Titles the
+  // reader loaded don't count: those were read with the admin's own rights.
+  const [viewedTitle, setViewedTitle] = useState<{ documentId: string; title: string } | null>(null);
+
   // A scoped new chat opens its document beside it. The scope can arrive after mount (Ask about this from the
   // reader starts a new chat, then navigates), so this follows the prop, once per document. Below 1200px the reader
   // would be a sheet over the question field, so only the document's title is read, for the chip.
@@ -526,9 +531,24 @@ function ChatView({
   const openedScope = useRef<string | null>(null);
   const hasTurns = turns.length > 0;
   useEffect(() => {
-    // View as asks as someone else, but the reader would load with the admin's own rights: it isn't opened for them.
-    if (!scoped || viewAsId || openedScope.current === scoped || hasTurns) return;
+    if (!scoped || openedScope.current === scoped || hasTurns) return;
     openedScope.current = scoped;
+    // View as asks as someone else, but the reader would load with the admin's own rights: it isn't opened for them.
+    // Only the title is read, and only if they can read the document too.
+    if (viewAsId) {
+      void loadDocument?.({ documentId: scoped, viewAs: viewAsId })
+        .catch((error: unknown) => {
+          console.error("document_load_rejected", error);
+          return null;
+        })
+        .then((result) => {
+          if (result?.ok) setViewedTitle({ documentId: scoped, title: result.data.title });
+          else if (result?.error.code !== "NOT_FOUND") {
+            showToast({ key: "scope-document", text: "The document could not be loaded", tone: "error" });
+          }
+        });
+      return;
+    }
     if (readerDocumentId === scoped) return;
     // Asked here, not of the shell: on a full load its value is still the server's when this first runs.
     if (window.matchMedia?.("(max-width: 1199px)").matches) {
@@ -586,14 +606,15 @@ function ChatView({
     }
   }, [highlighted, panel.open, reader, readerMessage, switching]);
 
-  // A new answer takes over an open panel.
+  // A new answer takes over an open panel, but not a document that belongs to no answer (Ask about this, search):
+  // the person is reading it, and the answer's evidence is one click away.
   const lastEvidenceId = evidenceTurns[evidenceTurns.length - 1]?.id ?? null;
   const seenEvidenceId = useRef(lastEvidenceId);
   useEffect(() => {
     if (lastEvidenceId === seenEvidenceId.current) return;
     seenEvidenceId.current = lastEvidenceId;
     setPanel((current) => (current.open ? { ...current, turnId: lastEvidenceId } : current));
-    setReader(null);
+    setReader((current) => (current && current.turnId === null ? current : null));
   }, [lastEvidenceId]);
 
   function closePanel() {
@@ -890,7 +911,10 @@ function ChatView({
         scope={
           showScope && scoped
             ? {
-                title: titles[scoped] || (reader?.documentId === scoped ? reader.title : "") || "this document",
+                title:
+                  (viewAsId
+                    ? viewedTitle?.documentId === scoped && viewedTitle.title
+                    : titles[scoped] || (reader?.documentId === scoped && reader.title)) || "this document",
                 onDrop: dropScope,
               }
             : undefined

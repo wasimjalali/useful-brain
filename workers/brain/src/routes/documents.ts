@@ -1,8 +1,9 @@
 import { BoundedIdError, parseBoundedId } from "../../../../src/lib/cf/bounded-id";
 import { writeOperationalLog } from "../../../../src/lib/cf/operational-log";
 import { withRequestId } from "../../../../src/lib/cf/request-id";
-import { WorkerNotFoundError, WorkerValidationError } from "../../../../src/lib/cf/worker-errors";
+import { WorkerForbiddenError, WorkerNotFoundError, WorkerValidationError } from "../../../../src/lib/cf/worker-errors";
 import { isAdminPrincipal } from "../../../../src/lib/auth/admin";
+import { loadAssumedPerson } from "../../../../src/lib/brain/view-as";
 import type { DirectoryRecord } from "../../../../src/lib/auth/principal";
 import type { SearchResponse } from "../../../../src/lib/contracts/library";
 import { activeGenerationId, type SqlExecutor } from "../../../../src/lib/store/corpus-d1";
@@ -56,6 +57,19 @@ function originalResponse(object: { body: ReadableStream; size: number }, fileNa
  * does not own. Every corpus read applies the caller's ACL in SQL against the
  * active generation, so an unreadable id is indistinguishable from an unknown one.
  */
+/** The grants of the person an admin is viewing as, from the directory. An id that names nobody reads nothing. */
+async function loadViewedPerson(db: OperationsDatabase, viewAs: string) {
+  try {
+    const { record } = await loadAssumedPerson(db, viewAs);
+    return { userId: record.id, roles: record.roles, departments: record.departments };
+  } catch (error) {
+    if (error instanceof BoundedIdError) {
+      throw new WorkerNotFoundError();
+    }
+    throw error;
+  }
+}
+
 export async function handleLibraryRoute(input: {
   request: Request;
   path: string;
@@ -141,6 +155,16 @@ export async function handleLibraryRoute(input: {
     throw new WorkerNotFoundError();
   }
   const loaded = await loadReadableDocument(corpus, generationId, reader, documentId);
+  // View as: answered only when the person viewed as can read it too, so the page never names one they can't. It only
+  // narrows what the admin, checked above with their own rights, may already read.
+  const viewAs = url.searchParams.get("viewAs");
+  if (viewAs !== null) {
+    if (!isAdminPrincipal(principal)) {
+      throw new WorkerForbiddenError();
+    }
+    const person = await loadViewedPerson(operations, viewAs);
+    await loadReadableDocument(corpus, generationId, person, documentId);
+  }
   if (documentMatch![2]) {
     const object = loaded.originalKey && env.SOURCES ? await env.SOURCES.get(loaded.originalKey) : null;
     if (!object) {

@@ -329,7 +329,7 @@ async function executeTurnFull(
       // Nothing is stored, so no later read of the conversation can name the documents: the response does.
       // `inForce` was for the model: like a stored answer, this one doesn't carry it.
       const shown = result.evidence.map((item) => ({ ...item, inForce: undefined }));
-      const evidence = await withDocumentDetails(corpusForTitles, generationIdValue, retrievalPrincipal, shown);
+      const evidence = (await documentNamer(corpusForTitles, generationIdValue, retrievalPrincipal, shown))(shown);
       const response = withTurnDiagnostics(
         responseFromAgent(input.question, result, evidence, answerConfigVersion(input)),
         { ...result, failedModelCalls: tokenMeter.failedCalls },
@@ -376,7 +376,15 @@ async function executeTurnFull(
         pending.assistantMessageId,
         { id: input.principal.id },
       ).catch(() => null);
-      return { ...replayToResponse(completed), ...(approval ? { approval } : {}) };
+      const response = replayToResponse(completed);
+      // Named as a later read of the chat names it, so a source never shows as a file name first.
+      const name = await documentNamer(
+        corpusForTitles,
+        response.corpusGenerationId ?? generationIdValue,
+        retrievalPrincipal,
+        response.retrieval.results,
+      );
+      return { ...named(response, name), ...(approval ? { approval } : {}) };
     }
     throw new WorkerBusyError();
   }
@@ -595,6 +603,9 @@ async function executeTurnFull(
           return null;
         })
       : Promise.resolve(null);
+    // The response names its documents as a later read of the chat does, so a source never shows as a file name
+    // first. Read beside the completion, so it costs no round trip.
+    let name: DocumentNamer = (rows) => rows;
     const completed = await persistThenRelease({
       persist: async () => {
         const [stored] = await Promise.all([
@@ -619,6 +630,9 @@ async function executeTurnFull(
             now: Date.now(),
           }),
           stageWrites,
+          documentNamer(corpusForTitles, generationIdValue, retrievalPrincipal, storedEvidence).then((loaded) => {
+            name = loaded;
+          }),
         ]);
         return stored;
       },
@@ -644,7 +658,7 @@ async function executeTurnFull(
     await events.flush();
     return {
       ...withTurnDiagnostics(
-        replayToResponse(completed),
+        named(replayToResponse(completed), name),
         { ...result, failedModelCalls: tokenMeter.failedCalls },
         input.assumedPrincipal,
       ),
@@ -775,34 +789,42 @@ function knowledgeGenerationId(input: ExecuteTurnInput): Promise<string | null> 
   return activeGenerationId(input.corpus as unknown as SqlExecutor);
 }
 
+/** Adds each document's catalog title and dates to evidence rows. */
+type DocumentNamer = (rows: CitedRetrievalResult[]) => CitedRetrievalResult[];
+
 /**
- * The evidence with each document's catalog title and dates, as a stored conversation returns it. Every row came from this
- * turn's authorized search, so the reader may see its document's title. A failed lookup leaves the file names.
+ * A namer for the documents of this evidence, as a stored conversation returns them. Every row came from the turn's
+ * authorized search, so the reader may see its document's title. A failed lookup leaves the file names.
  */
-async function withDocumentDetails(
+async function documentNamer(
   corpus: SqlExecutor | undefined,
   generationId: string | null,
   principal: Principal,
   evidence: CitedRetrievalResult[],
-): Promise<CitedRetrievalResult[]> {
+): Promise<DocumentNamer> {
   const ids = [...new Set(evidence.flatMap((item) => (item.documentId ? [item.documentId] : [])))];
   if (!corpus || !generationId || ids.length === 0) {
-    return evidence;
+    return (rows) => rows;
   }
   try {
     const [titles, dates] = await Promise.all([
       loadCatalogTitles(corpus, generationId, ids),
       loadEvidenceDates(corpus, principal, ids.map((documentId) => ({ generationId, documentId }))),
     ]);
-    return evidence.map((item): ChatEvidenceRow => ({
-      ...item,
-      documentTitle: titles.get(item.documentId ?? "") ?? null,
-      ...(item.documentId ? dates.get(evidenceDatesKey(generationId, item.documentId)) : undefined),
-    }));
+    return (rows) =>
+      rows.map((item): ChatEvidenceRow => ({
+        ...item,
+        documentTitle: titles.get(item.documentId ?? "") ?? null,
+        ...(item.documentId ? dates.get(evidenceDatesKey(generationId, item.documentId)) : undefined),
+      }));
   } catch {
     console.error("evidence_titles_load_failed");
-    return evidence;
+    return (rows) => rows;
   }
+}
+
+function named(response: GroundedAnswerResponse, name: DocumentNamer): GroundedAnswerResponse {
+  return { ...response, retrieval: { ...response.retrieval, results: name(response.retrieval.results) } };
 }
 
 type ScopableSearch = {

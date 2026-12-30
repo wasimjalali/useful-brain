@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { DocumentResponse } from "../../../src/lib/contracts/library";
 import { seedCorpusDocuments } from "../../../src/lib/store/corpus-seed";
 import worker from "../src";
-import { CORPUS_DOCUMENTS, seedCorpus, seedPersonas, seedPrincipals, type PersonaId } from "./seed";
+import { CORPUS_DOCUMENTS, seedCorpus, seedPersonas, seedPrincipals, seedSessionUser, type PersonaId } from "./seed";
 
 const IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
 const sessionEnv = { ...env, IDENTITY_MODE: "session", LOOPBACK_RUNTIME: "false", LOOPBACK_SUBJECT: "" };
@@ -84,6 +84,38 @@ describe("GET /documents/:id access", () => {
       `INSERT INTO document_bodies (document_id, generation_id, body, reconstructed) VALUES ('doc-support-playbook', ?, '# Support Playbook\n\n## Escalation\n\nEscalate P0 tickets within ten minutes.', 0)`,
     ).bind(generationId).run();
     expect((await call("/documents/doc-support-playbook", cookies["member-priya"])).status).toBe(200);
+  });
+});
+
+describe("GET /documents/:id?viewAs", () => {
+  let admin: string;
+  beforeAll(async () => {
+    admin = await seedSessionUser({
+      id: "admin-eng",
+      email: "avery.cole@brightwell.example",
+      name: "Avery Cole",
+      roles: ["admin"],
+      departments: ["engineering"],
+    });
+  });
+
+  it("answers an admin only for a document the person viewed as can read too", async () => {
+    expect((await call("/documents/doc-public-handbook?viewAs=member-priya", admin)).status).toBe(200);
+    // The admin reads it; the person doesn't, so it answers like a document that isn't there.
+    expect((await call("/documents/doc-eng-runbook", admin)).status).toBe(200);
+    for (const person of ["member-priya", "nobody", "bad%20id!"]) {
+      const response = await call(`/documents/doc-eng-runbook?viewAs=${person}`, admin);
+      expect(response.status, person).toBe(404);
+      expect(await response.text()).not.toContain("Runbook");
+    }
+  });
+
+  it("never widens the admin's own read rights", async () => {
+    expect((await call("/documents/doc-private-maya?viewAs=member-maya", admin)).status).toBe(404);
+  });
+
+  it("is refused to anyone but an admin", async () => {
+    expect((await call("/documents/doc-public-handbook?viewAs=member-maya", cookies["member-priya"])).status).toBe(403);
   });
 });
 

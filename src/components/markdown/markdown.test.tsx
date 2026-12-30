@@ -278,8 +278,8 @@ describe("Markdown", () => {
   ])("keeps a table cell's run of chips on one line: %s", (_, marks, trailing) => {
     const { container } = render(<Markdown look="answer" marks={marks} renderers={chip} text={row} trailing={trailing} />);
     const [first, second] = container.querySelectorAll("tbody td:last-child button");
-    expect(first.parentElement).toBe(second.parentElement);
-    expect(first.parentElement?.tagName).toBe("SPAN");
-    expect(first.parentElement).toHaveClass("whitespace-nowrap");
+    const run = first.closest(".whitespace-nowrap");
+    expect(run?.tagName).toBe("SPAN");
+    expect(run).toContainElement(second as HTMLElement);
   });
 });

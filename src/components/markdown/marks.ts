@@ -360,6 +360,24 @@ const span = (properties: Record<string, unknown>, children: HastNode[] = []): H
 /** Elements whose own text a trailing chip can follow, as the last words of the text. */
 const TEXT_BLOCKS = new Set(["p", "li", "td", "th", "h1", "h2", "h3", "h4", "h5", "h6"]);
 
+const isCite = (node: HastNode) => node.properties?.dataMark === "cite";
+
+/** The spaces before a chip move into its span, which never wraps: a chip stays with the word before it. */
+function takeSpaces(children: HastNode[]): HastNode[] {
+  children.forEach((child, index) => {
+    const before = children[index - 1];
+    if (!isCite(child) || before?.type !== "text") return;
+    const words = before.value ?? "";
+    // Scanned back from the end: a regex for it backtracks over long runs of spaces.
+    let start = words.length;
+    while (start > 0 && isSpace(words[start - 1])) start -= 1;
+    if (start === words.length) return;
+    children[index - 1] = { type: "text", value: words.slice(0, start) };
+    child.children = [{ type: "text", value: words.slice(start) }];
+  });
+  return children;
+}
+
 /**
  * Turns the written-in marks into `span` elements: `data-mark="cite"` with `data-n`, and `data-mark="highlight"` with
  * `data-id` around each piece of text inside a highlight (`data-first` on its first piece, an empty one if it has no
@@ -409,17 +427,19 @@ export function rehypeMarks({ trailing = [] }: { trailing?: readonly number[] } 
       }
       if (node.type === "element" && TEXT_BLOCKS.has(node.tagName ?? "")) lastBlock = node;
       if (!node.children) return;
-      node.children = node.children.flatMap((child) => {
-        if (child.type === "text") return pieces(child.value ?? "");
-        walk(child);
-        return [child];
-      });
+      node.children = takeSpaces(
+        node.children.flatMap((child) => {
+          if (child.type === "text") return pieces(child.value ?? "");
+          walk(child);
+          return [child];
+        }),
+      );
     };
     walk(tree);
     if (trailing.length === 0) return;
-    const chips = trailing.flatMap((n) => [{ type: "text", value: " " }, span({ dataMark: "cite", dataN: n })]);
+    const chips = trailing.map((n) => span({ dataMark: "cite", dataN: n }, [{ type: "text", value: " " }]));
     const target = lastBlock as HastNode | null;
     if (target) target.children = [...(target.children ?? []), ...chips];
-    else tree.children = [...(tree.children ?? []), { type: "element", tagName: "p", properties: {}, children: chips.slice(1) }];
+    else tree.children = [...(tree.children ?? []), { type: "element", tagName: "p", properties: {}, children: [span({ dataMark: "cite", dataN: trailing[0] }), ...chips.slice(1)] }];
   };
 }

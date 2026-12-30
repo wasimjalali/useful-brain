@@ -167,6 +167,16 @@ describe("a live turn's steps", () => {
     expect(JSON.stringify(maya)).not.toContain("bw_operations_equipment_return_policy");
   });
 
+  it("a stored turn's own response names its documents, the first time and on a replay", async () => {
+    const ask = () => executeTurn({ ...deps(MAYA), principal: MAYA, question: QUESTION, requestId: "ev-titles" });
+    for (const answer of [await ask(), await ask()]) {
+      const rows = answer.retrieval.results as ChatEvidenceRow[];
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.every((row) => row.documentTitle && !row.documentTitle.endsWith(".md"))).toBe(true);
+      expect(rows.every((row) => row.effectiveDate === "2026-01-01")).toBe(true);
+    }
+  });
+
   it("View as sends the assumed person's steps: the admin's own grants add no title", async () => {
     const answer = await runViewAsTurn({
       ...deps(JORDAN),

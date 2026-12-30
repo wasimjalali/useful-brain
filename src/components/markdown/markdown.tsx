@@ -71,7 +71,20 @@ const LIST = "m-0 flex flex-col gap-1 pl-5 marker:text-muted-foreground [li_&]:m
 function Mark({ node, children }: Props<"span">) {
   const renderers = useContext(MarkContext);
   const kind = node?.properties?.dataMark;
-  if (kind === "cite") return <>{renderers.cite?.(Number(node?.properties?.dataN)) ?? null}</>;
+  if (kind === "cite") {
+    const chip = renderers.cite?.(Number(node?.properties?.dataN)) ?? null;
+    // Its children are the space before it. With the word joiner (CSS, so a copy never holds it), the line can't
+    // break between the word and the chip.
+    return chip === null ? (
+      <>{children}</>
+    ) : (
+      <span className="ub-cite-join">
+        {children}
+        <span aria-hidden className="ub-cite-glue" />
+        {chip}
+      </span>
+    );
+  }
   if (kind === "highlight") {
     const id = Number(node?.properties?.dataId);
     const first = node?.properties?.dataFirst === true;
