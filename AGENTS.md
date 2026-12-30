@@ -4,7 +4,7 @@
 
 Useful Brain is a single-operator knowledge and action agent for Wasim's portfolio. It retrieves only evidence the current principal may read, cites every factual answer, refuses unsupported claims and acts only through a typed tool policy with approval. It runs on Cloudflare Workers (web, Brain, ingestion) with D1, Vectorize, R2 and Workers AI, plus a model-free public demo at `/open`. Web app only (decision 0003). No billing, no tenants. Phases 0 to 7A are done; Phase 7B (production with real company data) needs Wasim's explicit approval.
 
-## 2. Repo guides (read when relevant)
+## 2. Repo guides
 
 CI holds this file to a byte budget; mechanics go in `docs/`. Load the matching guide before acting:
 
@@ -12,7 +12,7 @@ CI holds this file to a byte budget; mechanics go in `docs/`. Load the matching 
 - `VERIFY.md`: tests, re-runs, release and live QA.
 - `DESIGN.md`: design bar, tokens, `ui-base` ownership, dark mode and UI copy.
 - `FEATURE_MAP.md` and `docs/features/` (one file per area): screens, flows, expected behaviour and covering tests. Read the area's file before changing it; update it in the same PR for any user-facing change.
-- Roadmap: `theme` issues on GitHub, ordered in the pinned Roadmap issue (#87). Open fixes: `backlog` issues.
+- Roadmap: `theme` issues, ordered in the pinned Roadmap issue (#87). Open fixes: `backlog` issues.
 - `docs/README.md` indexes the rest: `docs/architecture.md` (summary and approved packages), the master plan, runbooks, `docs/ci.md`, decisions, plans and history. No new root guides.
 
 ## 3. Stack and layout
@@ -37,7 +37,7 @@ Next.js 16 App Router, React 19, TypeScript, Tailwind v4, OpenNext on Cloudflare
 Work end to end without routine check-ins, yourself or with workers whose model and effort you pick (reviewers: `REVIEW.md` §2).
 
 1. Branch and commits: a feature branch, never `main`. Conventional commits. Every non-merge commit ends with a trailer-only last paragraph containing `Verified: <what you ran>` (`.githooks/commit-msg` locally, `pr-gates` in CI).
-2. Build and prove: surgical edits, fail loud, **simple, not simpler** (never strip trust-boundary validation, auth checks, strict types, error propagation or handling for states real data can produce). **Ambition goes into depth, not size:** bigger ideas go in an "Ideas not done" note, not the diff. Test first for custom behaviour. Never silence errors or weaken a check to make a change pass. A finding you don't fix becomes a `backlog` issue (open security weakness: tell Wasim, never public).
+2. Build and prove: surgical edits, fail loud, **simple, not simpler** (never strip trust-boundary validation, auth checks, strict types, error propagation or handling for states real data can produce). **Ambition goes into depth, not size:** bigger ideas go in an "Ideas not done" note, not the diff. Test first for custom behaviour. Update `README.md` when the PR changes what it describes. Never silence errors or weaken a check to make a change pass. A finding you don't fix becomes a `backlog` issue (open security weakness: tell Wasim, never public).
 3. Clean before review, and again before merge: remove what only served the work (handoff and scratch notes, temporary screenshots, logs, debug code, TODOs this branch added). Temporary material lives in gitignored `verify/<branch>/`. Run `git diff --name-status <base>...HEAD` and drop the rest.
 4. Plans and decisions: plan in GitHub issues (one tracking issue per loop), not in plan files. The PR that lands a theme closes its `theme` issue (`Closes #<n>`). A decision that shapes the repo gets a record in `docs/decisions/` under the next unused id. Don't change the master plan silently: a changed contract gets a decision record.
 5. Review by lane: follow `REVIEW.md` on `main`. Lane 4 needs Wasim's OK; batch those, and send blockers at once.

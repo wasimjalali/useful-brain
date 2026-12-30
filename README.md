@@ -18,21 +18,23 @@ Open source under MIT, built to deploy to your own Cloudflare account.
 
 **Members**
 
-- **Chat with cited answers.** Every factual sentence cites a source. Citations link to the evidence panel.
-- **Evidence panel.** Hovering a citation highlights the passage. Open a source in the document reader to see the exact spans the answer used.
+- **Chat with cited answers.** Every factual sentence cites a source. Hover a citation to read its passage, or click it to open the document there.
+- **Evidence panel.** Every passage the answer cites, with the sentences it used highlighted, and the ones it read but didn't cite.
 - **Honest refusals.** When the evidence isn't there, the answer says so and offers a document request.
 - **Approvals.** An action binds the exact arguments you approve. An approved action creates a persisted `SUP` ticket.
-- **Library and Cmd+K search.** Browse the documents you can read, or jump to one from anywhere.
-- **Settings.** Light, dark or system theme.
+- **Library and Cmd+K search.** Browse the documents you can read, ask about just one, or jump to one from anywhere.
+- **Claude and ChatGPT.** Connect either one to search and read the documents you can read, and nothing else. It's off until an admin turns it on.
+- **Settings.** Light, dark or system theme, and the apps you connected.
 
 **Admins**
 
 - **Overview.** Questions, answer quality and system health.
 - **Sources.** Upload documents or sync them from GitHub and Google Drive, review the draft's checks, then promote it.
-- **To fix.** Questions with no answer, answers people voted down, overdue documents and documents that disagree, each with its next step.
-- **People.** Invite people, manage groups and use View as to see the app the way a member does.
+- **To fix.** Questions with no answer, answers people voted down, overdue documents and documents that disagree, each with its next step, such as a drafted answer to check.
+- **People.** Invite people, manage groups and use View as to get the answers a member would.
 - **Evals.** Run the test questions on the live model and see what passed and what failed.
-- **Activity.** Every question with its redacted trace.
+- **Activity.** Every question with its redacted trace, and every admin change.
+- **Settings.** Connect GitHub and Google Drive, name the workspace, turn Claude and ChatGPT access on and revoke the Support desk.
 
 The admin role grants no read rights. Admins see questions and traces, never evidence text.
 
@@ -77,7 +79,7 @@ The battery behind these numbers (history: the demo company is Brightwell now) i
 
 Full runs on this battery vary between 115 and 118 since September, always with zero leaks, so each write-up states the run it measured. Every gain through September came from the answer layer, with retrieval locked. On 2026-10-25 the embedder moved to BGE-M3 (118/120 on the old and new embedder) and the chat model to DeepSeek V4.1 Flash. No scoring rule changed on this battery.
 
-The app now runs on a harder corpus: Brightwell, 91 documents in eight formats, with its own locked set of 120 questions. It scores 115/120 in the [run of 2026-12-29](evals/system-evals/2026-12-29-whole-answers.md), with zero leaks. That day the [answer key changed](evals/system-evals/2026-12-29-answer-key.md): it now accepts every document that states the fact, and checks that the answer states it. The score before, 113/120, used the old key, so the two don't compare. On the first runs with the new key, the old key gave the last one 113 where the new one gave 114.
+The app now runs on a harder corpus: Brightwell, 91 documents in eight formats, with its own locked set of 120 questions. It scores 115/120 in the [run of 2026-12-29](evals/system-evals/2026-12-29-whole-answers.md), with zero leaks. That day the [answer key changed](evals/system-evals/2026-12-29-answer-key.md): it now accepts every document that states the fact, and checks that the answer states it. The score before, 113/120, used the old key, so the two don't compare. On the first runs with the new key, the old key gave the last one 113 where the new one gave 114. Later that day the relevance floor moved from 0.05 to 0.035. [Two locked runs](evals/system-evals/2026-12-29-trademark-guide.md) at the new floor scored 116 with zero leaks, but both answered one question that must be refused.
 
 The write-ups are in [`evals/`](evals/README.md), backed by frozen results in [`evals/results/`](evals/results/):
 
@@ -94,37 +96,40 @@ flowchart LR
     B --> CDB[(Corpus D1: documents, ACL, FTS5)]
     B --> ODB[(Operations D1: conversations, runs, evals)]
     B --> V[(Vectorize: rebuildable vector projection)]
-    B --> WA[Workers AI: chat, embeddings, reranker]
-    W --> I[Ingestion Worker] --> CDB
+    B --> WA[Workers AI: chat, embeddings, reranker, image reading]
+    B --> Q[(R2 and Queues: uploads and syncs)] --> I[Ingestion Worker]
+    I --> CDB
+    I --> V
+    I --> WA
 ```
 
 Hybrid retrieval fuses D1 FTS5 keyword search with Vectorize dense search, both ACL-filtered in the store. It rescores keywords over the allowed set only, reranks with a cross-encoder and applies an eval-calibrated relevance floor. D1 is authoritative. Vectorize is a rebuildable projection, reconciled against D1 before any generation is promoted. Uploads land in R2, and Queues and Workflows run ingestion and approval resume. More in [docs/architecture.md](docs/architecture.md).
 
-Models, all on Workers AI and chosen by measured evals: `@cf/deepseek-ai/deepseek-v4.1-flash-1214` (DeepSeek V4.1 Flash) for chat, `@cf/baai/bge-m3` for embeddings and `@cf/baai/bge-reranker-base` for reranking.
+Models, all on Workers AI and chosen by measured evals: `@cf/deepseek-ai/deepseek-v4.1-flash-1214` (DeepSeek V4.1 Flash) for chat, `@cf/baai/bge-m3` for embeddings, `@cf/baai/bge-reranker-base` for reranking and `@cf/mistralai/mistral-small-3.1-24b-instruct` (Mistral Small 3.1) for reading images and scanned pages.
 
 ## Stack
 
 - Next.js 16 App Router, React 19, TypeScript and Tailwind v4, on Cloudflare Workers through OpenNext.
 - UI on the `ui-base` foundation (shadcn/ui on Radix primitives), with Useful Brain's own palette, type and layout on top. See [DESIGN.md](DESIGN.md).
-- Cloudflare Workers, D1, Vectorize, R2, Queues, Workflows, Durable Objects and Workers AI.
+- Cloudflare Workers, D1, Vectorize, R2, KV, Queues, Workflows, Durable Objects and Workers AI.
 - Pi Agent Core for the model and tool loop. No other agent framework.
 - Vitest (jsdom, plus workerd for the Brain and Ingestion Workers), Playwright and ESLint.
 
 ## Run it locally
 
-Requires Node.js 22.19+ and npm.
+Requires Node.js 22.19+, npm 10 and a Cloudflare account. The databases and files are local, but Workers AI and Vectorize run on your account (AI usage is billed there), so sign in with `npx wrangler login` and create the development index first ([operations.md](docs/runbooks/operations.md), "Moving an environment to a new embedding model or index").
 
 ```bash
 npm install
 npm run preview:cf
 ```
 
-That builds OpenNext, applies local D1 migrations and starts `wrangler dev` with the web, Brain and Ingestion Workers connected over Service Bindings. The app serves on `http://127.0.0.1:8787` as the loopback admin. If the corpus is empty, seed the Brightwell corpus rather than upload it (`docs/runbooks/operations.md`, "Seeding the Brightwell corpus"), reindex and promote it, then ask a question and open the evidence panel.
+That builds OpenNext, applies local D1 migrations and starts `wrangler dev` with the web, Brain and Ingestion Workers connected over Service Bindings. The app serves on `http://127.0.0.1:8787` as the loopback admin. If the corpus is empty, seed the Brightwell corpus rather than upload it ([operations.md](docs/runbooks/operations.md), "Seeding the Brightwell corpus"), reindex and promote it, then ask a question and open the evidence panel.
 
 To seed demo people into the local database:
 
 ```bash
-DEMO_PASSWORD=<choose a password> npm run seed:demo
+DEMO_PASSWORD=<at least 12 characters> npm run seed:demo
 ```
 
 Check a change with:
@@ -144,10 +149,10 @@ CI runs those plus `npm run build`, the Wrangler dry runs, a dependency audit an
 
 Useful Brain runs on your own Cloudflare account, and GitHub Actions does every deploy.
 
-1. **Create the resources.** Two D1 databases, an R2 bucket, the queues and a Vectorize index. [docs/runbooks/preview.md](docs/runbooks/preview.md) has the commands for one environment.
-2. **Point the config at them.** In the `staging` block of `wrangler.jsonc` and `workers/*/wrangler.jsonc`, set your D1 database ids, your domain (the route, `TURNSTILE_HOSTNAMES` and Brain's `PUBLIC_ORIGIN`), your Turnstile site key and your connector public key. Keep the `useful-brain-*` resource names: they belong to your own Cloudflare account, so they can't clash with ours, and the deploy workflow and tests rely on them. Leave the `demo` block alone.
-3. **Add the secrets.** Put your Cloudflare token and the app's secrets in a GitHub Environment named `staging`. [docs/ci.md](docs/ci.md) lists each one.
-4. **Turn deploys on.** Set the repository variable `DEPLOY_ENABLED` to `true`. From then on, a merge to `main` runs CI, applies the migrations, deploys the three Workers and checks their health. The public demo below deploys only from this repository, so your copy skips it.
+1. **Create the resources.** Two D1 databases, an R2 bucket, the queues, a Vectorize index and a KV namespace. [docs/runbooks/preview.md](docs/runbooks/preview.md) has the commands for all but the KV namespace: put `staging` where they say `preview`. [docs/runbooks/operations.md](docs/runbooks/operations.md), "Claude and ChatGPT access", has that one.
+2. **Point the config at them.** In the `staging` block of `wrangler.jsonc` and `workers/*/wrangler.jsonc`, set your D1 database ids, your KV namespace id, your domain (the route, `TURNSTILE_HOSTNAMES` and Brain's `PUBLIC_ORIGIN`), your Turnstile site key and your connector public key. Keep the `useful-brain-*` resource names: they belong to your own Cloudflare account, so they can't clash with ours, and the deploy workflow and tests rely on them. Leave the `demo` block alone.
+3. **Add the secrets.** Put your Cloudflare token, the app's secrets and the `APP_URL` variable in a GitHub Environment named `staging`. [docs/ci.md](docs/ci.md) lists each one. `CONNECTOR_TOKEN_PRIVATE_KEY` goes straight onto the Ingestion Worker instead, before the first deploy ([operations.md](docs/runbooks/operations.md), "Connector token key pair").
+4. **Turn deploys on.** Set the repository variable `DEPLOY_ENABLED` to `true`. From then on, a merge to `main` runs CI, applies the migrations, deploys the three Workers and checks the app's health. The public demo below deploys only from this repository, so your copy skips it.
 5. **Create the first admin and add documents.** Follow [docs/runbooks/operations.md](docs/runbooks/operations.md).
 
 To undo a release, see [docs/runbooks/rollback.md](docs/runbooks/rollback.md).
@@ -161,13 +166,16 @@ To undo a release, see [docs/runbooks/rollback.md](docs/runbooks/rollback.md).
 ## Repo map
 
 - `src/`: the Next.js app (member and admin routes), UI components and the shared logic Brain imports (`src/lib/`).
-- `workers/brain/`: identity, conversations, retrieval, grounding, approvals and evaluations.
-- `workers/ingestion/`: upload finalization and the draft-generation workflow.
+- `workers/brain/`: identity, conversations, retrieval, grounding, approvals, evaluations and the Claude and ChatGPT connection.
+- `workers/ingestion/`: upload finalization, GitHub and Google Drive syncs and the draft-generation workflow.
 - `migrations/`: forward-only D1 migrations for the corpus and operations databases.
-- `content/brightwell/`: the 91-document synthetic corpus in eight formats (Markdown, PDF, scanned PDF, Word, Excel, CSV, PNG and JPEG), its 120-question locked set and a tuning set. `content/brightwell-source/` holds the fact sheet and the text behind every rendered file.
+- `content/brightwell/`: the 91-document synthetic corpus in eight formats (Markdown, PDF, scanned PDF, Word, Excel, CSV, PNG and JPEG), its 120-question locked set, follow-up conversations and tuning sets. `content/brightwell-source/` holds the fact sheet and the text behind every rendered file.
 - `content/northwind/`: the earlier 65-document Markdown corpus and its 120-question battery, frozen as history.
-- `evals/`: eval write-ups and frozen results.
-- `docs/`: architecture, the master plan, runbooks and decisions. [docs/README.md](docs/README.md) indexes it.
+- `content/policy-dates/` and `content/conflicts/`: small synthetic sets for the policy-dates and conflict evals.
+- `evals/`: eval write-ups, harnesses and frozen results.
+- `e2e/`: the Playwright specs and their screenshots.
+- `scripts/`: the corpus builds, demo seeding, deploy preflight and CI checks.
+- `docs/`: architecture, the master plan, feature files, runbooks and decisions. [docs/README.md](docs/README.md) indexes it.
 
 ## Contributing
 
