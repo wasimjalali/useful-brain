@@ -46,6 +46,15 @@ const SCREENS: Screen[] = [
   { name: "chat-empty", path: "/chat", ready: (page) => heading(page, "Ask about Brightwell") },
   { name: "library", path: "/library", ready: (page) => heading(page, "Library") },
   {
+    // A row found by what's inside its document says why.
+    name: "library-search",
+    path: "/library",
+    ready: async (page) => {
+      await page.getByRole("searchbox", { name: "Search documents" }).fill("work from home");
+      await expect(page.getByRole("button", { name: "Hybrid and Remote Work Policy", exact: true })).toBeVisible();
+    },
+  },
+  {
     name: "library-reader",
     path: "/library?doc=bw_hr_parental_leave_policy",
     ready: (page) =>

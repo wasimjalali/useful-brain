@@ -16,6 +16,7 @@ import { StatusDot } from "@/ui/status";
 
 import { LibraryBody } from "./library-body";
 import { DEFAULT_LIBRARY_SORT, sortLibraryDocuments, type LibrarySort } from "./library-sort";
+import { useContentMatches } from "./use-content-matches";
 import { YourRequests } from "./your-requests";
 
 type LibraryView = "documents" | "requests";
@@ -45,14 +46,41 @@ export function LibraryClient({
     else setTimeout(() => void warmLateParts(), 200);
   }, []);
 
-  const matched = useMemo(() => filterDocuments(documents, query), [documents, query]);
+  // Titles and headings match at once; the server's matches by content only ever pick more of the rows held here.
+  const content = useContentMatches(query);
+  const named = useMemo(() => filterDocuments(documents, query), [documents, query]);
+  const inside = useMemo(() => {
+    const listed = new Set(named.map((document) => document.id));
+    return documents.filter((document) => content.matches.has(document.id) && !listed.has(document.id));
+  }, [content.matches, documents, named]);
+  const matched = useMemo(() => [...named, ...inside], [named, inside]);
+  // The person's order, and the one they picked for this search: null is best match, the server's ranking.
+  const [searchSort, setSearchSort] = useState<LibrarySort | null>(null);
+  const searched = query.trim() !== "";
+  if (!searched && searchSort) setSearchSort(null);
+  const bestMatch = searched && !searchSort && content.matches.size > 0;
+  const shownSort = bestMatch ? null : ((searched ? searchSort : null) ?? sort);
   const chips = useMemo(() => buildChips(matched), [matched]);
   // A chip that no longer exists for this query must not leave the table filtered to nothing.
   const activeDepartment = chips.some((chip) => chip.label === department) ? department : "All";
-  const rows = useMemo(
-    () => toRows(sortLibraryDocuments(matched, sort), activeDepartment),
-    [matched, activeDepartment, sort],
-  );
+  // Best match first, title matches included; what the server didn't rank (a few letters typed) follows. Until its
+  // first answer the title matches stand in the person's order. Rows are keyed by document, so focus moves with one.
+  const rows = useMemo(() => {
+    let ordered = sortLibraryDocuments(matched, shownSort ?? sort);
+    if (!shownSort) {
+      const rank = new Map([...content.matches.keys()].map((id, index) => [id, index]));
+      ordered = ordered.sort((a, b) => (rank.get(a.id) ?? rank.size) - (rank.get(b.id) ?? rank.size));
+    }
+    return toRows(ordered, activeDepartment).map((row) => {
+      const match = content.matches.get(row.id);
+      const why = inside.some((document) => document.id === row.id) && match
+        ? [match.section, match.snippet?.text].filter(Boolean).join(" · ")
+        : "";
+      return why ? { ...row, why } : row;
+    });
+  }, [matched, inside, shownSort, sort, activeDepartment, content.matches]);
+  // The heading to open at, when the row was found by what's inside it.
+  const [landing, setLanding] = useState<{ id: string; section: string | null } | null>(null);
 
   // The document open in the shared reader beside the list. A link that names one (?doc=<id>) opens it, and so does
   // any later change of the URL's document (the rail's Library link to a bare /library closes it).
@@ -162,7 +190,11 @@ export function LibraryClient({
           chips={chips}
           department={activeDepartment}
           onDepartmentChange={setDepartment}
-          onOpen={setOpenId}
+          onOpen={(id) => {
+            const found = rows.find((row) => row.id === id)?.why;
+            setLanding({ id, section: found ? (content.matches.get(id)?.section ?? null) : null });
+            setOpenId(id);
+          }}
           onQueryChange={setQuery}
           onRequest={async (question) => {
             const result = await requestDocumentByQuestionAction(question);
@@ -173,14 +205,17 @@ export function LibraryClient({
               router.refresh();
             }
           }}
-          onSortChange={setSort}
+          onSortChange={searched ? setSearchSort : setSort}
           openId={openId}
           openRowButtonRef={openRowButtonRef}
           query={query}
           requestError={failedQuery !== null && failedQuery === query.trim()}
           requested={requestedQueries.has(query.trim())}
           rows={rows}
-          sort={sort}
+          searchError={content.error}
+          searching={content.searching}
+          onRetrySearch={content.retry}
+          sort={shownSort}
         />
       )}
       {/* Keyed by the document: a new row starts a new load, and the panel registers again, so closing it returns
@@ -192,6 +227,7 @@ export function LibraryClient({
           onClose={closeReader}
           onCopyLink={() => void copyLink()}
           opener={() => openRowButtonRef.current}
+          section={landing?.id === openId ? landing.section : null}
           title={documents.find((document) => document.id === openId)?.title ?? ""}
         />
       ) : null}

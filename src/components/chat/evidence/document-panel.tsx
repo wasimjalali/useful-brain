@@ -53,6 +53,7 @@ export function DocumentPanel({
   onCopyLink,
   readDraft,
   opener,
+  section,
 }: {
   documentId: string;
   /** Shown while the document loads. */
@@ -62,6 +63,8 @@ export function DocumentPanel({
   /** Reads the draft's copy instead of the live one. A new function reads again, so keep the same one while it's open. */
   readDraft?: () => Promise<ActionResult<DraftDocumentResponse>>;
   opener?: () => HTMLElement | null;
+  /** A heading to open at, such as the one a Library search matched. */
+  section?: string | null;
 }) {
   const shell = useShell();
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
@@ -123,6 +126,7 @@ export function DocumentPanel({
         onClose={onClose}
         onCopyLink={onCopyLink}
         onExpandedChange={shell.panelDocked ? setExpanded : undefined}
+        section={section}
         unavailable={loaded.status === "loading" || loaded.status === "ready" ? undefined : UNAVAILABLE[loaded.status]}
         unavailableAction={
           loaded.status === "signed_out" ? SIGN_IN : loaded.status === "failed" ? { label: "Retry", onClick: retry } : undefined
