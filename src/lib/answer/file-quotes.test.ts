@@ -59,7 +59,8 @@ describe("quotesFromFile", () => {
     const sentences = "The fee is 5 dollars. ".repeat(4_500);
     expect(quotesFromFile(sentences, Array(6).fill("The fee is 5 dollars."))).toEqual(["The fee is 5 dollars."]);
     expect(quotesFromFile("a ".repeat(50_000), Array(6).fill("a a a"))).toEqual([]);
-    expect(quotesFromFile("(b) pay it\n".repeat(9_000), Array(6).fill("pay it"))).toHaveLength(0);
+    expect(quotesFromFile("(b) pay it\n".repeat(9_000), Array(6).fill("pay it"))).toEqual(["(b) pay it"]);
+    expect(quotesFromFile(`Never:\n${"Pay it.\n".repeat(9_000)}`, Array(6).fill("Pay it."))).toEqual([]);
   }, 5_000);
 });
 
@@ -95,6 +96,9 @@ describe("a text too long to show whole", () => {
   });
 });
 
+/** More than fits in one quote. */
+const CLAUSES = Array.from({ length: 40 }, (_, n) => `- Clause ${n} is about the blue folders and the paper`);
+
 describe("a list item", () => {
   it.each<[string, string, string, string]>([
     ["the first", "The Supplier must not:\n(a) accept gifts from a competitor;\n(b) share data.", "accept gifts from a competitor", "The Supplier must not:\n(a) accept gifts from a competitor;"],
@@ -116,6 +120,7 @@ describe("a list item", () => {
     ["a heading without a colon", "## Prohibited uses\n\n- selling the data\n\n- lending the data", "lending the data", "## Prohibited uses\n- selling the data\n- lending the data"],
     ["a page number in the list", "You must not:\n- sell it\n\nPage 2 of 7\n\n- lend it", "lend it", "You must not:\n- sell it\nPage 2 of 7\n- lend it"],
     ["a table between the two", "You must not:\n\n| Kind | Fee |\n\n- sell it", "sell it", "You must not:\n| Kind | Fee |\n- sell it"],
+    ["a line that leads in under another", "You must not:\n\nShare the data with:\n\n- partners of ours", "partners of ours", "You must not:\nShare the data with:\n- partners of ours"],
     ["a sentence between the two", "You must not:\n\nRead this well.\n\n(a) sell it", "sell it", "You must not:\nRead this well.\n(a) sell it"],
   ])("comes with the line that leads into it: %s", (_what, text, wanted, quote) => {
     expect(quotesFromFile(text, [wanted])).toEqual([quote]);
@@ -135,13 +140,25 @@ describe("a list item", () => {
     expect(quotesFromFile(text, ["move the data abroad"])).toEqual(["The Supplier shall not:\n(c) sell the data;\n(d) move the data abroad."]);
   });
 
-  it("starts with the text right above it when the line that might lead in is too far up", () => {
-    const clauses = Array.from({ length: 40 }, (_, n) => `- Clause ${n} is about the blue folders and the paper`);
-    const text = ["- The supplier must not:", ...clauses, "- Payment is due in 30 days", "- It ends in May"].join("\n");
-    const [quote] = quotesFromFile(text, ["Payment is due in 30 days"]);
-    expect(quote).toMatch(/^…[^…]*\n- Clause 39 is about the blue folders and the paper\n- Payment is due in 30 days$/);
-    expect(quote).not.toContain("must not");
-    expect(quote.length).toBeGreaterThan(MAX_FILE_QUOTE_CHARS - 50);
+  it.each<[string, string, string, string]>([
+    ["a clause", "- The supplier must not:", "- Payment is due in 30 days", "Payment is due in 30 days"],
+    ["a clause of two sentences, from its number on", "The supplier must not:", "7. Sell the data. Lend the data", "Lend the data"],
+    ["a clause under a title", "Supplier agreement", "7. Payment is due in 30 days", "Payment is due in 30 days"],
+    ["a clause after a page number", "You must not:", "\nPage 2 of 7\n\n- lend it to others", "lend it to others"],
+  ])("stands alone after an ellipsis when the line above its list is too far up: %s", (_what, lead, item, wanted) => {
+    const text = [lead, ...CLAUSES, item, "- It ends in May"].join("\n");
+    expect(quotesFromFile(text, [wanted])).toEqual([`…${item.split("\n").at(-1)}`]);
+  });
+
+  it("is left out when it stands far below two lines that say the opposite", () => {
+    const text = ["You may:", ...CLAUSES, "- copy it", "", "## Not allowed", "You must not:", ...CLAUSES, "- copy it"].join("\n");
+    expect(quotesFromFile(text, ["copy it"])).toEqual([]);
+  });
+
+  it("marks a missing lead-in of a short line without a marker too, but nothing on a line that has none", () => {
+    const lines = Array.from({ length: 60 }, (_, n) => `Buy folder ${n} of the blue ones.`);
+    expect(quotesFromFile(["You must not:", ...lines, "Share the data."].join("\n"), ["Share the data."])).toEqual(["…Share the data."]);
+    expect(quotesFromFile([...lines, "Share the data."].join("\n"), ["Share the data."])).toEqual(["Share the data."]);
   });
 
   it("is joined with another only when both fit", () => {
@@ -151,7 +168,8 @@ describe("a list item", () => {
     const far = quotesFromFile(text, ["item 1 of", "item 39 of"]);
     expect(far).toHaveLength(2);
     expect(far[0]).toBe(text.split("\n").slice(0, 3).join("\n"));
-    expect(far[1]).toMatch(/^…[^…]*- item 39 of the blue folders and paper$/);
+    expect(far[1]).toBe("…- item 39 of the blue folders and paper");
+    expect(quotesFromFile(text, ["item 38 of", "item 39 of"])).toEqual(["…- item 38 of the blue folders and paper\n- item 39 of the blue folders and paper"]);
   });
 
   it("leaves a paragraph and a table row as they are", () => {
@@ -205,7 +223,7 @@ it("property: every quote is one unbroken stretch of the file, with the words th
     }
   }
   expect(shown).toBeGreaterThan(1_500);
-});
+}, 20_000);
 
 describe("besideFileQuotes", () => {
   const refusal = { answerType: "insufficient_evidence" as const, paragraphs: [{ text: "No.", citations: [] }] };

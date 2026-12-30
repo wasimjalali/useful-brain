@@ -3,7 +3,7 @@
  * it: file words never join the evidence ledger, so no company check, label or sum can use them.
  */
 import type { StructuredGroundedAnswer } from "./contract";
-import { indexAt, leadStart, readFileText, type FileText, type Range } from "./file-text";
+import { indexAt, readFileText, type FileText, type Range } from "./file-text";
 
 export const MAX_FILE_QUOTES = 6;
 /** Longer than any sentence worth showing. A cut at the start or the end is marked with an ellipsis. */
@@ -23,8 +23,11 @@ const HYPHENS = /[-\u2010\u2011\u00ad]\s?/gu;
 type Word = Range & { word: string };
 /** Where words stand in the file. `before` and `after`: where the word before them ends and the one after starts. */
 type Place = Range & { before: number; after: number };
-/** What has to be shown of a quote. With room left, it's shown with the text around it, from `low` up to `high`. */
-type Quote = Range & { low: number; high: number; rank: number };
+/**
+ * What has to be shown of a quote. With room left, a piece of a long sentence is shown with more of it, from `low` up to
+ * `high`. `lead`: where it would start with all that leads into it.
+ */
+type Quote = Range & { low: number; high: number; lead: number; rank: number };
 
 const wordsOf = (text: string, pattern: RegExp): Word[] =>
   [...text.matchAll(pattern)].map((match) => ({
@@ -67,21 +70,19 @@ function cutAfter(flat: string, from: number, to: number): number {
 }
 
 /**
- * The sentences, item or rows around the words, from the line that leads into them. When that doesn't fit, without that
- * line, and when a sentence alone doesn't, only the words. Several only when the words themselves are too long for one.
+ * The sentences, item or rows around the words, from the line that leads into them. When that doesn't fit, the item
+ * alone, and when a sentence alone doesn't, the words. Several only when the words themselves are too long for one.
  */
-function quotesAt(file: FileText, place: Place, rank: number): Quote[] {
-  const { flat, segments } = file;
-  const first = indexAt(segments, place.start);
+function quotesAt({ flat, segments }: FileText, place: Place, rank: number): Quote[] {
+  const { start: low, item, lead } = segments[indexAt(segments, place.start)];
   const high = segments[indexAt(segments, place.end - 1)].end;
-  const low = leadStart(file, first, high - MAX_FILE_QUOTE_CHARS);
-  const whole = [low, segments[first].start].find((start) => high - start <= MAX_FILE_QUOTE_CHARS);
-  if (whole !== undefined) return [{ start: whole, end: high, low, high, rank }];
-  const words = withSigns(flat, place, { start: segments[first].start, end: high });
+  const whole = [lead, item, low].find((start) => high - start <= MAX_FILE_QUOTE_CHARS);
+  if (whole !== undefined) return [{ start: whole, end: high, low: whole, high, lead, rank }];
+  const words = withSigns(flat, place, { start: low, end: high });
   const parts: Quote[] = [];
   for (let start = words.start; start < words.end; start = parts.at(-1)!.end) {
     const end = words.end - start <= MAX_FILE_QUOTE_CHARS ? words.end : cutBefore(flat, start + MAX_FILE_QUOTE_CHARS, start);
-    parts.push({ start, end, low, high, rank });
+    parts.push({ start, end, low, high, lead, rank });
   }
   return parts;
 }
@@ -98,10 +99,10 @@ function stretchOf(flat: string, { start, end, low, high }: Quote): Range {
   };
 }
 
-/** The file's own words and signs, with wrapped lines joined and items and rows on lines of their own. */
+/** The file's own words and signs, with wrapped lines joined. An ellipsis stands for a lead-in that's missing too. */
 function shown(flat: string, quote: Quote): string {
   const { start, end } = stretchOf(flat, quote);
-  return `${start > quote.low ? "…" : ""}${flat.slice(start, end).trim()}${end < quote.high ? "…" : ""}`;
+  return `${start > quote.lead ? "…" : ""}${flat.slice(start, end).trim()}${end < quote.high ? "…" : ""}`;
 }
 
 /** Whether the words are all there is between a sentence's, item's, row's or line's start and end. */
@@ -119,7 +120,9 @@ function meantBy(file: FileText, places: Place[], isOneWord: boolean, rank: numb
   // A whole sentence or line wins over the same words inside another. One word inside something says nothing.
   for (const place of whole.length > 0 || isOneWord ? whole : places) {
     const quotes = quotesAt(file, place, rank);
-    const says = quotes.map((quote) => shown(file.flat, quote)).join("\n");
+    // The same item under two lines that are too far up to show can still mean two things.
+    const missing = quotes[0].low > quotes[0].lead ? quotes[0].lead : "";
+    const says = [missing, ...quotes.map((quote) => shown(file.flat, quote))].join("\n");
     if (found && found.says !== says) return [];
     found ??= { quotes, says };
   }
@@ -128,9 +131,10 @@ function meantBy(file: FileText, places: Place[], isOneWord: boolean, rank: numb
 
 /** Two quotes whose stretches touch are one, as long as all that has to be shown of both fits. */
 function joined(flat: string, a: Quote, b: Quote): Quote | null {
-  const both = { start: Math.min(a.start, b.start), end: Math.max(a.end, b.end), low: Math.min(a.low, b.low), high: Math.max(a.high, b.high), rank: Math.min(a.rank, b.rank) };
+  const [start, end] = [Math.min(a.start, b.start), Math.max(a.end, b.end)];
+  const both = { start, end, low: Math.min(a.low, b.low), high: Math.max(a.high, b.high), lead: Math.min(a.lead, b.lead), rank: Math.min(a.rank, b.rank) };
   const touch = stretchOf(flat, b).start <= stretchOf(flat, a).end + 1;
-  return touch && both.end - both.start <= MAX_FILE_QUOTE_CHARS ? both : null;
+  return touch && end - start <= MAX_FILE_QUOTE_CHARS ? both : null;
 }
 
 /**

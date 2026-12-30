@@ -1,14 +1,19 @@
-/** A person's own file cut into the pieces its quotes are shown as, and where a list item's quote starts (decision 0028). */
+/** A person's own file cut into the pieces its quotes are shown as, and what leads into each piece (decision 0028). */
 
 export type Range = { start: number; end: number };
-/** A paragraph, heading, list item or table row. */
-type Block = Range & { kind: "text" | "heading" | "item" | "row"; lastSegment: number };
-/** A sentence, or a whole block that has none. `opens` and `closes`: it starts and ends where a line does. */
-type Segment = Range & { block: number; body: number; opens: boolean; closes: boolean };
+type Kind = "text" | "heading" | "item" | "row";
+/** A sentence, or a whole paragraph, heading, list item or table row that has none. */
+type Segment = Range & {
+  /** Where its words start, after a list item's marker. */
+  body: number;
+  /** Where the list item it's in starts. Its own start when it's in none. */
+  item: number;
+  /** Where what leads into it starts: "The supplier must not:" above "(b) share data". Its own start when nothing does. */
+  lead: number;
+};
 export type FileText = {
   /** The file with its wrapped lines joined and single spaces. Every range points in here. */
   flat: string;
-  blocks: Block[];
   segments: Segment[];
   /** The file's own lines. */
   lines: Range[];
@@ -23,14 +28,14 @@ const LINE_END = /[.!?:：;]["'”’)\]]*$/u;
 /** In a longer paragraph above a list, only the last sentence is taken as leading into it. */
 const LONG_PARAGRAPH = 300;
 
-function kindOf(line: string): Block["kind"] {
+function kindOf(line: string): Kind {
   if (line.includes("|")) return "row";
   if (/^#{1,6}\s/.test(line)) return "heading";
   return MARKER.test(line) ? "item" : "text";
 }
 
 export function readFileText(text: string): FileText {
-  const raw: Array<{ kind: Block["kind"]; lines: string[] }> = [];
+  const raw: Array<{ kind: Kind; lines: string[] }> = [];
   let isOpen = false;
   for (const line of text.split("\n")) {
     const words = line.replace(/\s+/gu, " ").trim();
@@ -45,10 +50,15 @@ export function readFileText(text: string): FileText {
       raw.at(-1)!.lines.push(words);
     }
   }
-  const flat = raw.map(({ lines }) => lines.reduce((all, line) => `${all}${LINE_END.test(all) ? "\n" : " "}${line}`)).join("\n");
-  const file: FileText = { flat, blocks: [], segments: [], lines: [] };
+  const flat = raw.map(({ lines }) => lines.map((line, n) => (n === 0 ? line : `${LINE_END.test(lines[n - 1]) ? "\n" : " "}${line}`)).join("")).join("\n");
+  const file: FileText = { flat, segments: [], lines: [] };
+  /** Where the lead-in of the list that's open starts, and whether a colon says it is one. */
+  let list = null as { start: number; hasColon: boolean } | null;
+  /** The same for short lines without a marker: a list whose bullets were lost, or one that never had any. */
+  let shortLines: number | null = null;
+  let above = null as { kind: Kind; hasColon: boolean } | null;
   let at = 0;
-  for (const [block, { kind, lines }] of raw.entries()) {
+  for (const { kind, lines } of raw) {
     const start = at;
     const [starts, ends] = [new Set<number>(), new Set<number>()];
     for (const line of lines) {
@@ -64,10 +74,25 @@ export function readFileText(text: string): FileText {
     const cuts = kind === "row" ? [] : [...body.matchAll(SENTENCE_END)].map((match) => start + match.index + match[0].length).filter((cut) => cut >= words);
     let from = start;
     for (const to of [...cuts, end]) {
-      file.segments.push({ start: from, end: to, block, body: Math.max(from, words), opens: starts.has(from), closes: ends.has(to) });
+      const isShortLine = kind === "text" && starts.has(from) && ends.has(to);
+      const segment = { start: from, end: to, body: Math.max(from, words), item: from, lead: from };
+      if (kind === "item") Object.assign(segment, { item: start, lead: list?.start ?? start });
+      else if (isShortLine) segment.lead = shortLines ?? from;
+      file.segments.push(segment);
+      if (!isShortLine) shortLines = null;
+      // A colon is no end of a sentence, so the line that leads in can be one with the first entry.
+      if (kind === "text" && ends.has(to) && /[:：]$/mu.test(flat.slice(from, to))) shortLines ??= from;
       from = to + 1;
     }
-    file.blocks.push({ start, end, kind, lastSegment: file.segments.length - 1 });
+    const hasColon = /[:：]$/u.test(body);
+    if (kind === "item" && hasColon) {
+      list = { start: list?.start ?? start, hasColon };
+    } else if (kind === "text" || kind === "heading") {
+      // A page number or a line between can stand in a list that a colon opened. A heading, or text under text, ends it.
+      const isInside = list?.hasColon && (above?.hasColon || (kind === "text" && (above?.kind === "item" || above?.kind === "row")));
+      if (!isInside || (hasColon && !above?.hasColon)) list = { start: end - start > LONG_PARAGRAPH ? file.segments.at(-1)!.start : start, hasColon };
+    }
+    above = { kind, hasColon };
   }
   return file;
 }
@@ -81,50 +106,4 @@ export function indexAt(ranges: Range[], at: number): number {
     else high = middle;
   }
   return low;
-}
-
-/**
- * Where a quote of this sentence or item starts, so what leads into it is read first: "The supplier must not:" above
- * "(b) share data". Everything from there on is shown, so a line that only might lead in does no harm. A start before
- * `floor` doesn't fit, and it's not looked for any further.
- */
-export function leadStart(file: FileText, segment: number, floor: number): number {
-  const { block } = file.segments[segment];
-  return file.blocks[block].kind === "item" ? listStart(file, block, floor) : shortLinesStart(file, segment, floor);
-}
-
-/** The line with a colon above the whole list, also when a page number stands in it. Without one, the text right above. */
-function listStart({ flat, blocks, segments }: FileText, item: number, floor: number): number {
-  const hasColon = (at: number) => /[:：]/u.test(flat[blocks[at].end - 1]);
-  const isText = (at: number) => blocks[at].kind === "text" || blocks[at].kind === "heading";
-  let { start } = blocks[item];
-  // Whether the start is an item, which can have a lead-in of its own.
-  let isItem = true;
-  for (let at = item - 1; at >= 0; at -= 1) {
-    const block = blocks[at];
-    const from = isText(at) && block.end - block.start > LONG_PARAGRAPH ? segments[block.lastSegment].start : block.start;
-    if (from < floor || (isText(at) && hasColon(at))) return from;
-    if (block.kind === "item" && hasColon(at)) {
-      start = from;
-      isItem = true;
-    } else if (isText(at)) {
-      if (isItem) start = from;
-      isItem = false;
-      if (at === 0 || (!hasColon(at - 1) && (block.kind === "heading" || isText(at - 1)))) return start;
-    }
-  }
-  return start;
-}
-
-/** The same for short lines without a marker: a list whose bullets were lost, or one that never had any. */
-function shortLinesStart({ flat, blocks, segments }: FileText, segment: number, floor: number): number {
-  let { start } = segments[segment];
-  const isShortLine = (at: number) => blocks[segments[at].block].kind === "text" && segments[at].opens && segments[at].closes;
-  for (let at = segment; isShortLine(at) && at > 0 && segments[at].start >= floor; at -= 1) {
-    const above = segments[at - 1];
-    if (blocks[above.block].kind !== "text" || !above.closes) break;
-    // A colon is no end of a sentence, so the line that leads in can be one with the first entry.
-    if (/[:：]$/mu.test(flat.slice(above.start, above.end))) start = above.start;
-  }
-  return start;
 }
