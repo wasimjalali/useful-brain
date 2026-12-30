@@ -12,7 +12,7 @@ import {
   MAX_PDF_PAGES,
   WIDTH,
 } from "./pdf-limits";
-import { distinctImages, pageScans, paintedImages, paintsImage, pictureCount, type PageOps, type PdfDocument } from "./pdf-pages";
+import { distinctImages, pageScans, paintedImages, paintsImage, pictureCount, type GridJoin, type PageOps, type PdfDocument } from "./pdf-pages";
 import { fileExtension, MAX_UPLOAD_BYTES } from "./upload-validation";
 import { encodePng, readImageText, sniffImage } from "./vision";
 
@@ -208,15 +208,29 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
     }
   }
   // Every page's pictures are counted before the first is read, so a file with too many costs no model call. Unmarked, an
-  // oversize image is left out here as it is when the page is read.
+  // oversize image is left out here as it is when the page is read. Tiles drawn apart are joined only where one would be
+  // left out otherwise, or in a file that has too many pictures otherwise, so a grid of photos in any other file is read one by one.
+  // Where pdf.js may have left a tile out, the page isn't known to be whole, so nothing is joined.
+  let joinsGrids = false;
+  const gridJoin = (index: number): GridJoin => {
+    if (mayLoseImage) return "never";
+    if (joinsGrids) return "always";
+    return visible(pages[index]!) === 0 ? "if incomplete" : "never";
+  };
   if (toRead.length > 0) {
     await onUndecodable(undefined, async (undecodable) => {
-      let counted = 0;
-      for (const index of toRead) {
-        const count = await pictureCount(undecodable, index + 1, OPS);
-        if (counted + count <= MAX_PICTURES_READ) counted += count;
-        else if (visible(pages[index]!) === 0) throw new UploadFailure("PAGE_UNREADABLE");
-      }
+      const fits = async () => {
+        let counted = 0;
+        for (const index of toRead) {
+          const count = await pictureCount(undecodable, index + 1, OPS, gridJoin(index));
+          if (counted + count <= MAX_PICTURES_READ) counted += count;
+          else if (visible(pages[index]!) === 0) return false;
+        }
+        return true;
+      };
+      if (await fits()) return;
+      joinsGrids = true;
+      if (!(await fits())) throw new UploadFailure("PAGE_UNREADABLE");
     });
   }
   let picturesRead = 0;
@@ -225,7 +239,7 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
   const failures: unknown[] = [];
   try {
     for (const index of toRead) {
-      const scans = await onPage((doc) => pageScans(doc, index + 1, OPS));
+      const scans = await onPage((doc) => pageScans(doc, index + 1, OPS, gridJoin(index)));
       const isEmpty = visible(pages[index]!) === 0;
       if (isEmpty && scans.length === 0 && mayLoseImage) {
         throw new UploadFailure("IMAGE_TOO_LARGE");

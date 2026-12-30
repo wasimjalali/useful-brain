@@ -714,6 +714,39 @@ describe("images and scanned pages go through the vision model", () => {
     expect(calls.map(({ image }) => pngSize(image))).toEqual([{ width: 1_275, height: 1_650 }]);
   });
 
+  /** A page of `across` by `down` pictures of `side` pixels, 2 pixels to a point, `gap` points apart. */
+  const spacedPage = (across: number, down: number, side: number, gap: number): PhotoPage => ({
+    sizes: Array.from({ length: across * down }, () => [side, side]),
+    shades: Array.from({ length: across * down }, (_, index) => index + 1),
+    content: Array.from({ length: across * down }, (_, index) => paintAt(index, (index % across) * (side / 2 + gap), 700 - Math.floor(index / across) * (side / 2 + gap), side / 2, side / 2)).join(" "),
+  });
+  it("reads a page of small tiles drawn apart as one picture, its gaps white, beside a typed page", async () => {
+    const { ai, calls } = fakeVision();
+    const { text } = await extractUploadText("scan.pdf", photoPdf([{ text: TYPED }, spacedPage(6, 8, 120, 5)]), ai);
+    expect(text).toBe(`${TYPED}\n\nTRANSCRIBED`);
+    expect(calls.map(({ image }) => pngSize(image))).toEqual([{ width: 770, height: 1_030 }]);
+    const samples = samplesSent(calls[0]!.image);
+    const row = (first: number) => [0, 1, 2, 3, 4, 5].flatMap((column) => [...(column ? Array(10).fill(255) : []), ...Array(120).fill(first + column)]);
+    expect([samples(119), samples(120), samples(129), samples(130)]).toEqual([row(1), Array(770).fill(255), Array(770).fill(255), row(7)]);
+  });
+
+  it.each<[string, PhotoPage[], [number, number][] | "PAGE_UNREADABLE"]>([
+    ["joins tiles that are too many for a file one by one", Array(2).fill(spacedPage(5, 7, 256, 5)), [[1_320, 1_852], [1_320, 1_852]]],
+    ["reads a grid of photos one by one in a file that may hold them", [spacedPage(3, 3, 256, 5)], Array(9).fill([256, 256])],
+    ["refuses pages of a few photos each when they're too many", Array(16).fill(spacedPage(2, 2, 256, 5)), "PAGE_UNREADABLE"],
+    ["refuses pages of large photos when they're too many", Array(7).fill(spacedPage(3, 3, 520, 5)), "PAGE_UNREADABLE"],
+  ])("%s", async (_, pages, sent) => {
+    const { ai, calls } = fakeVision();
+    const reading = extractUploadText("scan.pdf", photoPdf(pages), ai);
+    if (sent === "PAGE_UNREADABLE") {
+      expect(await failureOf(() => reading)).toBe(sent);
+      expect(calls).toEqual([]);
+    } else {
+      await reading;
+      expect(calls.map(({ image }) => pngSize(image))).toEqual(sent.map(([width, height]) => ({ width, height })));
+    }
+  });
+
   /** A scanned page with `photos` photos on it, each picture in its own shade from `shade` on. */
   const pageWithPhotos = (photos: number, shade = 1): PhotoPage => ({
     sizes: [[500, 700], ...Array<[number, number]>(photos).fill([350, 300])],
