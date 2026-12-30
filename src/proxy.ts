@@ -1,7 +1,7 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { NextResponse, type NextRequest } from "next/server";
 
-import { LINKED_DOCUMENT_HEADER, linkedDocumentId } from "@/lib/auth/return-path";
+import { LINKED_PAGE_HEADER, linkedPage } from "@/lib/auth/return-path";
 import { hostAllowedForRuntime } from "@/lib/cf/loopback-host";
 import { AUTHORIZE_PATH } from "@/lib/contracts/connected-apps";
 import { demoCrawlResponse, demoRobotsTag } from "@/lib/demo/demo-crawl";
@@ -15,16 +15,21 @@ import { modelFileResponse } from "@/lib/dictation/serve-model";
  */
 const APP_PAGE = /^\/(chat|library|tickets|admin)(\/|$)/;
 
-/** Tells the pages which document the address links to, so sign-in can come back to it. Other requests go on as they came. */
-function nextWithLinkedDocument(request: NextRequest): NextResponse {
-  const documentId = linkedDocumentId(request.nextUrl);
-  if (documentId === null && !request.headers.has(LINKED_DOCUMENT_HEADER)) {
+/**
+ * Tells the pages their own address, so sign-in can come back to it. Other requests go on as they came. So does a
+ * server action's POST: signing out is the only one that draws its page again, and the next person in the tab must not
+ * be sent to the last one's page.
+ */
+function nextWithLinkedPage(request: NextRequest): NextResponse {
+  const { pathname, search } = request.nextUrl;
+  const page = request.method === "GET" ? linkedPage(`${pathname}${search}`) : null;
+  if (page === null && !request.headers.has(LINKED_PAGE_HEADER)) {
     return NextResponse.next();
   }
   const headers = new Headers(request.headers);
-  headers.delete(LINKED_DOCUMENT_HEADER);
-  if (documentId !== null) {
-    headers.set(LINKED_DOCUMENT_HEADER, documentId);
+  headers.delete(LINKED_PAGE_HEADER);
+  if (page !== null) {
+    headers.set(LINKED_PAGE_HEADER, page);
   }
   return NextResponse.next({ request: { headers } });
 }
@@ -57,7 +62,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     }
     return response;
   }
-  const response = nextWithLinkedDocument(request);
+  const response = nextWithLinkedPage(request);
   // Another site must not be able to show the consent page in a frame and steal the click. An escaped path can spell
   // the same page (/oauth/%61uthorize), so those are covered too.
   const { pathname } = request.nextUrl;

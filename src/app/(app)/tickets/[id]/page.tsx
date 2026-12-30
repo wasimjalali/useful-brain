@@ -1,5 +1,6 @@
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 
+import { redirectToSignIn } from "@/app/shell-data";
 import { PageBody } from "@/components/shell/page-body";
 import { PageHeader } from "@/ui/page-header";
 import { brainJson } from "@/lib/cf/brain-client";
@@ -30,7 +31,7 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
   } catch (cause) {
     const failure = toPublicAppError(cause);
     if (failure.code === "AUTH_REQUIRED") {
-      redirect("/login");
+      await redirectToSignIn();
     }
     if (failure.code === "NOT_FOUND") {
       notFound();

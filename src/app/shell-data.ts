@@ -2,7 +2,7 @@ import { cache } from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { LINKED_DOCUMENT_HEADER, signInPathForDocument } from "@/lib/auth/return-path";
+import { LINKED_PAGE_HEADER, signInPathTo } from "@/lib/auth/return-path";
 import type { RecentChat, ShellResponse, WorkspaceIdentity } from "@/lib/contracts/shell";
 import { brainJson } from "@/lib/cf/brain-client";
 import { AppError } from "@/lib/rag/app-errors";
@@ -26,10 +26,14 @@ export type ShellData = {
   error: string | null;
 };
 
-/** No session means sign-in, which comes back to the document when the address was a link to one. */
+/** Sign-in, which comes back to the page that was asked for. */
+export async function redirectToSignIn(): Promise<never> {
+  redirect(signInPathTo((await headers()).get(LINKED_PAGE_HEADER)));
+}
+
 async function rethrowAuth(error: unknown): Promise<void> {
   if (error instanceof AppError && error.code === "AUTH_REQUIRED") {
-    redirect(signInPathForDocument((await headers()).get(LINKED_DOCUMENT_HEADER)));
+    await redirectToSignIn();
   }
 }
 

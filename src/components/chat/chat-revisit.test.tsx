@@ -700,12 +700,12 @@ describe("revisiting a chat", () => {
     expect(recallChat("c1")).toBeNull();
   });
 
-  it("an ended session goes to sign-in as a full page load", async () => {
+  it("an ended session goes to sign-in as a full page load, and back to the chat after it", async () => {
     renderApp();
     await open("Library");
     reread.c1 = async () => actionFailure(new AppError("AUTH_REQUIRED", "Sign in.", false));
     await open(/^Chat one/);
-    await waitFor(() => expect(fullLoad).toHaveBeenCalledWith("/login"));
+    await waitFor(() => expect(fullLoad).toHaveBeenCalledWith(`/login?${new URLSearchParams({ next: "/chat/c1" })}`));
   });
 
   it("says so when the reread fails, and keeps the chat", async () => {
