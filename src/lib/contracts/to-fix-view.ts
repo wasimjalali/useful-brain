@@ -23,7 +23,7 @@ export type QuestionRowView = RowBase & {
   /** The document its bad answers cited most, when this admin can read it. */
   document: { id: string; title: string } | null;
   /** The first thing to try: write what's missing, correct the document behind a bad answer, or say its change is the fix. */
-  step: "answer" | "fix" | "fixed";
+  step: "answer" | "fix" | "fixed" | "answered";
   /** The newest event on screen: what putting it aside covers. */
   through: number;
 };

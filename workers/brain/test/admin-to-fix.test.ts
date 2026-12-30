@@ -51,7 +51,7 @@ async function asked(owner: PersonaId, question: string, over: Partial<SeedMessa
   turns += 1;
   const id = `tf-${turns}`;
   await seedTurn({ id, owner, question, at: Date.now() - DAY, answerType: "insufficient_evidence", ...over });
-  return id;
+  return over.id ?? id;
 }
 const answered = (owner: PersonaId, question: string, over: Partial<SeedMessage> = {}) =>
   asked(owner, question, { answerType: "grounded", evidenceDocuments: [HANDBOOK], citedLabels: ["[1]"], ...over });
@@ -140,6 +140,65 @@ describe("questions to fix", () => {
     // One space, a capital SQLite doesn't lower and a full-width question mark.
     await answered("member-maya", "holiday pay in ZÜRICH\uff1f");
     expect((await questions()).map((item) => item.wordings[0])).toEqual(["Is there a gym?"]);
+  });
+
+  it("says a requested question was answered since, only once everyone on it got an answer, and keeps the row", async () => {
+    await asked("member-maya", "Can I keep my laptop?", { at: Date.now() - 3 * DAY });
+    await request("member-maya", "Can I keep my laptop?");
+    await asked("member-priya", "Can I keep my laptop?", { at: Date.now() - 3 * DAY });
+    await env.OPERATIONS_DB.prepare("UPDATE document_requests SET created_at = ?").bind(Date.now() - 2 * DAY).run();
+    expect(await questions()).toMatchObject([{ answeredSince: false }]);
+    await answered("member-maya", "can i keep my laptop?");
+    expect(await questions()).toMatchObject([{ answeredSince: false, people: 2 }]);
+    await answered("member-priya", "Can I keep my laptop?");
+    expect(await questions()).toMatchObject([{ answeredSince: true, people: 1, requestIds: [expect.any(String)] }]);
+  });
+
+  it("still says answered since when the answer is older than the 30 days the list looks back", async () => {
+    await request("member-maya", "Can I keep my laptop?");
+    await env.OPERATIONS_DB.prepare("UPDATE document_requests SET created_at = ?").bind(Date.now() - 45 * DAY).run();
+    await answered("member-maya", "Can I keep my laptop?", { at: Date.now() - 31 * DAY });
+    expect(await questions()).toMatchObject([{ answeredSince: true }]);
+  });
+
+  /** Puts another question into a turn's chat, before or after it. */
+  const inChatOf = async (turn: string, id: string, question: string, at: number) => {
+    await answered("member-maya", question, { id, at });
+    await env.OPERATIONS_DB.prepare("UPDATE messages SET conversation_id = ? WHERE id IN (?, ?)")
+      .bind(`conv-${turn}`, id, `${id}-q`)
+      .run();
+  };
+  const requestedFrom = (turn: string) =>
+    env.OPERATIONS_DB.prepare("UPDATE document_requests SET message_id = ?, created_at = ?").bind(turn, Date.now() - 2 * DAY).run();
+
+  it("doesn't take the same follow-up words in another chat as the answer, only a later answer in its own chat", async () => {
+    const turn = await asked("member-maya", "And in Dublin?", { at: Date.now() - 3 * DAY });
+    await inChatOf(turn, "earlier", "What's the daily meal limit?", Date.now() - 4 * DAY);
+    await request("member-maya", "And in Dublin?");
+    await requestedFrom(turn);
+    await answered("member-maya", "And in Dublin?");
+    expect(await questions()).toMatchObject([{ answeredSince: false }]);
+    await inChatOf(turn, "later", "And in Dublin?", Date.now() - 3_600_000);
+    expect(await questions()).toMatchObject([{ answeredSince: true }]);
+  });
+
+  it("doesn't take an answer that was a follow-up in another chat", async () => {
+    await request("member-maya", "And in Dublin?");
+    await env.OPERATIONS_DB.prepare("UPDATE document_requests SET created_at = ?").bind(Date.now() - 2 * DAY).run();
+    const other = await answered("member-maya", "Where is the office?", { at: Date.now() - 2 * 3_600_000 });
+    await inChatOf(other, "follow", "And in Dublin?", Date.now() - 3_600_000);
+    expect(await questions()).toMatchObject([{ answeredSince: false }]);
+  });
+
+  it("takes only the same chat's answer for a question asked about one document", async () => {
+    const turn = await asked("member-maya", "What's the limit?", { at: Date.now() - 3 * DAY });
+    await request("member-maya", "What's the limit?");
+    await requestedFrom(turn);
+    await env.OPERATIONS_DB.prepare("UPDATE document_requests SET scope_document_id = ?").bind(HANDBOOK).run();
+    await answered("member-maya", "What's the limit?");
+    expect(await questions()).toMatchObject([{ answeredSince: false }]);
+    await inChatOf(turn, "scoped-later", "What's the limit?", Date.now() - 3_600_000);
+    expect(await questions()).toMatchObject([{ answeredSince: true }]);
   });
 
   it("keeps a refusal when a later answer or a retry only found a part", async () => {

@@ -102,7 +102,7 @@ it("Settings pressed right after Admin changes doesn't cancel it", async () => {
 it("an Activity filter that lands after a later click leaves that page on its way", async () => {
   const rows = deferred<unknown>();
   loadActivity.mockReturnValue(rows.promise);
-  const next = open("/admin/activity", <ActivityView initial={activity} />);
+  const next = open("/admin/activity", <ActivityView toFix={0} initial={activity} />);
   await click("radio", /Error/);
   await click("link", /Library/);
   await rows.resolve({ ok: true, data: activity });
@@ -128,7 +128,7 @@ const emptyRows = { ok: true, data: activity };
 it("an Activity filter that lands after Settings was opened leaves it open", async () => {
   const rows = deferred<unknown>();
   loadActivity.mockReturnValue(rows.promise);
-  open("/admin/activity", <ActivityView initial={activity} />);
+  open("/admin/activity", <ActivityView toFix={0} initial={activity} />);
   await click("radio", /Error/);
   await settings();
   await rows.resolve(emptyRows);
@@ -147,7 +147,7 @@ it("an admin changes filter that lands after Settings was opened leaves it open"
 
 const questions = () => (
   <ActivitySwitch view="questions">
-    <ActivityView initial={{ ...activity }} />
+    <ActivityView toFix={0} initial={{ ...activity }} />
   </ActivitySwitch>
 );
 
@@ -199,7 +199,7 @@ it("a filter that lands after Back leaves the page gone back to", async () => {
   loadActivity.mockReturnValue(rows.promise);
   const next = open("/admin/overview", <p>the overview</p>);
   await act(async () => testRouter.push("/admin/activity"));
-  await next.resolve(<ActivityView initial={activity} />);
+  await next.resolve(<ActivityView toFix={0} initial={activity} />);
   await click("radio", /Error/);
   await travel("back");
   await rows.resolve(emptyRows);

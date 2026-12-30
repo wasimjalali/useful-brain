@@ -18,11 +18,13 @@ import type {
 import type { AdminRange } from "@/lib/contracts/admin-metrics";
 import { rejectedAction } from "@/lib/rag/app-errors";
 import { cn } from "@/lib/utils";
+import { HEADLINE } from "@/ui/panel";
+import { RetryAlert } from "@/ui/retry-alert";
 
 import { ActivityEmpty } from "./activity-empty";
 import { ActivityError } from "./activity-error";
 import { ActivityFilters } from "./activity-filters";
-import { ActivitySummary } from "./activity-summary";
+import { ActivitySummary, ToFixLink } from "./activity-summary";
 import { ActivityTable } from "./activity-table";
 import { withNewer } from "./with-newer";
 
@@ -42,6 +44,7 @@ export function ActivityView({
   initialOutcome = "all",
   initialFeedback = "any",
   range = "7d",
+  toFix,
 }: {
   /** The first page of `initialOutcome`, or null if it couldn't load. A refresh or a link brings another while mounted. */
   initial: ActivityPage | null;
@@ -49,6 +52,8 @@ export function ActivityView({
   initialFeedback?: ActivityFeedbackFilterValue;
   /** The window `initial` was read for. It comes from the link and no filter changes it. */
   range?: AdminRange;
+  /** How much there is to fix; null when it couldn't be read. */
+  toFix: number | null;
 }) {
   const router = useRouter();
   const { switching } = useShell();
@@ -155,22 +160,37 @@ export function ActivityView({
     });
   }
 
+  const unread = toFix === null ? <RetryAlert>{"Couldn't load what there is to fix."}</RetryAlert> : null;
   const error = failed ? <ActivityError onRetry={() => pick(failed)} retrying={picked !== null} /> : null;
-  if (!page) return error;
+  if (!page) {
+    return (
+      <>
+        {unread}
+        {error}
+      </>
+    );
+  }
 
   const { outcome, feedback } = picked ?? shown;
   const unfiltered = shown.outcome === "all" && shown.feedback === "any";
   if (page.rows.length === 0 && unfiltered && !picked) {
     return (
       <>
+        {unread}
         {error}
+        {toFix ? (
+          <h2 className={HEADLINE}>
+            <ToFixLink total={toFix} />
+          </h2>
+        ) : null}
         <ActivityEmpty message={emptyMessage("all", "any", shownRange)} />
       </>
     );
   }
   return (
     <div className="flex flex-col gap-4">
-      <ActivitySummary feedback={shown.feedback} filters={page.filters} range={shownRange} value={outcome} />
+      {unread}
+      <ActivitySummary feedback={shown.feedback} filters={page.filters} range={shownRange} toFix={toFix} value={outcome} />
       <ActivityFilters
         feedback={feedback}
         feedbackFilters={page.feedbackFilters}
