@@ -5,6 +5,14 @@ import { hostAllowedForRuntime } from "@/lib/cf/loopback-host";
 import { AUTHORIZE_PATH } from "@/lib/contracts/connected-apps";
 import { demoCrawlResponse, demoRobotsTag } from "@/lib/demo/demo-crawl";
 import { demoSignInRedirect } from "@/lib/demo/demo-sign-in";
+import { modelFileResponse } from "@/lib/dictation/serve-model";
+
+/**
+ * The signed-in app's pages. People reach a chat from any of them without a new load, so each is isolated: that gives
+ * dictation's speech model its threads (decision 0025). The policy covers this page alone, so frames and links to other
+ * sites work as before. Never sign-in, invites, /oauth, /open or the API: a page is left out until it's named here.
+ */
+const APP_PAGE = /^\/(chat|library|tickets|admin)(\/|$)/;
 
 /**
  * App-wide DNS-rebinding guard (pages, server actions and route handlers). In
@@ -15,6 +23,10 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   const host = request.headers.get("host") ?? request.nextUrl.host;
   if (!hostAllowedForRuntime(env as { LOOPBACK_RUNTIME?: string }, host)) {
     return new NextResponse("Forbidden", { status: 403, headers: { "cache-control": "no-store" } });
+  }
+  const modelFile = await modelFileResponse(request, env as Parameters<typeof modelFileResponse>[1]);
+  if (modelFile) {
+    return new NextResponse(modelFile.body, modelFile);
   }
   const demoEnv = env as Parameters<typeof demoSignInRedirect>[1];
   const demoCrawl = demoCrawlResponse(request, demoEnv);
@@ -37,6 +49,10 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   if (pathname.startsWith(AUTHORIZE_PATH) || pathname.includes("%")) {
     response.headers.set("x-frame-options", "DENY");
     response.headers.set("content-security-policy", "frame-ancestors 'none'");
+  }
+  if (APP_PAGE.test(pathname)) {
+    response.headers.set("document-isolation-policy", "isolate-and-credentialless");
+    response.headers.set("permissions-policy", "microphone=(self)");
   }
   if (robotsTag) {
     response.headers.set("x-robots-tag", robotsTag);

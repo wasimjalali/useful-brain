@@ -152,6 +152,25 @@ Behavior to know:
 - **Rotation:** generate a new pair and repeat steps 2 to 4. Tokens sealed under the old key fail closed (`KEY_UNAVAILABLE`), and Settings asks for the token again.
 - **Disconnect** NULLs the stored token, but D1 Time Travel can restore the old row for 30 days (7 on Free) and the private key still exists. A token is only dead once it's deleted on GitHub.
 
+## Dictation's speech model (R2)
+
+Decision 0025. The browser downloads the model from `/api/dictation/model/<file>`. The files are in the documents bucket under `dictation-model/<version>/`, with the model's `LICENSE` and `NOTICE.md`. No other code reads that folder.
+
+- **Copying is part of every deploy** except the demo's (`scripts/dictation-model.mjs`, before the migrations). It skips a file R2 already holds with the right length and hash, so it usually takes one listing. The first deploy, or a new version, downloads 284 MB from Hugging Face.
+- **The step failed:** nothing was deployed and the live version is untouched. "the publisher answered" or a timeout means Hugging Face: re-run the job. "R2 answered 403" means the Environment's Cloudflare token lost **Workers R2 Storage: Edit**. A hash that doesn't match means the file isn't the one we pinned: don't change the hash, find out why.
+- **"Dictation isn't ready here yet"** with `DICTATION_MODEL_MISSING` in Brain's log: a file is gone from R2 or has another length. Re-run the latest `main` deploy, which puts it back.
+- **A new model or a changed file:** change `src/lib/dictation/model.ts` with a new `DICTATION_MODEL_VERSION`, and the MD5s in the script. The next deploy copies it beside the old one.
+- **Removing a version** (an old one, or all of it once no live app offers dictation; the next deploy copies the current one again). Look first at which version `model.ts` on `main` names. Deleting it can't be undone, but a deploy can copy it again:
+
+  ```bash
+  version=<the version to remove>
+  for file in encoder.onnx encoder.bin bridge.onnx bridge.bin decoder.onnx decoder.bin frontend.f32 tokenizer.json LICENSE NOTICE.md; do
+    npx wrangler r2 object delete "useful-brain-sources-staging/dictation-model/$version/$file" --remote --jurisdiction eu
+  done
+  ```
+
+  Browsers that already have the model keep their own copy.
+
 ## Turning on Gemini (answer model through AI Gateway)
 
 Brain's `CHAT_BACKEND` var picks the answer model: `workers-ai` (DeepSeek V4.1 Flash, the setting in every environment today) or `vertex-gateway` (Gemini 3.8 Flash on Vertex AI, billed to the Vertex project, [decision 0008](../decisions/0008-gemini-on-vertex-through-ai-gateway.md)). Embeddings and the reranker stay on Workers AI. The demo stays model-free and refuses any gateway setting. Do this per environment, preview or staging first.

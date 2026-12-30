@@ -123,6 +123,7 @@ import { handleAdminWorkspaceRoute, handleWorkspaceRoute } from "./routes/worksp
 import { handleAdminMetricsRoute } from "./routes/admin-metrics";
 import { handleAdminFixesRoute } from "./routes/admin-fixes";
 import { handleAdminToFixRoute } from "./routes/admin-to-fix";
+import { handleDictationModelRoute } from "./routes/dictation-model";
 import { handleLibraryRoute } from "./routes/documents";
 import { handleTicketRoute } from "./routes/tickets";
 import { handleAdminSourcesRoute, runSourcesMaintenance, type SourcesEnv } from "./routes/admin-sources";
@@ -502,6 +503,18 @@ const brainWorker = {
       });
       if (adminMetricsResponse) {
         return adminMetricsResponse;
+      }
+
+      const dictationModelResponse = await handleDictationModelRoute({
+        request,
+        path,
+        env,
+        principal,
+        requestId,
+        started,
+      });
+      if (dictationModelResponse) {
+        return dictationModelResponse;
       }
 
       const libraryResponse = await handleLibraryRoute({

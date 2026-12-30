@@ -46,6 +46,15 @@ describe("AuthForm", () => {
     await waitFor(() => expect(fullLoad).toHaveBeenLastCalledWith("/oauth/authorize?client_id=c"));
   });
 
+  it("loads itself again as its own page when it opens inside the app's isolated one, so Turnstile can run", () => {
+    fullLoad.mockClear();
+    render(<AuthForm branding={DEFAULT_WORKSPACE_BRANDING} turnstileSiteKey="key" />);
+    expect(fullLoad).not.toHaveBeenCalled();
+    vi.stubGlobal("crossOriginIsolated", true);
+    render(<AuthForm branding={DEFAULT_WORKSPACE_BRANDING} turnstileSiteKey="key" />);
+    expect(fullLoad).toHaveBeenCalledExactlyOnceWith(`${window.location.pathname}${window.location.search}`);
+  });
+
   it("toggles password visibility", () => {
     render(<AuthForm branding={DEFAULT_WORKSPACE_BRANDING} turnstileSiteKey={null} />);
     const password = screen.getByLabelText("Password");

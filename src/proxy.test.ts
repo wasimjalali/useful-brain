@@ -66,3 +66,38 @@ describe("framing", () => {
     expect((await proxy(new NextRequest("https://brain.brightwell.example/chat"))).headers.has("x-frame-options")).toBe(false);
   });
 });
+
+describe("page isolation, for dictation's threads", () => {
+  const headersOf = async (path: string) => {
+    vars = {};
+    const { proxy } = await import("./proxy");
+    const { headers } = await proxy(new NextRequest(`https://brain.brightwell.example${path}`));
+    return [headers.get("document-isolation-policy"), headers.get("permissions-policy")];
+  };
+
+  it.each(["/chat", "/chat/c1?settings=1", "/library", "/tickets/t1", "/admin", "/admin/sources"])(
+    "isolates %s and lets only this site use the microphone there",
+    async (path) => {
+      expect(await headersOf(path)).toEqual(["isolate-and-credentialless", "microphone=(self)"]);
+    },
+  );
+
+  // Turnstile's frame on sign-in and invites, the page apps send people to, the public page and the API.
+  it.each(["/login", "/login?next=/chat", "/invite/t", "/open", "/oauth/authorize?client_id=c", "/api/health", "/mcp", "/chatter", "/"])(
+    "leaves %s as it was",
+    async (path) => {
+      expect(await headersOf(path)).toEqual([null, null]);
+    },
+  );
+});
+
+describe("the speech model's files", () => {
+  it("come straight from Brain, not through a page or a route handler", async () => {
+    const fetch = vi.fn(async () => new Response("bytes", { headers: { etag: '"tag"' } }));
+    vars = { BRAIN: { fetch } } as never;
+    const { proxy } = await import("./proxy");
+    const response = await proxy(new NextRequest("https://brain.brightwell.example/api/dictation/model/encoder.bin"));
+    expect(response.headers.has("x-middleware-next")).toBe(false);
+    expect([response.status, response.headers.get("etag"), await response.text()]).toEqual([200, '"tag"', "bytes"]);
+  });
+});
