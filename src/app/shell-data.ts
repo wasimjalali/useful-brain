@@ -1,6 +1,8 @@
 import { cache } from "react";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
+import { LINKED_DOCUMENT_HEADER, signInPathForDocument } from "@/lib/auth/return-path";
 import type { RecentChat, ShellResponse, WorkspaceIdentity } from "@/lib/contracts/shell";
 import { brainJson } from "@/lib/cf/brain-client";
 import { AppError } from "@/lib/rag/app-errors";
@@ -24,9 +26,10 @@ export type ShellData = {
   error: string | null;
 };
 
-function rethrowAuth(error: unknown): void {
+/** No session means sign-in, which comes back to the document when the address was a link to one. */
+async function rethrowAuth(error: unknown): Promise<void> {
   if (error instanceof AppError && error.code === "AUTH_REQUIRED") {
-    redirect("/login");
+    redirect(signInPathForDocument((await headers()).get(LINKED_DOCUMENT_HEADER)));
   }
 }
 
@@ -44,7 +47,7 @@ export const loadIdentity = cache(async (): Promise<WorkspaceIdentity | null> =>
   try {
     return (await loadShell()).identity;
   } catch (error) {
-    rethrowAuth(error);
+    await rethrowAuth(error);
     return null;
   }
 });
@@ -68,7 +71,7 @@ export async function loadHomeDestination(): Promise<"/chat" | "/admin/sources">
   try {
     shell = await loadShell();
   } catch (error) {
-    rethrowAuth(error);
+    await rethrowAuth(error);
     // Any failure, even an admin's corpus status alone, lands in chat, whose shell shows the load error.
     return "/chat";
   }
@@ -96,7 +99,7 @@ export const loadShellData = cache(async (): Promise<ShellData> => {
       error: null,
     };
   } catch (error) {
-    rethrowAuth(error);
+    await rethrowAuth(error);
     return {
       identity: null,
       conversations: [],

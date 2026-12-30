@@ -677,9 +677,10 @@ describe("no evidence", () => {
     expect(screen.queryByText("Requested")).toBeNull();
   });
 
-  // An answered request's answer may be in another document, so asking again names no answer: a repeat keeps its document.
+  // Sent unchanged it names the answer it repeats, so Brain reads it where it was first asked and picks the documents.
   it.each([
-    ["Ask again", "answered", "", undefined],
+    ["Ask again", "answered", "", "msg-refusal"],
+    ["Ask again", "answered", " And in Dublin?", undefined],
     ["Edit question", "declined", "", "msg-refusal"],
     ["Edit question", "declined", " And in Dublin?", undefined],
   ] as const)("%s on a request that was %s, sent with %j added, repeats %s", async (button, outcome, added, repeatOfMessageId) => {

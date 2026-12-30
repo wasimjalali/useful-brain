@@ -949,11 +949,9 @@ function ChatView({
                 onFeedback={(value, reason) => void sendFeedback(turn, value, reason)}
                 onOpenTicket={(ticketId) => shell.navigate(`/tickets/${encodeURIComponent(ticketId)}`)}
                 onSignIn={() => fullLoad("/login")}
-                // It names the answer it repeats: sent unchanged, the question keeps its document and its place, as in
-                // Retry. Once its request was answered it's a new question: the answer may be in another document.
-                onEditQuestion={() =>
-                  editQuestion(turn.question, turn.requestOutcome?.outcome === "answered" ? undefined : (messageIdOf(turn) ?? undefined))
-                }
+                // It names the answer it repeats: sent unchanged, the question keeps its place, as in Retry. It keeps its
+                // document too, unless its request was answered: Brain searches everything then.
+                onEditQuestion={() => editQuestion(turn.question, messageIdOf(turn) ?? undefined)}
                 onRequestDocument={() => void requestDocument(turn)}
                 onRetry={() => void chat.retryTurn(turn.id)}
                 retryDisabled={chat.pendingQuestion !== null}

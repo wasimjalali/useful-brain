@@ -1,6 +1,6 @@
 import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { RUNNING_TURN_MAX_AGE_MS } from "../../../src/lib/cf/turn-events";
 import { createPendingTurn, failTurn } from "../../../src/lib/store/conversations";
@@ -288,6 +288,90 @@ describe("a question about one document", () => {
     expect(copy.documents).toEqual([SCOPE]);
     const next = await ask({ conversationId, question: QUESTION, requestId: "scope-next" });
     expect(next.documents.length).toBeGreaterThan(1);
+  });
+
+  describe("that was requested", () => {
+    let asks = 0;
+    beforeEach(() => env.OPERATIONS_DB.prepare(`DELETE FROM document_requests`).run());
+
+    /** Its answer, a refusal unless told otherwise. */
+    async function answered(scopeDocumentId: string, answerType = "insufficient_evidence") {
+      const first = await ask({ question: QUESTION, requestId: `requested-${(asks += 1)}`, scopeDocumentId: SCOPE });
+      await env.OPERATIONS_DB.batch([
+        env.OPERATIONS_DB.prepare(`UPDATE messages SET answer_type = ? WHERE id = ?`).bind(answerType, first.assistantMessageId),
+        env.OPERATIONS_DB.prepare(
+          `UPDATE messages SET scope_document_id = ? WHERE id = (SELECT parent_user_message_id FROM messages WHERE id = ?)`,
+        ).bind(scopeDocumentId, first.assistantMessageId),
+      ]);
+      return first;
+    }
+    const request = async (messageId: string) =>
+      expect((await call(`/messages/${messageId}/request-document`, cookies["member-maya"], { json: {} })).status).toBe(200);
+    /** Resolved after every refusal so far, unless told when. */
+    const resolve = (status: string, at = Date.now() + 1_000) =>
+      env.OPERATIONS_DB.prepare(`UPDATE document_requests SET status = ?, resolved_at = ?`).bind(status, at).run();
+    const repeat = (of: Answer) => ({
+      conversationId: of.conversationId,
+      repeatOfMessageId: of.assistantMessageId,
+      requestId: `requested-${(asks += 1)}`,
+    });
+
+    it.each(["open", "declined"])("stays on it while the request is %s, and is 404 once it can't be read", async (status) => {
+      const refusal = await answered(SCOPE);
+      await request(refusal.assistantMessageId);
+      if (status !== "open") await resolve(status);
+      expect((await ask(repeat(refusal))).documents).toEqual([SCOPE]);
+
+      const restricted = await answered("doc-finance-policy");
+      expect((await post(repeat(restricted))).status).toBe(404);
+    });
+
+    it("searches everything the person can read once it was answered, also from a retry of that copy", async () => {
+      const refusal = await answered("doc-finance-policy");
+      await request(refusal.assistantMessageId);
+      await resolve("answered");
+      const again = await ask(repeat(refusal));
+      expect(again.documents.length).toBeGreaterThan(1);
+      expect(again.documents).not.toContain("doc-finance-policy");
+
+      await env.OPERATIONS_DB.prepare(`UPDATE messages SET status = 'failed', error_code = 'CANCELLED' WHERE id = ?`)
+        .bind(again.assistantMessageId)
+        .run();
+      const retried = await ask({ retryOfMessageId: again.assistantMessageId, requestId: `requested-${(asks += 1)}` });
+      expect(retried.documents.length).toBeGreaterThan(1);
+    });
+
+    it("widens every refusal of the same words from before the outcome, and none from after it", async () => {
+      const [requested, before, after] = [await answered(SCOPE), await answered(SCOPE), await answered(SCOPE)];
+      await request(requested.assistantMessageId);
+      const outcomeAt = Date.now() + 1_000;
+      await resolve("answered", outcomeAt);
+      await env.OPERATIONS_DB.prepare(`UPDATE messages SET created_at = ? WHERE id = ?`).bind(outcomeAt, after.assistantMessageId).run();
+      expect((await ask(repeat(before))).documents.length).toBeGreaterThan(1);
+      expect((await ask(repeat(after))).documents).toEqual([SCOPE]);
+    });
+
+    it("replays a request id as it was first sent when the request is answered in between", async () => {
+      const refusal = await answered(SCOPE);
+      await request(refusal.assistantMessageId);
+      const sent = repeat(refusal);
+      const first = await ask(sent);
+      await resolve("answered");
+      expect((await ask(sent)).assistantMessageId).toBe(first.assistantMessageId);
+    });
+
+    it("widens an answer that was voted down and then fixed, not another answer to the same words", async () => {
+      const [votedDown, other] = [await answered(SCOPE, "grounded"), await answered(SCOPE, "grounded")];
+      // As a fix that goes live records it for someone who never sent a request.
+      await env.OPERATIONS_DB.prepare(
+        `INSERT INTO document_requests (id, principal_id, message_id, question, question_normalized, created_at, status, resolved_at)
+         VALUES ('dr-voted', 'member-maya', ?, ?, lower(?), 1, 'answered', 2)`,
+      )
+        .bind(votedDown.assistantMessageId, QUESTION, QUESTION)
+        .run();
+      expect((await ask(repeat(votedDown))).documents.length).toBeGreaterThan(1);
+      expect((await ask(repeat(other))).documents).toEqual([SCOPE]);
+    });
   });
 
   it("is 404 when the person can't read that document any more, and stores nothing", async () => {
