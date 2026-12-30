@@ -101,6 +101,8 @@ const FLAT_TABLES = [
 it.each([
   ["stays quiet when another row changed", "€320", "€340", 0],
   ["stays quiet when a row is added between them", "Dublin and Ireland €320", "Dublin and Ireland €320\nLondon £250", 0],
+  ["stays quiet when the text below the table is gone", FLAT_TABLES.slice(FLAT_TABLES.indexOf("\n\nSome trips")), "", 0],
+  ["names the document when a condition is added under a used row", "$260", "$260\nManager approval only", 1],
   ["names the document when a used row changed", "CA$330", "CA$350", 1],
   ["names it when a used row moved under another header", "Toronto and Canada CA$330\n\nSome trips have no cap.\nLocation Conference cap", "\nSome trips have no cap.\nLocation Conference cap\nToronto and Canada CA$330", 1],
   ["names it when only the currency changed", "$260", "€260", 1],

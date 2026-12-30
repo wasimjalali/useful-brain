@@ -73,7 +73,11 @@ export function structuredAnswerFromGroundedProse(
 
 function citedSources(citations: string[], evidence: CitedRetrievalResult[]) {
   const cited = evidence.filter((item) => citations.includes(item.citationLabel));
-  return { passages: cited.flatMap((item) => [item.section, item.text]), context: previousChunkPassages(cited, evidence) };
+  return {
+    passages: cited.flatMap((item) => [item.section, item.text]),
+    texts: cited.map((item) => item.text),
+    context: previousChunkPassages(cited, evidence),
+  };
 }
 
 /**
@@ -94,11 +98,11 @@ function cleanParagraph(text: string, citations: string[], evidence: CitedRetrie
       .filter(Boolean)
       .join("\n");
   if (hasMarkdownTable(paragraph)) return lines(withoutEmptyTableColumns(paragraph));
-  const { passages, context } = citedSources(citations, evidence);
+  const { passages, texts, context } = citedSources(citations, evidence);
   if (paragraph.split("\n").every((line) => line.trim() === "" || line.includes("|"))) {
     return asMarkdownTable(paragraph, passages, context) ?? lines(paragraph);
   }
-  if (copiesSourceLines(paragraph, passages)) return lines(paragraph);
+  if (copiesSourceLines(paragraph, texts)) return lines(paragraph);
   return withoutMarkers(paragraph).replace(/\s+/g, " ").trim();
 }
 

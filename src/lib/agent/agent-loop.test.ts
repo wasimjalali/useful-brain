@@ -1211,7 +1211,7 @@ describe("multi-part coverage pass", () => {
   }, 20_000);
 
   it("answers with a PDF table's own lines when the model drew them as a table", async () => {
-    const text = "Hotels are capped.\nLocation Nightly cap\nUnited States $260\nDublin and Ireland €320\nThe cap is for the room.";
+    const text = "Hotels are capped.\nLocation Nightly cap\nUnited States $260\nDublin and Ireland €320\n\nThe cap is for the room.";
     const citation = { chunkId: "travel__body__001", documentId: "travel", sourceName: "travel.pdf", sourcePath: "travel.pdf", sectionHeading: "Body" };
     const faux = fauxProvider({ provider: "useful-brain-flat-table" });
     faux.setResponses([

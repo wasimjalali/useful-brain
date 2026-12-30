@@ -333,8 +333,10 @@ export function quotesFactLine(paragraph: string, texts: string[], context: Prev
 const FLAT_LINE_WORDS = 12;
 /** How a cell starts. A small letter is the rest of something. */
 const CELL_START = /^[\p{Lu}\p{N}\p{Sc}<≤≥]/u;
-/** A line that carries on the row above it. */
+/** A long line that still carries on the row above it. */
 const CARRIES_ON = /^[\p{Ll}\p{Sc}(]/u;
+/** A section's number and name: "3.2 Hotels". */
+const NUMBERED_HEADING = /^\d+(?:\.\d+)*\s+\p{Lu}\D*$/u;
 const SENTENCE_MARK = /[.!?:;]["'”’)]*(?:\s|$)/u;
 /** Markdown would draw these instead of showing them, and "[5]" would read as a citation. */
 const MARKDOWN_SIGN = /[*_~`|\\[\]]/u;
@@ -364,18 +366,30 @@ function endKind(line: string): "money" | "percent" | "number" | "word" {
 }
 
 /**
+ * Whether the line at `at` may be a row of a table above it, so the line below may be the rest of that row and no
+ * header. A numbered heading after a blank line or a finished sentence isn't one.
+ */
+function mayBeRow(lines: string[], at: number): boolean {
+  const line = lines[at] ?? "";
+  if (!isFlatLine(line) || !hasFigure(line)) return false;
+  const above = lines[at - 1];
+  return !(NUMBERED_HEADING.test(line) && above !== undefined && (above === "" || ENDS_SENTENCE.test(above)));
+}
+
+/**
  * The lines that are for certain rows under the header line at `at`: right below it, each with a figure (the header has
  * none), each ending in the same kind of thing. So a blank line, a sentence, a title or the next table's header ends
- * them. The passage's last line never counts, since a chunk can stop inside a row. Nor does a header right under a line
- * with a figure: it may be the rest of a row whose cells take more than one line.
+ * them. The last of them counts only above a blank line or a long one, the text that follows the table: a short line
+ * may be the rest of its row ("United States $260", "Manager approval only"). Unless `whole` (a document's full text),
+ * the last line never counts, since a chunk can stop inside a row.
  */
-function flatRows(lines: string[], at: number): number[] {
+function flatRows(lines: string[], at: number, whole: boolean): number[] {
   const header = lines[at];
   if (!isFlatLine(header) || words(header).length < 2 || hasFigure(header)) return [];
-  if (at > 0 && isFlatLine(lines[at - 1]) && hasFigure(lines[at - 1])) return [];
+  if (mayBeRow(lines, at - 1)) return [];
   const rows: number[] = [];
   let next = at + 1;
-  for (; next < lines.length - 1; next += 1) {
+  for (; next < lines.length - (whole ? 0 : 1); next += 1) {
     const line = lines[next];
     if (
       !isFlatLine(line) || words(line).length < 2 || !hasFigure(line) || endKind(line) !== endKind(lines[at + 1]) ||
@@ -383,7 +397,8 @@ function flatRows(lines: string[], at: number): number[] {
     ) break;
     rows.push(next);
   }
-  if (CARRIES_ON.test(lines[next] ?? "")) rows.pop();
+  const below = lines[next] ?? "";
+  if (below !== "" && (words(below).length <= FLAT_LINE_WORDS || CARRIES_ON.test(below))) rows.pop();
   return rows;
 }
 
@@ -391,11 +406,11 @@ function flatRows(lines: string[], at: number): number[] {
 type FlatTable = { lines: string[]; header: number; rows: number[] | null };
 
 /** Every place a passage holds the header line, with the wanted rows below it, in the document's order. */
-function flatTables([header, ...wanted]: string[], passage: string): FlatTable[] {
+function flatTables([header, ...wanted]: string[], passage: string, whole = false): FlatTable[] {
   const lines = passage.split("\n").map((line) => line.trim());
   return lines.flatMap((line, at): FlatTable[] => {
     if (cellKey(line) !== header) return [];
-    const below = flatRows(lines, at);
+    const below = flatRows(lines, at, whole);
     const rows: number[] = [];
     for (const row of wanted) {
       const found = below.find((index) => index > (rows.at(-1) ?? at) && cellKey(lines[index]) === row);
@@ -428,9 +443,9 @@ export function quotesFlatTable(paragraph: string, texts: string[]): boolean {
   return flatTableOf(lineKeys(paragraph), texts) !== null;
 }
 
-/** Whether a document's text still holds such a paragraph under one of the headers that read the same. */
+/** Whether a document's full text still holds such a paragraph under one of the headers that read the same. */
 export function stillHoldsFlatTable(paragraph: string, text: string): boolean {
-  return flatTables(lineKeys(paragraph), text).some((table) => table.rows !== null);
+  return flatTables(lineKeys(paragraph), text, true).some((table) => table.rows !== null);
 }
 
 /** Where `passage` holds the rows of such a paragraph. The header states no fact, so it's left out. */
@@ -475,10 +490,12 @@ const BULLET = /^[-*+•]\s+/u;
 /**
  * Whether a paragraph's lines are the source's own, so they're shown as lines: each is a whole line of one passage and
  * either a bullet, a short line that stands by itself, or the line that leads into the bullets. Wrapped sentences aren't.
+ * A flat table's lines always are, in bold too, or they'd pass the first check and be dropped once joined.
  */
 export function copiesSourceLines(paragraph: string, texts: string[]): boolean {
   const lines = paragraph.split("\n").map((line) => withoutMarkers(line).trim()).filter(Boolean);
   if (lines.length < 2) return false;
+  if (quotesFlatTable(paragraph, texts)) return true;
   if (!lines.every((line, at) => BULLET.test(line) || isFlatLine(line) || (at === 0 && BULLET.test(lines[1])))) return false;
   return texts.some((text) => {
     const source = text.split("\n").map((line) => line.trim());

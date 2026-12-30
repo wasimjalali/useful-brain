@@ -45,6 +45,7 @@ const TRAVEL = [
   "Meals are paid as a fixed daily amount.",
   "Location Daily per-diem",
   "United States $70",
+  "",
   "The per-diem covers meals for a full travel day.",
 ].join("\n");
 
