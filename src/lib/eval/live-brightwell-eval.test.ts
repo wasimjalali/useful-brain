@@ -257,6 +257,25 @@ describe("the live layer with Brightwell's config", () => {
     await expect(run(production)).rejects.toThrow(/expected reasoning effort low/);
   });
 
+  it("asks for the first search's mode and scores only a turn that ran in it", async () => {
+    const asked: unknown[] = [];
+    const answering = (retrievalConfigVersion: string) =>
+      brain(CHAT_MODEL_ID, (body) => {
+        asked.push(body.evalFirstSearch);
+        return { retrievalConfigVersion };
+      });
+    vi.stubGlobal("fetch", answering("test|effort-low|first-search-host"));
+    await expect(run({ ...production, firstSearch: "host" })).resolves.toMatchObject({
+      pipelineVersion: "test|test|effort-low|first-search-host",
+    });
+    await expect(run({ ...production, firstSearch: "model" })).rejects.toThrow(/expected the model to make the first search/);
+    expect(asked).toEqual(["host", "model"]);
+    vi.stubGlobal("fetch", answering("test|effort-low"));
+    await expect(run({ ...production, firstSearch: "host" })).rejects.toThrow(/expected the host to make the first search/);
+    vi.stubGlobal("fetch", answering("test|effort-high|first-search-host"));
+    await expect(run({ ...production, firstSearch: "host" })).rejects.toThrow(/expected reasoning effort low/);
+  });
+
   it("stops on a turn with a failed model call instead of scoring it", async () => {
     vi.stubGlobal("fetch", brain(VERTEX_CHAT_MODEL_ID, () => ({ failedModelCalls: 1 })));
     await expect(run()).rejects.toThrow(/1 model call\(s\) failed inside the turn.*--resume/);

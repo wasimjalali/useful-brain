@@ -6,6 +6,7 @@ import {
   EvalModelOverrideInvalid,
   evalChatModel,
   parseEvalModelOverride,
+  parseEvalFirstSearch,
   parseEvalReasoningEffort,
 } from "./eval-override";
 import { GLM_5_3_FLASH_ID, glm53FlashModel } from "./glm-5-3-flash";
@@ -73,4 +74,20 @@ describe("eval reasoning effort override", () => {
       expect(() => parseEvalReasoningEffort("loopback", "none", model)).toThrow(EvalModelOverrideInvalid);
     },
   );
+});
+
+describe("eval first search override", () => {
+  it("accepts model and host, in loopback mode, host for the production model only", () => {
+    expect(parseEvalFirstSearch("session", undefined, CHAT_MODEL_ID)).toBeUndefined();
+    expect(parseEvalFirstSearch("loopback", "host", CHAT_MODEL_ID)).toBe("host");
+    expect(parseEvalFirstSearch("loopback", "model", VERTEX_CHAT_MODEL_ID)).toBe("model");
+    expect(() => parseEvalFirstSearch("loopback", "host", VERTEX_CHAT_MODEL_ID)).toThrow(EvalModelOverrideInvalid);
+    expect(() => parseEvalFirstSearch("loopback", "Host", CHAT_MODEL_ID)).toThrow(EvalModelOverrideInvalid);
+  });
+
+  it.each(["access", "session", "disabled"] as const)("is refused in %s identity mode", (mode) => {
+    for (const raw of ["host", "model", "anything"]) {
+      expect(() => parseEvalFirstSearch(mode, raw, CHAT_MODEL_ID)).toThrow(EvalModelOverrideForbidden);
+    }
+  });
 });

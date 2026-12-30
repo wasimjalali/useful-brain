@@ -248,6 +248,12 @@ describe("protected Worker configuration", () => {
     for (const [name, block] of configBlocks(readJsonc("wrangler.jsonc"))) expect(block.kv_namespaces, name).toBeUndefined();
   });
 
+  it("leaves the first search to the model in every environment", () => {
+    for (const [name, block] of configBlocks(readJsonc("workers/brain/wrangler.jsonc"))) {
+      expect(block.vars ?? {}, name).not.toHaveProperty("FIRST_SEARCH");
+    }
+  });
+
   it("sends public hosts to the landing page and keeps loopback on the workspace", () => {
     const source = readFileSync(path.join(process.cwd(), "src/app/page.tsx"), "utf8");
     expect(source).toMatch(/getCloudflareContext/);
