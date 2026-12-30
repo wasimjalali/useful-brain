@@ -386,7 +386,7 @@ describe("resume after a reload", () => {
     const refused = await start("busy-second", now - 40, { conversationId });
     await fail(refused.assistantMessageId, "RATE_LIMITED");
     const busy = await chat(conversationId);
-    expect(busy.running).toMatchObject({ requestId: "busy-first" });
+    expect(busy.running).toMatchObject({ requestId: "busy-first", before: refused.assistantMessageId });
     expect(busy.running).not.toHaveProperty("retryOf");
     expect(busy.turns).toMatchObject([{ id: refused.assistantMessageId, errorCode: "RATE_LIMITED", errorRetryable: true }]);
 
@@ -397,12 +397,13 @@ describe("resume after a reload", () => {
       .first<{ id: string }>();
     await start("busy-retry", now - 30, { conversationId, reuseUserMessageId: user!.id });
     const retrying = await chat(conversationId);
-    expect(retrying.running).toMatchObject({ requestId: "busy-retry", retryOf: first.assistantMessageId });
+    expect(retrying.running).toMatchObject({ requestId: "busy-retry", retryOf: first.assistantMessageId, before: refused.assistantMessageId });
 
     // A later question that did run proves the retry's own run is over, though it never said so.
     const last = await start("busy-last", now - 20, { conversationId });
     const after = await chat(conversationId);
     expect(after.running).toMatchObject({ requestId: "busy-last" });
+    expect(after.running).not.toHaveProperty("before");
     expect(after.turns.map((turn) => turn.requestId)).toEqual(["busy-retry", "busy-second"]);
     await fail(last.assistantMessageId, "CANCELLED");
     expect((await chat(conversationId)).turns.at(-1)).toMatchObject({ requestId: "busy-last", cancelled: true });

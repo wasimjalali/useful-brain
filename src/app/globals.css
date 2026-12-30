@@ -435,6 +435,14 @@
   box-shadow: 0 0 0 2px var(--app-ring-gap, var(--card)), 0 0 0 4px var(--foreground);
 }
 
+/* For an element its parent clips (a scroll area): the ring is drawn inside its edge. Outside, only the side that isn't
+   clipped would show, as a line across the page. */
+.ub-ring-inset:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 2px var(--foreground);
+}
+
 /* An icon button gives at its glyph. The box keeps its size, so its edge can't slip from under the pointer and a menu
    or hint placed by it stays put. */
 .ub-press-glyph > svg {

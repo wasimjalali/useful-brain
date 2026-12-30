@@ -39,7 +39,7 @@ import type { CitationKey, CitationPreview } from "./evidence/citation-link";
 import { applyEvidenceUrl, parseEvidenceUrl } from "./evidence-url";
 import { AnswerEvidence, AssistantTurn, DocumentReader, ReaderIndex, warmLateParts } from "./late-parts";
 import { postTurn } from "./post-turn";
-import { messageIdOf, type ChatTurnState } from "./turn-model";
+import { messageIdOf, runningIndex, type ChatTurnState } from "./turn-model";
 import { useSavedChat } from "./use-saved-chat";
 import {
   useChatTurn,
@@ -904,6 +904,8 @@ function ChatView({
         }
         // In View as the count is the admin's own, so it isn't said for the person viewed as.
         dictation={dictationOption}
+        // The new chat's own page brings its own composer.
+        micOff={shell.newChatComing}
         documents={viewAsId ? undefined : readable}
         field={questionField}
         draftKey={viewAsId ? null : (chatId ?? NEW_CHAT)}
@@ -923,6 +925,7 @@ function ChatView({
             : undefined
         }
         onSubmit={send}
+        pendingAt={runningIndex(visibleTurns, running)}
         pendingQuestion={shownPending}
         placeholder={placeholder}
         scope={

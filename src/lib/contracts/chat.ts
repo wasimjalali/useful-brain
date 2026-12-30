@@ -122,6 +122,8 @@ export type RunningTurnView = {
   startedAt: number;
   /** The failed turn it retries, by its message id: still among the chat's turns, for the page to leave out. */
   retryOf?: string;
+  /** The first of the chat's turns asked after it, by its message id: it stands above that one. None: it's the last. */
+  before?: string;
 };
 
 export type ChatTurnView = ChatTurn & ChatTurnExtras;

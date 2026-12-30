@@ -21,6 +21,8 @@ Proof: `src/lib/store/generations.test.ts`, `workers/ingestion/test/generations.
 - Brain's `/config` and Settings change together (#254): roll Brain and web back as a pair across that release. A Brain-only rollback sends old connector rows the new Settings refuses to map, so Settings shows its load error until web follows.
 - Rolling Brain back past #425: an eval run made since then stores no `citedSources`, which the older Brain reads, so that run's detail can't open. The Evals list still loads. Read from the code, not run.
 - Rolling back past #461: roll web and Brain back together. The newer web reads `scored` and a numeric `hidden`, so with an older Brain the Evals totals are wrong.
+- Rolling back past #569: roll web and Brain back together. An older Brain ignores `viewAs` on a document read, so with the newer web an admin in View as would see the title of a document that person can't read.
+- A revert PR for build loop 4 (#555) keeps `0028_request_scope_document.sql`: migrations only go forward, and the check for that stops a deploy with one removed.
 - Do not delete staging D1/R2.
 
 ## Data

@@ -73,11 +73,11 @@ export function InspectorClose({
 /**
  * The scrolling body: fills the rest of the column and scrolls on the app's ScrollPane. Extra props land on the
  * outer element, so it can be a base `TabsContent` (`asChild`) panel; the inspector clips its edge, so a focused
- * panel's outline sits inside it.
+ * panel's ring sits inside it.
  */
 export function InspectorBody({ className, children, ...props }: ComponentProps<"div">) {
   return (
-    <ArtifactContent className={cn("flex min-h-0 flex-col overflow-hidden p-0 focus-visible:-outline-offset-2", className)} {...props}>
+    <ArtifactContent className={cn("flex min-h-0 flex-col overflow-hidden p-0 ub-ring-inset", className)} {...props}>
       <ScrollPane className="flex-1">{children}</ScrollPane>
     </ArtifactContent>
   );

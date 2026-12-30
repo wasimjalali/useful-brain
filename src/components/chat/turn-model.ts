@@ -37,3 +37,9 @@ export const isUnsavedTurn = (turn: ChatTurnState) => turn.id.startsWith(UNSAVED
 export function messageIdOf(turn: ChatTurnState): string | null {
   return turn.answer?.assistantMessageId ?? turn.messageId ?? null;
 }
+
+/** Where the running turn stands among `turns`: above the first one asked after it, else last. */
+export function runningIndex(turns: ChatTurnState[], running: Pick<RunningTurn, "before"> | null): number {
+  const at = running?.before ? turns.findIndex((turn) => messageIdOf(turn) === running.before) : -1;
+  return at < 0 ? turns.length : at;
+}

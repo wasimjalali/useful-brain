@@ -12,7 +12,7 @@ import { endAnswering, heardFrom, markAnswering, watchUntilDone } from "./answer
 import { applyPolledProgress, applyTurnEvent, EMPTY_LIVE_TURN, type LiveParagraph, type LiveTurn } from "./live-turn";
 import { clockStart } from "./task-clock";
 import { findTurn, followTurn, pollTurn } from "./turn-feed";
-import { isUnsavedTurn, messageIdOf, type ChatTurnState, type RunningTurn } from "./turn-model";
+import { isUnsavedTurn, messageIdOf, runningIndex, type ChatTurnState, type RunningTurn } from "./turn-model";
 
 export type AskAction = (input: AskInput) => Promise<ActionResult<GroundedAnswerResponse>>;
 
@@ -112,10 +112,13 @@ function cardFor(turns: ChatTurnState[], { requestId, retryOf }: Pick<RunningTur
   );
 }
 
-/** The chat with a turn's outcome in its card's place, or at the end when it has none (any more). */
+/** The chat with a turn's outcome in its card's place, or where the running turn stood when it has none (any more). */
 function place(turns: ChatTurnState[], turn: ChatTurnState, running: RunningTurn, failedId?: string): ChatTurnState[] {
   const card = cardFor(turns, running);
-  if (!card) return [...turns, turn];
+  if (!card) {
+    const at = runningIndex(turns, running);
+    return [...turns.slice(0, at), turn, ...turns.slice(at)];
+  }
   const failed = failedId ?? messageIdOf(card);
   const replaces = [...(card.replaces ?? []), ...(failed ? [failed] : [])];
   return turns.map((prior) => (prior === card ? { ...turn, replaces } : prior));
@@ -340,7 +343,12 @@ export function useChatTurn({
       const patched = new Map(patches.current);
       setTurns((current) => mergeStored(current, stored, patched));
       const turn = runningRef.current;
-      if (!follow || stored.running?.requestId === turn?.requestId) return;
+      if (turn && stored.running?.requestId === turn.requestId) {
+        // Another tab may have asked something since: this one stands above it.
+        follows({ ...turn, before: stored.running.before });
+        return;
+      }
+      if (!follow || (!stored.running && !turn)) return;
       if (turn && !stored.turns.some(({ requestId }) => requestId === turn.requestId)) {
         // Sent just before this read: Brain may not have it yet.
         follows({ ...turn, checkAt: Math.min(turn.checkAt, Date.now() + UNSTORED_MS) });
@@ -368,7 +376,7 @@ export function useChatTurn({
       const turn = runningRef.current;
       if (guard.current !== guardToken || turn?.requestId !== requestId) return;
       if (runs) {
-        follows({ ...turn, checkAt: Date.now() + (end ? RECHECK_ENDED_MS : RECHECK_MS) });
+        follows({ ...turn, before: view?.running?.before, checkAt: Date.now() + (end ? RECHECK_ENDED_MS : RECHECK_MS) });
         return;
       }
       // A reply that still comes is about a turn that's over here.
@@ -519,9 +527,6 @@ export function useChatTurn({
         awaited: true,
         checkAt: now + RUNNING_TURN_MAX_AGE_MS,
       };
-      // Among the turns as they are by then: a vote made meanwhile stays, and a card a reread dropped has no place left.
-      const placed = (ended: ChatTurnState) => (current: ChatTurnState[]) =>
-        place(current, ended, turn, options.retryOfMessageId);
 
       lastAsked.current = requestId;
       setStopError(null);
@@ -552,6 +557,11 @@ export function useChatTurn({
         return;
       }
       endTurnAnswering(requestId, lost);
+      // A reread may have said what was asked since. (The check above left the ref's type at null.)
+      const { before } = (runningRef.current as FollowedTurn | null) ?? turn;
+      // Among the turns as they are by then: a vote made meanwhile stays, and a card a reread dropped has no place left.
+      const placed = (ended: ChatTurnState) => (current: ChatTurnState[]) =>
+        place(current, ended, { ...turn, before }, options.retryOfMessageId);
       follows(null);
 
       if (!result.ok) {

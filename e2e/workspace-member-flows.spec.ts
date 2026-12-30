@@ -629,6 +629,31 @@ test("below 1200px the reader is a sheet with Ask about this in its header", asy
   }
 });
 
+test("a sheet opens with no ring round its text, and an unavailable document offers only Close", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 800 });
+  const sheet = page.getByRole("dialog", { name: "Document" });
+  const text = sheet.getByRole("article");
+  // What a focus ring adds. Clipped by the scroll area, one drawn outside the text was a thick line across the panel.
+  const ring = () => text.evaluate((el) => (el.matches(":focus-visible") ? getComputedStyle(el).boxShadow : "not focused"));
+
+  await page.goto("/library?doc=no_such_document");
+  await expect(sheet.getByText("This document isn't available")).toBeVisible();
+  await expect(text).toBeFocused();
+  expect(await ring()).toBe("none");
+  await expect(sheet.getByRole("button")).toHaveCount(1);
+  await expect(sheet.getByRole("button", { name: "Close document" })).toBeVisible();
+
+  // Reached with the keyboard, a document's text has its ring, inside its own edge.
+  const id = "bw_hr_parental_leave_policy";
+  await page.goto(`/library?doc=${id}`);
+  await expect(sheet.getByRole("heading", { level: 2, name: titleOf(id) })).toBeVisible();
+  expect(await ring()).toBe("none");
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(text).toBeFocused();
+  expect(await ring()).toContain("inset");
+});
+
 test("a mouse pick from a header menu leaves no hint behind, so one Escape closes the sheet", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.setViewportSize({ width: 1100, height: 800 });

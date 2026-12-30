@@ -33,6 +33,9 @@
   margin: 0 auto;
   padding: 24px 32px 68px 60px;
 }
+.ub-reader-article[data-opened]:focus-visible {
+  box-shadow: none;
+}
 .ub-reader[data-expanded="true"] .ub-reader-article {
   padding: 44px 48px 84px 64px;
 }

@@ -345,7 +345,11 @@ export function DocumentReader({
 
   // A sheet focuses its first button, whose hint would open by itself and take the first Escape: focus the text.
   useEffect(() => {
-    if (article.current?.closest("[role='dialog']")) article.current.focus({ preventScroll: true });
+    const text = article.current;
+    if (!text?.closest("[role='dialog']")) return;
+    // Nobody moved focus here, so it shows no ring until it comes back by keyboard.
+    text.dataset.opened = "";
+    text.focus({ preventScroll: true });
   }, []);
 
   // Scrollspy: the current section is the last one whose top has passed near the top of the view.
@@ -406,7 +410,8 @@ export function DocumentReader({
           ) : null}
           <span className="min-w-0 flex-1 truncate text-sm leading-5 font-semibold text-foreground">{doc.title}</span>
           <InspectorActions className="gap-1">
-            {onAsk && expanded ? (
+            {/* A document that can't be shown has nothing to ask about, expand or share. */}
+            {unavailable ? null : onAsk && expanded ? (
               <Button icon={<MessageSquareIcon className="size-4" />} onClick={onAsk} size={32}>
                 Ask about this
               </Button>
@@ -419,7 +424,7 @@ export function DocumentReader({
               </Tip>
             ) : null}
             {ready && doc.sections.length > 1 ? <ReaderContents entries={entries} onPick={goTo} /> : null}
-            {onExpandedChange ? (
+            {onExpandedChange && (expanded || !unavailable) ? (
               expanded ? (
                 <Tip text="Collapse">
                   <InspectorAction icon={Minimize2Icon} label="Collapse" onClick={() => onExpandedChange(false)} />
@@ -430,7 +435,7 @@ export function DocumentReader({
                 </Tip>
               )
             ) : null}
-            {onCopyLink || doc.originalHref ? (
+            {!unavailable && (onCopyLink || doc.originalHref) ? (
               <DropdownMenu modal={false}>
                 <Tip text="More">
                   <DropdownMenuTrigger asChild>
@@ -467,8 +472,15 @@ export function DocumentReader({
         <div className="ub-reader-body">
           <div className="ub-reader-text">
             <ScrollPane className="flex-1">
-              {/* Focusable so the keyboard can scroll the text: a document with no citations has nothing else to focus. */}
-              <article aria-labelledby={titleId} className="ub-reader-article focus-visible:-outline-offset-2" ref={article} tabIndex={0}>
+              {/* Focusable so the keyboard can scroll the text: a document with no citations has nothing else to focus. One
+                  that can't be shown has nothing to scroll, but keeps the focus a sheet gave it. */}
+              <article
+                aria-labelledby={titleId}
+                className="ub-reader-article ub-ring-inset"
+                onBlur={(event) => delete event.currentTarget.dataset.opened}
+                ref={article}
+                tabIndex={unavailable ? -1 : 0}
+              >
                 <div className="flex flex-col items-start gap-2.5">
                   <h2 className="ub-reader-title" id={titleId}>
                     {doc.title}

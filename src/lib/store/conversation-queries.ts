@@ -517,6 +517,9 @@ export async function loadConversationForUi(
     }
     turns.push(completedTurn);
   }
+  const byAssistantId = new Map(assistants.map((assistant) => [assistant.id, assistant]));
+  // Questions refused as busy were asked while it ran, and a retried one keeps its place among later questions.
+  const after = running ? turns.find(({ id }) => askedAt(byAssistantId.get(id)!) > askedAt(running)) : undefined;
   if (turns.length === 0) {
     const paired = pairCompletedHistoryTurns(messages.results);
     for (const [index, pair] of paired.entries()) {
@@ -547,7 +550,7 @@ export async function loadConversationForUi(
     createdAt: header.created_at,
     updatedAt: header.updated_at,
     turns,
-    running: runningTurn(running, byId, bestAttempt),
+    running: runningTurn(running, byId, bestAttempt, after?.id),
   };
 }
 
@@ -556,6 +559,7 @@ function runningTurn(
   running: AssistantRow | null,
   byId: Map<string, HistoryMessageRow>,
   bestAttempt: Map<string, AssistantRow>,
+  before: string | undefined,
 ): ConversationView["running"] {
   const parent = running?.parent_user_message_id ? byId.get(running.parent_user_message_id) : undefined;
   if (!running?.request_id || parent?.role !== "user" || !parent.content) {
@@ -567,6 +571,7 @@ function runningTurn(
     question: parent.content,
     startedAt: running.created_at,
     ...(retried ? { retryOf: retried.id } : {}),
+    ...(before ? { before } : {}),
   };
 }
 
