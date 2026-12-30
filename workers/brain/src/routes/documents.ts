@@ -3,7 +3,11 @@ import { writeOperationalLog } from "../../../../src/lib/cf/operational-log";
 import { withRequestId } from "../../../../src/lib/cf/request-id";
 import { WorkerForbiddenError, WorkerNotFoundError, WorkerValidationError } from "../../../../src/lib/cf/worker-errors";
 import { isAdminPrincipal } from "../../../../src/lib/auth/admin";
-import { loadAssumedPerson } from "../../../../src/lib/brain/view-as";
+import {
+  beginViewAsAudit,
+  completeViewAsAudit,
+  loadAssumedPerson,
+} from "../../../../src/lib/brain/view-as";
 import type { DirectoryRecord } from "../../../../src/lib/auth/principal";
 import type { SearchResponse } from "../../../../src/lib/contracts/library";
 import { activeGenerationId, type SqlExecutor } from "../../../../src/lib/store/corpus-d1";
@@ -53,23 +57,65 @@ function originalResponse(object: { body: ReadableStream; size: number }, fileNa
 }
 
 /**
- * Library list, document reader with its original file, and global search. Returns null for paths it
- * does not own. Every corpus read applies the caller's ACL in SQL against the
- * active generation, so an unreadable id is indistinguishable from an unknown one.
+ * View as: throws unless the person viewed as can read the document too. Each such read is audited like a question
+ * asked as them, refused or not, and answers only once its row is complete.
  */
-/** The grants of the person an admin is viewing as, from the directory. An id that names nobody reads nothing. */
-async function loadViewedPerson(db: OperationsDatabase, viewAs: string) {
+async function requireViewedPersonReads(input: {
+  operations: OperationsDatabase;
+  corpus: SqlExecutor;
+  generationId: string;
+  adminPrincipalId: string;
+  viewAs: string;
+  documentId: string;
+  requestId: string;
+}): Promise<void> {
+  const { operations, documentId, requestId } = input;
+  let person;
   try {
-    const { record } = await loadAssumedPerson(db, viewAs);
-    return { userId: record.id, roles: record.roles, departments: record.departments };
+    person = (await loadAssumedPerson(operations, input.viewAs)).record;
   } catch (error) {
     if (error instanceof BoundedIdError) {
       throw new WorkerNotFoundError();
     }
     throw error;
   }
+  await beginViewAsAudit(operations, {
+    requestId,
+    adminPrincipalId: input.adminPrincipalId,
+    assumedPrincipalId: person.id,
+    question: "",
+    scopeDocumentId: documentId,
+    now: Date.now(),
+  });
+  let answerType = "error";
+  let failure: unknown;
+  try {
+    const reader = { userId: person.id, roles: person.roles, departments: person.departments };
+    await loadReadableDocument(input.corpus, input.generationId, reader, documentId);
+    answerType = "document_readable";
+  } catch (error) {
+    if (error instanceof WorkerNotFoundError) answerType = "document_unreadable";
+    failure = error;
+  }
+  const audited = await completeViewAsAudit(operations, {
+    requestId,
+    answerType,
+    citedDocumentIds: answerType === "document_readable" ? [documentId] : [],
+    diagnosticShown: false,
+  });
+  if (failure) {
+    throw failure;
+  }
+  if (!audited) {
+    throw new Error("view_as_audit_incomplete");
+  }
 }
 
+/**
+ * Library list, document reader with its original file, and global search. Returns null for paths it
+ * does not own. Every corpus read applies the caller's ACL in SQL against the
+ * active generation, so an unreadable id is indistinguishable from an unknown one.
+ */
 export async function handleLibraryRoute(input: {
   request: Request;
   path: string;
@@ -162,8 +208,15 @@ export async function handleLibraryRoute(input: {
     if (!isAdminPrincipal(principal)) {
       throw new WorkerForbiddenError();
     }
-    const person = await loadViewedPerson(operations, viewAs);
-    await loadReadableDocument(corpus, generationId, person, documentId);
+    await requireViewedPersonReads({
+      operations,
+      corpus,
+      generationId,
+      adminPrincipalId: principal.id,
+      viewAs,
+      documentId,
+      requestId,
+    });
   }
   if (documentMatch![2]) {
     const object = loaded.originalKey && env.SOURCES ? await env.SOURCES.get(loaded.originalKey) : null;

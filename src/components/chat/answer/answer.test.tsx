@@ -43,6 +43,18 @@ describe("AnswerText", () => {
     expect(container.querySelector("p")?.textContent).toBe("You get sixteen weeks 1. Apply early2.");
   });
 
+  it("holds only the first few chips of a run to the word, so a long run can still wrap", () => {
+    const citations = [1, 2, 3, 4, 5, 6];
+    const markers = citations.map((n) => `[${n}]`).join(" ");
+    for (const text of [`Weeks ${markers}.`, "Weeks."]) {
+      const { container, unmount } = render(<AnswerText paragraphs={[{ text, citations }]} />);
+      expect(container.querySelectorAll(".ub-cite-join")).toHaveLength(4);
+      // Each later chip has a break before it, outside any box that never wraps.
+      expect(container.querySelectorAll("wbr + .ub-cite")).toHaveLength(2);
+      unmount();
+    }
+  });
+
   it("falls back to chips at the paragraph end when the text has no valid markers", () => {
     const { container } = render(
       <CitationLinkProvider>

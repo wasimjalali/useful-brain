@@ -75,9 +75,17 @@ function Mark({ node, children }: Props<"span">) {
     const chip = renderers.cite?.(Number(node?.properties?.dataN)) ?? null;
     // Its children are the space before it. With the word joiner (CSS, so a copy never holds it), the line can't
     // break between the word and the chip.
-    return chip === null ? (
-      <>{children}</>
-    ) : (
+    if (chip === null) return <>{children}</>;
+    // A later chip of a long run: the line may break before it.
+    if (node?.properties?.dataFree) {
+      return (
+        <>
+          <wbr />
+          {chip}
+        </>
+      );
+    }
+    return (
       <span className="ub-cite-join">
         {children}
         <span aria-hidden className="ub-cite-glue" />

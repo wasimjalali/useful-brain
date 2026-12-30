@@ -378,11 +378,13 @@ async function executeTurnFull(
       ).catch(() => null);
       const response = replayToResponse(completed);
       // Named as a later read of the chat names it, so a source never shows as a file name first.
-      const name = await documentNamer(
-        corpusForTitles,
-        response.corpusGenerationId ?? generationIdValue,
-        retrievalPrincipal,
-        response.retrieval.results,
+      const name = await namerWithin(
+        documentNamer(
+          corpusForTitles,
+          response.corpusGenerationId ?? generationIdValue,
+          retrievalPrincipal,
+          response.retrieval.results,
+        ),
       );
       return { ...named(response, name), ...(approval ? { approval } : {}) };
     }
@@ -604,8 +606,8 @@ async function executeTurnFull(
         })
       : Promise.resolve(null);
     // The response names its documents as a later read of the chat does, so a source never shows as a file name
-    // first. Read beside the completion, so it costs no round trip.
-    let name: DocumentNamer = (rows) => rows;
+    // first. Read beside the completion, so it costs no round trip, and neither the completion nor the lock waits.
+    const naming = documentNamer(corpusForTitles, generationIdValue, retrievalPrincipal, storedEvidence);
     const completed = await persistThenRelease({
       persist: async () => {
         const [stored] = await Promise.all([
@@ -630,9 +632,6 @@ async function executeTurnFull(
             now: Date.now(),
           }),
           stageWrites,
-          documentNamer(corpusForTitles, generationIdValue, retrievalPrincipal, storedEvidence).then((loaded) => {
-            name = loaded;
-          }),
         ]);
         return stored;
       },
@@ -656,6 +655,7 @@ async function executeTurnFull(
     // reader that reloads the conversation on Done finds all of them.
     events.emit({ kind: "done" });
     await events.flush();
+    const name = await namerWithin(naming);
     return {
       ...withTurnDiagnostics(
         named(replayToResponse(completed), name),
@@ -820,6 +820,24 @@ async function documentNamer(
   } catch {
     console.error("evidence_titles_load_failed");
     return (rows) => rows;
+  }
+}
+
+/** How long a finished answer waits for its documents' titles before it goes out with file names. */
+const TITLE_WAIT_MS = 1000;
+
+async function namerWithin(naming: Promise<DocumentNamer>): Promise<DocumentNamer> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<DocumentNamer>((resolve) => {
+    timer = setTimeout(() => {
+      console.error("evidence_titles_load_slow");
+      resolve((rows) => rows);
+    }, TITLE_WAIT_MS);
+  });
+  try {
+    return await Promise.race([naming, late]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 

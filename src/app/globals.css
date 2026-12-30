@@ -510,9 +510,11 @@
 }
 
 /* A citation number never starts a line alone: the space before it doesn't break, and neither does a word it
-   touches (a word joiner, which browsers honour next to an inline box). Longer words still break inside. */
+   touches, nor the punctuation after it (word joiners, which browsers honour next to an inline box). Longer words
+   still break inside. */
 .ub-cite-join { white-space: nowrap; }
-.ub-cite-glue::before { content: "\2060"; }
+.ub-cite-glue::before,
+.ub-cite-join::after { content: "\2060"; }
 .ub-cite {
   display: inline-flex;
   align-items: center;

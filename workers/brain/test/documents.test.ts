@@ -10,11 +10,15 @@ import { CORPUS_DOCUMENTS, seedCorpus, seedPersonas, seedPrincipals, seedSession
 const IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
 const sessionEnv = { ...env, IDENTITY_MODE: "session", LOOPBACK_RUNTIME: "false", LOOPBACK_SUBJECT: "" };
 
-async function call(path: string, cookie?: string): Promise<Response> {
+async function call(
+  path: string,
+  cookie?: string,
+  requestId = "11111111-1111-4111-8111-111111111111",
+): Promise<Response> {
   const ctx = createExecutionContext();
   const response = await worker.fetch(
     new IncomingRequest(`https://brain.internal${path}`, {
-      headers: { ...(cookie ? { cookie } : {}), "x-request-id": "11111111-1111-4111-8111-111111111111" },
+      headers: { ...(cookie ? { cookie } : {}), "x-request-id": requestId },
     }),
     sessionEnv,
     ctx,
@@ -100,14 +104,37 @@ describe("GET /documents/:id?viewAs", () => {
   });
 
   it("answers an admin only for a document the person viewed as can read too", async () => {
-    expect((await call("/documents/doc-public-handbook?viewAs=member-priya", admin)).status).toBe(200);
+    expect((await call("/documents/doc-public-handbook?viewAs=member-priya", admin, crypto.randomUUID())).status).toBe(200);
     // The admin reads it; the person doesn't, so it answers like a document that isn't there.
     expect((await call("/documents/doc-eng-runbook", admin)).status).toBe(200);
     for (const person of ["member-priya", "nobody", "bad%20id!"]) {
-      const response = await call(`/documents/doc-eng-runbook?viewAs=${person}`, admin);
+      const response = await call(`/documents/doc-eng-runbook?viewAs=${person}`, admin, crypto.randomUUID());
       expect(response.status, person).toBe(404);
       expect(await response.text()).not.toContain("Runbook");
     }
+  });
+
+  it("audits each read as the person, refused ones too, and answers nothing when it can't", async () => {
+    const rows = async () =>
+      (
+        await env.OPERATIONS_DB.prepare(
+          `SELECT admin_principal_id, assumed_principal_id, answer_type, cited_document_ids_json
+           FROM view_as_audits ORDER BY rowid`,
+        ).all()
+      ).results;
+    await env.OPERATIONS_DB.exec("DELETE FROM view_as_audits");
+    await call("/documents/doc-public-handbook?viewAs=member-priya", admin);
+    // Each read needs its own request id, as each question does.
+    await call("/documents/doc-eng-runbook?viewAs=member-priya", admin, "22222222-2222-4222-8222-222222222222");
+    const who = { admin_principal_id: "admin-eng", assumed_principal_id: "member-priya" };
+    expect(await rows()).toEqual([
+      { ...who, answer_type: "document_readable", cited_document_ids_json: '["doc-public-handbook"]' },
+      { ...who, answer_type: "document_unreadable", cited_document_ids_json: "[]" },
+    ]);
+    // The id is taken: nothing is read without a row of its own.
+    const repeat = await call("/documents/doc-public-handbook?viewAs=member-priya", admin);
+    expect(repeat.status).toBe(400);
+    expect(await repeat.text()).not.toContain("Handbook");
   });
 
   it("never widens the admin's own read rights", async () => {

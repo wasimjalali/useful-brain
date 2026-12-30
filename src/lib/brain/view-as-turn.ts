@@ -6,8 +6,8 @@ import {
   adminTitleMatch,
   beginViewAsAudit,
   citedDocumentIds,
+  completeViewAsAudit,
   echoAssumedPerson,
-  finishViewAsAudit,
   loadAssumedPerson,
 } from "./view-as";
 
@@ -105,16 +105,7 @@ export async function runViewAsTurn(
     citedDocumentIds: cited,
     diagnosticShown,
   };
-  let audited = false;
-  // One retry: completion is a single idempotent UPDATE of an owned row.
-  for (let attempt = 0; attempt < 2 && !audited; attempt += 1) {
-    try {
-      await finishViewAsAudit(input.operations, completion);
-      audited = true;
-    } catch {
-      console.error("view_as_audit_finish_failed");
-    }
-  }
+  const audited = await completeViewAsAudit(input.operations, completion);
   if (failed) {
     // The original failure outranks a failed audit completion.
     throw failure;
