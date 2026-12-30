@@ -207,7 +207,7 @@ export async function resolveTurnRepeat(
   const conversationId = parseBoundedId(conversationIdInput, "conversation id");
   const row = await operations(env)
     .prepare(
-      `SELECT a.status, a.answer_type, u.content, COALESCE(u.parent_user_message_id, u.id) AS repeat_of,
+      `SELECT a.status, a.answer_type, a.created_at, u.content, COALESCE(u.parent_user_message_id, u.id) AS repeat_of,
               u.scope_document_id, sent.id AS sent_id, sent.scope_document_id AS sent_scope
        FROM messages a
        JOIN conversations c ON c.id = a.conversation_id AND c.owner_principal_id = ?
@@ -221,6 +221,7 @@ export async function resolveTurnRepeat(
     .first<{
       status: string;
       answer_type: string | null;
+      created_at: number;
       content: string;
       repeat_of: string;
       scope_document_id: string | null;
@@ -235,8 +236,8 @@ export async function resolveTurnRepeat(
   }
   let scope = row.sent_id === null ? row.scope_document_id : row.sent_scope;
   if (row.sent_id === null && scope !== null) {
-    const refusedQuestion = row.answer_type === "insufficient_evidence" ? row.content : null;
-    if (await requestWasAnswered(operations(env), { principalId: principal.id, messageId, refusedQuestion })) {
+    const refused = row.answer_type === "insufficient_evidence" ? { question: row.content, at: row.created_at } : null;
+    if (await requestWasAnswered(operations(env), { principalId: principal.id, messageId, refused })) {
       scope = null;
     }
   }

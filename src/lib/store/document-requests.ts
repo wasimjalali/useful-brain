@@ -40,21 +40,23 @@ export async function loadParentQuestion(
 
 /**
  * Whether an admin answered this person's request behind an answer: the one made from it, or for a refusal, the one for
- * the same question.
+ * the same question when its outcome came after the refusal (the chat calls a later one refused again).
  */
 export async function requestWasAnswered(
   db: OperationsDatabase,
-  input: { principalId: string; messageId: string; refusedQuestion: string | null },
+  input: { principalId: string; messageId: string; refused: { question: string; at: number } | null },
 ): Promise<boolean> {
   const row = await db
     .prepare(
       `SELECT 1 AS answered FROM document_requests
-       WHERE principal_id = ? AND status = 'answered' AND (message_id = ? OR question_normalized = ?) LIMIT 1`,
+       WHERE principal_id = ? AND status = 'answered'
+         AND (message_id = ? OR (question_normalized = ? AND resolved_at > ?)) LIMIT 1`,
     )
     .bind(
       input.principalId,
       input.messageId,
-      input.refusedQuestion === null ? null : normalizeRequestQuestion(input.refusedQuestion),
+      input.refused ? normalizeRequestQuestion(input.refused.question) : null,
+      input.refused?.at ?? null,
     )
     .first<{ answered: number }>();
   return row !== null;

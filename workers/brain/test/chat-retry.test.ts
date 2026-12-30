@@ -279,8 +279,9 @@ describe("a question about one document", () => {
     }
     const request = async (messageId: string) =>
       expect((await call(`/messages/${messageId}/request-document`, cookies["member-maya"], { json: {} })).status).toBe(200);
-    const resolve = (status: string) =>
-      env.OPERATIONS_DB.prepare(`UPDATE document_requests SET status = ?, resolved_at = ?`).bind(status, Date.now()).run();
+    /** Resolved after every refusal so far, unless told when. */
+    const resolve = (status: string, at = Date.now() + 1_000) =>
+      env.OPERATIONS_DB.prepare(`UPDATE document_requests SET status = ?, resolved_at = ?`).bind(status, at).run();
     const repeat = (of: Answer) => ({
       conversationId: of.conversationId,
       repeatOfMessageId: of.assistantMessageId,
@@ -310,6 +311,16 @@ describe("a question about one document", () => {
         .run();
       const retried = await ask({ retryOfMessageId: again.assistantMessageId, requestId: `requested-${(asks += 1)}` });
       expect(retried.documents.length).toBeGreaterThan(1);
+    });
+
+    it("widens every refusal of the same words from before the outcome, and none from after it", async () => {
+      const [requested, before, after] = [await answered(SCOPE), await answered(SCOPE), await answered(SCOPE)];
+      await request(requested.assistantMessageId);
+      const outcomeAt = Date.now() + 1_000;
+      await resolve("answered", outcomeAt);
+      await env.OPERATIONS_DB.prepare(`UPDATE messages SET created_at = ? WHERE id = ?`).bind(outcomeAt, after.assistantMessageId).run();
+      expect((await ask(repeat(before))).documents.length).toBeGreaterThan(1);
+      expect((await ask(repeat(after))).documents).toEqual([SCOPE]);
     });
 
     it("replays a request id as it was first sent when the request is answered in between", async () => {
