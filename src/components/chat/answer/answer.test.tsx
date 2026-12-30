@@ -188,13 +188,13 @@ describe("chat states copy", () => {
   it("NoEvidence: request flow ends in a disabled Requested pill and note", () => {
     const [onEdit, onRequest] = [vi.fn(), vi.fn()];
     const { rerender } = render(
-      <NoEvidence documentsSearched={34} latencyMs={1400} onEdit={onEdit} onRequest={onRequest} requested={false} />,
+      <NoEvidence documentsSearched={34} onOpenClosest={vi.fn()} latencyMs={1400} onEdit={onEdit} onRequest={onRequest} requested={false} />,
     );
     expect(screen.getByText("I couldn't find this in the documents you can read, so I won't guess.")).toBeInTheDocument();
     expect(screen.getByText("Searched 34 documents · 1.4 s")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Request this document" }));
     expect(onRequest).toHaveBeenCalledTimes(1);
-    rerender(<NoEvidence documentsSearched={34} latencyMs={1400} onEdit={onEdit} onRequest={onRequest} requested />);
+    rerender(<NoEvidence documentsSearched={34} onOpenClosest={vi.fn()} latencyMs={1400} onEdit={onEdit} onRequest={onRequest} requested />);
     expect(screen.queryByRole("button", { name: "Request this document" })).not.toBeInTheDocument();
     expect(screen.getByText("Requested")).toBeInTheDocument();
     expect(screen.getByText("An admin will see it. What happens to it shows in Library, under Your requests.")).toBeInTheDocument();
@@ -210,12 +210,40 @@ describe("chat states copy", () => {
     ["declined", true, null, "Request again", "Edit question", /declined your last request/],
   ] as const)("NoEvidence: %s, refused again %s", (outcome, refusedAgain, pill, request, edit, note) => {
     render(
-      <NoEvidence documentsSearched={34} onEdit={vi.fn()} onRequest={vi.fn()} outcome={{ outcome, refusedAgain }} requested={false} />,
+      <NoEvidence documentsSearched={34} onOpenClosest={vi.fn()} onEdit={vi.fn()} onRequest={vi.fn()} outcome={{ outcome, refusedAgain }} requested={false} />,
     );
     expect(screen.queryByText(/^(Answered|Declined)$/)?.textContent ?? null).toBe(pill);
     expect(screen.queryByRole("button", { name: /^Request/ })?.textContent ?? null).toBe(request);
     expect(screen.getByRole("button", { name: edit })).toBeInTheDocument();
     expect(screen.getByText(note)).toBeInTheDocument();
+  });
+
+  it("NoEvidence: the closest documents come before its steps, say they may not have the answer, and open", () => {
+    const onOpenClosest = vi.fn();
+    const closest = [
+      { documentId: "remote", title: "Hybrid and Remote Work Policy", section: "Anchor Days" },
+      { documentId: "photo", title: "Office Floor Plan", section: null },
+    ];
+    render(
+      <NoEvidence closest={closest} documentsSearched={34} onEdit={vi.fn()} onOpenClosest={onOpenClosest} onRequest={vi.fn()} onSearch={vi.fn()} requested={false} />,
+    );
+    expect(screen.getByText("These documents came closest. They may not have your answer.")).toBeInTheDocument();
+    expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual([
+      "Hybrid and Remote Work PolicyAnchor Days",
+      "Office Floor Plan",
+      "Edit question",
+      "Search documents",
+      "Request a missing document",
+    ]);
+    expect(within(screen.getByRole("list", { name: "Closest documents" })).getAllByRole("button")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: /Hybrid and Remote Work Policy/ }));
+    expect(onOpenClosest).toHaveBeenCalledWith(closest[0]);
+  });
+
+  it("NoEvidence: one closest document is spoken of as one", () => {
+    const closest = [{ documentId: "remote", title: "Hybrid and Remote Work Policy", section: null }];
+    render(<NoEvidence closest={closest} documentsSearched={1} onEdit={vi.fn()} onOpenClosest={vi.fn()} requested={false} />);
+    expect(screen.getByText("This document came closest. It may not have your answer.")).toBeInTheDocument();
   });
 
   it("ErrorAlert is an alert with exact copy and Retry", () => {

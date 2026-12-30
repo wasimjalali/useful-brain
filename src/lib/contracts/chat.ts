@@ -80,6 +80,12 @@ export type ChatEvidenceRow = CitedRetrievalResult & {
   reviewBy?: string | null;
 };
 
+/**
+ * A document a refused question came close to, and the section of its best passage: null when it has no heading, or the
+ * live document no longer has it.
+ */
+export type ClosestDocument = { documentId: string; title: string; section: string | null };
+
 /** Per-turn additions on GET /conversations/:id (completed assistant messages). */
 export type ChatTurnExtras = {
   /** The request the turn was sent as. A page whose reply was lost knows its turn, and what became of it, by this. */
@@ -97,6 +103,11 @@ export type ChatTurnExtras = {
    * so the outcome doesn't speak for it and the document can be requested again.
    */
   requestOutcome?: { outcome: RequestOutcome; refusedAgain: boolean };
+  /**
+   * A refusal's closest documents, at most three. Only ones the reader can read now, with today's titles. Absent when
+   * there are none.
+   */
+  closestDocuments?: ClosestDocument[];
   /** The proposed action of this message, owner-only. */
   approval?: ApprovalView;
   /**
