@@ -75,6 +75,8 @@ export type ChatSearchHit = {
   titleMatches: MatchRange[];
   /** From the chat's message that matches the most words; null when only the title matched. */
   snippet: SearchSnippet | null;
+  /** Its newest answer was a refusal, so it ranks under the chats that got one. */
+  refused?: boolean;
 };
 
 export type DocumentSearchHit = {
