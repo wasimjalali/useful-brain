@@ -20,6 +20,8 @@ export const MAX_PAGE_PIXELS = 2 * MAX_IMAGE_PIXELS;
  * bytes with its file, a 12 megapixel photo at full colour resolution, is read there.
  */
 export const imageBudget = (fileBytes: number) => 106 * 1024 * 1024 - fileBytes;
+/** Whether a page's images fit. A count that isn't one never does. */
+export const fitsBudget = (bytes: number, budget: number) => bytes >= 0 && bytes <= budget;
 /** The text of one document is at most 1 MB, so a longer file is pages of next to nothing. */
 export const MAX_PDF_PAGES = 2_000;
 /** One page's drawing or one font, unpacked. pdf.js holds it whole. */
@@ -196,18 +198,38 @@ export function dropMasks(bytes: Uint8Array, kept: KeptMask[]): void {
 }
 
 /** A dictionary's own keys, without those of the dictionaries in it: `/DecodeParms` may give a depth too. */
-const ownKeys = ({ dictionary }: PdfStream) => (dictionary?.text ?? "").slice(2, -2).replace(/<<[^<>]*>>/g, "");
+const ownKeys = ({ dictionary }: PdfStream) => (dictionary?.text ?? "").slice(2, -2).replace(/<<[^<>]*>>/g, "<<>>");
+
+/** What follows each time a dictionary gives a key, up to the next one. */
+const valuesOf = (text: string, key: string) => [...text.matchAll(new RegExp(`/${key}(?![^\\s/<>[\\](){}%])([^/]*)`, "g"))].map(([, value]) => value!.trim());
+
+/** Whether a stream gives its size once, as two plain numbers. Any other way, what's worked out from it may not be what's decoded. */
+function isPlainlySized({ dictionary, isSure }: Sized, number = /^[1-9]\d{0,5}$/): boolean {
+  const own = ownKeys({ dictionary, data: Buffer.alloc(0) });
+  return isSure && ["Width", "Height"].every((key) => {
+    const values = valuesOf(own, key);
+    return values.length === 1 && number.test(values[0]!);
+  });
+}
+/** A matte is never left out, so one whose size is a number written elsewhere in the file, or with a point, is still read. */
+const MATTE_SIZE = /^(?:\d+(?:\.0*)?|\d+\s+\d+\s+R)$/;
 
 /**
  * Whether a mask is of the plain kind pdf.js is sure to read, whole, and no larger than its picture, which then stays the
- * size it is. A page whose picture has any other mask is read without it: with it, it might not be read at all.
+ * size it is. A page whose picture has any other mask is read without it: with it, it might not be read at all, and what
+ * it takes isn't known.
  */
 function isPlainMask(mask: Sized, picture: Sized, unpacked: number): boolean {
   const text = ownKeys(mask);
-  const isStencil = /\/ImageMask\s+true/.test(text);
-  const [, depth] = /\/BitsPerComponent\s+([1248])(?!\d)/.exec(text) ?? [];
-  const isGrey = /\/ColorSpace\s*\/DeviceGray(?!\w)/.test(text) && depth !== undefined;
-  return (isStencil || isGrey) && mask.isSure && mask.width <= picture.width && mask.height <= picture.height && isWhole(mask, unpacked, isStencil ? 1 : Number(depth));
+  const [depth, isStencil, space, packing] = ["BitsPerComponent", "ImageMask", "ColorSpace", "DecodeParms"].map((key) => valuesOf(text, key)) as [string[], string[], string[], string[]];
+  const bits = isStencil.length > 0 ? 1 : Number(depth[0]);
+  const isKind = isStencil.length > 0 ? isStencil.join() === "true" && ["", "1"].includes(depth.join()) : depth.length === 1 && /^[1248]$/.test(depth[0]!) && space.length === 1 && /\/ColorSpace\s*\/DeviceGray(?!\w)/.test(text);
+  const isPlainlyPacked = packing.length === 0 || (packing.join() === "<<>>" && /\/DecodeParms\s*<<(?:\s*\/(?:Predictor|Colors|BitsPerComponent|Columns)\s+\d+)*\s*>>/.test(mask.dictionary?.text ?? ""));
+  // A JPEG 2000 picture is made at the size it gives itself.
+  const isSizedByItself = /\/JPX/.test(picture.dictionary?.text ?? "");
+  // The short names of the same keys count too for pdf.js.
+  const isClear = !/\/(?:W|H|BPC|CS|IM|D|DP|F)(?!\w)/.test(text) && valuesOf(text, "Filter").length <= 1;
+  return isKind && isPlainlyPacked && isClear && !isSizedByItself && isPlainlySized(mask) && isPlainlySized(picture) && mask.width <= picture.width && mask.height <= picture.height && isWhole(mask, unpacked, bits);
 }
 
 /** Whether a stream, plain or deflated once to `unpacked` bytes, holds every row of its image. */
@@ -526,7 +548,7 @@ export async function checkImageSizes(bytes: Uint8Array): Promise<ImageSizes> {
     }
     for (const matte of mattes) {
       const own = matte.width * matte.height;
-      if (!matte.isSure || own === 0 || own > MAX_IMAGE_PIXELS) {
+      if (!isPlainlySized(matte, MATTE_SIZE) || own === 0 || own > MAX_IMAGE_PIXELS) {
         count(takes, key, { kept: 0, left: 0, most: Infinity });
         continue;
       }

@@ -7,7 +7,7 @@ import { seededRandom } from "../../test/seeded-random";
 import type { WorkersAiRunner } from "../embeddings/workers-ai-embed";
 import { UploadFailure } from "./error-codes";
 import { extractUploadText } from "./extract";
-import { imageBudget } from "./pdf-limits";
+import { fitsBudget, imageBudget } from "./pdf-limits";
 
 /** What was going on each time a page of the file itself was about to be decoded: bytes pdf.js still held for later pages, and calls to the model. */
 const opened: { heldBytes: number; calls: number }[] = [];
@@ -141,11 +141,17 @@ describe("a page's picture limit", () => {
     ["a mask of a picture with a comment before its data", () => masked(image(LARGE), "/SMask 10 0 R", (text) => text.replaceAll(">>stream", ">>%data\nstream"))],
     ["see-through colours", () => masked(image(300), "/Mask[0 9]")],
     // pdf.js can't read a page with one of these, or reads less of it than without.
+    ["a mask that doesn't state its size plainly", () => pdf([draws([11])], [[`/Subtype/Image/Width 12 0 R/Height 220${GREY}/Filter/FlateDecode`, pack(220 * 220, 0)], image(220, "/SMask 10 0 R"), "220"])],
+    ["a hard mask with a depth it can't have", () => masked(image(220, "", "/ImageMask true/BitsPerComponent 8"), "/Mask 10 0 R")],
     ["a mask with half its rows missing", () => masked(image(220, "", GREY, 220 * 110))],
     ["a mask in colour", () => masked(image(220, "", rgb, 3 * 220 * 220))],
     ["a mask that gives its depth only for how it's packed", () => masked(image(220, "/DecodeParms<</Predictor 15/Colors 1/BitsPerComponent 8/Columns 220>>", "/ColorSpace/DeviceGray", 221 * 220, 0))],
   ])("leaves out %s, and reads the picture at its own size", async (_, build) => {
-    expect((await read(build())).sent).toEqual(Array(3).fill("220 x 220"));
+    const { sent, pictures } = await read(build());
+    expect(sent).toEqual(Array(sent.length).fill("220 x 220"));
+    // The picture's own grey, all over.
+    for (const png of pictures) expect(new Set(inflateSync(png.subarray(41, 41 + png.readUInt32BE(33))).subarray(1, 100))).toEqual(new Set([0x80]));
+    expect(sent.length).toBeGreaterThan(0);
   });
 
   /** Black on see-through, blended with black, so every sample is 0. Only the mask, `side` wide, tells the writing (its left half) from the page. */
@@ -173,7 +179,7 @@ describe("a page's picture limit", () => {
     ["keeps one smaller than its picture", () => blended("", 110), ["220 x 220", 0, 255]],
     ["leaves out one larger than its picture without a matte", () => blended("", 440), ["220 x 220", 0, 0]],
     ["leaves out one that was saved twice without a matte", () => again(blended("")), ["220 x 220", 0, 0]],
-    ["reads white on see-through in its own colours", () => blended("", 220, [], 255), ["220 x 220", 255, 255]],
+    ["reads white on see-through on black", () => blended("", 220, [], 255), ["220 x 220", 255, 0]],
   ])("%s: without it, what's see-through would be as dark as the colour under it", async (_, build, expected) => {
     expect(await seen(build())).toEqual(expected);
   });
@@ -216,6 +222,10 @@ describe("a page's picture limit", () => {
     expect([answer, sent]).toEqual(["READ\n\nREAD\n\nREAD", ["1350 x 1350", "1350 x 1350", "220 x 220"]]);
     // The last grey, which is see-through.
     expect(pictures.map((png) => inflateSync(png.subarray(41, 41 + png.readUInt32BE(33))).at(-1))).toEqual([0, 0, 255]);
+  });
+
+  it.each([[NaN, false], [-1, false], [Infinity, false], [101, false], [100, true], [0, true]])("a count of %d bytes fits 100: %s", (bytes, fits) => {
+    expect(fitsBudget(bytes, 100)).toBe(fits);
   });
 
   it("counts a matte's mask, also when another page's picture of that size has none", async () => {

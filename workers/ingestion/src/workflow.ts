@@ -7,7 +7,7 @@ import { NonRetryableError } from "cloudflare:workflows";
 
 import questionFixture from "../../../content/brightwell/questions.json";
 import { parseBoundedId, parseMutatingIdempotencyKey } from "../../../src/lib/cf/bounded-id";
-import { errorSummary, isUploadErrorCode, UploadFailure } from "../../../src/lib/ingest/error-codes";
+import { codeOf, errorSummary, ReadFailure, UploadFailure } from "../../../src/lib/ingest/error-codes";
 import type { DocumentDates } from "../../../src/lib/contracts/library";
 import type { UploadErrorCode } from "../../../src/lib/contracts/sources";
 import {
@@ -522,7 +522,6 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         return { failed: code };
       });
     };
-    let isReading = false;
     try {
       const already = await step.do("check-file", STEP_CONFIG, async () => {
         const row = await getUploadFile(this.db(), job.fileId);
@@ -532,11 +531,9 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         return;
       }
       await this.waitForBase(step, job.generationId);
-      isReading = true;
       const indexed = await step.do("index-document", STEP_CONFIG, async () =>
         this.indexUpload(job),
       );
-      isReading = false;
       if ("failure" in indexed) {
         await failFile(indexed.failure);
       } else {
@@ -563,7 +560,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         });
       }
     } catch (error) {
-      await failFile(this.failureCode(error, `file ${job.fileId}`, isReading ? "READ_FAILED" : "INTERNAL"));
+      await failFile(this.failureCode(error, `file ${job.fileId}`));
     }
     await this.finalizeDraft(step, job.generationId, owner);
   }
@@ -631,19 +628,14 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
     }
   }
 
-  /** Why `what` failed: `unexpected` for an error that carries no code of its own. Each is logged, with the ids to find it by. */
-  private failureCode(error: unknown, what: string, unexpected: "READ_FAILED" | "INTERNAL" = "INTERNAL"): UploadErrorCode {
+  /** Why `what` failed. Each failure is logged, with the ids to find it by. */
+  private failureCode(error: unknown, what: string): UploadErrorCode {
     console.error("ingestion failed", what, errorSummary(error));
     const message = error instanceof Error ? error.message : String(error);
     if (message.includes("DRAFT_CLOSED")) {
       return "DRAFT_CLOSED";
     }
-    if (error instanceof UploadFailure) {
-      return error.code;
-    }
-    // A failed step's error may have its name folded into the message.
-    const [code] = message.replace(/^(?:[A-Za-z]*(?:Error|Failure): )+/, "").split(":");
-    return isUploadErrorCode(code) ? code : unexpected;
+    return codeOf(error) ?? "INTERNAL";
   }
 
   private async waitForBase(step: WorkflowStep, generationId: string): Promise<void> {
@@ -667,7 +659,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
   private async readFile(r2Key: string, fileName: string): Promise<ExtractedUpload & { contentSha: string }> {
     const object = await this.env.SOURCES.get(r2Key);
     if (!object) {
-      throw new UploadFailure("INTERNAL");
+      throw new UploadFailure("INTERNAL", "the stored original is missing");
     }
     if (object.size > MAX_UPLOAD_BYTES) {
       throw new UploadFailure("FILE_TOO_LARGE");
@@ -677,6 +669,15 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
     return { ...(await extractUploadText(fileName, bytes, this.context().ai)), contentSha };
   }
 
+  /** Like `readFile`, but an error nobody planned for says that it was reading that failed. */
+  private async readUpload(r2Key: string, fileName: string) {
+    try {
+      return await this.readFile(r2Key, fileName);
+    } catch (error) {
+      throw error instanceof UploadFailure ? error : new ReadFailure(error);
+    }
+  }
+
   /** Parse, chunk and write one upload into the draft. A bad file returns a failure, never throws. */
   private async indexUpload(job: FileJob): Promise<{ chunkCount: number } | Failure> {
     await this.assertOpen(job.generationId);
@@ -684,13 +685,14 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
     const file = await getUploadFile(db, job.fileId);
     const batch = file ? await getUploadBatch(db, file.batch_id) : null;
     if (!file || !batch) {
+      console.error("file refused", job.fileId, "its row is missing");
       return { failure: "INTERNAL" };
     }
     try {
       if (!file.r2_key) {
-        throw new UploadFailure("INTERNAL");
+        throw new UploadFailure("INTERNAL", "the file has no stored original");
       }
-      const extracted = await this.readFile(
+      const extracted = await this.readUpload(
         file.r2_key,
         // A Drive file's name carries its subfolders, which don't belong in a title.
         file.source_url === null ? file.file_name : file.file_name.slice(file.file_name.lastIndexOf("/") + 1),
@@ -700,7 +702,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       const synced = job.synced;
       const sourceSha = synced ? blobShaOfSyncedObject(file.r2_key) : null;
       if (synced && !sourceSha) {
-        throw new UploadFailure("INTERNAL");
+        throw new UploadFailure("INTERNAL", "the synced file has no version");
       }
       const replaced = batch.replaces_document === 1 ? await this.replacedDocument(job) : null;
       const doc: DocumentToIndex = replaced
@@ -749,7 +751,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       return { chunkCount: written.chunkCount };
     } catch (error) {
       if (error instanceof UploadFailure) {
-        if (error.cause) console.error("file refused", job.fileId, error.code, errorSummary(error.cause));
+        if (error.cause) console.error("file refused", job.fileId, errorSummary(error));
         return { failure: error.code };
       }
       throw error;
@@ -842,7 +844,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
   private async reindexAll(step: WorkflowStep, job: DraftJob): Promise<void> {
     const base = job.baseGenerationId;
     if (!base) {
-      throw new UploadFailure("INTERNAL");
+      throw new UploadFailure("INTERNAL", "the document isn't in its generation");
     }
     const ids = await step.do("list-base-documents", STEP_CONFIG, async () => {
       const rows = await this.db()
@@ -885,7 +887,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         original_key: string | null;
       }>();
     if (!row) {
-      throw new UploadFailure("INTERNAL");
+      throw new UploadFailure("INTERNAL", "the file replaces nothing live");
     }
     const metadata = JSON.parse(row.metadata) as Record<string, unknown>;
     const doc: Omit<DocumentToIndex, "r2Key"> = {
@@ -905,7 +907,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
   /** The live document a replacement file is a new version of. */
   private async replacedDocument(job: FileJob) {
     if (!job.baseGenerationId) {
-      throw new UploadFailure("INTERNAL");
+      throw new UploadFailure("INTERNAL", "there is no live generation to re-index");
     }
     const { doc, ...stored } = await this.storedDocument(job.baseGenerationId, job.documentId);
     const { source_url: _original, content_sha: _bytes, ...metadata } = doc.metadata as Record<string, unknown>;

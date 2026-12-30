@@ -417,37 +417,48 @@ describe("files that never arrived", () => {
 });
 
 describe("why a file failed", () => {
-  /** The code a file ends with when a step keeps failing, and what the log says. */
-  const failedAt = async (step: string, error: Error) => {
+  /** The code a file ends with, and what the log says. Without a step, reading the file is what fails. */
+  const failedAt = async (step: string | null, error: Error | null, prepare: (s: Setup) => Promise<unknown> = async () => {}) => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    let storage: { mockRestore(): void } | undefined;
     try {
       const s = await setup([{ name: "notes.md", bytes: enc("# Notes\n\nKept short.") }]);
       await runWorkflow(s.draft.generationId);
+      await prepare(s);
+      if (step === null && error) storage = vi.spyOn(Object.getPrototypeOf(env.SOURCES) as R2Bucket, "get").mockRejectedValue(error);
       await runWorkflow(s.batch.files[0].id, async (m) => {
         await m.disableRetryDelays();
-        await m.mockStepError({ name: step }, error);
+        if (step !== null) await m.mockStepError({ name: step }, error!);
       });
       return { code: (await stageOf(s.batch.files[0].id))?.error_code, logged: log.mock.calls.map((line) => line.join(" ")).join("\n") };
     } finally {
+      storage?.mockRestore();
       log.mockRestore();
     }
   };
 
   it.each([
-    ["reading", "index-document", new Error("the reader stopped"), "READ_FAILED", "the reader stopped"],
-    ["embedding, in the index", "embed-0", new IndexFailure(new Error("40041 too many requests")), "INDEX_UNAVAILABLE", "40041 too many requests"],
-    ["embedding, outside the index", "embed-0", new Error("the model stopped"), "INTERNAL", "the model stopped"],
-    ["the last step", "finish-file", new Error("D1_ERROR: storage reset"), "INTERNAL", "D1_ERROR: storage reset"],
-  ])("a failure in %s has its own code, and the log has the error", async (_, step, error, code, logged) => {
+    ["reading", null, new Error("3040: capacity exceeded"), "READ_FAILED", "READ_FAILED: Error 3040"],
+    ["storing what was read", "index-document", new Error("D1_ERROR: storage reset"), "INTERNAL", "Error D1_ERROR"],
+    ["embedding, in the index", "embed-0", new IndexFailure(new Error("VECTOR_UPSERT_ERROR (code = 40041): slow down")), "INDEX_UNAVAILABLE", "VECTOR_UPSERT_ERROR 40041"],
+    ["embedding, outside the index", "embed-0", new TypeError("the model stopped"), "INTERNAL", "TypeError"],
+  ])("a failure in %s has its own code, and the log says which error it was", async (_, step, error, code, logged) => {
     const failed = await failedAt(step, error);
     expect(failed.code).toBe(code);
     expect(failed.logged).toContain(logged);
   });
 
-  it("logs no text from the file", async () => {
-    const { logged } = await failedAt("index-document", new SyntaxError(`Unexpected token 'S', "Salary: 5"... is not valid JSON`));
-    expect(logged).toContain("Unexpected token");
-    expect(logged).not.toContain("Salary");
+  it("logs why when the stored file is gone", async () => {
+    const failed = await failedAt(null, null, async (s) => env.SOURCES.delete(`uploads/${s.draft.generationId}/${s.batch.batchId}/${s.batch.files[0].id}`));
+    expect(failed).toMatchObject({ code: "INTERNAL", logged: expect.stringContaining("INTERNAL: the stored original is missing") });
+  });
+
+  it.each([null, "index-document"])("logs no text from the file, quoted or not (step: %s)", async (step) => {
+    for (const text of [`Unexpected token 'S', "Salary: 5"... is not valid JSON`, "cannot read Salary: 52000\n    at Salary (52000:1:1)"]) {
+      const { logged } = await failedAt(step, new SyntaxError(text));
+      expect(logged).toContain("SyntaxError");
+      expect(logged).not.toMatch(/Salary|52000/);
+    }
   });
 });
 

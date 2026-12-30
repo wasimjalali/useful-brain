@@ -6,6 +6,7 @@ import {
   checkDecodedSize,
   checkImageSizes,
   dropMasks,
+  fitsBudget,
   HEIGHTS,
   imageBudget,
   pageBytes,
@@ -99,7 +100,7 @@ async function pageImageLimit(
     const images = [...(await decodedImages(page, ops)).values()];
     const isMarked = ({ width, height }: Size) => width === MARK_WIDTH && height === markHeight;
     const needed = bytesOf(images.filter((image) => !isMarked(image)));
-    if (needed > budget) {
+    if (!fitsBudget(needed, budget)) {
       return "over budget";
     }
     return images.some(isMarked) ? "oversize" : needed;
@@ -130,7 +131,7 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
     typeof mod.extractText !== "function" ||
     typeof mod.getResolvedPDFJS !== "function"
   ) {
-    throw new UploadFailure("INTERNAL");
+    throw new UploadFailure("INTERNAL", "the PDF reader is missing");
   }
   const { getDocumentProxy, extractText, getResolvedPDFJS } = mod as Unpdf;
   const inline = await checkDecodedSize(bytes);
@@ -138,7 +139,7 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
     try {
       return await getDocumentProxy(file, { maxImageSize: MAX_IMAGE_PIXELS });
     } catch (error) {
-      throw new UploadFailure("CORRUPT_FILE", { cause: error });
+      throw new UploadFailure("CORRUPT_FILE", error);
     }
   };
   let pages: string[];
@@ -149,7 +150,7 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
     }
     pages = (await extractText(typed, { mergePages: false })).text;
   } catch (error) {
-    throw error instanceof UploadFailure ? error : new UploadFailure("CORRUPT_FILE", { cause: error });
+    throw error instanceof UploadFailure ? error : new UploadFailure("CORRUPT_FILE", error);
   } finally {
     await typed.destroy();
   }
@@ -163,7 +164,7 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
     try {
       return await read();
     } catch (error) {
-      throw error instanceof UploadFailure ? error : new UploadFailure("CORRUPT_FILE", { cause: error });
+      throw error instanceof UploadFailure ? error : new UploadFailure("CORRUPT_FILE", error);
     }
   };
   /**
@@ -181,7 +182,7 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
     });
   // Which page draws an inline image isn't known here, so a page's worth of them past the budget fails the file.
   const budget = imageBudget(bytes.byteLength);
-  if (inline.mostBytes > budget) {
+  if (!fitsBudget(inline.mostBytes, budget)) {
     throw new UploadFailure("PAGE_TOO_HEAVY");
   }
   // A picture keeps its mask, which says what's see-through, unless its page would go over the budget with it.
@@ -200,11 +201,11 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
   const all = bytesOf(sizes);
   /** What a page's images take, their masks left out when they're too much with them. */
   const neededOf = (images: Size[]) => {
-    if (bytesOf(images) > budget) images.forEach((image) => masked.delete(sizeKey(image)));
+    if (!fitsBudget(bytesOf(images), budget)) images.forEach((image) => masked.delete(sizeKey(image)));
     return bytesOf(images);
   };
   // Only a file that could hold such a page is opened a second time; most never are.
-  if (hasOversize || hasUnsized || all > budget) {
+  if (hasOversize || hasUnsized || !fitsBudget(all, budget)) {
     readable = await onUndecodable(markHeight, async (undecodable) => {
       const kept: number[] = [];
       for (const index of blank) {
@@ -387,7 +388,7 @@ async function extractImageText(bytes: Uint8Array, ai: WorkersAiRunner | null): 
     throw new UploadFailure("IMAGE_TOO_LARGE");
   }
   if (!ai) {
-    throw new UploadFailure("INTERNAL");
+    throw new UploadFailure("INTERNAL", "the vision model is missing");
   }
   return readImageText(ai, mime, bytes);
 }

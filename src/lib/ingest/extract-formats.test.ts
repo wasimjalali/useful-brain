@@ -1099,4 +1099,27 @@ describe("images and scanned pages go through the vision model", () => {
     expect([view.getUint32(16), view.getUint32(20), png[25]]).toEqual([1366, 3, 2]);
     await expect(encodePng([[{ ...rgba, channels: 2 }]])).rejects.toBeInstanceOf(UploadFailure);
   });
+
+  /** Bars 4 px wide of each grey, on see-through over `under`; what the picture shows of each bar and between them. */
+  const shown = async (greys: number[], under: number) => {
+    const width = 8 * greys.length;
+    const data = new Uint8Array(4 * width * 8);
+    for (let at = 0; at < width * 8; at += 1) {
+      const [x, isBar] = [at % width, at % 8 < 4];
+      data.set([...Array<number>(3).fill(isBar ? greys[Math.floor(x / 8)]! : under), isBar ? 255 : 0], 4 * at);
+    }
+    const png = Buffer.from(await encodePng([[{ data, width, height: 8, channels: 4 }]]));
+    const row = inflateSync(png.subarray(41, 41 + png.readUInt32BE(33)));
+    return { bars: greys.map((_, bar) => row[1 + 3 * (8 * bar + 1)]!), page: row[1 + 3 * 6]! };
+  };
+  it.each([
+    ["dark", [0]], ["white", [255]], ["white beside dark", [255, 0]], ["white beside a mid tone", [255, 90]], ["dark beside a mid tone", [0, 120]], ["white, grey and dark", [255, 128, 0]],
+  ])("puts see-through on a colour that %s parts can all be told from", async (_, greys) => {
+    for (const under of [0, 255]) {
+      const { bars, page } = await shown(greys, under);
+      expect(bars).toEqual(greys);
+      for (const grey of greys) expect(Math.abs(grey - page)).toBeGreaterThanOrEqual(56);
+    }
+    expect((await shown([0], 0)).page).toBe(255);
+  });
 });

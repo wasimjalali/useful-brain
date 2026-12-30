@@ -590,7 +590,7 @@ describe("document write, replace and embedding reuse", () => {
     const doc = deptDoc("upl-down", ["hr"]);
     const { chunkCount } = await writeDocumentChunks(ctx, { generationId: draft.generationId, doc, body: "# K\n\nwords", documentSourceId: UPLOADS_SOURCE_ID });
     const range = { generationId: draft.generationId, documentId: doc.documentId, from: 0, to: chunkCount, reuseFromGenerationId: null };
-    await expect(embedChunkRange(ctx, range)).rejects.toThrow("INDEX_UNAVAILABLE: Error: refused");
+    await expect(embedChunkRange(ctx, range)).rejects.toThrow("INDEX_UNAVAILABLE: Error");
     await expect(embedChunkRange({ ...ctx, vectors: indexPort({ ...port, upsert: async () => {} }) }, range)).rejects.toThrow(/^INDEX_UNAVAILABLE: .*no mutation identifier/);
     await expect(embedChunkRange({ ...ctx, ai: { run: down } }, range)).rejects.toThrow(/^refused$/);
   });

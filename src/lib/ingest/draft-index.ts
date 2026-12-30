@@ -576,7 +576,7 @@ export async function setDocumentReadersInDraft(
     .bind(generationId, documentId)
     .first<{ held: number }>();
   if (!held) {
-    throw new UploadFailure("INTERNAL");
+    throw new UploadFailure("INTERNAL", "the document isn't in the draft");
   }
   const aclGroup = await aclGroupKey({ ...acl, ownerUserId: "" });
   const roles = JSON.stringify(acl.allowedRoles);
