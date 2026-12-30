@@ -164,6 +164,10 @@ export type Group = {
   noAnswer: Set<string>;
   votes: Map<string, FeedbackReason | null>;
   requestIds: string[];
+  /** When each person who sent one last did. */
+  requestedAt: Map<string, number>;
+  /** Only requests are left on it, and each of their askers got a whole answer after asking. */
+  answeredSince: boolean;
   lastAt: number;
   /** Cited by answers voted down for what they said, with how many of those cite each. */
   cited: Map<string, number>;
@@ -190,7 +194,7 @@ async function loadQuestions(
     }
     let group = groups.get(key);
     if (!group) {
-      group = { key, wordings: [], askedAfter: [], turns: new Map(), partAt: new Map(), noAnswer: new Set(), votes: new Map(), requestIds: [], lastAt: at, cited: new Map() };
+      group = { key, wordings: [], askedAfter: [], turns: new Map(), partAt: new Map(), noAnswer: new Set(), votes: new Map(), requestIds: [], requestedAt: new Map(), answeredSince: false, lastAt: at, cited: new Map() };
       groups.set(key, group);
     }
     const wording = question.trim().replace(/\s+/g, " ");
@@ -211,6 +215,10 @@ async function loadQuestions(
       const group = groupOf(request.wording, at);
       if (group) {
         group.requestIds.push(request.id);
+        // Newest first, so the first one holds their latest.
+        if (!group.requestedAt.has(request.principalId)) {
+          group.requestedAt.set(request.principalId, request.createdAt);
+        }
         group.noAnswer.add(request.principalId);
         if (request.askedAfter !== null && !group.askedAfter.includes(request.askedAfter)) {
           group.askedAfter.push(request.askedAfter);
@@ -252,6 +260,10 @@ async function loadQuestions(
     }
   }
   for (const group of groups.values()) {
+    group.answeredSince =
+      group.turns.size === 0 &&
+      group.requestedAt.size > 0 &&
+      [...group.requestedAt].every(([person, at]) => (answered.whole.get(personKey(group.key, person)) ?? 0) > at);
     for (const person of peopleOf(group)) {
       const key = personKey(group.key, person);
       const at = answered.part.get(key);
@@ -337,6 +349,7 @@ async function questionItem(group: Group, documents: Map<string, CatalogDocument
     document: document?.document ?? null,
     rewritten: document?.rewritten ?? false,
     waiting,
+    answeredSince: group.answeredSince,
   };
 }
 

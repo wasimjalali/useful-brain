@@ -126,7 +126,7 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
     setAnswers((current) => ({ ...current, [row.id]: answerDraftFrom(result.ok ? result.data : null, row.title) }));
   }
 
-  function openWindow(window: QuestionRowView["step"] | "resolve", row: QuestionRowView) {
+  function openWindow(window: keyof typeof STEP | "resolve", row: QuestionRowView) {
     setError(null);
     setNotice(null);
     if (window === "fix") {
@@ -173,12 +173,19 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
     return (
       <>
         <Button
-          aria-label={`${STEP[row.step]}: ${row.title}`}
+          aria-label={`${step(row)}: ${row.title}`}
           disabled={busy !== null}
-          onClick={() => openWindow(row.step, row)}
+          onClick={() => {
+            const { step } = row;
+            if (step === "answered") {
+              void close(row, "answered", resolvedNotice("answered", row.requestIds.length));
+            } else {
+              openWindow(step, row);
+            }
+          }}
           size={32}
         >
-          {STEP[row.step]}
+          {step(row)}
         </Button>
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild disabled={busy !== null}>
@@ -335,6 +342,8 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
 const fixKey = ({ row, target }: Extract<OpenWindow, { window: "fix" }>) => `${row.id}/${target.documentId}`;
 
 const STEP = { answer: "Write the answer", fix: "Suggest a fix", fixed: "Mark as fixed" } as const;
+
+const step = (row: QuestionRowView) => (row.step === "answered" ? "Mark answered" : STEP[row.step]);
 
 function resolvedNotice(outcome: RequestOutcome, people: number): string {
   return `${REQUEST_STATUS_LABEL[outcome]}. ${people === 1 ? "The person who sent a request sees" : `The ${people} people who sent a request see`} it in Library.`;

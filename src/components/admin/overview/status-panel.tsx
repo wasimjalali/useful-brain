@@ -15,11 +15,27 @@ const PROBLEM = "flex items-baseline gap-2.5 border-t border-border py-2.5 text-
  * "Is everything all right, and what needs me now?" in one line, then each problem by name with the way to its
  * screen, then every check behind the answer.
  */
-export function StatusPanel({ status, system }: { status: StatusView; system: CardState<SystemRowView[]> }) {
+export function StatusPanel({
+  status,
+  system,
+  toFixFailed = false,
+}: {
+  status: StatusView;
+  system: CardState<SystemRowView[]>;
+  toFixFailed?: boolean;
+}) {
   return (
     <Panel className="gap-5 py-5" label="Status">
       <div className="flex flex-col gap-1">
-        <h2 className={HEADLINE}>{status.headline}</h2>
+        <h2 className={HEADLINE}>
+          {status.href ? (
+            <Link className="ub-ring rounded-sm hover:underline" href={status.href}>
+              {status.headline}
+            </Link>
+          ) : (
+            status.headline
+          )}
+        </h2>
         {status.note ? <p className="m-0 text-sm leading-5 text-foreground-3">{status.note}</p> : null}
       </div>
       {status.problems.length > 0 ? (
@@ -47,6 +63,7 @@ export function StatusPanel({ status, system }: { status: StatusView; system: Ca
           })}
         </ul>
       ) : null}
+      {toFixFailed ? <RetryAlert>{"Couldn't load what there is to fix."}</RetryAlert> : null}
       {system.ok ? <SystemHealth rows={system.data} /> : <RetryAlert>{"Couldn't load system health."}</RetryAlert>}
     </Panel>
   );

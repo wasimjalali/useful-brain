@@ -7,7 +7,6 @@ import type { KpiView, SystemRowView } from "@/lib/contracts/admin-insights-view
 
 import { EvalsSummary } from "./evals-summary";
 import { OverviewView } from "./overview-view";
-import { KnowledgeBase } from "./knowledge-base";
 import { KpiStrip } from "./kpi-strip";
 import { PeriodControl } from "./period-control";
 import { StatusPanel } from "./status-panel";
@@ -33,7 +32,7 @@ const kpi = (id: string, over: Partial<KpiView> = {}): KpiView => ({
   ...over,
 });
 
-const healthy: StatusView = { headline: "Everything is healthy", note: "No failed answers in the last 7 days", problems: [] };
+const healthy: StatusView = { headline: "Everything is healthy", href: null, note: "No question left failed in the last 7 days", problems: [] };
 
 describe("KpiStrip", () => {
   it("shows each number with how it moved, what explains it and every day in words", () => {
@@ -66,28 +65,11 @@ describe("StatusPanel", () => {
       { id: "x", name: "2 answers failed", detail: "of 214 questions in the last 7 days", tone: "danger", href: "/admin/activity?outcome=error" },
       { id: "y", name: "Workers AI", detail: "rate limited", tone: "warning", href: null },
     ];
-    render(<StatusPanel status={{ headline: "2 things need a look", note: null, problems }} system={{ ok: true, data: rows }} />);
+    render(<StatusPanel status={{ headline: "2 things need a look", href: null, note: null, problems }} system={{ ok: true, data: rows }} />);
     const list = screen.getByRole("list", { name: "Needs a look" });
     expect(within(list).getAllByRole("listitem")).toHaveLength(2);
     expect(within(list).getAllByRole("link")).toHaveLength(1);
     expect(within(list).getByRole("link", { name: /2 answers failed/ })).toHaveAttribute("href", "/admin/activity?outcome=error");
-  });
-});
-
-describe("KnowledgeBase", () => {
-  it("lists the knowledge base facts, the live state with a dot", () => {
-    render(
-      <KnowledgeBase
-        facts={[
-          { label: "Active generation", value: "Live", live: true },
-          { label: "Documents", value: "91" },
-        ]}
-      />,
-    );
-    const list = screen.getByRole("list", { name: "Knowledge base" });
-    const items = within(list).getAllByRole("listitem");
-    expect(items.map((item) => item.textContent)).toEqual(["Active generationLive", "Documents91"]);
-    expect(screen.getByRole("link", { name: "Open sources" })).toHaveAttribute("href", "/admin/sources");
   });
 });
 
@@ -162,20 +144,16 @@ describe("OverviewView", () => {
     render(
       <OverviewView
         evals={failed}
-        facts={ok([{ label: "Documents", value: "91" }])}
         kpis={ok([kpi("a")])}
         status={healthy}
         system={ok([{ id: "c", name: "Corpus database", status: "ok" as const }])}
         tokens={ok(null)}
-        toFix={ok({ headline: "9 problems", detail: "6 questions · 3 documents" })}
-      />,
+        toFix={ok({ total: 0, headline: "Nothing to fix", detail: "" })}
+              />,
     );
     expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load the latest eval run.");
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(screen.getByText("Label a")).toBeInTheDocument();
-    const toFix = within(screen.getByRole("region", { name: "To fix" }));
-    expect(toFix.getByText("9 problems")).toBeInTheDocument();
-    expect(toFix.getByRole("link", { name: "See all" })).toHaveAttribute("href", "/admin/to-fix");
     expect(screen.getByText("Corpus database")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(refresh).toHaveBeenCalled();
@@ -183,14 +161,13 @@ describe("OverviewView", () => {
 
   it("names each failed card in its own alert", () => {
     render(
-      <OverviewView status={healthy} evals={failed} facts={failed} kpis={failed} system={failed} tokens={failed} toFix={failed} />,
+      <OverviewView status={healthy} evals={failed} kpis={failed} system={failed} tokens={failed} toFix={failed} />,
     );
     expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual([
+      "Couldn't load what there is to fix.Retry",
       "Couldn't load system health.Retry",
       "Couldn't load the key numbers.Retry",
-      "Couldn't load what there is to fix.Retry",
       "Couldn't load the latest eval run.Retry",
-      "Couldn't load the knowledge base facts.Retry",
       "Couldn't load token usage.Retry",
     ]);
     expect(screen.getByText("Tokens")).toBeInTheDocument();

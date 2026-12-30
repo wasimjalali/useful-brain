@@ -42,6 +42,8 @@ export type ToFixQuestion = {
   rewritten: boolean;
   /** A fix for it is in the open draft. */
   waiting: boolean;
+  /** Every person on it asked for it and got a whole answer since. It stays until an admin closes it. */
+  answeredSince: boolean;
 };
 
 /** A document past its Review by date. */

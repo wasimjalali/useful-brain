@@ -19,18 +19,23 @@ type Lead = {
   /** The state in full: how far it is, what the checks found or why they failed. */
   detail?: string;
   /** What it means for readers, and what to do about it. */
-  next: string;
+  next?: string;
 };
 
 function progressOf(draft: Extract<DraftGenerationView, { state: "building" }>): number {
   return draft.totalChunks > 0 ? Math.min(100, Math.round((draft.embeddedChunks / draft.totalChunks) * 100)) : 0;
 }
 
+/** "91 documents live, updated 29 Dec 2026". */
+function liveLine({ documents, promotedLabel }: ActiveGenerationView): string {
+  return `${documents} ${documents === 1 ? "document" : "documents"} live, updated ${promotedLabel}`;
+}
+
 function leadFor(active: ActiveGenerationView, draft: DraftGenerationView | null): Lead {
   if (!draft) {
     return active.documents === 0
       ? { headline: "No documents are live yet", next: "Upload documents, then promote the draft they build." }
-      : { headline: "All documents are live", next: "Readers only see the active generation." };
+      : { headline: liveLine(active) };
   }
   switch (draft.state) {
     case "building":
@@ -73,9 +78,25 @@ function leadFor(active: ActiveGenerationView, draft: DraftGenerationView | null
   }
 }
 
+function Fold({ label, count, children }: { label: string; count?: number; children: ReactNode }) {
+  return (
+    <Collapsible className="-mb-1 border-t border-border pt-3">
+      <CollapsibleTrigger className="ub-ring group/fold -ml-1 inline-flex items-center gap-1.5 rounded-sm px-1 py-1 text-sm leading-5 text-foreground-3 hover:text-foreground">
+        <ChevronRightIcon
+          aria-hidden="true"
+          className="size-4 transition-transform duration-(--app-dur-color) group-data-[state=open]/fold:rotate-90"
+        />
+        {label}
+        {count === undefined ? null : <span className="text-muted-foreground">{count}</span>}
+      </CollapsibleTrigger>
+      <CollapsibleContent>{children}</CollapsibleContent>
+    </Collapsible>
+  );
+}
+
 /**
  * What readers see now, and the one draft that would change it. A draft leads, with its state in full and its
- * actions; the active generation's facts sit under it, then the way back to an earlier one.
+ * actions; the active generation's technical facts are folded under it, then the way back to an earlier one.
  */
 export function GenerationCard({
   active,
@@ -113,7 +134,8 @@ export function GenerationCard({
               <span className="min-w-0 wrap-anywhere">{lead.detail}</span>
             </div>
           ) : null}
-          <p className="m-0 text-sm leading-5 text-foreground-3">{lead.next}</p>
+          {lead.next ? <p className="m-0 text-sm leading-5 text-foreground-3">{lead.next}</p> : null}
+          {draft && active.documents > 0 ? <p className="m-0 text-sm leading-5 text-foreground-3">{liveLine(active)}</p> : null}
         </div>
         {draft ? (
           <div className="flex flex-wrap gap-2 pt-1">
@@ -138,35 +160,27 @@ export function GenerationCard({
         </div>
       ) : null}
       {draftCheck}
-      <StatList className="border-t border-border pt-4.5 [grid-template-columns:repeat(auto-fit,minmax(--spacing(25),1fr))]">
-        <Stat hint={active.id} label="Active generation" mono value={shortGenerationId(active.id)} />
-        <Stat label="Promoted" value={active.promotedLabel} />
-        <Stat label="Documents" value={String(active.documents)} />
-        <Stat label="Chunks" value={String(active.chunks)} />
-        <Stat label="Retrieval" value={active.retrieval} />
-      </StatList>
-      {draft ? (
-        <p className="m-0 -mt-2 text-xs leading-4 text-muted-foreground">
-          {"Draft "}
-          <Tip text={draft.id}>
-            <span className="font-mono">{shortGenerationId(draft.id)}</span>
-          </Tip>
-        </p>
-      ) : null}
+      <Fold label="Details">
+        <div className="flex flex-col gap-3 pt-3">
+          <StatList className="[grid-template-columns:repeat(auto-fit,minmax(--spacing(25),1fr))]">
+            <Stat hint={active.id} label="Active generation" mono value={shortGenerationId(active.id)} />
+            <Stat label="Chunks" value={String(active.chunks)} />
+            <Stat label="Retrieval" value={active.retrieval} />
+          </StatList>
+          {draft ? (
+            <p className="m-0 text-xs leading-4 text-muted-foreground">
+              {"Draft "}
+              <Tip text={draft.id}>
+                <span className="font-mono">{shortGenerationId(draft.id)}</span>
+              </Tip>
+            </p>
+          ) : null}
+        </div>
+      </Fold>
       {pastGenerations.length > 0 ? (
-        <Collapsible className="-mb-1 border-t border-border pt-3">
-          <CollapsibleTrigger className="ub-ring group/past -ml-1 inline-flex items-center gap-1.5 rounded-sm px-1 py-1 text-sm leading-5 text-foreground-3 hover:text-foreground">
-            <ChevronRightIcon
-              aria-hidden="true"
-              className="size-4 transition-transform duration-(--app-dur-color) group-data-[state=open]/past:rotate-90"
-            />
-            Past generations
-            <span className="text-muted-foreground">{pastGenerations.length}</span>
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <PastGenerations busy={busy} generations={pastGenerations} onRollback={onRollback} />
-          </CollapsibleContent>
-        </Collapsible>
+        <Fold count={pastGenerations.length} label="Past generations">
+          <PastGenerations busy={busy} generations={pastGenerations} onRollback={onRollback} />
+        </Fold>
       ) : null}
     </Panel>
   );

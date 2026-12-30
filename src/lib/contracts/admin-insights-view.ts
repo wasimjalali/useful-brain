@@ -24,10 +24,9 @@ export type KpiView = {
 };
 
 /** One fact in Overview's knowledge-base strip. `live` marks the active generation's state with a dot. */
-export type FactView = { label: string; value: string; live?: boolean };
 
 /** What waits in To fix: "9 problems", then "6 questions · 3 documents" (empty with none). */
-export type ToFixSummaryView = { headline: string; detail: string };
+export type ToFixSummaryView = { total: number; headline: string; detail: string };
 
 export type SystemRowView = {
   id: string;

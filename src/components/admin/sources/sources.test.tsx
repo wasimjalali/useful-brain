@@ -40,13 +40,15 @@ function card(draft: DraftGenerationView | null, extra: Partial<Parameters<typeo
 }
 
 describe("GenerationCard", () => {
-  it("without a draft, says everything is live and shows the active generation facts", () => {
+  it("without a draft, says how many documents are live and folds the generation's facts into Details", () => {
     card(null);
+    expect(screen.getByRole("heading", { name: /^\d+ documents live, updated / })).toBeInTheDocument();
+    expect(screen.queryByText("g-c305cf57")).not.toBeInTheDocument();
+    expect(screen.queryByText("787")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
     expect(screen.getByText("g-c305cf57")).toBeInTheDocument();
     expect(screen.getByText("787")).toBeInTheDocument();
     expect(screen.getByText("Hybrid")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "All documents are live" })).toBeInTheDocument();
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("building: its kind, progress, percent and a disabled Promote draft", () => {

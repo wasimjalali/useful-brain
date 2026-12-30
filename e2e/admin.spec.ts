@@ -69,12 +69,6 @@ test.describe("on the shared demo visitor", () => {
       await expect(kpis.getByText(label, { exact: true })).toBeVisible();
     }
 
-    // The knowledge base at a glance: the active generation is live, with its documents and how it's searched.
-    const facts = page.getByRole("list", { name: "Knowledge base" });
-    await expect(facts.getByRole("listitem").filter({ hasText: "Active generation" })).toContainText("Live");
-    await expect(facts.getByRole("listitem").filter({ hasText: "Documents" })).toContainText(/\d/);
-    await expect(facts.getByRole("listitem").filter({ hasText: "Retrieval" })).toContainText("Keyword");
-
     // The period switches to 30 days through the URL, and back.
     const period = page.getByRole("radiogroup", { name: "Period" });
     await period.getByRole("radio", { name: "30 days" }).click();
@@ -133,12 +127,13 @@ test.describe("on the shared demo visitor", () => {
   test("Sources shows the active generation, no open draft and a searchable document list", async ({ page }) => {
     await page.goto("/admin/sources");
     await heading(page, "Sources");
-    await expect(page.getByRole("heading", { name: "All documents are live", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: new RegExp(`^${DOCUMENTS} documents live, updated `) })).toBeVisible();
 
     // Exact: "Past generations" is a region of its own.
     const generations = page.getByRole("region", { name: "Generations", exact: true });
+    await expect(generations.getByText("Active generation", { exact: true })).toHaveCount(0);
+    await generations.getByRole("button", { name: "Details" }).click();
     await expect(generations.getByText("Active generation", { exact: true })).toBeVisible();
-    await expect(generations).toContainText(new RegExp(`Documents\\s*${DOCUMENTS}(?!\\d)`));
     // The demo is keyword search only: it binds no vector index.
     await expect(generations).toContainText(/Retrieval\s*Keyword/);
     await expect(page.getByRole("button", { name: "Promote draft" })).toHaveCount(0);
@@ -313,7 +308,7 @@ test.describe("on the shared demo visitor", () => {
     await upload.getByRole("button", { name: "Close" }).click();
     await expect(upload).toHaveCount(0);
     // No draft was opened, and the corpus is as it was.
-    await expect(page.getByRole("heading", { name: "All documents are live", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: new RegExp(`^${DOCUMENTS} documents live, updated `) })).toBeVisible();
     await expect(dataRows(page.getByRole("table", { name: "Documents" }))).toHaveCount(DOCUMENTS);
 
     await page.goto("/admin/people");
@@ -386,8 +381,8 @@ test.describe("on a visitor of its own", () => {
     await expect(steps.filter({ hasText: "Result" }).first()).toBeVisible();
     await expect(trace).not.toContainText("18 weeks");
 
-    // No failure and no bad citation, so nothing is asked of the admin.
-    await expect(page.getByRole("heading", { name: "Nothing needs a look", level: 2 })).toBeVisible();
+    // No failure and no bad citation, but the unanswered question is still to fix, so that leads.
+    await expect(page.getByRole("link", { name: "1 thing to fix" })).toHaveAttribute("href", "/admin/to-fix");
 
     // The filter narrows the list to one outcome, and the URL keeps it over a reload.
     await outcomes.getByRole("radio", { name: /^No evidence\s*1$/ }).click();

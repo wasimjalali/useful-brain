@@ -4,7 +4,6 @@ import { MONTHS, timeAgo } from "@/lib/format";
 import { shortGenerationId } from "@/lib/labels";
 import type {
   EvalsSummaryView,
-  FactView,
   KpiDayView,
   KpiView,
   SystemRowView,
@@ -20,7 +19,6 @@ import type {
   OverviewResponse,
 } from "@/lib/contracts/admin-metrics";
 import { ADMIN_RANGE_DAYS, STALE_AUDIT_MS } from "@/lib/contracts/admin-metrics";
-import type { SourcesSummaryResponse } from "@/lib/contracts/sources";
 import type { ToFixSummaryResponse } from "@/lib/contracts/to-fix";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -131,6 +129,9 @@ export function uploadHref(question?: string): string {
   return `/admin/sources?${query.toString()}`;
 }
 
+export const toFixHeadline = (total: number) =>
+  total === 0 ? "Nothing to fix" : `${total} ${total === 1 ? "thing" : "things"} to fix`;
+
 /** To fix in two lines: how many problems, and what they are. */
 export function mapToFixSummary({ questions, documents, conflicts }: ToFixSummaryResponse): ToFixSummaryView {
   const total = questions + documents + conflicts;
@@ -140,7 +141,8 @@ export function mapToFixSummary({ questions, documents, conflicts }: ToFixSummar
     ...(conflicts > 0 ? [`${conflicts} ${conflicts === 1 ? "disagreement" : "disagreements"}`] : []),
   ];
   return {
-    headline: total === 0 ? "Nothing to fix" : `${total} ${total === 1 ? "problem" : "problems"}`,
+    total,
+    headline: toFixHeadline(total),
     detail: parts.join(DOT),
   };
 }
@@ -221,16 +223,4 @@ export function mapEvalsSummary(runs: EvalRunListItem[]): EvalsSummaryView {
         }
       : null,
   };
-}
-
-/** The knowledge base at a glance: the active generation, its documents and chunks, and how it's searched. */
-export function mapFacts(sources: SourcesSummaryResponse): FactView[] {
-  const active = sources.active;
-  if (!active) return [{ label: "Active generation", value: "None yet", live: false }];
-  return [
-    { label: "Active generation", value: "Live", live: true },
-    { label: "Documents", value: active.documents.toLocaleString("en-US") },
-    { label: "Chunks", value: active.chunks.toLocaleString("en-US") },
-    { label: "Retrieval", value: active.retrieval === "hybrid" ? "Hybrid" : "Keyword" },
-  ];
 }

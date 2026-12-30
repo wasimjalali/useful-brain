@@ -9,7 +9,7 @@ const DAY = 86_400_000;
 const document = { id: "d-1", title: "Travel Policy", fileName: "travel.md", synced: false, inDraft: false };
 const question = (over: Partial<ToFixQuestion> = {}): ToFixQuestion => ({
   kind: "question", id: "q-1", wordings: ["Is there parking?"], askedAfter: [], people: 1, noAnswer: 1, requestIds: [],
-  votes: [], lastAt: NOW, document: null, rewritten: false, waiting: false, ...over,
+  votes: [], lastAt: NOW, document: null, rewritten: false, waiting: false, answeredSince: false, ...over,
 });
 const overdue = (over: Partial<ToFixOverdue> = {}): ToFixOverdue => ({
   kind: "overdue", id: "d-1", document, reviewBy: "2026-11-30", people: 0, ...over,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { CardState, EvalsSummaryView, SystemRowView } from "@/lib/contracts/admin-insights-view";
+import type { CardState, EvalsSummaryView, SystemRowView, ToFixSummaryView } from "@/lib/contracts/admin-insights-view";
 import type { OverviewDay } from "@/lib/contracts/admin-metrics";
 
 import { mapRecentAnswers, mapStatus, type RecentAnswers } from "./status-mapper";
@@ -16,14 +16,39 @@ const evals = (change: number | null) =>
     latest: { passed: 8, total: 10, expectedCited: 6, expectedSources: 7, finishedAt: 0, change, unchecked: 0 },
   });
 
+const toFix = (total = 0, detail = "") =>
+  ok<ToFixSummaryView>({ total, headline: total === 0 ? "Nothing to fix" : total === 1 ? "1 thing to fix" : `${total} things to fix`, detail });
+
 describe("mapStatus", () => {
-  it("says everything is healthy only when every check came back healthy", () => {
-    expect(mapStatus(ok(healthy), answers(), evals(0))).toEqual({
-      headline: "Everything is healthy",
-      note: "No failed answers in the last 7 days",
+  it("leads with what there is to fix, linked, and never calls that healthy", () => {
+    const status = mapStatus(ok(healthy), answers(), evals(0), toFix(7, "6 questions · 1 disagreement"));
+    expect(status).toEqual({
+      headline: "7 things to fix",
+      href: "/admin/to-fix",
+      note: "6 questions · 1 disagreement",
       problems: [],
     });
-    expect(mapStatus(ok(healthy), answers({ questions: 0 }), evals(1)).note).toBe("No questions in the last 7 days");
+  });
+
+  it("keeps the failed checks under To fix's count, and says when a check couldn't load", () => {
+    const status = mapStatus(failed, answers({ failed: 1 }), evals(0), toFix(1, "1 question"));
+    expect(status.headline).toBe("1 thing to fix");
+    expect(status.note).toBe("1 question. Some checks couldn't load, so there may be more.");
+    expect(status.problems.map((p) => p.name)).toEqual(["1 answer failed"]);
+  });
+
+  it("never calls it healthy when To fix couldn't load", () => {
+    expect(mapStatus(ok(healthy), answers(), evals(0), failed).headline).toBe("Some checks couldn't load");
+  });
+
+  it("says everything is healthy only when every check came back healthy", () => {
+    expect(mapStatus(ok(healthy), answers(), evals(0), toFix())).toEqual({
+      headline: "Everything is healthy",
+      href: null,
+      note: "No question left failed in the last 7 days",
+      problems: [],
+    });
+    expect(mapStatus(ok(healthy), answers({ questions: 0 }), evals(1), toFix()).note).toBe("No questions in the last 7 days");
   });
 
   it.each([
@@ -31,7 +56,7 @@ describe("mapStatus", () => {
     ["answers", ok(healthy), failed, evals(0)],
     ["evals", ok(healthy), answers(), failed],
   ] as const)("never calls it healthy when %s couldn't load", (_, system, recent, summary) => {
-    expect(mapStatus(system, recent, summary).headline).toBe("Some checks couldn't load");
+    expect(mapStatus(system, recent, summary, toFix()).headline).toBe("Some checks couldn't load");
   });
 
   it("names each problem with its screen, the worst first", () => {
@@ -40,7 +65,7 @@ describe("mapStatus", () => {
       { id: "sync", name: "Connector sync", status: "warning", detail: "Last sync failed 5 min ago", href: "/admin/sources" },
       { id: "ai", name: "Workers AI", status: "error", detail: "Rate limited" },
     ];
-    const status = mapStatus(ok(system), answers({ failed: 2 }), evals(-1));
+    const status = mapStatus(ok(system), answers({ failed: 2 }), evals(-1), toFix());
     expect(status.headline).toBe("4 things need a look");
     expect(status.problems.map((p) => [p.name, p.detail, p.tone, p.href])).toEqual([
       ["Workers AI", "rate limited", "danger", null],
@@ -51,8 +76,9 @@ describe("mapStatus", () => {
   });
 
   it("warns that there may be more when a problem shows but a check couldn't load", () => {
-    expect(mapStatus(failed, answers({ failed: 1, questions: 1 }), evals(null))).toEqual({
+    expect(mapStatus(failed, answers({ failed: 1, questions: 1 }), evals(null), toFix())).toEqual({
       headline: "1 thing needs a look",
+      href: null,
       note: "Some checks couldn't load, so there may be more.",
       problems: [
         expect.objectContaining({ name: "1 answer failed", detail: "of 1 question in the last 7 days" }),

@@ -2,10 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import type { EvalRunListItem, OverviewResponse, HealthRow, OverviewTotals } from "@/lib/contracts/admin-metrics";
 
-import type { SourcesResponse } from "@/lib/contracts/sources";
 
 import { timeAgo } from "@/lib/format";
-import { mapEvalsSummary, mapFacts, mapHealth, mapKpis, mapToFixSummary, rangeSubtitle, uploadHref } from "./mappers";
+import { mapEvalsSummary, mapHealth, mapKpis, mapToFixSummary, rangeSubtitle, uploadHref } from "./mappers";
 
 const totals = (over: Partial<OverviewTotals> = {}): OverviewTotals => ({
   questions: 214,
@@ -111,11 +110,11 @@ describe("mapKpis", () => {
 
 describe("mapToFixSummary", () => {
   it.each([
-    [{ questions: 6, documents: 3, conflicts: 2 }, "11 problems", "6 questions · 3 documents · 2 disagreements"],
-    [{ questions: 1, documents: 0, conflicts: 0 }, "1 problem", "1 question"],
-    [{ questions: 0, documents: 0, conflicts: 0 }, "Nothing to fix", ""],
-  ])("%o", (summary, headline, detail) => {
-    expect(mapToFixSummary(summary)).toEqual({ headline, detail });
+    [{ questions: 6, documents: 3, conflicts: 2 }, 11, "11 things to fix", "6 questions · 3 documents · 2 disagreements"],
+    [{ questions: 1, documents: 0, conflicts: 0 }, 1, "1 thing to fix", "1 question"],
+    [{ questions: 0, documents: 0, conflicts: 0 }, 0, "Nothing to fix", ""],
+  ])("%o", (summary, total, headline, detail) => {
+    expect(mapToFixSummary(summary)).toEqual({ total, headline, detail });
   });
 });
 
@@ -199,31 +198,6 @@ describe("mapEvalsSummary", () => {
   it("is empty before the first run completes", () => {
     expect(mapEvalsSummary([])).toEqual({ running: false, latest: null });
     expect(mapEvalsSummary([run({ status: "interrupted" })]).latest).toBeNull();
-  });
-});
-
-describe("mapFacts", () => {
-  const sources = (active: SourcesResponse["active"]): SourcesResponse => ({
-    active,
-    draft: null,
-    documents: [],
-    pastGenerations: [],
-    history: { drafts: [], syncs: [] },
-  });
-  it("reads the active generation's documents, chunks and retrieval", () => {
-    expect(mapFacts(sources({ id: "g-1", promotedAt: 0, documents: 91, chunks: 988, retrieval: "keyword" }))).toEqual([
-      { label: "Active generation", value: "Live", live: true },
-      { label: "Documents", value: "91" },
-      { label: "Chunks", value: "988" },
-      { label: "Retrieval", value: "Keyword" },
-    ]);
-    expect(mapFacts(sources({ id: "g-1", promotedAt: 0, documents: 1200, chunks: 15400, retrieval: "hybrid" }))[3]).toEqual({
-      label: "Retrieval",
-      value: "Hybrid",
-    });
-  });
-  it("says so when nothing is live", () => {
-    expect(mapFacts(sources(null))).toEqual([{ label: "Active generation", value: "None yet", live: false }]);
   });
 });
 

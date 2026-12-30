@@ -12,6 +12,9 @@ vi.mock("@/app/admin-insights-actions", () => ({
   loadActivityTraceAction: (...a: unknown[]) => loadTrace(...a),
   loadChangesAction: (...a: unknown[]) => loadChanges(...a),
 }));
+vi.mock("@/lib/cf/brain-client", () => ({
+  brainJson: async () => ({ questions: 0, documents: 0, conflicts: 0 }),
+}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn() }),
   useSearchParams: () => new URLSearchParams(window.location.search),

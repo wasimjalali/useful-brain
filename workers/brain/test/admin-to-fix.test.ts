@@ -142,6 +142,18 @@ describe("questions to fix", () => {
     expect((await questions()).map((item) => item.wordings[0])).toEqual(["Is there a gym?"]);
   });
 
+  it("says a requested question was answered since, only once everyone on it got an answer, and keeps the row", async () => {
+    await asked("member-maya", "Can I keep my laptop?", { at: Date.now() - 3 * DAY });
+    await request("member-maya", "Can I keep my laptop?");
+    await asked("member-priya", "Can I keep my laptop?", { at: Date.now() - 3 * DAY });
+    await env.OPERATIONS_DB.prepare("UPDATE document_requests SET created_at = ?").bind(Date.now() - 2 * DAY).run();
+    expect(await questions()).toMatchObject([{ answeredSince: false }]);
+    await answered("member-maya", "can i keep my laptop?");
+    expect(await questions()).toMatchObject([{ answeredSince: false, people: 2 }]);
+    await answered("member-priya", "Can I keep my laptop?");
+    expect(await questions()).toMatchObject([{ answeredSince: true, people: 1, requestIds: [expect.any(String)] }]);
+  });
+
   it("keeps a refusal when a later answer or a retry only found a part", async () => {
     const part = JSON.stringify([{ text: "Found.", citations: ["[1]"] }, { text: "Missing.", citations: [], kind: "missing_part" }]);
     const makePartial = (id: string) =>
