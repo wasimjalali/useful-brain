@@ -12,6 +12,7 @@ const OPERATIONAL_LOG_FIELDS = [
   "retrievalConfigVersion",
   "corpusGeneration",
   "errorCode",
+  "cause",
   "stage",
 ] as const;
 
@@ -27,6 +28,8 @@ export type OperationalLog = {
   retrievalConfigVersion?: string;
   corpusGeneration?: number;
   errorCode?: string;
+  /** What an unexpected error was, as a code from errorCause. Never its own words. */
+  cause?: string;
   /** What a failed search was waiting on. */
   stage?: SearchStage;
 };
@@ -55,6 +58,24 @@ export function redactOperationalLog(entry: OperationalLog): Record<string, stri
     }
   }
   return redacted;
+}
+
+/** D1's documented failures, by the words their messages carry, each as a code. */
+const D1_CAUSES: readonly (readonly [RegExp, string])[] = [
+  [/network connection lost/i, "D1_NETWORK_LOST"],
+  [/overloaded/i, "D1_OVERLOADED"],
+  [/reset/i, "D1_RESET"],
+  [/exceeded its CPU time limit|memory limit/i, "D1_LIMIT"],
+  [/transient issue|replica disconnected/i, "D1_TRANSIENT"],
+];
+
+/** What an unexpected error was, without any of its message: a D1 or SQLite code, else the error's class. */
+export function errorCause(error: unknown): string {
+  if (!(error instanceof Error)) return "UNKNOWN";
+  const sqlite = /\bSQLITE_[A-Z_]+/.exec(error.message)?.[0];
+  if (sqlite) return sqlite;
+  if (error.message.includes("D1_")) return D1_CAUSES.find(([words]) => words.test(error.message))?.[1] ?? "D1_OTHER";
+  return /^[A-Za-z]{1,64}$/.test(error.name) ? error.name : "UNKNOWN";
 }
 
 export function writeOperationalLog(entry: OperationalLog): void {

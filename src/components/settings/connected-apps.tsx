@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { disconnectAppAction, loadConnectedAppsAction } from "@/app/settings-actions";
+import { SESSION_ENDED, SIGN_IN } from "@/components/auth/sign-in-again";
 import { AppLogo, LinkLogo } from "@/components/connector-logo";
 import { CheckIcon, CopyIcon } from "@/components/icons";
 import { StepLink } from "@/components/settings/connector-parts";
@@ -17,7 +18,7 @@ const LOAD_FAILED = "Couldn't load your connected apps. Try again.";
 type State =
   | { status: "loading" }
   | { status: "ready"; access: ConnectedAppsResponse["access"]; now: number }
-  | { status: "error"; message: string };
+  | { status: "error"; message: string; signedOut?: boolean };
 
 /** What was read, and when: "Used 2 hours ago" counts from the read. */
 const read = ({ access }: ConnectedAppsResponse): State => ({ status: "ready", access, now: Date.now() });
@@ -38,7 +39,8 @@ export function ConnectedApps() {
     void loadConnectedAppsAction().then(
       (result) => {
         if (cancelled) return;
-        setState(result.ok ? read(result.data) : { status: "error", message: result.error.message });
+        if (result.ok) setState(read(result.data));
+        else setState({ status: "error", message: result.error.message, signedOut: result.error.code === "AUTH_REQUIRED" });
       },
       (rejected: unknown) => {
         console.error("connected_apps_load_rejected", rejected);
@@ -52,6 +54,7 @@ export function ConnectedApps() {
 
   if (state.status === "loading") return null;
   if (state.status === "error") {
+    if (state.signedOut) return <InlineAlert action={SIGN_IN}>{SESSION_ENDED}</InlineAlert>;
     return <InlineAlert action={{ label: "Retry", onClick: () => setAttempt((value) => value + 1) }}>{state.message}</InlineAlert>;
   }
   const { access, now } = state;

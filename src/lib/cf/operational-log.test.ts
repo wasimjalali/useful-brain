@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { redactOperationalLog, writeOperationalLog, type OperationalLog } from "./operational-log";
+import { redactOperationalLog, errorCause, writeOperationalLog, type OperationalLog } from "./operational-log";
 
 describe("operational logs", () => {
   it("keeps the approved fields and drops private content", () => {
@@ -61,5 +61,16 @@ describe("operational logs", () => {
       }),
     );
     log.mockRestore();
+  });
+});
+
+describe("errorCause", () => {
+  it("names what failed as a code, never in the error's own words", () => {
+    expect(errorCause(new Error("D1_ERROR: Network connection lost."))).toBe("D1_NETWORK_LOST");
+    expect(errorCause(new Error("D1_ERROR: D1 DB is overloaded. Requests queued for too long."))).toBe("D1_OVERLOADED");
+    expect(errorCause(new Error("D1_ERROR: no such table: document_catalog: SQLITE_ERROR"))).toBe("SQLITE_ERROR");
+    expect(errorCause(new Error("D1_ERROR: something new about Maya's notes"))).toBe("D1_OTHER");
+    expect(errorCause(new TypeError("Cannot read Maya's notes"))).toBe("TypeError");
+    expect(errorCause("Maya's notes")).toBe("UNKNOWN");
   });
 });

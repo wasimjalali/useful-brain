@@ -111,6 +111,8 @@ export function SearchHost({
   const [settled, setSettled] = useState<Settled | null>(null);
   // The query the person asked to search exactly as typed; typing another one corrects typos again.
   const [exactQuery, setExactQuery] = useState<string | null>(null);
+  // Bumped by Retry to run the same search again.
+  const [attempt, setAttempt] = useState(0);
   const [now] = useState(() => Date.now());
 
   const q = query.trim();
@@ -175,7 +177,7 @@ export function SearchHost({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [q, exact, remote]);
+  }, [q, exact, remote, attempt]);
 
   const server = remote ? results : null;
 
@@ -232,6 +234,10 @@ export function SearchHost({
       typo={typo}
       documents={documents}
       error={error}
+      onRetry={() => {
+        setSettled(null);
+        setAttempt((value) => value + 1);
+      }}
       loading={loading}
       onAskDocument={(id) => {
         newChat({ pushUrl: false });
