@@ -175,6 +175,15 @@ describe("uploadHref", () => {
     expect(uploadHref()).toBe("/admin/sources?upload=1");
     expect(uploadHref("Is there parking & a gym?")).toBe("/admin/sources?upload=1&question=Is+there+parking+%26+a+gym%3F");
   });
+
+  it("puts the question on one line, cut to the 300 characters the dialog shows", () => {
+    const carried = (question: string) => new URL(uploadHref(question), "http://x").searchParams.get("question");
+    expect(carried(" Is there parking?\r\n\n\tAnd a gym?\u0000 ")).toBe("Is there parking? And a gym?");
+    expect(carried("x".repeat(400))).toBe("x".repeat(300));
+    // Never half of a two-part character.
+    expect(carried(`${"x".repeat(299)}\u{1F600}`)).toBe("x".repeat(299));
+    expect(uploadHref(" \n ")).toBe("/admin/sources?upload=1");
+  });
 });
 
 describe("mapEvalsSummary", () => {

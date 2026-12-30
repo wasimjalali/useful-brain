@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { signOutAction, type WorkspaceIdentity } from "@/app/actions";
 import { loadAdminSettingsAction, setConnectedAppsAction, setSupportDeskAction, type AdminSettingsData } from "@/app/settings-actions";
+import { SESSION_ENDED, SIGN_IN } from "@/components/auth/sign-in-again";
 import { ConnectedApps } from "@/components/settings/connected-apps";
 import { mapAccount } from "@/components/settings/settings-mapper";
 import { SETTINGS_WINDOW, SettingsDialog } from "@/components/settings/settings-dialog";
@@ -19,7 +20,7 @@ import { markPagesChanged } from "./page-freshness";
 type AdminState =
   | { status: "loading" }
   | { status: "ready"; data: AdminSettingsData }
-  | { status: "error"; message: string; retryable: boolean };
+  | { status: "error"; message: string; retryable: boolean; signedOut?: boolean };
 
 /**
  * The settings dialog, opened by `?settings=1` on any page. It opens at once at its full size; an admin's sections
@@ -58,7 +59,10 @@ export function SettingsHost({
         setAdmin(
           result.ok
             ? { status: "ready", data: result.data }
-            : { status: "error", message: result.error.message, retryable: result.error.retryable },
+            : result.error.code === "AUTH_REQUIRED"
+              ? { status: "error", message: SESSION_ENDED, retryable: false, signedOut: true }
+              : // Only a refusal can't be helped by trying again.
+                { status: "error", message: result.error.message, retryable: result.error.code !== "FORBIDDEN" },
         );
       },
       // The call itself failed (offline, a deploy): say so with Retry instead of loading forever.
@@ -148,6 +152,7 @@ export function SettingsHost({
           : undefined
       }
       onSaveWorkspace={isAdmin ? onSaveWorkspace : undefined}
+      onSignInAdmin={admin.status === "error" && admin.signedOut ? SIGN_IN.onClick : undefined}
       onSetConnectedApps={isAdmin ? (status) => setConnector("connected-apps", setConnectedAppsAction(status)) : undefined}
       onSetSupportDesk={isAdmin ? (status) => setConnector("support-desk", setSupportDeskAction(status)) : undefined}
       onSignOut={() => void signOut()}

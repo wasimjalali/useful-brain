@@ -97,6 +97,8 @@ type SettingsProps = {
   adminLoading?: boolean;
   /** Reads the admin data again after a failure. Left out when asking again can't help. */
   onRetryAdmin?: () => void;
+  /** Set when the admin data failed because the session ended. */
+  onSignInAdmin?: () => void;
   /** Admins only: saves the workspace names and resolves to an error message, or null once saved. */
   onSaveWorkspace?: (branding: WorkspaceBranding) => Promise<string | null>;
   /** Admins only: revokes or restores Support desk and resolves to an error message, or null once its row shows the change. */
@@ -203,9 +205,20 @@ function WorkspaceForm({ onSave }: { onSave: (branding: WorkspaceBranding) => Pr
 }
 
 /** What an admin section shows until its data is in: skeleton rows the size of the real ones, or the error and Retry. */
-function AdminPending({ section, error, onRetry }: { section: SettingsSection; error?: string; onRetry?: () => void }) {
+function AdminPending({
+  section,
+  error,
+  onRetry,
+  onSignIn,
+}: {
+  section: SettingsSection;
+  error?: string;
+  onRetry?: () => void;
+  onSignIn?: () => void;
+}) {
   if (error) {
-    return <InlineAlert action={onRetry ? { label: "Retry", onClick: onRetry } : undefined}>{error}</InlineAlert>;
+    const retry = onRetry ? { label: "Retry", onClick: onRetry } : undefined;
+    return <InlineAlert action={onSignIn ? { label: "Sign in", onClick: onSignIn } : retry}>{error}</InlineAlert>;
   }
   return (
     <div className="flex flex-col gap-6" role="status">
@@ -230,6 +243,7 @@ function SettingsBody({
   adminError,
   adminLoading,
   onRetryAdmin,
+  onSignInAdmin,
   onSaveWorkspace,
   onSetSupportDesk,
   onSetConnectedApps,
@@ -321,7 +335,7 @@ function SettingsBody({
   }
 
   if (admin && (adminError || adminLoading)) {
-    return <AdminPending error={adminError} onRetry={onRetryAdmin} section={section} />;
+    return <AdminPending error={adminError} onRetry={onRetryAdmin} onSignIn={onSignInAdmin} section={section} />;
   }
 
   if (section === "model" && admin && config) {
