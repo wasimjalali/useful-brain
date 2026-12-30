@@ -21,6 +21,7 @@ import { EmptyState } from "./answer/empty-state";
 import { StatusLine } from "./answer/status-line";
 import { UserBubble } from "./answer/user-bubble";
 import { ChatComposer } from "./chat-composer";
+import type { DictationOption } from "./dictation/use-dictation";
 import { draftRepeatOf, readDraft, unsentThen, writeDraft } from "./drafts";
 import { LiveAnswer } from "./late-parts";
 import type { LiveTurn } from "./live-turn";
@@ -40,6 +41,8 @@ type ChatWorkspaceProps = {
   banner?: ReactNode;
   /** Which chat an unsent question is kept for, or null to keep none (View as). */
   draftKey?: string | null;
+  /** Puts a mic in the composer. */
+  dictation?: DictationOption;
   title: string;
   /** The rendered turns, in order. */
   children: ReactNode;
@@ -69,6 +72,7 @@ export function ChatWorkspace({
   banner,
   field,
   draftKey = null,
+  dictation,
   title,
   children,
   hasTurns,
@@ -150,6 +154,7 @@ export function ChatWorkspace({
 
   const composer = (
     <ChatComposer
+      dictation={dictation}
       disabled={!ready}
       fieldRef={fieldRef}
       onChange={setQuestion}

@@ -1,0 +1,129 @@
+/* Dictation in the composer. It loads with the first press of the mic (ui.tsx), so none of it is in the page's first
+ * load. chat-composer.tsx says what's going on with data attributes on its form, and the parts it already has are hidden
+ * and restyled from here. Everything moves on one curve (motion.ts), except what fades. */
+[data-dictates] {
+  --dictation-ease: cubic-bezier(.2, .8, .2, 1);
+  --dictation-turn: .24s;
+  --dictation-quick: .15s;
+  container-type: inline-size;
+}
+
+/* While the box is on its way to another height (motion.ts). Its parts keep their size, whatever its height is now. */
+[data-dictates] [data-morphing] { overflow: hidden; }
+[data-dictates] [data-morphing] > * { flex-shrink: 0; }
+/* The pill's parts are centred in it, and it's still as tall as the box was. */
+[data-dictates]:not([data-boxed]) [data-morphing] { align-items: flex-start; }
+[data-dictates]:not([data-boxed]) [data-morphing] > [data-composer-field] { flex-shrink: 1; margin-top: 14px; }
+[data-dictates]:not([data-boxed]) [data-morphing] > [data-composer-end] { margin-top: 8px; }
+
+/* ---------- the field, while the layer draws its words ---------- */
+.dictation-view { position: absolute; inset: 0; overflow: hidden; pointer-events: none; font-size: 15px; line-height: 24px; color: var(--foreground); }
+.dictation-view[data-scrolled] { mask-image: linear-gradient(transparent, currentcolor 16px); }
+.dictation-ink { position: relative; white-space: pre-wrap; overflow-wrap: break-word; }
+[data-layered] textarea { color: transparent; caret-color: transparent; }
+[data-layered] textarea::selection { background: transparent; color: transparent; }
+[data-dictates] textarea::placeholder { transition: opacity .12s; }
+:is([data-dictation], [data-dictation-slot]) textarea::placeholder { opacity: 0; }
+
+.dictation-word { display: inline-block; max-width: 100%; }
+.dictation-selected, .dictation-ghost { background: var(--app-highlight); border-radius: 3px; box-shadow: 0 0 0 2px var(--app-highlight); }
+.dictation-ghost { position: absolute; white-space: nowrap; }
+.dictation-cue { margin-left: 9px; color: var(--muted-foreground); }
+
+/* The caret: closed it's one 18px bar, open it's seven (field-layer.ts draws their height, place and strength). */
+.dictation-head { position: relative; display: inline-block; height: 18px; vertical-align: -4px; }
+.dictation-head[data-open="true"] { margin-inline: 1px; }
+.dictation-head i { position: absolute; bottom: 50%; left: 0; width: 2px; border-radius: 1px; background: var(--brand); translate: 0 50%; }
+.dictation-head[data-written] i { background: var(--foreground); transition: background-color .16s linear; }
+.dictation-head[data-waiting] i:first-child { animation: dictation-breathe 1.2s ease infinite; }
+@keyframes dictation-breathe { 50% { opacity: .35; } }
+@keyframes dictation-in { from { opacity: 0; } }
+
+/* ---------- what it says: in the empty pill's own line, or bottom left in the box ---------- */
+.dictation-slot { position: absolute; top: 10px; right: 96px; left: 20px; display: flex; align-items: center; gap: 6px; height: 32px; font-size: 13px; white-space: nowrap; color: var(--muted-foreground); }
+/* Cancel and the timer stand there while someone talks. */
+.dictation-slot[data-kind="hint"] { right: 188px; }
+/* Past the open caret: 32px of trace, and 10px between them. */
+.dictation-slot[data-traced] { padding-left: 44px; }
+.dictation-slot[data-kind="hint"]:not([data-traced]) { padding-left: 14px; }
+.dictation-slot[data-kind="error"] { color: var(--destructive); }
+.dictation-slot > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dictation-foot { position: absolute; bottom: 8px; left: 20px; right: 188px; display: flex; align-items: center; height: 36px; overflow: hidden; font-size: 13px; white-space: nowrap; color: var(--muted-foreground); pointer-events: none; }
+.dictation-words { animation: dictation-in .12s ease; }
+
+/* Out of sight is out of reach too. */
+.dictation-slot, .dictation-foot { opacity: 0; visibility: hidden; transition: opacity .12s, visibility 0s .12s; }
+.dictation-slot[data-on], .dictation-foot[data-on] { opacity: 1; visibility: visible; transition: opacity .12s .1s, visibility 0s; }
+
+/* Cancel and the time, left of the mic. The cross turns in from a plus. */
+.dictation-running { position: absolute; right: calc(100% + 4px); bottom: 0; display: flex; align-items: center; gap: 2px; height: 36px; opacity: 0; visibility: hidden; transition: opacity .12s, visibility 0s .12s; }
+.dictation-timer { min-width: 52px; padding-right: 6px; text-align: right; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--foreground-3); }
+.dictation-timer[data-last] { font-weight: 600; color: var(--foreground); }
+.dictation-cross { rotate: 45deg; transition: rotate var(--dictation-turn) var(--dictation-ease); }
+[data-dictation="recording"] .dictation-running { opacity: 1; visibility: visible; transition: opacity .12s .09s, visibility 0s .09s; }
+[data-dictation="recording"] .dictation-cross { rotate: 0deg; }
+
+/* ---------- the mic, which is Finish while they talk ---------- */
+[data-dictates] [data-composer-mic]::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--brand); opacity: 0; transform: scale(.9); transition: opacity var(--dictation-quick), transform var(--dictation-turn) var(--dictation-ease); }
+[data-dictation="recording"] [data-composer-mic]::before { opacity: 1; transform: none; }
+[data-dictation="recording"] [data-composer-mic]:active::before { transform: scale(.95); }
+[data-composer-mic][data-armed] { background: var(--app-highlight); color: var(--foreground); }
+/* It gives at its glyph (ub-press-glyph), never at the ring. */
+[data-composer-mic]:active:not(:disabled) > .dictation-ring { scale: 1; }
+[data-composer-mic]:active:not(:disabled) > .dictation-face { scale: var(--app-press-glyph); }
+.dictation-face { position: relative; display: grid; place-items: center; }
+.dictation-face > * { grid-area: 1 / 1; transition: opacity var(--dictation-quick), scale var(--dictation-turn) var(--dictation-ease); }
+.dictation-face > :last-child { color: var(--primary-foreground); opacity: 0; scale: .8; }
+[data-dictation="recording"] .dictation-face > :first-child { opacity: 0; scale: .8; }
+[data-dictation="recording"] .dictation-face > :last-child { opacity: 1; scale: 1; }
+.dictation-ring { position: absolute; inset: 0; rotate: -90deg; opacity: 0; transition: opacity .25s; }
+.dictation-ring[data-kind] { opacity: 1; }
+.dictation-ring circle { fill: none; stroke: var(--fill-hover); stroke-width: 2; }
+.dictation-ring circle + circle { stroke: var(--brand); stroke-linecap: round; transition: stroke var(--dictation-quick); }
+.dictation-ring[data-kind="waiting"] circle + circle { stroke: var(--faint); }
+.dictation-ring[data-kind="stopped"] circle + circle { stroke: var(--destructive); }
+.dictation-ring[data-kind="last"] circle { stroke: color-mix(in srgb, var(--primary-foreground) 28%, transparent); }
+.dictation-ring[data-kind="last"] circle + circle { stroke: var(--primary-foreground); }
+
+/* ---------- the row over the field: what went wrong, or setting dictation up ---------- */
+.dictation-row { flex: none; display: flex; align-items: center; gap: 10px; min-height: 44px; margin: -2px 4px 10px -8px; padding: 6px 6px 6px 14px; border-radius: 14px; background: var(--fill); font-size: 13px; line-height: 19px; color: var(--foreground); cursor: default; animation: dictation-in .25s ease; }
+.dictation-row > span { flex: 1; min-width: 0; }
+.dictation-error { flex: none; width: 16px; height: 16px; color: var(--destructive); }
+.dictation-setup { gap: 14px; min-height: 64px; margin: -2px 6px 10px -6px; padding: 4px 0; border-radius: 0; background: none; }
+.dictation-about { flex: 1; min-width: 0; }
+.dictation-about b { display: flex; align-items: center; gap: 6px; font-size: 15px; line-height: 21px; font-weight: 500; animation: dictation-in .15s ease; }
+.dictation-about p { margin: 1px 0 0; font-variant-numeric: tabular-nums; color: var(--foreground-3); animation: dictation-in .15s ease; }
+.dictation-actions { display: flex; flex: none; align-items: center; gap: 4px; }
+.dictation-actions > button { border-radius: 999px; animation: dictation-in .15s ease; }
+/* A row that has gone fades where it stood, while the box closes over it. */
+.dictation-leaving { position: absolute; z-index: 1; box-sizing: border-box; margin: 0; pointer-events: none; animation: none; }
+
+/* The mic itself, filling up. It's the bar's mic, lifted into the panel (motion.ts). */
+.dictation-disc { position: relative; flex: none; width: 56px; height: 56px; overflow: hidden; border-radius: 999px; background: var(--fill); color: var(--foreground-3); }
+.dictation-disc > span, .dictation-water > span { position: absolute; inset: 0; display: grid; place-items: center; }
+.dictation-water { position: absolute; inset: 0; background: var(--brand); color: var(--primary-foreground); clip-path: inset(100% 0 0 0); transition: background-color .25s; }
+.dictation-disc[data-still] .dictation-water { background: var(--muted-foreground); }
+.dictation-disc > .dictation-check { color: var(--primary-foreground); opacity: 0; }
+.dictation-disc[data-full] { animation: dictation-ready .42s .18s ease-in-out; }
+@keyframes dictation-ready { 40% { transform: scale(1.07); } }
+.dictation-disc[data-becoming="check"] > .dictation-check { animation: dictation-check .18s .24s ease both; }
+.dictation-disc[data-becoming="check"] .dictation-water > span { animation: dictation-in .18s .2s ease reverse both; }
+@keyframes dictation-check { from { opacity: 0; transform: scale(.8); } to { opacity: 1; transform: none; } }
+.dictation-flight { position: absolute; z-index: 2; width: 56px; height: 56px; pointer-events: none; }
+.dictation-flight .dictation-disc { animation: none; }
+/* Never fades: it takes over from the mic in the air in one frame. */
+[data-dictates]:is([data-dictation-panel], :has([data-mic-flying])) [data-composer-mic] { opacity: 0; pointer-events: none; }
+[data-dictates] [data-mic-flying] .dictation-row .dictation-disc { opacity: 0; animation: none; }
+
+/* A narrow composer (the evidence panel open, a small window) keeps what it says and drops which keys do it. */
+@container (width < 560px) {
+  .dictation-keys { display: none; }
+  .dictation-setup { flex-wrap: wrap; }
+  .dictation-setup > .dictation-about { flex: 1 1 200px; }
+  .dictation-actions { margin-left: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-dictates] { --dictation-turn: 0s; }
+  .dictation-head[data-waiting] i:first-child, .dictation-disc[data-full] { animation: none; }
+}

@@ -14,8 +14,11 @@ const nextConfig: NextConfig = {
     staleTimes: { dynamic: 60, static: 1800 },
   },
   turbopack: {
-    // Two libraries Streamdown imports and our renderer never calls: streamdown-unused.ts says why.
     resolveAlias: {
+      // The build that loads its WebAssembly from /dictation/<version>/ (dictation.worker.ts). The package's default
+      // one makes the bundler ship a second copy of that 15 MB file.
+      "onnxruntime-web/wasm": "./node_modules/onnxruntime-web/dist/ort.wasm.min.mjs",
+      // Two libraries Streamdown imports and our renderer never calls: streamdown-unused.ts says why.
       "rehype-raw": "./src/components/markdown/streamdown-unused.ts",
       marked: "./src/components/markdown/streamdown-unused.ts",
     },
