@@ -94,8 +94,14 @@ export async function loadDocumentAction(input: {
   documentId: string;
   messageId?: string;
   citation?: string;
+  /** View as: answer only if this person can read the document too. */
+  viewAs?: string;
 }): Promise<ActionResult<DocumentResponse>> {
-  if (!validId(input.documentId) || (input.messageId !== undefined && !validId(input.messageId))) {
+  if (
+    !validId(input.documentId) ||
+    (input.messageId !== undefined && !validId(input.messageId)) ||
+    (input.viewAs !== undefined && !validId(input.viewAs))
+  ) {
     return invalid();
   }
   const query = new URLSearchParams();
@@ -104,6 +110,9 @@ export async function loadDocumentAction(input: {
     if (input.citation) {
       query.set("citation", input.citation);
     }
+  }
+  if (input.viewAs) {
+    query.set("viewAs", input.viewAs);
   }
   const suffix = query.size > 0 ? `?${query.toString()}` : "";
   try {

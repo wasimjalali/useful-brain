@@ -171,6 +171,25 @@ export async function finishViewAsAudit(
   }
 }
 
+/**
+ * Completes the audit row, with one retry: completion is a single idempotent UPDATE of an owned row. False when it
+ * couldn't be written, and then nothing read as the person is released.
+ */
+export async function completeViewAsAudit(
+  db: OperationsDatabase,
+  input: Parameters<typeof finishViewAsAudit>[1],
+): Promise<boolean> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      await finishViewAsAudit(db, input);
+      return true;
+    } catch {
+      console.error("view_as_audit_finish_failed");
+    }
+  }
+  return false;
+}
+
 function titleQuery(question: string): string | null {
   const tokens = [
     ...new Set(

@@ -449,6 +449,37 @@ const span = (properties: Record<string, unknown>, children: HastNode[] = []): H
 /** Elements whose own text a trailing chip can follow, as the last words of the text. */
 const TEXT_BLOCKS = new Set(["p", "li", "td", "th", "h1", "h2", "h3", "h4", "h5", "h6"]);
 
+const isCite = (node: HastNode) => node.properties?.dataMark === "cite";
+
+/** How many chips of a run are held to the word before them. Later ones can wrap, so a long run fits a phone. */
+const HELD_CHIPS = 4;
+
+/** The spaces before a held chip move into its span, which never wraps: it stays with the word before it. */
+function holdChips(children: HastNode[]): HastNode[] {
+  let run = 0;
+  children.forEach((child, index) => {
+    if (!isCite(child)) {
+      if (child.type !== "text" || child.value?.trim()) run = 0;
+      return;
+    }
+    run += 1;
+    if (run > HELD_CHIPS) {
+      child.properties!.dataFree = true;
+      return;
+    }
+    const before = children[index - 1];
+    if (before?.type !== "text") return;
+    const words = before.value ?? "";
+    // Scanned back from the end: a regex for it backtracks over long runs of spaces.
+    let start = words.length;
+    while (start > 0 && isSpace(words[start - 1])) start -= 1;
+    if (start === words.length) return;
+    children[index - 1] = { type: "text", value: words.slice(0, start) };
+    child.children = [{ type: "text", value: words.slice(start) }];
+  });
+  return children;
+}
+
 /**
  * Turns the written-in marks into `span` elements: `data-mark="cite"` with `data-n`, and `data-mark="highlight"` with
  * `data-id` around each piece of text inside a highlight (`data-first` on its first piece, an empty one if it has no
@@ -498,17 +529,22 @@ export function rehypeMarks({ trailing = [] }: { trailing?: readonly number[] } 
       }
       if (node.type === "element" && TEXT_BLOCKS.has(node.tagName ?? "")) lastBlock = node;
       if (!node.children) return;
-      node.children = node.children.flatMap((child) => {
-        if (child.type === "text") return pieces(child.value ?? "");
-        walk(child);
-        return [child];
-      });
+      node.children = holdChips(
+        node.children.flatMap((child) => {
+          if (child.type === "text") return pieces(child.value ?? "");
+          walk(child);
+          return [child];
+        }),
+      );
     };
     walk(tree);
     if (trailing.length === 0) return;
-    const chips = trailing.flatMap((n) => [{ type: "text", value: " " }, span({ dataMark: "cite", dataN: n })]);
+    const space = { type: "text", value: " " };
+    const chips = trailing.flatMap((n, i) =>
+      i < HELD_CHIPS ? [span({ dataMark: "cite", dataN: n }, [space])] : [space, span({ dataMark: "cite", dataN: n, dataFree: true })],
+    );
     const target = lastBlock as HastNode | null;
     if (target) target.children = [...(target.children ?? []), ...chips];
-    else tree.children = [...(tree.children ?? []), { type: "element", tagName: "p", properties: {}, children: chips.slice(1) }];
+    else tree.children = [...(tree.children ?? []), { type: "element", tagName: "p", properties: {}, children: [span({ dataMark: "cite", dataN: trailing[0] }), ...chips.slice(1)] }];
   };
 }

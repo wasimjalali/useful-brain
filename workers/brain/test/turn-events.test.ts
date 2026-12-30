@@ -1,6 +1,6 @@
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { DirectoryRecord } from "../../../src/lib/auth/principal";
 import type { ChatEvidenceRow } from "../../../src/lib/contracts/chat";
@@ -165,6 +165,62 @@ describe("a live turn's steps", () => {
     const maya = await channel(MAYA.id, "ev-acl-maya").turnEvents();
     expect(JSON.stringify(maya)).not.toContain(RESTRICTED_TITLE);
     expect(JSON.stringify(maya)).not.toContain("bw_operations_equipment_return_policy");
+  });
+
+  it("a stored turn's own response names its documents, the first time and on a replay", async () => {
+    const ask = () => executeTurn({ ...deps(MAYA), principal: MAYA, question: QUESTION, requestId: "ev-titles" });
+    for (const answer of [await ask(), await ask()]) {
+      const rows = answer.retrieval.results as ChatEvidenceRow[];
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.every((row) => row.documentTitle && !row.documentTitle.endsWith(".md"))).toBe(true);
+      expect(rows.every((row) => row.effectiveDate === "2026-01-01")).toBe(true);
+    }
+  });
+
+  it("a slow title lookup delays neither the stored answer nor the lock, and the response at most a second", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      // The title read never comes back.
+      const hung = { bind: () => hung, all: () => new Promise<never>(() => {}) };
+      const corpus = {
+        prepare: (query: string) =>
+          query.startsWith("SELECT document_id, title FROM document_catalog") ? hung : env.CORPUS_DB.prepare(query),
+        batch: (statements: D1PreparedStatement[]) => env.CORPUS_DB.batch(statements),
+      } as unknown as D1Database;
+      let released = false;
+      const lockFor = (id: string) => {
+        const real = env.CONVERSATION.getByName(id);
+        return {
+          acquire: (runId: string) => real.acquire(runId),
+          cancelled: () => real.cancelled(),
+          release: async (runId: string) => {
+            const result = await real.release(runId);
+            released = true;
+            return result;
+          },
+        };
+      };
+      let answer: Awaited<ReturnType<typeof executeTurn>> | undefined;
+      const turn = executeTurn({
+        operations: env.OPERATIONS_DB,
+        corpus,
+        lockFor,
+        principal: MAYA,
+        question: QUESTION,
+        requestId: "ev-slow-titles",
+      }).then((done) => {
+        answer = done;
+      });
+      // vi.waitFor moves the fake clock while it polls.
+      await vi.waitFor(() => expect(released).toBe(true), { timeout: 3000 });
+      await vi.waitFor(() => expect(answer).toBeDefined(), { timeout: 3000 });
+      await turn;
+      const rows = answer!.retrieval.results as ChatEvidenceRow[];
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.some((row) => row.documentTitle)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("View as sends the assumed person's steps: the admin's own grants add no title", async () => {

@@ -35,6 +35,26 @@ describe("AnswerText", () => {
     expect(screen.getByText(/Bogus/)).toBeInTheDocument();
   });
 
+  it("keeps each chip and the space before it in one box that never wraps, and leaves the words as they were", () => {
+    const { container } = render(
+      <AnswerText paragraphs={[{ text: "You get sixteen weeks [1]. **Apply early**[2].", citations: [1, 2] }]} />,
+    );
+    expect([...container.querySelectorAll(".ub-cite-join")].map((join) => join.textContent)).toEqual([" 1", "2"]);
+    expect(container.querySelector("p")?.textContent).toBe("You get sixteen weeks 1. Apply early2.");
+  });
+
+  it("holds only the first few chips of a run to the word, so a long run can still wrap", () => {
+    const citations = [1, 2, 3, 4, 5, 6];
+    const markers = citations.map((n) => `[${n}]`).join(" ");
+    for (const text of [`Weeks ${markers}.`, "Weeks."]) {
+      const { container, unmount } = render(<AnswerText paragraphs={[{ text, citations }]} />);
+      expect(container.querySelectorAll(".ub-cite-join")).toHaveLength(4);
+      // Each later chip has a break before it, outside any box that never wraps.
+      expect(container.querySelectorAll("wbr + .ub-cite")).toHaveLength(2);
+      unmount();
+    }
+  });
+
   it("falls back to chips at the paragraph end when the text has no valid markers", () => {
     const { container } = render(
       <CitationLinkProvider>
@@ -44,7 +64,7 @@ describe("AnswerText", () => {
     const buttons = screen.getAllByRole("button");
     expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual(["Citation 3", "Citation 1"]);
     const p = container.querySelector("p")!;
-    expect(p.lastElementChild).toBe(buttons[1]);
+    expect(p.lastElementChild).toContainElement(buttons[1]);
   });
 
   it("renders one paragraph per entry and mutes partial text", () => {

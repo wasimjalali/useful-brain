@@ -333,6 +333,38 @@ describe("empty chat", () => {
     expect(screen.queryByRole("complementary", { name: "Document" })).toBeNull();
   });
 
+  it("View as names the document only once the person viewed as is known to read it", async () => {
+    nav.search = "viewAs=p1&scope=bw_hr_parental_leave_policy";
+    const actions = makeActions();
+    renderChat({ actions, identity: admin });
+    expect(await screen.findByRole("group", { name: "Asking about Parental Leave Policy" })).toBeInTheDocument();
+    expect(actions.loadDocument).toHaveBeenCalledWith({ documentId: "bw_hr_parental_leave_policy", viewAs: "p1" });
+    expect(screen.queryByRole("complementary", { name: "Document" })).toBeNull();
+  });
+
+  it("View as doesn't name a document the person viewed as can't read, even one the admin has open", async () => {
+    nav.search = "viewAs=p1&scope=bw_hr_parental_leave_policy&doc=bw_hr_parental_leave_policy";
+    window.history.replaceState(null, "", `/chat?${nav.search}`);
+    const loadDocument = vi.fn<ChatActions["loadDocument"]>(async (input) =>
+      input.viewAs ? actionFailure(new AppError("NOT_FOUND", "x", false)) : actionSuccess(document),
+    );
+    renderChat({ actions: makeActions({ loadDocument }), identity: admin });
+    await act(async () => {});
+    expect(screen.getByRole("group", { name: "Asking about this document" })).toBeInTheDocument();
+  });
+
+  it("after Ask about this, the document stays open when the answer arrives", async () => {
+    renderChat({ scopeDocumentId: "bw_hr_parental_leave_policy" });
+    await screen.findByRole("group", { name: "Asking about Parental Leave Policy" });
+    askQuestion("one");
+    await screen.findByText(/You get sixteen weeks/);
+    expect(screen.getByRole("complementary", { name: "Document" })).toBeInTheDocument();
+    // The answer's evidence is one click away, as for any answer.
+    fireEvent.click(screen.getByRole("button", { name: /^Evidence, / }));
+    expect(screen.queryByRole("complementary", { name: "Document" })).toBeNull();
+    expect(screen.getByRole("complementary", { name: "Evidence" })).toBeInTheDocument();
+  });
+
   it("the chip goes once the scoped question is asked", async () => {
     renderChat({ scopeDocumentId: "bw_hr_parental_leave_policy" });
     await screen.findByRole("group", { name: "Asking about Parental Leave Policy" });

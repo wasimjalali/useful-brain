@@ -1,8 +1,13 @@
 import { BoundedIdError, parseBoundedId } from "../../../../src/lib/cf/bounded-id";
 import { writeOperationalLog } from "../../../../src/lib/cf/operational-log";
 import { withRequestId } from "../../../../src/lib/cf/request-id";
-import { WorkerNotFoundError, WorkerValidationError } from "../../../../src/lib/cf/worker-errors";
+import { WorkerForbiddenError, WorkerNotFoundError, WorkerValidationError } from "../../../../src/lib/cf/worker-errors";
 import { isAdminPrincipal } from "../../../../src/lib/auth/admin";
+import {
+  beginViewAsAudit,
+  completeViewAsAudit,
+  loadAssumedPerson,
+} from "../../../../src/lib/brain/view-as";
 import type { DirectoryRecord } from "../../../../src/lib/auth/principal";
 import type { SearchResponse } from "../../../../src/lib/contracts/library";
 import { activeGenerationId, type SqlExecutor } from "../../../../src/lib/store/corpus-d1";
@@ -49,6 +54,61 @@ function originalResponse(object: { body: ReadableStream; size: number }, fileNa
   headers.set("x-content-type-options", "nosniff");
   headers.set("cache-control", "no-store");
   return new Response(object.body, { headers });
+}
+
+/**
+ * View as: throws unless the person viewed as can read the document too. Each such read is audited like a question
+ * asked as them, refused or not, and answers only once its row is complete.
+ */
+async function requireViewedPersonReads(input: {
+  operations: OperationsDatabase;
+  corpus: SqlExecutor;
+  generationId: string;
+  adminPrincipalId: string;
+  viewAs: string;
+  documentId: string;
+  requestId: string;
+}): Promise<void> {
+  const { operations, documentId, requestId } = input;
+  let person;
+  try {
+    person = (await loadAssumedPerson(operations, input.viewAs)).record;
+  } catch (error) {
+    if (error instanceof BoundedIdError) {
+      throw new WorkerNotFoundError();
+    }
+    throw error;
+  }
+  await beginViewAsAudit(operations, {
+    requestId,
+    adminPrincipalId: input.adminPrincipalId,
+    assumedPrincipalId: person.id,
+    question: "",
+    scopeDocumentId: documentId,
+    now: Date.now(),
+  });
+  let answerType = "error";
+  let failure: unknown;
+  try {
+    const reader = { userId: person.id, roles: person.roles, departments: person.departments };
+    await loadReadableDocument(input.corpus, input.generationId, reader, documentId);
+    answerType = "document_readable";
+  } catch (error) {
+    if (error instanceof WorkerNotFoundError) answerType = "document_unreadable";
+    failure = error;
+  }
+  const audited = await completeViewAsAudit(operations, {
+    requestId,
+    answerType,
+    citedDocumentIds: answerType === "document_readable" ? [documentId] : [],
+    diagnosticShown: false,
+  });
+  if (failure) {
+    throw failure;
+  }
+  if (!audited) {
+    throw new Error("view_as_audit_incomplete");
+  }
 }
 
 /**
@@ -141,6 +201,23 @@ export async function handleLibraryRoute(input: {
     throw new WorkerNotFoundError();
   }
   const loaded = await loadReadableDocument(corpus, generationId, reader, documentId);
+  // View as: answered only when the person viewed as can read it too, so the page never names one they can't. It only
+  // narrows what the admin, checked above with their own rights, may already read.
+  const viewAs = url.searchParams.get("viewAs");
+  if (viewAs !== null) {
+    if (!isAdminPrincipal(principal)) {
+      throw new WorkerForbiddenError();
+    }
+    await requireViewedPersonReads({
+      operations,
+      corpus,
+      generationId,
+      adminPrincipalId: principal.id,
+      viewAs,
+      documentId,
+      requestId,
+    });
+  }
   if (documentMatch![2]) {
     const object = loaded.originalKey && env.SOURCES ? await env.SOURCES.get(loaded.originalKey) : null;
     if (!object) {

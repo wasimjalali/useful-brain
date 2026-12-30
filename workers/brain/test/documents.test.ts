@@ -5,16 +5,20 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { DocumentResponse } from "../../../src/lib/contracts/library";
 import { seedCorpusDocuments } from "../../../src/lib/store/corpus-seed";
 import worker from "../src";
-import { CORPUS_DOCUMENTS, seedCorpus, seedPersonas, seedPrincipals, type PersonaId } from "./seed";
+import { CORPUS_DOCUMENTS, seedCorpus, seedPersonas, seedPrincipals, seedSessionUser, type PersonaId } from "./seed";
 
 const IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
 const sessionEnv = { ...env, IDENTITY_MODE: "session", LOOPBACK_RUNTIME: "false", LOOPBACK_SUBJECT: "" };
 
-async function call(path: string, cookie?: string): Promise<Response> {
+async function call(
+  path: string,
+  cookie?: string,
+  requestId = "11111111-1111-4111-8111-111111111111",
+): Promise<Response> {
   const ctx = createExecutionContext();
   const response = await worker.fetch(
     new IncomingRequest(`https://brain.internal${path}`, {
-      headers: { ...(cookie ? { cookie } : {}), "x-request-id": "11111111-1111-4111-8111-111111111111" },
+      headers: { ...(cookie ? { cookie } : {}), "x-request-id": requestId },
     }),
     sessionEnv,
     ctx,
@@ -84,6 +88,61 @@ describe("GET /documents/:id access", () => {
       `INSERT INTO document_bodies (document_id, generation_id, body, reconstructed) VALUES ('doc-support-playbook', ?, '# Support Playbook\n\n## Escalation\n\nEscalate P0 tickets within ten minutes.', 0)`,
     ).bind(generationId).run();
     expect((await call("/documents/doc-support-playbook", cookies["member-priya"])).status).toBe(200);
+  });
+});
+
+describe("GET /documents/:id?viewAs", () => {
+  let admin: string;
+  beforeAll(async () => {
+    admin = await seedSessionUser({
+      id: "admin-eng",
+      email: "avery.cole@brightwell.example",
+      name: "Avery Cole",
+      roles: ["admin"],
+      departments: ["engineering"],
+    });
+  });
+
+  it("answers an admin only for a document the person viewed as can read too", async () => {
+    expect((await call("/documents/doc-public-handbook?viewAs=member-priya", admin, crypto.randomUUID())).status).toBe(200);
+    // The admin reads it; the person doesn't, so it answers like a document that isn't there.
+    expect((await call("/documents/doc-eng-runbook", admin)).status).toBe(200);
+    for (const person of ["member-priya", "nobody", "bad%20id!"]) {
+      const response = await call(`/documents/doc-eng-runbook?viewAs=${person}`, admin, crypto.randomUUID());
+      expect(response.status, person).toBe(404);
+      expect(await response.text()).not.toContain("Runbook");
+    }
+  });
+
+  it("audits each read as the person, refused ones too, and answers nothing when it can't", async () => {
+    const rows = async () =>
+      (
+        await env.OPERATIONS_DB.prepare(
+          `SELECT admin_principal_id, assumed_principal_id, answer_type, cited_document_ids_json
+           FROM view_as_audits ORDER BY rowid`,
+        ).all()
+      ).results;
+    await env.OPERATIONS_DB.exec("DELETE FROM view_as_audits");
+    await call("/documents/doc-public-handbook?viewAs=member-priya", admin);
+    // Each read needs its own request id, as each question does.
+    await call("/documents/doc-eng-runbook?viewAs=member-priya", admin, "22222222-2222-4222-8222-222222222222");
+    const who = { admin_principal_id: "admin-eng", assumed_principal_id: "member-priya" };
+    expect(await rows()).toEqual([
+      { ...who, answer_type: "document_readable", cited_document_ids_json: '["doc-public-handbook"]' },
+      { ...who, answer_type: "document_unreadable", cited_document_ids_json: "[]" },
+    ]);
+    // The id is taken: nothing is read without a row of its own.
+    const repeat = await call("/documents/doc-public-handbook?viewAs=member-priya", admin);
+    expect(repeat.status).toBe(400);
+    expect(await repeat.text()).not.toContain("Handbook");
+  });
+
+  it("never widens the admin's own read rights", async () => {
+    expect((await call("/documents/doc-private-maya?viewAs=member-maya", admin)).status).toBe(404);
+  });
+
+  it("is refused to anyone but an admin", async () => {
+    expect((await call("/documents/doc-public-handbook?viewAs=member-maya", cookies["member-priya"])).status).toBe(403);
   });
 });
 

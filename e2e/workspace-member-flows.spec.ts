@@ -117,6 +117,76 @@ test.describe("ask and cite", () => {
   }
 });
 
+test("a citation number never starts a line alone, at any width", async ({ page }) => {
+  await askStarter(page, DEMO_QUESTIONS[0]);
+  const answer = page.getByRole("log").locator("[data-look=answer]").first();
+  /** Narrows the answer a pixel at a time: the widths that leave a number on another line than the letter before it. */
+  const sweep = () =>
+    answer.evaluate((root) => {
+      const before = (chip: Element) => {
+        const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        let last: [Node, number] | null = null;
+        for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+          if (chip.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) break;
+          const at = (node.textContent ?? "").trimEnd().length - 1;
+          if (at >= 0 && !node.parentElement?.closest(".ub-cite")) last = [node, at];
+        }
+        if (!last) throw new Error("No words before the number.");
+        const range = document.createRange();
+        range.setStart(last[0], last[1]);
+        range.setEnd(last[0], last[1] + 1);
+        return range.getBoundingClientRect();
+      };
+      const chips = [...root.querySelectorAll(".ub-cite")];
+      // A full stop right after each number, which mustn't start a line either.
+      const stops = chips.map((chip) => {
+        const stop = document.createTextNode(".");
+        (chip.closest(".ub-cite-join") ?? chip).after(stop);
+        return stop;
+      });
+      const stranded: number[] = [];
+      const alone: number[] = [];
+      const overflowing: number[] = [];
+      for (let width = 520; width >= 160; width -= 1) {
+        (root as HTMLElement).style.width = `${width}px`;
+        for (const [index, chip] of chips.entries()) {
+          const box = chip.getBoundingClientRect();
+          const middle = box.top + box.height / 2;
+          const word = before(chip);
+          if (middle < word.top || middle > word.bottom) alone.push(width);
+          const range = document.createRange();
+          range.selectNode(stops[index]);
+          const stop = range.getBoundingClientRect();
+          if (middle < stop.top || middle > stop.bottom) stranded.push(width);
+        }
+        if (root.scrollWidth > root.clientWidth) overflowing.push(width);
+      }
+      (root as HTMLElement).style.width = "";
+      stops.forEach((stop) => stop.remove());
+      return { chips: chips.length, alone, stranded, overflowing };
+    });
+
+  const kept = await sweep();
+  expect(kept.chips).toBeGreaterThan(0);
+  expect(kept.alone).toEqual([]);
+  expect(kept.stranded).toEqual([]);
+  expect(kept.overflowing).toEqual([]);
+
+  // The measure does see a number left alone: without the joining box, some width leaves one.
+  await page.addStyleTag({ content: ".ub-cite-join { white-space: normal } .ub-cite-glue::before, .ub-cite-join::after { content: none }" });
+  expect((await sweep()).alone.length).toBeGreaterThan(0);
+
+  // A long run wraps on a narrow phone: past the first few, each number follows a break of its own.
+  const overflow = await answer.evaluate((root) => {
+    const join = root.querySelector(".ub-cite-join")!;
+    const chip = join.querySelector(".ub-cite")!;
+    join.after(...Array.from({ length: 30 }, () => [document.createElement("wbr"), chip.cloneNode(true)]).flat());
+    (root as HTMLElement).style.width = "280px";
+    return root.scrollWidth - root.clientWidth;
+  });
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
 test("an off-script question gets the not-enough-evidence answer, with no citations, and can be requested", async ({
   page,
 }) => {
