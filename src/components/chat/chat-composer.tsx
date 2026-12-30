@@ -234,7 +234,7 @@ export function ChatComposer({
               </span>
               <button
                 aria-label="Ask about every document instead"
-                className="ub-press-glyph ub-ring relative grid size-5 shrink-0 max-md:after:absolute max-md:after:-inset-2.5 pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5 max-sm:size-6 place-items-center rounded-md text-foreground-3 transition-colors duration-(--app-dur-tone) hover:bg-fill-hover hover:text-foreground"
+                className="ub-press-glyph ub-ring relative grid size-5 shrink-0 max-md:after:absolute max-md:after:-inset-3 pointer-coarse:after:absolute pointer-coarse:after:-inset-3 max-sm:size-6 place-items-center rounded-md text-foreground-3 transition-colors duration-(--app-dur-tone) hover:bg-fill-hover hover:text-foreground"
                 onClick={() => {
                   scope.onDrop();
                   // The button goes with the chip.

@@ -147,8 +147,10 @@ function mergeStored(
     const known = current.find(
       (local) => messageIdOf(local) === turn.id || (local.requestId && local.requestId === turn.requestId),
     );
-    // Retried here since this copy was read: the retry is the newer one.
-    const retry = known ? undefined : current.find((local) => local.replaces?.includes(turn.id));
+    // Retried here since this copy was read: the retry is the newer one. One this copy has too stands in its own place.
+    const retry = known
+      ? undefined
+      : current.find((local) => local.replaces?.includes(turn.id) && !stored.some(({ id }) => id === messageIdOf(local)));
     placed.add(known ?? retry);
     if (!known) return retry ?? turn;
     // Brain doesn't store what was read before a turn failed: this view keeps it.
