@@ -66,3 +66,30 @@ describe("framing", () => {
     expect((await proxy(new NextRequest("https://brain.brightwell.example/chat"))).headers.has("x-frame-options")).toBe(false);
   });
 });
+
+describe("the linked document", () => {
+  // Next hands the page's request headers over as x-middleware-request-*, and drops any that aren't listed.
+  async function forwarded(path: string, headers: Record<string, string> = {}) {
+    vars = {};
+    const { proxy } = await import("./proxy");
+    const response = await proxy(new NextRequest(`https://brain.brightwell.example${path}`, { headers }));
+    const listed = response.headers.get("x-middleware-override-headers")?.split(",") ?? null;
+    return { listed, document: response.headers.get("x-middleware-request-x-linked-document"), response };
+  }
+
+  it("reaches the page, with the request's own headers kept", async () => {
+    const { document, response } = await forwarded("/chat?doc=doc-1", { cookie: "a=b" });
+    expect(document).toBe("doc-1");
+    expect(response.headers.get("x-middleware-request-cookie")).toBe("a=b");
+  });
+
+  it("comes only from the address, never from the caller's header", async () => {
+    const spoofed = { "x-linked-document": "doc-2", cookie: "a=b" };
+    expect((await forwarded("/chat?doc=doc-1", spoofed)).document).toBe("doc-1");
+    for (const path of ["/chat", "/chat?doc=%2F%2Fevil.example", "/admin/people?doc=doc-1"]) {
+      const { listed, document } = await forwarded(path, spoofed);
+      expect(document, path).toBeNull();
+      expect(listed, path).toEqual(["cookie"]);
+    }
+  });
+});

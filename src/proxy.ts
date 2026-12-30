@@ -1,10 +1,25 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { NextResponse, type NextRequest } from "next/server";
 
+import { LINKED_DOCUMENT_HEADER, linkedDocumentId } from "@/lib/auth/return-path";
 import { hostAllowedForRuntime } from "@/lib/cf/loopback-host";
 import { AUTHORIZE_PATH } from "@/lib/contracts/connected-apps";
 import { demoCrawlResponse, demoRobotsTag } from "@/lib/demo/demo-crawl";
 import { demoSignInRedirect } from "@/lib/demo/demo-sign-in";
+
+/** Tells the pages which document the address links to, so sign-in can come back to it. Other requests go on as they came. */
+function nextWithLinkedDocument(request: NextRequest): NextResponse {
+  const documentId = linkedDocumentId(request.nextUrl);
+  if (documentId === null && !request.headers.has(LINKED_DOCUMENT_HEADER)) {
+    return NextResponse.next();
+  }
+  const headers = new Headers(request.headers);
+  headers.delete(LINKED_DOCUMENT_HEADER);
+  if (documentId !== null) {
+    headers.set(LINKED_DOCUMENT_HEADER, documentId);
+  }
+  return NextResponse.next({ request: { headers } });
+}
 
 /**
  * App-wide DNS-rebinding guard (pages, server actions and route handlers). In
@@ -30,7 +45,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     }
     return response;
   }
-  const response = NextResponse.next();
+  const response = nextWithLinkedDocument(request);
   // Another site must not be able to show the consent page in a frame and steal the click. An escaped path can spell
   // the same page (/oauth/%61uthorize), so those are covered too.
   const { pathname } = request.nextUrl;

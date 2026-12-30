@@ -4,12 +4,15 @@ import type { WorkspaceIdentity } from "@/lib/contracts/shell";
 import { AppError } from "@/lib/rag/app-errors";
 
 const brainJson = vi.fn();
+let requestHeaders = new Headers();
 const redirect = vi.fn((target: string) => {
   throw new Error(`REDIRECT:${target}`);
 });
 
 vi.mock("@/lib/cf/brain-client", () => ({ brainJson: (...args: unknown[]) => brainJson(...args) }));
 vi.mock("next/navigation", () => ({ redirect: (target: string) => redirect(target) }));
+
+vi.mock("next/headers", () => ({ headers: async () => requestHeaders }));
 
 import { homeDestination, loadHomeDestination, loadIdentity, loadShellData } from "./shell-data";
 
@@ -38,6 +41,7 @@ const shell = (identity: WorkspaceIdentity, corpusState: ReturnType<typeof corpu
 
 beforeEach(() => {
   brainJson.mockReset();
+  requestHeaders = new Headers();
   redirect.mockClear();
 });
 
@@ -53,6 +57,14 @@ describe("shell data", () => {
   it("redirects to /login when the session is missing", async () => {
     brainJson.mockRejectedValue(new AppError("AUTH_REQUIRED", "Sign in.", false));
     await expect(loadShellData()).rejects.toThrow("REDIRECT:/login");
+  });
+
+  it("keeps the linked document through sign-in", async () => {
+    brainJson.mockRejectedValue(new AppError("AUTH_REQUIRED", "Sign in.", false));
+    requestHeaders.set("x-linked-document", "doc-1");
+    await expect(loadShellData()).rejects.toThrow(`REDIRECT:/login?${new URLSearchParams({ next: "/chat?doc=doc-1" })}`);
+    requestHeaders.set("x-linked-document", "//evil.example");
+    await expect(loadShellData()).rejects.toThrow(/REDIRECT:\/login$/);
   });
 
   it("returns a load error for any other failure instead of throwing", async () => {
