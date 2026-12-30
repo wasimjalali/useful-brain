@@ -38,13 +38,13 @@ function work(line: string, question: string, texts: string[], shown?: Array<[st
 }
 
 describe("a figure worked out from cited ones", () => {
-  const TOTAL = "How long does it take in total?";
+  const TOTAL = "How long do review and signing take in total?";
   const CHAIN = "The review takes 5 days. Signing takes a further 2 days.";
   const ADD = "CALC: 5 days [1] + 2 days [1]";
   const LEFT = "How many days are left?";
   const PART = "Data is kept for 60 days. The first 20 days of that period are for export.";
   const TAKE = "CALC: 60 days [1] - 20 days [1]";
-  const COST = "How much is it in total?";
+  const COST = "How much is it in total with delivery, for a trip?";
   const RATE = "The allowance is $40 a day.";
   const TRIP = "A trip lasts 3 days.";
   const TIMES = "CALC: $40 [1] x 3 days [2]";
@@ -109,14 +109,43 @@ describe("a figure worked out from cited ones", () => {
     ["an open limit", ADD, TOTAL, [CHAIN.replace("5 days", "5 days or more")]],
     ["a limit", ADD, TOTAL, [CHAIN.replace("5 days", "at least 5 days")]],
     ["a lowest value", ADD, TOTAL, [CHAIN.replace("5 days", "a minimum of 5 days")]],
+    ["a limit on top", ADD, TOTAL, [CHAIN.replace("a further", "up to a further")]],
+    ["a figure on top that's only possible", ADD, TOTAL, [CHAIN.replace("takes a further", "may take a further")]],
+    ["a first figure that's only possible", ADD, TOTAL, [CHAIN.replace("takes 5", "can take 5")]],
+    ["a figure on top somebody can approve", ADD, TOTAL, [CHAIN.replace("takes a further", "leads can approve an extra")]],
+    ["a figure that isn't on top", ADD, TOTAL, [CHAIN.replace("takes a further", "is not an additional")]],
+    ["a figure on top that's denied", ADD, TOTAL, [CHAIN.replace("takes a further", "does not take a further")]],
     ["how often something happens", ADD, TOTAL, [CHAIN.replace("takes 5 days", "runs every 5 days")]],
     ["a figure that repeats", ADD, TOTAL, [CHAIN.replace("2 days", "2 days a week")]],
     ["an amount on top that repeats", "CALC: $50 [1] + $20 [1]", COST, ["The kit costs $50. Support costs an extra $20 a month."]],
     ["a first figure that repeats", ADD, TOTAL, [CHAIN.replace("5 days", "5 days a week")]],
-    ["a monthly amount", "CALC: $50 [1] + $20 [1]", COST, ["The plan costs $50 monthly. Setup costs an extra $20."]],
+    ["a monthly amount", "CALC: $50 [1] + $20 [1]", COST, ["The plan costs $50 monthly. Delivery costs an extra $20."]],
     ["a rule that was replaced", ADD, TOTAL, [CHAIN.replace("takes 5", "previously took 5")]],
     ["an exception", ADD, TOTAL, [CHAIN.replace("further 2 days", "further 2 days, except in December")]],
     // Whether they belong together
+    ["a later step", ADD, TOTAL, [`${CHAIN} Filing takes 3 days.`]],
+    ["a later step when the question names none", ADD, "How long does the approval take in total?", [`${CHAIN} Filing takes 3 days.`]],
+    ["an earlier step", ADD, TOTAL, [`Filing takes 3 days. ${CHAIN}`]],
+    ["a later step in another unit", ADD, TOTAL, [`${CHAIN} Filing takes 4 hours.`]],
+    ["a later step in words", ADD, TOTAL, [`${CHAIN} Filing takes fifteen days.`]],
+    ["a later step as long as the first", ADD, TOTAL, [`${CHAIN} Filing takes 5 days.`]],
+    ["an earlier step as long as the first", ADD, TOTAL, [`Filing takes 5 days. ${CHAIN}`]],
+    ["a like step as long as the first", ADD, "How long do the reviews and signing take?", [`The security review takes 5 days. Legal review takes 5 days. Signing takes a further 2 days.`]],
+    ["a step in between as long as the first", ADD, TOTAL, [CHAIN.replace(". ", ". Filing takes 5 days. ")]],
+    ["a step in between as long as the first, in words", ADD, TOTAL, [CHAIN.replace(". ", ". Filing takes five days. ")]],
+    ["a first figure that is a step on top itself", ADD, TOTAL, [CHAIN.replace("The", "Another")]],
+    ["a later step without a time", ADD, TOTAL, [`${CHAIN} Filing is another step.`]],
+    ["an earlier time of the same thing", ADD, TOTAL, [`The review opens within 3 days. ${CHAIN}`]],
+    ["an equal step in one item with the first", ADD, TOTAL, ["1. The review takes 5 days. Filing takes 5 days.\n2. Signing takes a further 2 days."]],
+    ["an equal item in between, in words", ADD, TOTAL, ["1. The review takes 5 days.\n2. Filing takes five days.\n3. Signing takes a further 2 days."]],
+    ["a later step of a list", ADD, TOTAL, ["1. The review takes 5 days.\n2. Signing takes a further 2 days.\n3. Filing takes 3 days."]],
+    ["a later cost", "CALC: $50 [1] + $20 [1]", COST, ["The kit costs $50. Delivery costs an extra $20. Setup costs $30."]],
+    ["an extra for someone else", "CALC: 20 days [1] + 5 days [1]", "How many days of annual leave do I get in total?", ["Annual leave is 20 days. Managers get an additional 5 days."]],
+    ["an extra for someone else, worded as time", "CALC: 20 days [1] + 5 days [1]", "How many days of annual leave do I get in total?", ["Annual leave is 20 days. Leave for managers lasts an additional 5 days."]],
+    ["an extra for some of them", "CALC: 20 days [1] + 5 days [1]", "How many days of annual leave do staff get in total?", ["Annual leave is 20 days. Staff who manage people wait for an additional 5 days."]],
+    ["an extra for someone else, named last", "CALC: 20 days [1] + 5 days [1]", "How many days is annual leave in total?", ["Annual leave is 20 days. Leave lasts an additional 5 days for managers."]],
+    ["an extra for a special case", "CALC: 30 days [1] + 60 days [1]", "How many days does a request take in total?", ["Requests are answered within 30 days. A complex request takes an additional 60 days."]],
+    ["a condition behind the figure on top", ADD, TOTAL, [CHAIN.replace("further 2 days", "further 2 days, if legal asks")]],
     ["two figures with nothing that says one follows the other", ADD, TOTAL, [CHAIN.replace("a further ", "")]],
     ["one rule said twice", "CALC: 5 days [1] + 5 days [1]", TOTAL, ["The review takes 5 days. Plan for 5 days."]],
     ["a figure used twice", "CALC: 2 days [1] + 2 days [1]", TOTAL, [CHAIN]],
@@ -124,7 +153,7 @@ describe("a figure worked out from cited ones", () => {
     ["a figure on top of one in another passage", "CALC: 5 days [1] + 2 days [2]", TOTAL, CHAIN.split(/(?<=\.) /)],
     ["a later sentence of another passage", "CALC: 5 days [1] + 2 days [2]", TOTAL, ["The review takes 5 days.", "Setup is quick. Signing takes a further 2 days."]],
     ["a figure on top of one that comes after it", ADD, TOTAL, ["Signing takes a further 2 days. The review takes 5 days."]],
-    ["a second figure beside the one on top", ADD, TOTAL, [CHAIN.replace("further 2 days", "further 2 days and filing 4 days")]],
+    ["a second figure beside the one on top", ADD, TOTAL, [CHAIN.replace("further 2 days", "further 2 days, the filing 4 days")]],
     ["another step in between", ADD, TOTAL, [CHAIN.replace(". ", ". The check takes 1 day. ")]],
     ["another step in between, in another unit", ADD, TOTAL, [CHAIN.replace(". ", ". The check takes 4 hours. ")]],
     ["another step in between, in words", ADD, TOTAL, [CHAIN.replace(". ", ". The check takes three days. ")]],
@@ -135,7 +164,7 @@ describe("a figure worked out from cited ones", () => {
       [`${PAGING} If that still gets no response, it goes to the VP Engineering.`]],
     ["an earlier step the question is about", ADD, "How long does it take from the kickoff?", [`The kickoff comes first. ${CHAIN}`]],
     ["a figure that belongs to somewhere else", ADD, TOTAL, [CHAIN.replace("Signing", "Signing in Dublin")]],
-    ["a place that opens its sentence", ADD, TOTAL, [`We work in Dublin. ${CHAIN.replace("Signing", "Dublin")}`]],
+    ["a place that opens its sentence", ADD, "How long do review and Dublin take in total?", [`We work in Dublin. ${CHAIN.replace("Signing", "Dublin")}`]],
     ["a plan's code", ADD, TOTAL, [CHAIN.replace("The review", "P1 review")]],
     ["two parts of one sentence", "CALC: 60 days [1] + 10 days [1]", "How many days after the invoice date is service suspended?",
       ["If an account is overdue for 60 days, the customer gets a further 10 days."]],
@@ -148,21 +177,30 @@ describe("a figure worked out from cited ones", () => {
     // Multiplying
     ["a rate and a count of two documents", TIMES, COST, [RATE, `${TRIP}|doc:policy-2025`]],
     ["a count that isn't what the rate is paid for", "CALC: $40 [1] x 3 pages [2]", COST, [RATE, "A report is 3 pages of text, for 3 pages."]],
+    ["a count of something unrelated", TIMES, "How much is the allowance in total?", [RATE, "Parental leave lasts 3 days."]],
+    ["a deadline", TIMES, COST, [RATE, "A trip is claimed within 3 days."]],
+    ["a rate for each person", TIMES, COST, [RATE.replace("a day", "a day for each person"), TRIP]],
+    ["a rate each person gets", TIMES, COST, [`Each person's cost is $40 a day.`, TRIP]],
     ["a figure that is no rate", TIMES, COST, ["The kit costs $40.", TRIP]],
     ["a rate per business day and plain days", TIMES, COST, [RATE.replace("a day", "per business day"), TRIP]],
     ["a rate for every two", TIMES, COST, [RATE.replace("a day", "every two days"), TRIP]],
     ["a rate for every other one", TIMES, COST, [RATE.replace("a day", "every other day"), TRIP]],
     ["a rate in a table", TIMES, COST, ["| item | rule |\n| --- | --- |\n| meals | the allowance is $40 a day |", TRIP], [["meals | the allowance is $40 a day", 1], [TRIP, 2]]],
-    ["a count that repeats", TIMES, COST, [RATE, "Travel takes 3 days a week."]],
+    ["a count that repeats", TIMES, COST, [RATE, "A trip takes 3 days a week."]],
     ["a lowest rate", TIMES, COST, [RATE.replace("$40", "at least $40"), TRIP]],
     ["two rates in one sentence", TIMES, COST, ["The allowance is $40 a day, and $60 in summer.", TRIP]],
     ["two counts in one sentence", TIMES, COST, [RATE, "A trip lasts 3 days and training 5 days."]],
     // The question
-    ["a question that asks for no figure", ADD, "Who approves the review?", [CHAIN]],
-    ["a question that asks for another unit", ADD, "How many weeks does it take?", [CHAIN]],
+    ["a question that asks for no figure", ADD, "Who approves review and signing?", [CHAIN]],
+    ["a question that asks for another unit", ADD, "How many weeks do review and signing take?", [CHAIN]],
     ["a sum the answer already states", ADD, TOTAL, [CHAIN, "It takes 7 days in all."]],
   ] as Array<[string, string, string, string[], Array<[string, number]>?]>)("refuses %s", (_label, line, question, texts, shown) => {
     expect(work(line, question, texts, shown)).toBeNull();
+  });
+
+  it("adds an extra to the case the question asks about", () => {
+    const texts = ["Requests are answered within 30 days. A complex request takes an additional 60 days."];
+    expect(work("CALC: 30 days [1] + 60 days [1]", "How many days can a complex request take in total?", texts)?.text).toContain("= 90 days");
   });
 
   it("isn't stopped by a longer figure that ends in the result", () => {
@@ -216,7 +254,6 @@ describe("takeCalculation", () => {
   it("takes the line out wherever it stands and leaves the rest as it was", () => {
     expect(takeCalculation(`A. [1]\n\nB. [2]\n\n${LINE}`)).toEqual({ draft: "A. [1]\n\nB. [2]", calculation: LINE });
     expect(takeCalculation(`A. [1]\n${LINE}\n\nB. [2]`)).toEqual({ draft: "A. [1]\n\nB. [2]", calculation: LINE });
-    expect(takeCalculation(`A. [1]\n\nB. [2] ${LINE}`)).toEqual({ draft: "A. [1]\n\nB. [2]", calculation: LINE });
   });
 
   it.each([
@@ -231,6 +268,24 @@ describe("takeCalculation", () => {
     ["words of its own", "CALC: add the two times above"],
   ])("leaves nothing of a line written as %s", (_label, line) => {
     expect(takeCalculation(`A. [1]\n\n${line}\n\nB. [2]`).draft).toBe("A. [1]\n\nB. [2]");
+  });
+
+  it.each([
+    "Discounts above 20% need the CEO unless the CALC sheet says otherwise. [1]",
+    "See the form. CALC: it has 3 fields + 2 notes. [1]",
+    "Costs are on CALC: 5 lines + 2 notes. [1]",
+    "CALC sheets are kept for 5 days. [1]",
+    "Keep the sheet. [1] CALC sheets have 5 + 2 lines. [2]",
+  ])("never cuts ordinary text: %s", (draft) => {
+    expect(takeCalculation(draft)).toEqual({ draft, calculation: null });
+  });
+
+  it("keeps the quote under a line that holds only the word", () => {
+    expect(takeCalculation("A. [1]\n\nCALC:\nThe sheet is kept for 5 days. [1]").draft).toBe("A. [1]\n\nThe sheet is kept for 5 days. [1]");
+  });
+
+  it("drops figures written behind a quote's label, and proposes nothing from them", () => {
+    expect(takeCalculation(`A. [1]\n\nB. [2] ${LINE}`)).toEqual({ draft: "A. [1]\n\nB. [2]", calculation: null });
   });
 
   it("proposes nothing when a draft has two of them, or none", () => {
