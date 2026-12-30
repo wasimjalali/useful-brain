@@ -26,7 +26,11 @@ const PILL = "inline-flex h-8 items-center gap-1.5 rounded-lg bg-fill px-3 text-
 function ClosestDocuments({ documents, onOpen }: { documents: ClosestDocument[]; onOpen: (document: ClosestDocument) => void }) {
   return (
     <div className="flex max-w-lg flex-col gap-2">
-      <p className="m-0 text-[13px] leading-5 text-foreground-3">These documents came closest. They may not have your answer.</p>
+      <p className="m-0 text-[13px] leading-5 text-foreground-3">
+        {documents.length === 1
+          ? "This document came closest. It may not have your answer."
+          : "These documents came closest. They may not have your answer."}
+      </p>
       <ul aria-label="Closest documents" className="m-0 flex list-none flex-col rounded-xl p-1 shadow-edge">
         {documents.map((document) => (
           <li key={document.documentId}>

@@ -199,10 +199,7 @@ async function closestToRefusal(
   const readers = [{ userId, roles, departments }, ...(input.assumedPrincipal ? [input.assumedPrincipal] : [])];
   const loading = loadClosestDocuments(input.corpus as unknown as SqlExecutor, readers, [
     { id: input.requestId, passages: retrieval.results },
-  ]).catch(() => {
-    console.error("closest_documents_load_failed");
-    return null;
-  });
+  ]);
   return (await inTime(loading, null, "closest_documents_load_slow"))?.get(input.requestId);
 }
 

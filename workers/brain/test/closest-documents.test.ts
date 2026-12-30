@@ -3,12 +3,14 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import questionsFile from "../../../content/brightwell/questions.json";
 import { canAccessChunk, type Principal } from "../../../src/lib/acl/access";
+import { executeTurn } from "../../../src/lib/brain/execute-turn";
 import type { ClosestDocument } from "../../../src/lib/contracts/chat";
 import { brightwellSeedDocuments } from "../../../src/lib/eval/brightwell-seed";
 import { loadClosestDocuments } from "../../../src/lib/store/closest-documents";
+import { loadConversationForUi } from "../../../src/lib/store/conversation-queries";
 import { promoteGeneration } from "../../../src/lib/store/corpus-d1";
 import { seedCorpusDocuments } from "../../../src/lib/store/corpus-seed";
-import { call, seedChatCorpus } from "./chat-helpers";
+import { call, MAYA, seedChatCorpus } from "./chat-helpers";
 import { seedPersonas, seedPrincipals, type PersonaId } from "./seed";
 
 let cookies: Record<PersonaId, string>;
@@ -119,30 +121,59 @@ describe("a refusal's closest documents", () => {
     expect(titles(viewed.closestDocuments)).not.toContain("Support Playbook");
   });
 
-  it("never cost the person their refusal when they can't be read", async () => {
+  it("drop a section the live document no longer has, and keep the document under today's title", async () => {
+    const turn = await ask(cookies["member-maya"], QUESTION, "closest-renamed");
+    const [first, ...others] = turn.closestDocuments!;
+    expect(first.section).toBe("Summary");
+    const live = `WHERE document_id = ? AND generation_id = (SELECT active_generation_id FROM corpus_state)`;
+    const stored = await env.CORPUS_DB.prepare(`SELECT title, headings_json FROM document_catalog ${live}`)
+      .bind(first.documentId)
+      .first<{ title: string; headings_json: string }>();
+    const write = (title: string, headings: string) =>
+      env.CORPUS_DB.prepare(`UPDATE document_catalog SET title = ?, headings_json = ? ${live}`)
+        .bind(title, headings, first.documentId)
+        .run();
+    await write("Renamed Policy", '["Renamed"]');
+    try {
+      const { turn: reopened } = await reopen(turn, cookies["member-maya"]);
+      expect(reopened.closestDocuments).toEqual([{ ...first, title: "Renamed Policy", section: null }, ...others]);
+    } finally {
+      await write(stored!.title, stored!.headings_json);
+    }
+  });
+
+  it("never cost the person their refusal when they can't be read, fresh or reopened", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const { executeTurn } = await import("../../../src/lib/brain/execute-turn");
     // Only this lookup joins the live generation to a list of ids it was given.
     const corpus = {
-      ...env.CORPUS_DB,
       prepare: (sql: string) => {
         if (sql.includes("c.document_id AS document_id, c.title AS title")) throw new Error("D1 is down");
         return env.CORPUS_DB.prepare(sql);
       },
       batch: env.CORPUS_DB.batch.bind(env.CORPUS_DB),
     };
-    const answer = await executeTurn({
-      operations: env.OPERATIONS_DB as never,
-      corpus: corpus as never,
-      lockFor: (id) => env.CONVERSATION.getByName(id),
-      principal: { id: "member-maya", subject: "maya.chen@brightwell.example", kind: "user", roles: ["standard"], departments: ["engineering"] },
-      question: QUESTION,
-      requestId: "closest-down",
-    });
-    expect(answer.structuredAnswer.answerType).toBe("insufficient_evidence");
-    expect(answer).not.toHaveProperty("closestDocuments");
-    expect(logged).toHaveBeenCalledWith("closest_documents_load_failed");
-    logged.mockRestore();
+    try {
+      const answer = await executeTurn({
+        operations: env.OPERATIONS_DB as never,
+        corpus: corpus as never,
+        lockFor: (id) => env.CONVERSATION.getByName(id),
+        principal: MAYA,
+        question: QUESTION,
+        requestId: "closest-down",
+      });
+      expect(answer.structuredAnswer.answerType).toBe("insufficient_evidence");
+      expect(answer).not.toHaveProperty("closestDocuments");
+      expect(logged.mock.calls).toEqual([["closest_documents_load_failed"]]);
+
+      const { turns } = await loadConversationForUi(env.OPERATIONS_DB, answer.conversationId!, MAYA.id, corpus as never, {
+        reader: { userId: MAYA.id, roles: MAYA.roles, departments: MAYA.departments },
+      });
+      expect(turns).toMatchObject([{ question: QUESTION, answerType: "insufficient_evidence" }]);
+      expect(turns[0]).not.toHaveProperty("closestDocuments");
+      expect(logged.mock.calls).toEqual([["closest_documents_load_failed"], ["closest_documents_load_failed"]]);
+    } finally {
+      logged.mockRestore();
+    }
   });
 });
 

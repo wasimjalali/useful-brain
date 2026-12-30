@@ -240,6 +240,12 @@ describe("chat states copy", () => {
     expect(onOpenClosest).toHaveBeenCalledWith(closest[0]);
   });
 
+  it("NoEvidence: one closest document is spoken of as one", () => {
+    const closest = [{ documentId: "remote", title: "Hybrid and Remote Work Policy", section: null }];
+    render(<NoEvidence closest={closest} documentsSearched={1} onEdit={vi.fn()} onOpenClosest={vi.fn()} requested={false} />);
+    expect(screen.getByText("This document came closest. It may not have your answer.")).toBeInTheDocument();
+  });
+
   it("ErrorAlert is an alert with exact copy and Retry", () => {
     const onRetry = vi.fn();
     render(<ErrorAlert onRetry={onRetry} />);

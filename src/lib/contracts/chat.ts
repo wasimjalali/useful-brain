@@ -80,7 +80,10 @@ export type ChatEvidenceRow = CitedRetrievalResult & {
   reviewBy?: string | null;
 };
 
-/** A document a refused question came close to, and the section of its best passage (null when it has no heading). */
+/**
+ * A document a refused question came close to, and the section of its best passage: null when it has no heading, or the
+ * live document no longer has it.
+ */
 export type ClosestDocument = { documentId: string; title: string; section: string | null };
 
 /** Per-turn additions on GET /conversations/:id (completed assistant messages). */

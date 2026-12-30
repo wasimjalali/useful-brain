@@ -13,8 +13,9 @@ export type RefusedAnswer = {
 };
 
 /**
- * The documents closest to each refused question, best passage first, by answer id. Access and titles are read now, from
- * the live version: a document that any of `readers` can't read is left out, and an answer with none has no entry.
+ * The documents closest to each refused question, best passage first, by answer id. Access, titles and sections are read
+ * now, from the live version: a document that any of `readers` can't read is left out, a section it no longer has isn't
+ * named, and an answer with none has no entry. The list is extra: when it can't be read, no answer has one.
  */
 export async function loadClosestDocuments(
   corpus: SqlExecutor,
@@ -28,13 +29,21 @@ export async function loadClosestDocuments(
   if (ids.length === 0 || readers.length === 0) {
     return closest;
   }
-  const readable = await Promise.all(readers.map((reader) => readableTitles(corpus, reader, ids)));
+  let readable: Awaited<ReturnType<typeof readableTitles>>[];
+  try {
+    readable = await Promise.all(readers.map((reader) => readableTitles(corpus, reader, ids)));
+  } catch {
+    console.error("closest_documents_load_failed");
+    return closest;
+  }
+  const { titles, headings } = readable[0];
   for (const { id, passages } of refusals) {
     const documents = new Map<string, ClosestDocument>();
     for (const { documentId, section } of [...passages].sort((a, b) => b.score - a.score || a.rank - b.rank)) {
-      const title = documentId && readable.every(({ titles }) => titles.has(documentId)) && readable[0].titles.get(documentId);
+      const title = documentId && readable.every((reader) => reader.titles.has(documentId)) && titles.get(documentId);
       if (documentId && title && !documents.has(documentId)) {
-        documents.set(documentId, { documentId, title, section: section === NO_HEADING ? null : section });
+        const live = section !== NO_HEADING && headings.get(documentId)?.includes(section);
+        documents.set(documentId, { documentId, title, section: live ? section : null });
       }
     }
     if (documents.size > 0) {
