@@ -316,6 +316,12 @@ describe("document ranking does not depend on documents the caller cannot read",
 });
 
 describe("document ranking by body text", () => {
+  it("shows a document snippet without Markdown marks, the match still marked", async () => {
+    await insertCatalogDoc("doc-zmarks", "Allowances", { scope: "public" }, true, "## Pay\n- A **zbonus** of `50` applies.");
+    const { snippet } = (await search("member-maya", "zbonus")).documents[0];
+    expect(snippet).toEqual({ text: "Pay A zbonus of 50 applies.", matches: [[6, 12]] });
+  });
+
   it("ranks a title hit above a document that has the word only in its body, however often", async () => {
     await insertCatalogDoc("doc-tb-body", "Unrelated guide", { scope: "public" }, true, "qzeta qzeta qzeta qzeta qzeta");
     await insertCatalogDoc("doc-tb-title", "Qzeta checklist", { scope: "public" }, true);

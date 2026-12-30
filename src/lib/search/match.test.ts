@@ -9,6 +9,7 @@ import {
   searchTerms,
   plainText,
   snippetAround,
+  withoutMarks,
 } from "./match";
 
 describe("searchTerms", () => {
@@ -51,6 +52,12 @@ describe("searchTerms on everyday words", () => {
 
   it("keeps them when they are all there is", () => {
     expect(searchTerms("How many can each have")).toEqual(["how", "many", "can", "each", "have"]);
+  });
+});
+
+describe("withoutMarks", () => {
+  it("drops citation numbers but keeps a bracket number that is part of a word, as in code", () => {
+    expect(withoutMarks("Paid [10]. Twice.[1][2] Read `items[0]` first.")).toBe("Paid. Twice. Read items[0] first.");
   });
 });
 

@@ -168,11 +168,14 @@ export function plainText(text: string): string {
   return out.join("\n");
 }
 
-/** A chat message as plain words: no citation numbers, heading, list, bold or code marks, and a link as its label. */
+/**
+ * A chat message or a passage as plain words: no citation numbers, heading, list, bold or code marks, and a link as
+ * its label. A bracket number stuck to a word stays ("items[0]").
+ */
 export function withoutMarks(text: string): string {
   return text
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/ ?\[\d+(?:\s*,\s*\d+)*\]/g, "")
+    .replace(/(?: |(?<![\p{L}\p{N}_]))\[\d+(?:\s*,\s*\d+)*\]/gu, "")
     .replace(/^\s*(?:#{1,6}|[-*+])\s+/gm, "")
     .replace(/\*\*|`/g, "");
 }

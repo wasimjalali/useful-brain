@@ -40,7 +40,7 @@ Search: find chats and documents
             snippet starts on a word boundary at most 40 characters before the match (inside a longer unspaced run, 40 before) and
             reads a Markdown table as plain text: each body cell as `Header: value`, cells joined by commas and rows by
             semicolons, empty cells skipped and the delimiter row dropped; an escaped `\|` shows as a pipe, and rows whose
-            header is outside the passage read as bare cells.
+            header is outside the passage read as bare cells. It shows no bold, code, heading, list or link marks.
             Chats need every word, in any order, across the title and the messages, and show the matching message
             without citation numbers, bold, code, heading, list or link marks. A chat whose newest answer was a
             refusal ranks under the chats that got one, and never stands for an answered chat with the same title.

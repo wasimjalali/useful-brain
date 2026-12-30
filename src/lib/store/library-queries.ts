@@ -630,7 +630,7 @@ export async function searchDocuments(
       department: candidate.department,
       titleMatches: findMatches(candidate.title, terms, "stem"),
       section: shown ? sectionOf(shown.heading, candidate.title) : null,
-      snippet: shown ? snippetAround(shown.content, terms, "stem") : null,
+      snippet: shown ? snippetAround(withoutMarks(shown.content), terms, "stem") : null,
       passage: shown ? { text: shown.content, matches: findMatches(shown.content, terms, "stem") } : null,
     };
   });
