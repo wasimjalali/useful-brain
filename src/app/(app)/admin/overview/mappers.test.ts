@@ -138,12 +138,11 @@ describe("mapHealth", () => {
       row({ service: "index", detail: "draft_in_progress" }),
       row({ service: "connector_sync", detail: "sync_running" }),
     ]);
-    expect(rows[0]).toMatchObject({ name: "Search index", detail: "Synced to g-c305cf57", mono: true });
+    expect(rows[0]).toMatchObject({ name: "Search index", detail: "Up to date" });
     expect(rows[1].detail).toBe("No calls yet");
     expect(rows[2]).toMatchObject({ name: "Document storage", status: "error", detail: "Last call failed" });
     expect(rows[3]).toMatchObject({ name: "Document storage", detail: "Healthy" });
     expect(rows[4].detail).toBe("Out of sync");
-    expect(rows[4].mono).toBeFalsy();
     expect(rows[5].detail).toBe("Last audit over 14 days ago");
     expect(rows[6]).toMatchObject({ name: "Live documents", detail: "Building a draft", href: "/admin/sources" });
     expect(rows[7]).toMatchObject({ name: "Connector sync", detail: "Syncing" });

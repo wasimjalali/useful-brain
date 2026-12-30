@@ -1,6 +1,5 @@
 import type { SystemRowView } from "@/lib/contracts/admin-insights-view";
 import { StatusDot } from "@/ui/status";
-import { Tip } from "@/ui/tip";
 
 const DOT = { ok: "success", warning: "warning", error: "danger" } as const;
 const TEXT = { ok: "text-foreground-3", warning: "text-warning-text", error: "text-destructive" } as const;
@@ -14,32 +13,10 @@ export function SystemHealth({ rows }: { rows: SystemRowView[] }) {
           <StatusDot tone={DOT[row.status]} />
           <span className="text-foreground">{row.name}</span>
           <span className={TEXT[row.status]}>
-            <Detail row={row} />
+            {row.detail ?? (row.status === "ok" ? "Healthy" : "")}
           </span>
         </li>
       ))}
     </ul>
-  );
-}
-
-function Detail({ row }: { row: SystemRowView }) {
-  const synced = row.mono ? /^Synced to (.+)$/.exec(row.detail ?? "") : null;
-  if (synced) {
-    return (
-      <>
-        Synced to{" "}
-        <Tip text={row.title}>
-          <span className="font-mono">{synced[1]}</span>
-        </Tip>
-      </>
-    );
-  }
-  const text = row.detail ?? (row.status === "ok" ? "Healthy" : "");
-  return row.mono || row.title ? (
-    <Tip text={row.title}>
-      <span className={row.mono ? "font-mono" : ""}>{text}</span>
-    </Tip>
-  ) : (
-    text
   );
 }

@@ -1,7 +1,6 @@
 import { activityHref } from "@/app/(app)/admin/activity/mappers";
 import { passedDiff } from "@/app/(app)/admin/evals/mappers";
 import { MONTHS, timeAgo } from "@/lib/format";
-import { shortGenerationId } from "@/lib/labels";
 import type {
   EvalsSummaryView,
   KpiDayView,
@@ -166,7 +165,7 @@ const SERVICE_HREF: Partial<Record<HealthService, string>> = {
 const DETAIL_COPY: Record<HealthDetailCode, string> = {
   ok: "Healthy",
   unreachable: "Unreachable",
-  synced: "Synced",
+  synced: "Up to date",
   no_active_generation: "Nothing live yet",
   no_audit: "Not audited yet",
   audit_partial: "Audit incomplete",
@@ -191,16 +190,13 @@ const AGED = new Set<HealthDetailCode>(["active", "sync_ok", "draft_failed", "sy
 
 export function mapHealth(health: HealthResponse): SystemRowView[] {
   return health.services.map((r) => {
-    const synced = r.detail === "synced";
-    let detail = synced && r.generationId ? `Synced to ${shortGenerationId(r.generationId)}` : DETAIL_COPY[r.detail];
+    let detail = DETAIL_COPY[r.detail];
     if (AGED.has(r.detail) && r.at !== undefined) detail = `${detail} ${timeAgo(r.at, health.checkedAt)}`;
     return {
       id: `${r.service}-${r.detail}`,
       name: SERVICE_NAME[r.service],
       status: r.status,
       detail,
-      mono: synced && Boolean(r.generationId),
-      ...(synced && r.generationId ? { title: r.generationId } : {}),
       ...(SERVICE_HREF[r.service] ? { href: SERVICE_HREF[r.service] } : {}),
     };
   });

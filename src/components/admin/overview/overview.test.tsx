@@ -95,7 +95,7 @@ describe("SystemHealth", () => {
   const rows: SystemRowView[] = [
     { id: "a", name: "Corpus database", status: "ok" },
     { id: "b", name: "Connector sync", status: "warning", detail: "Last sync failed 2 hours ago" },
-    { id: "c", name: "Vector index", status: "ok", detail: "Synced to g-c305cf57", mono: true },
+    { id: "c", name: "Vector index", status: "ok", detail: "Up to date" },
   ];
   it("shows each check with its state, colouring only what isn't healthy", () => {
     render(<SystemHealth rows={[...rows, { id: "x", name: "Workers AI", status: "error", detail: "Unreachable" }]} />);
@@ -103,12 +103,11 @@ describe("SystemHealth", () => {
     expect(items.map((row) => row.textContent)).toEqual([
       "Corpus databaseHealthy",
       "Connector syncLast sync failed 2 hours ago",
-      "Vector indexSynced to g-c305cf57",
+      "Vector indexUp to date",
       "Workers AIUnreachable",
     ]);
     expect(within(items[0]).getByText("Healthy")).toHaveClass("text-foreground-3");
     expect(within(items[1]).getByText(/^Last sync failed/)).toHaveClass("text-warning-text");
-    expect(screen.getByText("g-c305cf57")).toHaveClass("font-mono");
     expect(within(items[3]).getByText("Unreachable")).toHaveClass("text-destructive");
   });
 });
@@ -133,6 +132,19 @@ describe("EvalsSummary", () => {
     expect(screen.getByText("No eval runs yet")).toBeInTheDocument();
     rerender(<EvalsSummary summary={{ latest: null, running: true }} />);
     expect(screen.getByText("The first run is in progress")).toBeInTheDocument();
+  });
+});
+
+describe("StatusPanel with a failed connector sync", () => {
+  it("shows it once, as the problem row", () => {
+    const system: SystemRowView[] = [
+      { id: "corpus_db-ok", name: "Document storage", status: "ok", detail: "Healthy" },
+      { id: "connector_sync-sync_failed", name: "Connector sync", status: "warning", detail: "Last sync failed 5 min ago" },
+    ];
+    const problems = [{ id: "connector_sync-sync_failed", name: "Connector sync", detail: "last sync failed 5 min ago", tone: "warning" as const, href: "/admin/sources" }];
+    render(<StatusPanel status={{ headline: "1 thing needs a look", href: null, note: null, problems }} system={{ ok: true, data: system }} />);
+    expect(screen.getAllByText("Connector sync")).toHaveLength(1);
+    expect(within(screen.getByRole("list", { name: "System" })).getByText("Document storage")).toBeInTheDocument();
   });
 });
 

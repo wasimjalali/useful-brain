@@ -11,6 +11,10 @@ import { SystemHealth } from "./system-health";
 
 const PROBLEM = "flex items-baseline gap-2.5 border-t border-border py-2.5 text-sm leading-5 text-foreground";
 
+/** A failed sync is already a problem row, so the status line leaves it out. */
+const saidAbove = (row: SystemRowView, { problems }: StatusView) =>
+  row.id.startsWith("connector_sync-") && problems.some((problem) => problem.id === row.id);
+
 /**
  * "Is everything all right, and what needs me now?" in one line, then each problem by name with the way to its
  * screen, then every check behind the answer.
@@ -64,7 +68,7 @@ export function StatusPanel({
         </ul>
       ) : null}
       {toFixFailed ? <RetryAlert>{"Couldn't load what there is to fix."}</RetryAlert> : null}
-      {system.ok ? <SystemHealth rows={system.data} /> : <RetryAlert>{"Couldn't load system health."}</RetryAlert>}
+      {system.ok ? <SystemHealth rows={system.data.filter((row) => !saidAbove(row, status))} /> : <RetryAlert>{"Couldn't load system health."}</RetryAlert>}
     </Panel>
   );
 }
