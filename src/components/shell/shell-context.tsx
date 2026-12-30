@@ -116,6 +116,24 @@ export function useAddressWrite(switching: boolean): (write: () => void) => void
 }
 
 /**
+ * A control that switches pages: the pick shows at once and lasts until the page lands. It goes through `navigate`, so
+ * the shell knows a page is on its way and no other write to the address drops it.
+ */
+export function usePagePick<T>(current: T, hrefOf: (next: T) => string) {
+  const { navigate, switching } = useShell();
+  const [picked, setPicked] = useState<{ value: T } | null>(null);
+  if (picked && !switching) setPicked(null);
+  return {
+    shown: picked ? picked.value : current,
+    leaving: picked !== null,
+    pick(next: T) {
+      setPicked({ value: next });
+      navigate(hrefOf(next));
+    },
+  };
+}
+
+/**
  * What outlives the panel's content when the window crosses 1200px: the content moves between the docked panel and
  * the sheet, which mounts it again. `host` is where it is now; content that just moved out can `leave` something for
  * the content that replaces it to `take`.

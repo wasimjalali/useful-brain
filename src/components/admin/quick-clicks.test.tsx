@@ -1,0 +1,124 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+const loadActivity = vi.fn();
+const loadChanges = vi.fn();
+vi.mock("next/navigation", () => import("@/components/shell/test-router"));
+vi.mock("@/app/admin-insights-actions", () => ({
+  loadActivityAction: (...a: unknown[]) => loadActivity(...a),
+  loadActivityTraceAction: vi.fn(),
+  loadChangesAction: (...a: unknown[]) => loadChanges(...a),
+}));
+
+import { AppShell } from "@/components/shell/app-shell";
+import { TestApp } from "@/components/shell/test-router";
+import { admin, clearViewport } from "@/components/shell/test-support";
+import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
+import { actionSuccess } from "@/lib/rag/app-errors";
+import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
+
+import { ActivitySwitch } from "./activity/activity-switch";
+import { ActivityView } from "./activity/activity-view";
+import { ChangesView } from "./activity/changes-view";
+import { PeriodControl } from "./overview/period-control";
+
+const filters = [
+  { value: "all" as const, label: "All", count: 1 },
+  { value: "error" as const, label: "Error", count: 1 },
+];
+const row = { id: "a", createdAt: 0, person: "Maya", question: "Question a", outcome: "answered" as const, sources: 1, latency: "3.4 s", feedback: null, feedbackReason: null };
+const activity = { rows: [row], filters, feedbackFilters: [{ value: "any" as const, label: "Any feedback" }], nextCursor: null };
+const changes = { rows: [{ id: "c", createdAt: 0, sentence: "Wasim did c" }], people: [], nextCursor: null };
+const address = () => `${window.location.pathname}${window.location.search}`;
+
+beforeEach(() => {
+  clearViewport();
+  loadActivity.mockReset();
+  loadChanges.mockReset();
+});
+afterEach(() => vi.useRealTimers());
+
+function deferred<T>() {
+  let resolve: (value: T) => void = () => {};
+  const promise = new Promise<T>((done) => (resolve = done));
+  return { promise, resolve: (value: T) => act(async () => resolve(value)) };
+}
+
+/** `start` shows `page`; every other address is a page still on its way until `next` arrives. */
+function open(start: string, page: ReactNode) {
+  const next = deferred<ReactNode>();
+  render(
+    <TestApp
+      pages={(href) => (href === start ? page : next.promise)}
+      shell={(children) => (
+        <AppShell
+          deleteConversation={async () => actionSuccess(null)}
+          embeddingStorageStatus={emptyEmbeddingStorageStatus}
+          identity={admin}
+          initialConversations={[]}
+          retrievalMode="keyword"
+          retrievalReady
+          workspace={DEFAULT_WORKSPACE_BRANDING}
+        >
+          {children}
+        </AppShell>
+      )}
+      start={start}
+    />,
+  );
+  return next;
+}
+
+const click = (role: string, name: RegExp | string) => act(async () => void fireEvent.click(screen.getByRole(role, { name })));
+const settings = () => click("button", "Settings");
+
+it("Settings pressed right after a period pick doesn't cancel it", async () => {
+  const next = open("/admin/overview", <PeriodControl range="7d" />);
+  await click("radio", "30 days");
+  expect(screen.getByRole("radio", { name: "30 days" })).toBeChecked();
+  await settings();
+  await next.resolve(<p>the 30 days</p>);
+  expect(screen.getByText("the 30 days")).toBeInTheDocument();
+  expect(address()).toBe("/admin/overview?range=30d&settings=1");
+});
+
+it("a slow period pick keeps the page instead of showing its skeleton", async () => {
+  vi.useFakeTimers();
+  open("/admin/overview", <PeriodControl range="7d" />);
+  await click("radio", "30 days");
+  await act(async () => void vi.advanceTimersByTime(2000));
+  expect(screen.getByRole("radio", { name: "30 days" })).toBeChecked();
+});
+
+it("Settings pressed right after Admin changes doesn't cancel it", async () => {
+  const next = open("/admin/activity", <ActivitySwitch view="questions">the questions</ActivitySwitch>);
+  await click("radio", "Admin changes");
+  await settings();
+  await next.resolve(<p>the changes</p>);
+  expect(screen.getByText("the changes")).toBeInTheDocument();
+});
+
+it("an Activity filter that lands after a later click leaves that page on its way", async () => {
+  const rows = deferred<unknown>();
+  loadActivity.mockReturnValue(rows.promise);
+  const next = open("/admin/activity", <ActivityView initial={activity} />);
+  await click("radio", /Error/);
+  await click("link", /Library/);
+  await rows.resolve({ ok: true, data: activity });
+  await next.resolve(<p>the library</p>);
+  expect(screen.getByText("the library")).toBeInTheDocument();
+  expect(address()).toBe("/library");
+});
+
+it("an admin changes filter that lands after a later click leaves that page on its way", async () => {
+  const rows = deferred<unknown>();
+  loadChanges.mockReturnValue(rows.promise);
+  const next = open("/admin/activity?view=changes", <ChangesView initial={changes} initialFilters={{ kind: "all", person: null }} />);
+  await click("radio", "People");
+  await click("link", /Library/);
+  await rows.resolve({ ok: true, data: changes });
+  await next.resolve(<p>the library</p>);
+  expect(screen.getByText("the library")).toBeInTheDocument();
+  expect(address()).toBe("/library");
+});

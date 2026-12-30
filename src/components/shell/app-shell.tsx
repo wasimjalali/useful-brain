@@ -240,7 +240,8 @@ export function AppShell({
   const newChatComing = switching && freshFromPath !== null && targetPath === "/chat";
   // New chat blanks an open chat before /chat arrives, so there a skeleton would cover the composer in use.
   const alreadyBlank = targetPath === "/chat" && routeFamily(pathname) === "/chat";
-  const slowPath = switching && slowTarget === target && !alreadyBlank ? targetPath : null;
+  // Nor over the page a switch stays on (a filter or period in the address): it keeps its place until the next one.
+  const slowPath = switching && slowTarget === target && !alreadyBlank && targetPath !== pathname ? targetPath : null;
 
   const [landedOn] = useState(pathname);
   const [navigated, setNavigated] = useState(false);

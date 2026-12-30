@@ -18,6 +18,7 @@ import {
   TraceLine,
   TraceTitle,
 } from "@/components/ui/trace";
+import { cn } from "@/lib/utils";
 import { StatusDot, type StatusTone } from "@/ui/status";
 import type { TraceStepView } from "@/lib/contracts/admin-insights-view";
 import { modelDisplayName, shortGenerationId } from "@/lib/labels";
@@ -100,14 +101,17 @@ function millis(duration: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
+/** A chip with more to say than it shows is a button, so Tab reaches it and its hint is read out. */
 function Chip({ children, mono, title }: { children: ReactNode; mono?: boolean; title?: string }) {
+  const As = title ? "button" : "span";
   return (
     <Tip text={title}>
-      <span
-        className={`inline-flex items-center rounded-full bg-card px-2.5 py-0.5 text-xs leading-4 text-foreground ${mono ? "font-mono" : ""}`}
+      <As
+        className={cn("inline-flex items-center rounded-full bg-card px-2.5 py-0.5 text-xs leading-4 text-foreground", mono && "font-mono", title && "ub-ring cursor-default")}
+        type={title ? "button" : undefined}
       >
         {children}
-      </span>
+      </As>
     </Tip>
   );
 }

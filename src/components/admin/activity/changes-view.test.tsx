@@ -1,7 +1,8 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render as renderAlone, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ChangesPage } from "@/app/(app)/admin/activity/changes";
+import { shellStub } from "@/components/shell/test-support";
 
 const loadChanges = vi.fn();
 vi.mock("@/app/admin-insights-actions", () => ({ loadChangesAction: (...a: unknown[]) => loadChanges(...a) }));
@@ -14,6 +15,9 @@ vi.mock("next/navigation", () => ({
 
 import { ActivitySwitch } from "./activity-switch";
 import { ChangesView } from "./changes-view";
+
+const wrapper = shellStub((href) => router.push(href));
+const render = (ui: React.ReactElement) => renderAlone(ui, { wrapper });
 
 const ALL = { kind: "all", person: null } as const;
 const row = (id: string, createdAt = Date.UTC(2026, 11, 20, 14, 2)) => ({ id, createdAt, sentence: `Wasim did ${id}` });

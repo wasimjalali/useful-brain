@@ -1,9 +1,11 @@
 import { fireEvent, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { vi } from "vitest";
 
 import type { WorkspaceIdentity } from "@/app/actions";
 
 import { loadChatMenu } from "./lazy-chat-menu";
+import { ShellContext, type ShellContextValue } from "./shell-context";
 
 export const member: WorkspaceIdentity = {
   id: "maya",
@@ -60,4 +62,12 @@ await loadChatMenu();
 export function pickInChatMenu(title: string, item: "Rename" | "Delete") {
   fireEvent.click(screen.getByRole("button", { name: `More for ${title}` }));
   fireEvent.click(screen.getByRole("menuitem", { name: item }));
+}
+
+/** The little of the shell that a part with its own page switch or address write reads, for rendering it alone. */
+export function shellStub(navigate: (href: string) => void) {
+  const value = { navigate, switching: false } as ShellContextValue;
+  return function ShellStub({ children }: { children: ReactNode }) {
+    return <ShellContext value={value}>{children}</ShellContext>;
+  };
 }

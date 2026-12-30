@@ -183,7 +183,8 @@ export function OpenLanding() {
             <div className="flex flex-col gap-4">
               <p className={LEAD}>
                 We put the same {BRIGHTWELL_SCORE.questions} questions about Brightwell to the full product, with its AI
-                model. Some have no answer in the documents, and there the only right answer is to say so.
+                model. Some can&apos;t be answered from the documents the person asking may read, and there the only right answer is
+                to say so.
               </p>
               <p className={LEAD}>
                 In {BRIGHTWELL_SCORE.answeredMustRefuse} of the {BRIGHTWELL_SCORE.questions - BRIGHTWELL_SCORE.passed}{" "}

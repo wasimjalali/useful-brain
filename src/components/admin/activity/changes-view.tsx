@@ -13,6 +13,7 @@ import {
   type ChangesPage,
 } from "@/app/(app)/admin/activity/changes";
 import { ActivityIcon } from "@/components/icons";
+import { useAddressWrite, useShell } from "@/components/shell/shell-context";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { ChangePerson } from "@/lib/contracts/admin-changes";
 import { rejectedAction } from "@/lib/rag/app-errors";
@@ -68,6 +69,8 @@ function PersonFilter({
 /** Every admin change as a sentence, newest first. It follows the same rules as ActivityView for picks and refreshes. */
 export function ChangesView({ initial, initialFilters }: { initial: ChangesPage | null; initialFilters: ChangeFilters }) {
   const router = useRouter();
+  const { switching } = useShell();
+  const writeAddress = useAddressWrite(switching);
   const params = useSearchParams();
   const url = parseChangeFilters({ kind: params.get("kind"), person: params.get("person") });
   const [page, setPage] = useState(initial);
@@ -118,8 +121,8 @@ export function ChangesView({ initial, initialFilters }: { initial: ChangesPage 
       setMoreFailed(false);
       setShown(next);
       setPage(result.data);
-      // A reload or a copied link keeps the filters, without loading the page again now.
-      window.history.replaceState(null, "", changesHref(next));
+      // A reload or a copied link keeps the filters, without loading the page again now. Not over a page on its way.
+      writeAddress(() => window.history.replaceState(null, "", changesHref(next)));
     });
   }
 

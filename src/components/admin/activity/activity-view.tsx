@@ -9,6 +9,7 @@ import {
   type ActivityPage,
 } from "@/app/admin-insights-actions";
 import { activityHref, emptyMessage, parseFeedbackFilter, parseOutcome } from "@/app/(app)/admin/activity/mappers";
+import { useAddressWrite, useShell } from "@/components/shell/shell-context";
 import type {
   ActivityFeedbackFilterValue,
   ActivityFilterValue,
@@ -50,6 +51,8 @@ export function ActivityView({
   range?: AdminRange;
 }) {
   const router = useRouter();
+  const { switching } = useShell();
+  const writeAddress = useAddressWrite(switching);
   const params = useSearchParams();
   const url: Picked = {
     outcome: parseOutcome(params.get("outcome") ?? undefined),
@@ -114,8 +117,8 @@ export function ActivityView({
       setShown(next);
       setShownRange(range);
       setPage(result.data);
-      // A reload or a copied link keeps the filters, without loading the page again now.
-      window.history.replaceState(null, "", activityHref(next.outcome, next.feedback, range));
+      // A reload or a copied link keeps the filters, without loading the page again now. Not over a page on its way.
+      writeAddress(() => window.history.replaceState(null, "", activityHref(next.outcome, next.feedback, range)));
     });
   }
 
