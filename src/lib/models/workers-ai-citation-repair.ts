@@ -381,6 +381,7 @@ function identifiers(text: string): Set<string> {
  * one from a passage about something else (`passageAboutQuestion`). `missing`
  * is the model's own list of what is still unanswered, or true when its reply
  * can't be read or one of its quotes was dropped as inexact or off topic.
+ * `unanswered` counts that list alone. Its wording never leaves this function.
  */
 export function createWorkersAiCoveragePass(
   ai: WorkersAiChatRunner,
@@ -415,6 +416,9 @@ export function createWorkersAiCoveragePass(
     // The model's list counts all its quotes as shown, so one that is dropped here may be the open part.
     const missing =
       !Array.isArray(reply?.unanswered) || reply.unanswered.length > 0 || usable.length < reply.quotes.length;
+    const unanswered = Array.isArray(reply?.unanswered)
+      ? reply.unanswered.filter((fact) => typeof fact === "string" && fact.trim() !== "").length
+      : 0;
     // A quote is a duplicate only when a draft paragraph already carries both
     // its text and its label. The same sentence under a new label (an owner
     // policy stating exactly what the cited process document states) adds
@@ -443,7 +447,7 @@ export function createWorkersAiCoveragePass(
           ),
       )
       .map((item) => `${item.quote} ${item.citation}`);
-    return { additions: additions.length > 0 ? additions.join("\n\n") : null, missing };
+    return { additions: additions.length > 0 ? additions.join("\n\n") : null, missing, unanswered };
   };
 }
 

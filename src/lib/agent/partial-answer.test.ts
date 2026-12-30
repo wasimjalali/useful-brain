@@ -40,16 +40,18 @@ const hits: SearchHit[] = PASSAGES.map((content, index) => ({
   },
 }));
 
-async function ask(draft: string, options: { question?: string; searches?: number; failAt?: number; queries?: string[]; early?: string[]; coverage?: AnswerCoverage; tools?: AgentTool[]; history?: string[]; firstSearch?: "host" } = {}) {
+async function ask(draft: string, options: { question?: string; searches?: number; failAt?: number; queries?: string[]; early?: string[]; coverage?: AnswerCoverage; tools?: AgentTool[]; propose?: boolean; history?: string[]; firstSearch?: "host" } = {}) {
   const faux = fauxProvider({ provider: "partial-answer-faux" });
   faux.setResponses([
     ...Array.from({ length: options.searches ?? AGENT_BUDGETS.maxSearchKnowledge + 1 }, (_, index) =>
       fauxAssistantMessage([fauxToolCall("search_knowledge", { query: options.queries?.[index] ?? `press release ${index}` })], { stopReason: "toolUse" }),
     ),
-    fauxAssistantMessage([fauxText(draft)], { stopReason: "stop" }),
+    options.propose
+      ? fauxAssistantMessage([fauxText(draft), fauxToolCall("create_ticket", {})], { stopReason: "toolUse" })
+      : fauxAssistantMessage([fauxText(draft)], { stopReason: "stop" }),
   ]);
   const hostPass = vi.fn().mockResolvedValue(`${NDA}[1]`);
-  const cover = vi.fn().mockResolvedValue(options.coverage ?? { additions: null, missing: false });
+  const cover = vi.fn().mockResolvedValue(options.coverage ?? { additions: null, missing: false, unanswered: 0 });
   let searched = 0;
   const result = await runKnowledgeAgent({
     question: options.question ?? THREE_PARTS,
@@ -273,9 +275,9 @@ describe("a turn with searches left that found part of the question", () => {
   });
 
   it.each([
-    ["doesn't once the coverage pass found the part", { additions: `${TERM} [2]`, missing: false }, TERM, false],
-    ["still does when the coverage pass added something else", { additions: `${TERM} [2]`, missing: true }, TERM, true],
-    ["still does when what the coverage pass found fails grounding", { additions: "Legal answers in a day. [2]", missing: false }, NDA, true],
+    ["doesn't once the coverage pass found the part", { additions: `${TERM} [2]`, missing: false, unanswered: 0 }, TERM, false],
+    ["still does when the coverage pass added something else", { additions: `${TERM} [2]`, missing: true, unanswered: 1 }, TERM, true],
+    ["still does when what the coverage pass found fails grounding", { additions: "Legal answers in a day. [2]", missing: false, unanswered: 0 }, NDA, true],
   ])("%s", async (_label, coverage, shown, missingPart) => {
     const { result, cover } = await ask(PARTIAL, { question: TWO_PARTS, searches: 1, coverage });
     expect(cover).toHaveBeenCalledTimes(1);
@@ -297,8 +299,30 @@ describe("a turn with searches left that found part of the question", () => {
     expect(result.missingPart).toBe(false);
   });
 
-  it("never says so from the coverage pass alone: the draft answered every part it saw", async () => {
-    const { result } = await ask(`${NDA} [1]`, { question: TWO_PARTS, searches: 1, coverage: { additions: null, missing: true } });
+  // The draft leaves the part out without a word, so only the coverage pass's list can tell.
+  it.each([
+    [true, "lists an open part", { additions: null, missing: true, unanswered: 1 }],
+    [true, "adds one part and lists another", { additions: `${TERM} [2]`, missing: true, unanswered: 1 }],
+    [true, "lists an open part beside a quote that fails grounding", { additions: "Legal answers in a day. [2]", missing: true, unanswered: 1 }],
+    [false, "adds the part and lists nothing", { additions: `${TERM} [2]`, missing: false, unanswered: 0 }],
+    [false, "lists nothing but had a quote dropped", { additions: null, missing: true, unanswered: 0 }],
+  ])("says so %s for a silent draft when the coverage pass %s", async (missingPart, _label, coverage) => {
+    const { result } = await ask(`${NDA} [1]`, { question: TWO_PARTS, searches: 1, coverage });
+    expect(result.finalResponse).toContain(NDA);
+    expect(result.missingPart).toBe(missingPart);
+  });
+
+  it("doesn't take a ticket waiting for approval for an open part", async () => {
+    const createTicket = { name: "create_ticket", label: "Create ticket", description: "", parameters: {}, execute: vi.fn() } as unknown as AgentTool;
+    const { result, cover } = await ask(`${NDA} [1]`, {
+      question: `${TWO_PARTS} Also create a ticket.`,
+      searches: 1,
+      tools: [createTicket],
+      propose: true,
+      coverage: { additions: null, missing: true, unanswered: 1 },
+    });
+    expect(result.pendingApproval).toBe(true);
+    expect(cover).toHaveBeenCalledTimes(1);
     expect(result.missingPart).toBe(false);
   });
 

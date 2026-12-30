@@ -25,7 +25,7 @@ A turn may search four times. When it wanted more, its draft counted only if eve
 
 The rules above for three asked facts and two found paragraphs now hold only after the search cap. The same last paragraph also ends these answers:
 
-- **A turn with searches left (#475):** its draft ends by saying there isn't enough evidence, and at least one cited paragraph passes the checks, whatever the number of asked facts. The line goes when the coverage pass adds a checked passage, leaves nothing unanswered and had no quote dropped. A draft that leaves a part out without saying so gets no line.
+- **A turn with searches left (#475):** its draft ends by saying there isn't enough evidence, and at least one cited paragraph passes the checks, whatever the number of asked facts. The line goes when the coverage pass adds a checked passage, leaves nothing unanswered and had no quote dropped. A draft that leaves a part out without saying so gets no line (changed for #442, below).
 - **A turn with a failed search (#463):** one cited fact is enough. With no cited fact, or with a ticket proposed, the turn is unavailable. The turn's diagnostics say `searchFailed`, and the eval harness stops on it instead of scoring the answer.
 
 ## Amended 2026-12-30 (#551)
@@ -41,3 +41,15 @@ A found paragraph now counts alone, and for a question with two asked facts, whe
 - All the part's words stand in the quoted sentence or the one right before it. There are at least three, not counting common words and verbs like "answer" or "take".
 
 Anything else is refused as before. Played without a model, each of 7,401 corpus sentences as the one found paragraph, no must-refuse question kept one: the 18 of the tuning sets, 15 of them again with a situation added to make it harder, and 8 new ones about past events and counts. The price: a part that asks who, which, where or for any other count still gets the whole refusal, and so does a question that describes no situation. A model that refuses by itself, before or after the cap, is unchanged.
+
+## Amended 2026-12-30 (#442)
+
+A draft that left a part out without saying so got no line, even when the coverage pass listed that part as open. Now that list brings the line too, on a turn with searches left.
+
+- **Only the pass's own `unanswered` list counts.** A dropped quote or a reply that can't be read never brings the line. They only keep one the draft asked for.
+- **A part answered after all doesn't count.** The pass writes the list with its own quotes in mind. When those quotes let the host work out a sum the pass wasn't told about, one listed fact counts as answered. Beside a proposed action the list isn't used, since the pass can't see the action and may call it open.
+- **It never hints at a hidden document.** The pass reads only passages the asker may read, the line is the same fixed sentence, and the listed words are counted, never shown or stored.
+
+Replayed without a model over 2,259 recorded turns: of 500 replies with a list, 49 weren't empty, and 46 of those already showed the line. The other 3 (`bs011`, `bt039` and `bw117`) gain it, and each part was really open. None of the 451 with an empty list gains it, and no answer's text changes.
+
+The price: the scorers never pass an answer with the line, so a wrong entry in the list costs a right answer its point. The replies come from prompts v17 and v18, so the combined eval (#571) has to show that no right answer carries the line. When the pass lists nothing, as it did for most missing sums, the asker still isn't told.
