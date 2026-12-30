@@ -172,11 +172,13 @@ export function LibraryClient({
       {view === "requests" ? (
         <div className="px-12 pt-3 pb-8 max-md:px-5">
           <YourRequests
-            onAskAgain={({ question, status, followUpIn, messageId, scopeDocumentId }) => {
+            onAskAgain={({ question, status, followUpIn, messageId, scopeDocumentId, scopeHidden }) => {
               // A follow-up goes back to its chat: on its own, "And for Dublin?" can't be answered. It names the
               // answer it repeats, so sent unchanged it's read where it was first asked, and Brain picks its documents.
               const about = scopeDocumentId && status !== "answered" ? { id: scopeDocumentId } : undefined;
-              if (followUpIn) writeDraft(followUpIn, question, messageId ?? undefined, about);
+              // About a document the person can't read now, the saved question couldn't be asked: it's a new one, about all.
+              const repeatOf = scopeHidden && status !== "answered" ? null : messageId;
+              if (followUpIn) writeDraft(followUpIn, question, repeatOf ?? undefined, about);
               else writeDraft(NEW_CHAT, question);
               // With no chat to go back to (a first question, or a deleted chat), a new one about the same document asks
               // it. Once answered, the answer may be in another document.

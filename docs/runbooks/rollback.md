@@ -25,6 +25,7 @@ Proof: `src/lib/store/generations.test.ts`, `workers/ingestion/test/generations.
 - Rolling back past #607: roll web and Brain back together. An older Brain sends passage ids and its own document count in Activity's traces again, and the newer web prints them as they are.
 - Rolling Brain back past migration 0029 (files in chats, decision 0028), once an admin has turned them on: the older Brain has no clean-up, so texts outlive their 24 hours. Nobody can reach them. If the rollback lasts, delete the expired rows (`DELETE FROM chat_files WHERE expires_at <= <now in ms>`), or merge the fix and Brain does it within 5 minutes.
 - A revert PR for build loop 4 (#555) keeps `0028_request_scope_document.sql`: migrations only go forward, and the check for that stops a deploy with one removed.
+- Rolling web back alone past the old-chat sources release (#585): the older web shows a hidden source with a blank name. Roll web and Brain back together.
 - Do not delete staging D1/R2.
 
 ## Data

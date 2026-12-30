@@ -34,9 +34,26 @@ function resultByNumber(results: Results): Map<number, CitedRetrievalResult> {
   return byNumber;
 }
 
+/**
+ * What stands in a hidden source's place. A lost document and a deleted one look the same; one whose access couldn't be
+ * checked says that instead, since nothing may be lost.
+ */
+export const HIDDEN_SOURCE = {
+  lost: "You can't read this source any more",
+  unchecked: "We couldn't check this source. Reload to try again.",
+} as const;
+
+/** The sentence for a hidden source, else null. */
+function hiddenSentence(result: CitedRetrievalResult): string | null {
+  const { hidden } = result as ChatEvidenceRow;
+  return hidden ? HIDDEN_SOURCE[hidden] : null;
+}
+
+const isHidden = (result: CitedRetrievalResult) => hiddenSentence(result) !== null;
+
 /** Catalog title when the stored snapshot has one, else the source name. */
 function documentName(result: CitedRetrievalResult): string {
-  return (result as ChatEvidenceRow).documentTitle ?? result.source;
+  return hiddenSentence(result) ?? (result as ChatEvidenceRow).documentTitle ?? result.source;
 }
 
 /** Validated paragraphs. A citation that is not in the evidence snapshot never reaches a chip. */
@@ -60,9 +77,10 @@ const DELIMITER_ROW = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
 /**
  * A paragraph that is only table rows copied from a cited passage has no
  * header, so no Markdown engine can draw it as a table. When a cited passage
- * holds that row inside a table, the table's header goes above it.
+ * holds that row inside a table, the table's header goes above it. `hidden`: a cited source is hidden, so a row no other
+ * passage has came from it, and gets an empty header: still a table, in the answer's own words.
  */
-export function withTableHeader(text: string, passages: string[]): string {
+export function withTableHeader(text: string, passages: string[], hidden = false): string {
   const rows = text.split("\n").filter((line) => line.trim() !== "");
   const bare = (line: string) => line.replace(MARKERS, "").trim();
   if (rows.length === 0 || !rows.every((row) => ROW.test(bare(row)) && !DELIMITER_ROW.test(bare(row)))) return text;
@@ -74,7 +92,11 @@ export function withTableHeader(text: string, passages: string[]): string {
     while (start > 0 && ROW.test(lines[start - 1])) start -= 1;
     if (at > start + 1 && DELIMITER_ROW.test(lines[start + 1])) return `${lines[start].trim()}\n${lines[start + 1].trim()}\n${text}`;
   }
-  return text;
+  if (!hidden || passages.some((passage) => passage.includes(bare(rows[0])))) return text;
+  // One cell between each two pipes, not counting an escaped one.
+  const columns = Math.max(...rows.map((row) => bare(row).split(/(?<!\\)\|/).length - 2));
+  const line = (cell: string) => `|${` ${cell} |`.repeat(columns)}`;
+  return `${line("")}\n${line("---")}\n${text}`;
 }
 
 /**
@@ -84,9 +106,11 @@ export function withTableHeader(text: string, passages: string[]): string {
 export function paragraphDisplayViews(answer: GroundedAnswerResponse): AnswerParagraphView[] {
   const display = Object.fromEntries(displayNumbers(answer));
   const byNumber = resultByNumber(answer.retrieval.results);
+  const hidden = Object.fromEntries([...byNumber].flatMap(([n, result]) => hiddenSentence(result) ? [[n, hiddenSentence(result)!]] : []));
   return paragraphViews(answer).map((paragraph) => {
     const passages = paragraph.citations.flatMap((n) => byNumber.get(n)?.text ?? []);
-    return { ...paragraph, text: withTableHeader(paragraph.text, passages), display };
+    const text = withTableHeader(paragraph.text, passages, paragraph.citations.some((n) => n in hidden));
+    return { ...paragraph, text, display, ...(Object.keys(hidden).length > 0 ? { hidden } : {}) };
   });
 }
 
@@ -138,6 +162,7 @@ export function sourceRefs(answer: GroundedAnswerResponse): SourceRefView[] {
             document: documentName(result),
             ...(result.documentId ? { documentId: result.documentId } : {}),
             section: result.section,
+            ...(isHidden(result) ? { hidden: true as const } : {}),
           },
         ]
       : [];
@@ -176,17 +201,19 @@ export function citedPassages(answer: GroundedAnswerResponse): CitedPassage[] {
         effective: effectiveDate ? `Effective ${effectiveLabel(effectiveDate)}` : null,
         reviewOverdue: isReviewOverdue(reviewBy ?? null),
         citing: quoting.filter((p) => p.citations.includes(n)).map((p) => p.text),
+        ...(isHidden(result) ? { hidden: true as const } : {}),
       },
     ];
   });
 }
 
+/** What the search read, without the sources the person can't read any more. */
 export function retrievedPassages(
   answer: GroundedAnswerResponse,
   { isAdmin }: { isAdmin: boolean },
 ): RetrievedPassageView[] {
   const cited = new Set(citedNumbers(paragraphViews(answer)));
-  return answer.retrieval.results.map((result) => {
+  return answer.retrieval.results.filter((result) => !isHidden(result)).map((result) => {
     const n = labelNumber(result.citationLabel);
     return {
       rank: result.rank,

@@ -78,6 +78,11 @@ export type ChatEvidenceRow = CitedRetrievalResult & {
   effectiveDate?: string | null;
   /** The live version's review date, as the reader shows: whether the document is overdue is about it as it is now. */
   reviewBy?: string | null;
+  /**
+   * Only this source's rank and citation label are real: it has no title, section, passage, date or id. "lost": the
+   * reader can't read it any more, and a deleted document looks the same. "unchecked": their access couldn't be checked.
+   */
+  hidden?: "lost" | "unchecked";
 };
 
 /**
@@ -91,11 +96,12 @@ export type ChatTurnExtras = {
   /** The request the turn was sent as. A page whose reply was lost knows its turn, and what became of it, by this. */
   requestId?: string;
   /**
-   * The one document the question was asked about: only that one was searched. An id with no title, since the person may
-   * have lost access to it.
+   * The one document the question was asked about: only that one was searched. Sent only while the person can read it.
    */
   scopeDocumentId?: string;
-  /** That document's title today, on a refusal. Absent once the person can't read it. */
+  /** The question was about one document, which the person can't read any more or whose access couldn't be checked. */
+  scopeHidden?: true;
+  /** That document's title today, on a refusal the person can still read the document of. */
   scopeTitle?: string;
   /** Stored answer type, never collapsed. Null for failed turns. */
   answerType: ConversationAnswerType | null;

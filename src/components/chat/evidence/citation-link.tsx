@@ -16,6 +16,8 @@ export type CitationPreview = {
   effective: string | null;
   reviewOverdue: boolean;
   citing: string[];
+  /** The source is hidden: `document` says why, and the rest is empty. */
+  hidden?: true;
 };
 
 type CitationLinkStore = {

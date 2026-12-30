@@ -64,7 +64,9 @@ function ask(requestId: string, principal: DirectoryRecord, corpus: unknown = en
   });
 }
 
-const documentsOf = (answer: Awaited<ReturnType<typeof ask>>) => answer.retrieval.results.map((item) => item.documentId).sort();
+/** The documents of the sources shown. A cited one the asker can't read keeps its number without naming its document. */
+const documentsOf = (answer: Awaited<ReturnType<typeof ask>>) =>
+  answer.retrieval.results.flatMap((item) => (item.documentId ? [item.documentId] : [])).sort();
 
 describe("a finished question sent again with its request id", () => {
   it("gives the same reply while the asker's access is the same, also after the documents were published again", async () => {
@@ -135,8 +137,8 @@ describe("a finished question sent again with its request id", () => {
     expect(documentsOf(await ask("rq-widened", { ...ASKER, roles: ["standard"] }))).toEqual(["doc-travel-everyone"]);
   });
 
-  it("fails rather than answer unchecked when access can't be read, and holds no passages without a corpus", async () => {
-    await ask("rq-unchecked", ASKER);
+  it("names no document when access can't be checked, or without a corpus", async () => {
+    const first = await ask("rq-unchecked", ASKER);
     const failing = {
       prepare: (sql: string) => {
         if (sql.includes("json_each(?) p")) throw new Error("corpus read failed");
@@ -144,7 +146,10 @@ describe("a finished question sent again with its request id", () => {
       },
       batch: (statements: D1PreparedStatement[]) => env.CORPUS_DB.batch(statements),
     };
-    await expect(ask("rq-unchecked", ASKER, failing)).rejects.toThrow();
-    expect((await ask("rq-unchecked", ASKER, null)).retrieval.results).toEqual([]);
+    for (const corpus of [failing, null]) {
+      const again = await ask("rq-unchecked", ASKER, corpus);
+      expect(documentsOf(again)).toEqual([]);
+      expect(again.structuredAnswer).toEqual(first.structuredAnswer);
+    }
   });
 });

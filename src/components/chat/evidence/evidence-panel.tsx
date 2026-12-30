@@ -62,6 +62,16 @@ function DisclosureTrigger({
 function CitedCard({ passage, onOpenDocument }: { passage: CitedPassageView; onOpenDocument: (n: number) => void }) {
   const { active, onHover, onClick } = useCitationBinding(passage.n);
   const ref = useScrollWhenActive<HTMLDivElement>(active);
+  if (passage.hidden) {
+    return (
+      <div className="ub-evidence-card" data-active={active ? "true" : undefined} data-passage={passage.n} ref={ref}>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="ub-cite pointer-events-none">{passage.display ?? passage.n}</span>
+          <span className="min-w-0 flex-1 text-[13px] leading-[17px] text-foreground-3">{passage.document}</span>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="ub-evidence-card" data-active={active ? "true" : undefined} data-passage={passage.n} ref={ref}>
       <div className="flex min-w-0 items-center gap-2.5">
@@ -230,7 +240,7 @@ export function EvidencePanel({
                 <CitedCard key={passage.n} onOpenDocument={onOpenDocument} passage={passage} />
               ))}
               <AlsoRead onOpen={onOpenRetrieved} rows={also} />
-              {isAdmin ? (
+              {isAdmin && retrieved.length > 0 ? (
                 <RetrievalDetails generation={generation} mode={retrievalMode ?? "Search"} rows={retrieved} />
               ) : null}
             </>

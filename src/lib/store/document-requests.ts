@@ -1,3 +1,4 @@
+import type { Principal } from "../acl/access";
 import {
   OPEN_REQUESTS_MAX,
   type OwnRequest,
@@ -7,6 +8,7 @@ import { adminAuditStatement, audited, AuditSql } from "./admin-audit";
 import { newBoundedId } from "./conversations";
 import type { OperationsDatabase } from "./conversations";
 import type { SqlExecutor } from "./corpus-d1";
+import { askedDocument, loadAskedDocuments } from "./readable-sources";
 
 /** The newest requests Your requests lists. */
 const OWN_REQUESTS_MAX = 100;
@@ -135,7 +137,7 @@ function questionBefore(row: { earlier: string; normalized: string }): { content
 }
 
 /** The caller's own requests, the latest news (an outcome, or a new request) first. */
-export async function listOwnRequests(db: OperationsDatabase, principalId: string): Promise<OwnRequest[]> {
+export async function listOwnRequests(db: OperationsDatabase, corpus: SqlExecutor | undefined, reader: Principal): Promise<OwnRequest[]> {
   const { results } = await db
     .prepare(
       `SELECT id, COALESCE(question, question_normalized) AS question, status, created_at, resolved_at, seen_at, message_id,
@@ -143,7 +145,7 @@ export async function listOwnRequests(db: OperationsDatabase, principalId: strin
        FROM document_requests WHERE principal_id = ?
        ORDER BY COALESCE(resolved_at, created_at) DESC, id DESC LIMIT ?`,
     )
-    .bind(principalId, OWN_REQUESTS_MAX)
+    .bind(reader.userId, OWN_REQUESTS_MAX)
     .all<{
       id: string;
       question: string;
@@ -156,6 +158,7 @@ export async function listOwnRequests(db: OperationsDatabase, principalId: strin
       normalized: string;
       earlier: string;
     }>();
+  const asked = await loadAskedDocuments(corpus, reader, results.flatMap((row) => row.scope_document_id ?? []));
   return results.map((row) => ({
     id: row.id,
     question: row.question,
@@ -165,7 +168,8 @@ export async function listOwnRequests(db: OperationsDatabase, principalId: strin
     unseen: row.status !== "open" && row.seen_at === null,
     followUpIn: questionBefore(row)?.chat ?? null,
     messageId: row.message_id,
-    scopeDocumentId: row.scope_document_id,
+    scopeDocumentId: null,
+    ...askedDocument(row.scope_document_id, asked),
   }));
 }
 
