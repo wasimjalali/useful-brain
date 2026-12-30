@@ -36,6 +36,7 @@ import {
   type AdminChange,
   type SqlExecutor,
 } from "../../../../src/lib/store/corpus-d1";
+import { loadDraftDocument } from "../../../../src/lib/store/draft-document";
 import { requestDocumentChange, requestRecheck, type DocumentChange } from "../../../../src/lib/store/draft-actions";
 import {
   assertAcceptsUploads,
@@ -425,6 +426,7 @@ export async function handleAdminSourcesRoute(input: {
   const putFile = path.match(/^\/admin\/uploads\/([^/]+)\/files\/([^/]+)$/);
   const batchStatus = path.match(/^\/admin\/uploads\/([^/]+)$/);
   const draftAction = path.match(/^\/admin\/drafts\/([^/]+)\/(promote|discard|recheck)$/);
+  const draftDocument = path.match(/^\/admin\/drafts\/([^/]+)\/documents\/([^/]+)$/);
   const documentAction = path.match(/^\/admin\/documents\/([^/]+)\/(remove|readers|reviewed)$/);
   const rollbackAction = path.match(/^\/admin\/generations\/([^/]+)\/rollback$/);
   const owned =
@@ -433,6 +435,7 @@ export async function handleAdminSourcesRoute(input: {
     (batchStatus && method === "GET") ||
     ((path === "/admin/sources" || path === "/admin/sources/summary") && method === "GET") ||
     (draftAction && method === "POST") ||
+    (draftDocument && method === "GET") ||
     (documentAction && method === "POST") ||
     (rollbackAction && method === "POST") ||
     (path === "/admin/reindex" && method === "POST");
@@ -461,6 +464,14 @@ export async function handleAdminSourcesRoute(input: {
     const summary = await buildSourcesSummary(corpus);
     done("admin-sources-summary");
     return json(summary, requestId);
+  }
+
+  if (draftDocument) {
+    const reader = { userId: principal.id, roles: principal.roles, departments: principal.departments };
+    const draftId = boundedId(draftDocument[1], "draft id");
+    const response = await loadDraftDocument(corpus, draftId, reader, boundedId(draftDocument[2], "document id"));
+    done("admin-draft-document");
+    return json(response, requestId);
   }
 
   if (documentAction) {

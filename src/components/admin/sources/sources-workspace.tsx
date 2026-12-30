@@ -8,6 +8,7 @@ import type { PastGenerationView, SourceFilter, SourceRowView } from "@/lib/cont
 import type {
   DocumentChangeResponse,
   DraftActionResponse,
+  DraftDocumentResponse,
   ReindexResponse,
   RollbackResponse,
   SourcesResponse,
@@ -37,6 +38,7 @@ export type SourcesActions = UploadActions & DraftCheckActions & {
   promoteDraft: (generationId: string, revision: number) => Promise<ActionResult<DraftActionResponse>>;
   discardDraft: (generationId: string, revision: number) => Promise<ActionResult<DraftActionResponse>>;
   rerunChecks: (generationId: string) => Promise<ActionResult<DraftActionResponse>>;
+  readDraftDocument: (generationId: string, documentId: string) => Promise<ActionResult<DraftDocumentResponse>>;
   removeDocument: (documentId: string) => Promise<ActionResult<DocumentChangeResponse>>;
   setDocumentReaders: (
     documentId: string,
@@ -64,6 +66,13 @@ type Confirm =
   | { kind: "rollback"; generation: PastGenerationView }
   | null;
 
+type OpenDocument = {
+  id: string;
+  title: string;
+  /** Set for a file of the open draft: which draft, and how to read its text there. */
+  draft?: { id: string; read: () => Promise<ActionResult<DraftDocumentResponse>> };
+};
+
 export function SourcesWorkspace({
   initial,
   peopleTotal,
@@ -87,7 +96,7 @@ export function SourcesWorkspace({
   const [query, setQuery] = useState("");
   const [uploadOpen, setUploadOpen] = useState(initialUploadOpen);
   // The document open in the reader beside the table.
-  const [openDoc, setOpenDoc] = useState<{ id: string; title: string } | null>(null);
+  const [openDoc, setOpenDoc] = useState<OpenDocument | null>(null);
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [readersOf, setReadersOf] = useState<SourceRowView | null>(null);
   const [busy, setBusy] = useState(false);
@@ -125,6 +134,8 @@ export function SourcesWorkspace({
   const model = useMemo(() => mapSources(data), [data]);
   const rows = useMemo(() => filterRows(model.rows, filter, query), [model.rows, filter, query]);
   const draftState = data.draft?.state;
+  // A draft's text goes away with the draft, once it's promoted or discarded.
+  const shownDoc = openDoc?.draft && openDoc.draft.id !== data.draft?.id ? null : openDoc;
   const polling = draftState === "building" || draftState === "checking";
 
   // Shows a successful read. Stable, so the polling effect can use it.
@@ -219,6 +230,15 @@ export function SourcesWorkspace({
     }
   }
 
+  function open(row: SourceRowView) {
+    const draftId = row.status === "draft" ? data.draft?.id : undefined;
+    setOpenDoc({
+      id: row.id,
+      title: row.title ?? "",
+      ...(draftId ? { draft: { id: draftId, read: () => actions.readDraftDocument(draftId, row.id) } } : {}),
+    });
+  }
+
   function askAboutDraft(kind: "promote" | "discard") {
     if (data.draft) setConfirm({ kind, draft: { id: data.draft.id, revision: data.draft.revision } });
   }
@@ -260,8 +280,14 @@ export function SourcesWorkspace({
 
   return (
     <>
-      {openDoc ? (
-        <DocumentPanel documentId={openDoc.id} key={openDoc.id} onClose={() => setOpenDoc(null)} title={openDoc.title} />
+      {shownDoc ? (
+        <DocumentPanel
+          documentId={shownDoc.id}
+          key={`${shownDoc.draft?.id ?? "live"}:${shownDoc.id}`}
+          onClose={() => setOpenDoc(null)}
+          readDraft={shownDoc.draft?.read}
+          title={shownDoc.title}
+        />
       ) : null}
       <SourcesView
         active={model.active}
@@ -311,9 +337,9 @@ export function SourcesWorkspace({
           const id = data.draft?.id;
           if (id) void run(() => actions.rerunChecks(id));
         }}
-        onOpen={(row) => setOpenDoc({ id: row.id, title: row.title ?? "" })}
+        onOpen={open}
         onRollback={(generation) => setConfirm({ kind: "rollback", generation })}
-        openId={openDoc?.id ?? null}
+        openId={shownDoc?.id ?? null}
         onUpload={() => setUploadOpen(true)}
         pastGenerations={model.pastGenerations}
         query={query}

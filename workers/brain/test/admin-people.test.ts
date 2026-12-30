@@ -113,6 +113,14 @@ describe("authz", () => {
     });
   }
 
+  it("/admin/drafts/:id/documents/:documentId: 401 without a session, 403 for members, 404 for an admin when there's no such draft", async () => {
+    const path = "/admin/drafts/g-x/documents/doc-x";
+    expect((await get(path)).status).toBe(401);
+    expect((await get(path, cookies["member-maya"])).status).toBe(403);
+    expect((await get(path, cookies["member-priya"])).status).toBe(403);
+    expect((await get(path, cookies["member-jordan"])).status).toBe(404);
+  });
+
   const WRITES: Array<[string, string, unknown]> = [
     ["POST", "/admin/invites", { email: "authz.write@brightwell.example", role: "standard", department: "sales" }],
     ["PUT", "/admin/people/member-priya/role", { role: "admin" }],

@@ -7,10 +7,12 @@ import { aclGroupKey } from "../../../src/lib/acl/acl-group";
 import type {
   DocumentChangeResponse,
   DraftActionResponse,
+  DraftDocumentResponse,
   ReindexResponse,
   RollbackResponse,
   SourcesResponse,
   UploadCreated,
+  UploadReaders,
   UploadStatus,
 } from "../../../src/lib/contracts/sources";
 import { DRAFT_CHECKS_PER_DAY } from "../../../src/lib/ingest/draft-checks";
@@ -22,7 +24,7 @@ import { activeGenerationId, ensureDraftGeneration, promoteGeneration } from "..
 import { claimDiscard, draftRevision, ensureOpenDraft, failDraft, markJobPublished } from "../../../src/lib/store/drafts";
 import { finishSync } from "../../../src/lib/store/connector-syncs";
 import { createUploadBatch, UploadDatesNeededError } from "../../../src/lib/store/uploads";
-import { DISCARD_GRACE_MS } from "../../../src/lib/ingest/draft-index";
+import { DISCARD_GRACE_MS, finalizeDocument, UPLOADS_SOURCE_ID, writeDocumentChunks } from "../../../src/lib/ingest/draft-index";
 import { runSourcesMaintenance } from "../src/routes/admin-sources";
 import { seedCorpus, seedPersonas, seedPrincipals, CORPUS_DOCUMENT_IDS, type PersonaId } from "./seed";
 
@@ -233,6 +235,7 @@ describe("admin gate", () => {
     ["POST", "/admin/drafts/g-x/promote", {}],
     ["POST", "/admin/drafts/g-x/discard", {}],
     ["POST", "/admin/reindex", {}],
+    ["GET", "/admin/drafts/g-x/documents/doc-x"],
     ["POST", "/admin/drafts/g-x/recheck", {}],
     ["POST", "/admin/documents/doc-public-handbook/remove", {}],
     ["POST", "/admin/documents/doc-public-handbook/readers", { json: { readers: { kind: "everyone" } } }],
@@ -1151,6 +1154,135 @@ describe("draft promote and discard", () => {
     const live = await draftStep(activeId, "discard");
     expect(live.status).toBe(404); // the live generation has no draft row at all
     expect(await activeGenerationId(env.CORPUS_DB as never)).toBe(activeId);
+  });
+});
+
+describe("GET /admin/drafts/:id/documents/:documentId", () => {
+  const SCAN = "Harbour Street site, page 1.\n\n# Fire exits\n\n## Ground floor\n\nUse the north door.\n\n| Door | Key |\n| --- | --- |\n| North | A1 |";
+
+  /** Uploads one file and leaves the draft as its finished job does: chunks, catalog, body, stage ready. */
+  async function readFile(readers: UploadReaders, text = SCAN, name = "site-scan.pdf") {
+    const created = await createBatch({ readers, files: [{ name, size: 20 }] });
+    const fileId = created.files[0].id;
+    const draftId = await openDraftId();
+    const { document_id: documentId } = (await env.CORPUS_DB.prepare("SELECT document_id FROM upload_files WHERE id = ?")
+      .bind(fileId)
+      .first<{ document_id: string }>())!;
+    const ctx = { db: env.CORPUS_DB as unknown as SqlExecutor, ai: null, vectors: null };
+    const doc = {
+      documentId,
+      title: "site-scan",
+      sourceName: "Uploads",
+      sourcePath: name,
+      r2Key: `uploads/${fileId}`,
+      ...readersToAcl(readers),
+      metadata: {},
+    };
+    const { chunkCount } = await writeDocumentChunks(ctx, { generationId: draftId, doc, body: text, documentSourceId: UPLOADS_SOURCE_ID });
+    await finalizeDocument(ctx, { generationId: draftId, doc, body: text, department: null });
+    await env.CORPUS_DB.prepare("UPDATE upload_files SET stage = 'ready' WHERE id = ?").bind(fileId).run();
+    return { fileId, draftId, documentId, chunkCount };
+  }
+
+  const open = (draftId: string, documentId: string, cookie = admin()) =>
+    call(`/admin/drafts/${draftId}/documents/${documentId}`, cookie);
+  /** The admin's own department. */
+  const theirs: UploadReaders = { kind: "departments", names: ["operations"] };
+
+  it("gives an admin among the file's readers the text as it was read, a heading with nothing under it included", async () => {
+    const { draftId, documentId } = await readFile(theirs);
+    const response = await open(draftId, documentId);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    const body = (await response.json()) as DraftDocumentResponse;
+    if (!body.readable) throw new Error("expected the text");
+    expect(body.document).toMatchObject({ id: documentId, hasOriginal: false, readers: { kind: "departments", names: ["operations"] } });
+    expect(body.document.sections).toEqual([
+      { heading: "site-scan", text: "Harbour Street site, page 1." },
+      { heading: "Fire exits", text: "" },
+      { heading: "Ground floor", text: "Use the north door.\n\n| Door | Key |\n| --- | --- |\n| North | A1 |" },
+    ]);
+    const list = (await (await call("/admin/sources", admin())).json()) as SourcesResponse;
+    expect(list.documents.find((document) => document.id === documentId)).toMatchObject({ status: "draft", draftReady: true });
+  });
+
+  it("tells any other admin only that they aren't a reader", async () => {
+    for (const readers of [{ kind: "departments", names: ["hr"] }, { kind: "roles", names: ["manager"] }] as UploadReaders[]) {
+      await resetPipeline();
+      const { draftId, documentId } = await readFile(readers);
+      const response = await open(draftId, documentId);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ readable: false });
+    }
+  });
+
+  it("refuses the text when even one chunk isn't theirs to read", async () => {
+    const { draftId, documentId } = await readFile(theirs);
+    await env.CORPUS_DB.prepare(
+      `UPDATE chunks SET allowed_departments = '["hr"]' WHERE generation_id = ? AND document_id = ? AND chunk_index = 0`,
+    )
+      .bind(draftId, documentId)
+      .run();
+    expect(await (await open(draftId, documentId)).json()).toEqual({ readable: false });
+  });
+
+  it("refuses a member who is one of the file's readers", async () => {
+    const { draftId, documentId } = await readFile({ kind: "departments", names: ["engineering"] });
+    expect((await open(draftId, documentId, member())).status).toBe(403);
+  });
+
+  it("returns a long text whole and in order, with the overlap between its chunks once", async () => {
+    const lines = Array.from({ length: 6000 }, (_, line) => `Line ${line} of the scan covers one synthetic step.`);
+    const { draftId, documentId, chunkCount } = await readFile(theirs, lines.join("\n"));
+    expect(chunkCount).toBeGreaterThan(10);
+    const overlaps = await env.CORPUS_DB.prepare(
+      `SELECT COUNT(*) AS n FROM chunks a JOIN chunks b ON b.generation_id = a.generation_id AND b.document_id = a.document_id
+         AND b.chunk_index = a.chunk_index + 1 AND b.start_offset < a.end_offset
+       WHERE a.generation_id = ? AND a.document_id = ?`,
+    )
+      .bind(draftId, documentId)
+      .first<{ n: number }>();
+    expect(overlaps!.n).toBeGreaterThan(0);
+    const body = (await (await open(draftId, documentId)).json()) as DraftDocumentResponse;
+    expect(body.readable && body.document.sections).toEqual([{ heading: "site-scan", text: lines.join("\n") }]);
+  });
+
+  it("is not found while the file is being read or once it failed, and Sources doesn't offer it", async () => {
+    const { draftId, documentId, fileId } = await readFile(theirs);
+    for (const stage of ["parsing", "chunking", "embedding", "failed"]) {
+      await env.CORPUS_DB.prepare("UPDATE upload_files SET stage = ? WHERE id = ?").bind(stage, fileId).run();
+      const response = await open(draftId, documentId);
+      expect(response.status).toBe(404);
+      expect(await response.text()).not.toContain("north door");
+      const list = (await (await call("/admin/sources", admin())).json()) as SourcesResponse;
+      expect(list.documents.some((document) => document.draftReady)).toBe(false);
+    }
+  });
+
+  it("is not found for a file of another draft, a live document the draft only copied and an unknown one", async () => {
+    const first = await readFile(theirs);
+    expect((await draftStep(first.draftId, "discard")).status).toBe(200);
+    const second = await readFile(theirs, SCAN, "other-scan.pdf");
+    expect(second.draftId).not.toBe(first.draftId);
+    expect((await open(second.draftId, first.documentId)).status).toBe(404);
+    expect((await open(first.draftId, second.documentId)).status).toBe(404);
+    expect((await open(second.draftId, "doc-public-handbook")).status).toBe(404);
+    expect((await open(second.draftId, "doc-unknown")).status).toBe(404);
+    expect((await open(activeId, "doc-public-handbook")).status).toBe(404);
+  });
+
+  it("is not found once the draft was promoted, discarded or failed", async () => {
+    const { draftId, documentId } = await readFile(theirs);
+    // A promotion moves the generation before it closes the draft row.
+    for (const state of ["active", "archived", "failed"]) {
+      await env.CORPUS_DB.prepare("UPDATE corpus_generations SET state = ? WHERE id = ?").bind(state, draftId).run();
+      expect((await open(draftId, documentId)).status).toBe(404);
+    }
+    await env.CORPUS_DB.batch([
+      env.CORPUS_DB.prepare("UPDATE corpus_generations SET state = 'ready' WHERE id = ?").bind(draftId),
+      env.CORPUS_DB.prepare("UPDATE drafts SET closed_at = 1 WHERE generation_id = ?").bind(draftId),
+    ]);
+    expect((await open(draftId, documentId)).status).toBe(404);
   });
 });
 

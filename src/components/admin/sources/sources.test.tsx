@@ -125,7 +125,7 @@ describe("SourcesTable", () => {
     expect(screen.getAllByRole("link")).toHaveLength(1);
   });
 
-  it("opens an active document's title in the reader; a private, failed or draft one has no button", () => {
+  it("opens an active document's title in the reader; a private, failed or unread draft one has no button", () => {
     const onOpen = vi.fn();
     render(<SourcesTable actions={{ ...rowActions, onOpen, openId: "a" }} rows={rows} />);
     const open = screen.getByRole("button", { name: "Anti-Harassment Policy" });
@@ -135,6 +135,15 @@ describe("SourcesTable", () => {
     for (const name of ["Private document", "Holiday Calendar 2027", rows[1].title!]) {
       expect(screen.queryByRole("button", { name })).toBeNull();
     }
+  });
+
+  it("opens a draft file's title once it's been read, with its status beside it", () => {
+    const onOpen = vi.fn();
+    const draft = { ...rows[3], draftReady: true };
+    render(<SourcesTable actions={{ ...rowActions, onOpen }} rows={[draft]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Holiday Calendar 2027" }));
+    expect(onOpen).toHaveBeenCalledWith(draft);
+    expect(screen.getByText("Draft")).toBeInTheDocument();
   });
 
   it("keeps focus on a title button while the pointer arms its hint", () => {
