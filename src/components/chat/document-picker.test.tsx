@@ -48,6 +48,7 @@ it("lists titles A to Z once they're here, names the active one, and arrows and 
   fetchList.mockReturnValue(new Promise((resolve) => (arrive = resolve)));
   const { field, onPick } = open();
   expect(screen.getByRole("dialog", { name: "Ask about a document" })).toBeInTheDocument();
+  expect(search()).toHaveAttribute("placeholder", "Search for a document to ask about");
   expect(screen.getByRole("status")).toHaveTextContent("Loading your documents");
   await act(async () => arrive(answer(["Travel Policy", "Expense Policy", "Leave Policy"])));
   expect(rows()).toEqual(["Expense Policy", "Leave Policy", "Travel Policy"]);

@@ -52,6 +52,8 @@ export function DocumentPicker({
   };
   const list = (
     <Documents
+      // The sheet has a title. Over the button, these words are all that says what a pick does.
+      hint={phone ? "Search titles" : "Search for a document to ask about"}
       onPick={(document) => {
         picked.current = true;
         onPick(document);
@@ -105,7 +107,7 @@ export function DocumentPicker({
 
 type Problem = "signed_out" | "failed";
 
-function Documents({ onPick }: { onPick: (document: ReadableDocument) => void }) {
+function Documents({ hint, onPick }: { hint: string; onPick: (document: ReadableDocument) => void }) {
   const [documents, setDocuments] = useState(knownDocuments);
   const [problem, setProblem] = useState<Problem | null>(null);
   // Bumped by Retry to read the list again.
@@ -169,7 +171,7 @@ function Documents({ onPick }: { onPick: (document: ReadableDocument) => void })
           setQuery(next);
           setSelected("");
         }}
-        placeholder="Search titles"
+        placeholder={hint}
         value={query}
       />
       {documents === null && problem ? (
