@@ -501,7 +501,18 @@ export function DocumentReader({
                 </div>
                 {unavailable && unavailableAction ? (
                   <div className="self-stretch">
-                    <InlineAlert action={unavailableAction}>{unavailable}</InlineAlert>
+                    <InlineAlert
+                      action={{
+                        ...unavailableAction,
+                        // Retry takes its button away: focus moves to the text first, not to the page body.
+                        onClick: () => {
+                          article.current?.focus({ preventScroll: true });
+                          unavailableAction.onClick();
+                        },
+                      }}
+                    >
+                      {unavailable}
+                    </InlineAlert>
                   </div>
                 ) : unavailable ? (
                   <p className="m-0 text-[13px] leading-5 text-foreground-3" role="status">

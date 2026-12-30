@@ -155,7 +155,11 @@ describe("DocumentPanel", () => {
     loadDocumentAction.mockResolvedValueOnce({ ok: false, error: { code: "INTERNAL_ERROR", message: "x", retryable: true } });
     loadDocumentAction.mockResolvedValueOnce(actionSuccess(handbook));
     const { reader } = renderPanel();
-    fireEvent.click(await within(reader()).findByRole("button", { name: "Retry" }));
+    const retry = await within(reader()).findByRole("button", { name: "Retry" });
+    retry.focus();
+    fireEvent.click(retry);
+    // The button is gone, so focus stays in the reader, not the page body.
+    expect(reader()).toContainElement(document.activeElement as HTMLElement);
     expect(await within(reader()).findByText("Core hours run from ten to four.")).toBeInTheDocument();
   });
 

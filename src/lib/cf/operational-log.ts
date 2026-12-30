@@ -64,8 +64,9 @@ export function redactOperationalLog(entry: OperationalLog): Record<string, stri
 const D1_CAUSES: readonly (readonly [RegExp, string])[] = [
   [/network connection lost/i, "D1_NETWORK_LOST"],
   [/overloaded/i, "D1_OVERLOADED"],
+  // Before reset: a limit's message ends in "reset" too.
+  [/exceeded its CPU time limit|memory limit|exceeded timeout/i, "D1_LIMIT"],
   [/reset/i, "D1_RESET"],
-  [/exceeded its CPU time limit|memory limit/i, "D1_LIMIT"],
   [/transient issue|replica disconnected/i, "D1_TRANSIENT"],
 ];
 

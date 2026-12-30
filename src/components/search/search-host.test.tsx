@@ -345,6 +345,19 @@ describe("SearchHost searching", () => {
     expect(fullLoad.mock.calls).toEqual([["/login?next=%2Flibrary"], ["/login?next=%2Flibrary"]]);
   });
 
+  it("drops the typo line and its Shift+Enter hint while a search shows an error", async () => {
+    fetchMock.mockImplementation(() => answer({ ...result, correctedQuery: "leave" }));
+    render(<SearchHost onClose={vi.fn()} />);
+    type("leav");
+    await settle();
+    expect(screen.getByRole("button", { name: "Search exact words" })).toBeInTheDocument();
+    fetchMock.mockImplementation(() => answer({ code: "INTERNAL_ERROR" }, 500));
+    type("leav qzq");
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent("Search is unavailable right now.");
+    expect(screen.queryByRole("button", { name: "Search exact words" })).toBeNull();
+  });
+
   it("searches again on Retry after a failed search", async () => {
     fetchMock.mockImplementation(() => answer({ code: "INTERNAL_ERROR" }, 500));
     render(<SearchHost onClose={vi.fn()} />);

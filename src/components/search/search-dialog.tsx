@@ -225,8 +225,8 @@ export function SearchDialog({
   // back: the first row took over.
   if (active !== selected) setSelected(active);
 
-  // Pages are matched here, on the words as typed.
-  const typoShown = tab === "pages" ? undefined : typo;
+  // Pages are matched here, on the words as typed. After a failed search Shift+Enter belongs to the error's button.
+  const typoShown = tab === "pages" || error ? undefined : typo;
 
   // What a failed search offers: Sign in when the session ended, else Retry.
   const fix = error === SEARCH_SIGNED_OUT ? SIGN_IN : { label: "Retry", onClick: onRetry };

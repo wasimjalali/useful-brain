@@ -68,6 +68,14 @@ describe("errorCause", () => {
   it("names what failed as a code, never in the error's own words", () => {
     expect(errorCause(new Error("D1_ERROR: Network connection lost."))).toBe("D1_NETWORK_LOST");
     expect(errorCause(new Error("D1_ERROR: D1 DB is overloaded. Requests queued for too long."))).toBe("D1_OVERLOADED");
+    for (const limit of [
+      "D1 DB's isolate exceeded its memory limit and was reset.",
+      "D1 DB exceeded its CPU time limit and was reset.",
+      "D1 DB storage operation exceeded timeout which caused object to be reset.",
+    ]) {
+      expect(errorCause(new Error(`D1_ERROR: ${limit}`))).toBe("D1_LIMIT");
+    }
+    expect(errorCause(new Error("D1_ERROR: Internal error in D1 DB storage caused object to be reset."))).toBe("D1_RESET");
     expect(errorCause(new Error("D1_ERROR: no such table: document_catalog: SQLITE_ERROR"))).toBe("SQLITE_ERROR");
     expect(errorCause(new Error("D1_ERROR: something new about Maya's notes"))).toBe("D1_OTHER");
     expect(errorCause(new TypeError("Cannot read Maya's notes"))).toBe("TypeError");
