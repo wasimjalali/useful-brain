@@ -1,5 +1,5 @@
 import { createBrainServiceRequest, type BrainService } from "../cf/service-binding-identity";
-import { isModelFile } from "./model";
+import { servedFile } from "./served-files";
 
 const PREFIX = "/api/dictation/model/";
 
@@ -15,7 +15,7 @@ const PASSED = [
 ];
 
 /**
- * GET /api/dictation/model/:file: a file of the speech model, or one byte range of it, from Brain, which checks the
+ * GET /api/dictation/model/:file: a file of the speech model, its licence or its notice, or one byte range, from Brain, which checks the
  * session. Null for any other path.
  *
  * Called from src/proxy.ts and not from a route handler on purpose. OpenNext writes a route handler's body with no
@@ -35,7 +35,7 @@ export async function modelFileResponse(request: Request, env: { BRAIN?: BrainSe
     return refuse(405, "VALIDATION_FAILED", "The request is invalid.");
   }
   const name = pathname.slice(PREFIX.length);
-  if (!isModelFile(name)) {
+  if (!servedFile(name)) {
     return refuse(404, "NOT_FOUND", "That resource was not found.");
   }
   if (!env.BRAIN) {

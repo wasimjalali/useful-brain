@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { DICTATION_MODEL_FILES, DICTATION_MODEL_VERSION } from "../../../src/lib/dictation/model";
+import { DICTATION_MODEL_PAPERS } from "../../../src/lib/dictation/papers";
 import { dictationModelKey } from "../../../src/lib/dictation/r2-key";
 import worker from "../src";
 import { seedPersonas, seedPrincipals } from "./seed";
@@ -74,11 +75,22 @@ describe("GET /dictation/model/:file", () => {
     expect(await body(response)).toHaveLength(0);
   });
 
-  it("needs a session", async () => {
-    expect((await get(FILE, { cookie: "" })).status).toBe(401);
+  it("shows the model's licence as plain text", async () => {
+    await env.SOURCES.put(dictationModelKey(DICTATION_MODEL_VERSION, "LICENSE"), "A".repeat(DICTATION_MODEL_PAPERS.LICENSE.bytes));
+    const response = await get("LICENSE");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("text/plain; charset=utf-8");
+    expect(response.headers.get("content-disposition")).toBe('inline; filename="LICENSE"');
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(await body(response)).toHaveLength(DICTATION_MODEL_PAPERS.LICENSE.bytes);
   });
 
-  it.each(["LICENSE", "toString", "%62ridge.onnx", "..%2F..%2Fuploads%2Fx", ""])("knows no file %j", async (file) => {
+  it("needs a session", async () => {
+    expect((await get(FILE, { cookie: "" })).status).toBe(401);
+    expect((await get("LICENSE", { cookie: "" })).status).toBe(401);
+  });
+
+  it.each(["manifest.json", "toString", "%62ridge.onnx", "..%2F..%2Fuploads%2Fx", ""])("knows no file %j", async (file) => {
     expect((await get(file)).status).toBe(404);
   });
 

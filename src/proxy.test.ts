@@ -100,6 +100,20 @@ describe("the speech model's files", () => {
     expect(response.headers.has("x-middleware-next")).toBe(false);
     expect([response.status, response.headers.get("etag"), await response.text()]).toEqual([200, '"tag"', "bytes"]);
   });
+
+  // 206 MB through a Worker with 128 MB: a slow browser must hold Brain back, never fill this Worker.
+  it("are read from Brain only as fast as the browser takes them", async () => {
+    let read = 0;
+    const endless = new ReadableStream<Uint8Array>({ pull: (out) => { read += 1; out.enqueue(new Uint8Array(1024)); } });
+    vars = { BRAIN: { fetch: async () => new Response(endless) } } as never;
+    const { proxy } = await import("./proxy");
+    const response = await proxy(new NextRequest("https://brain.brightwell.example/api/dictation/model/encoder.bin"));
+    const reader = response.body!.getReader();
+    await reader.read();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(read).toBeLessThan(5);
+    await reader.cancel();
+  });
 });
 
 describe("the linked document", () => {

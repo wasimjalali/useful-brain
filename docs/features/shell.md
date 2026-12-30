@@ -138,7 +138,7 @@ Shell: design check
 Shell: isolated pages
   Path:     every page under /chat, /library, /tickets and /admin
   Expected: nothing to see. These pages carry `Document-Isolation-Policy: isolate-and-credentialless`, so dictation's speech model can use threads (decision 0025), and `Permissions-Policy: microphone=(self)`. Sign-in, invites, /oauth, /open and the API never do. Someone whose session ended while moving around the app gets the sign-in page as a fresh load, so its bot check runs outside the isolated page.
-            The model's files come from /api/dictation/model/<file>, whole or one byte range, for signed-in people only. The demo has none (404). Nothing in the app asks for them yet.
+            The model's files come from /api/dictation/model/<file>, whole or one byte range, for signed-in people only, with its licence and notice as plain text (LICENSE, NOTICE.md). The demo has none (404). Nothing in the app asks for them yet.
   Covered:  src/proxy.test.ts, src/lib/dictation/serve-model.test.ts, src/lib/dictation/byte-range.test.ts,
             src/lib/dictation/r2-key.test.ts, workers/brain/test/dictation-model.test.ts, workers/brain/test/documents.test.ts,
             scripts/dictation-model.test.ts, src/components/auth/auth-form.test.tsx, e2e/page-isolation.spec.ts
