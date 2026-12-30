@@ -3,10 +3,10 @@
  * it: file words never join the evidence ledger, so no company check, label or sum can use them.
  */
 import type { StructuredGroundedAnswer } from "./contract";
-import { endsInColon, indexAt, leadsInto, readFileText, type FileText, type Lead, type Range } from "./file-text";
+import { indexAt, leadStart, readFileText, type FileText, type Range } from "./file-text";
 
 export const MAX_FILE_QUOTES = 6;
-/** Longer than any sentence worth showing, with what leads into it. A cut is marked with an ellipsis. */
+/** Longer than any sentence worth showing. A cut at the start or the end is marked with an ellipsis. */
 export const MAX_FILE_QUOTE_CHARS = 1_200;
 
 /**
@@ -23,8 +23,8 @@ const HYPHENS = /[-\u2010\u2011\u00ad]\s?/gu;
 type Word = Range & { word: string };
 /** Where words stand in the file. `before` and `after`: where the word before them ends and the one after starts. */
 type Place = Range & { before: number; after: number };
-/** Neighbouring sentences, items or rows, by segment, and the words in them that were quoted. */
-type Unit = { from: number; to: number; matches: Range[]; rank: number };
+/** What has to be shown of a quote. With room left, it's shown with the text around it, from `low` up to `high`. */
+type Quote = Range & { low: number; high: number; rank: number };
 
 const wordsOf = (text: string, pattern: RegExp): Word[] =>
   [...text.matchAll(pattern)].map((match) => ({
@@ -66,101 +66,42 @@ function cutAfter(flat: string, from: number, to: number): number {
   return /[\udc00-\udfff]/.test(flat[from]) ? from + 1 : from;
 }
 
-/** The parts of a long text to show, each at most `room` long. Every match is inside one, or runs on into the next. */
-function windowsOf(flat: string, body: Range, matches: Range[], room: number): Range[] {
-  if (body.end - body.start <= room) return [body];
-  const windows: Range[] = [];
-  for (const match of matches.map((one) => withSigns(flat, one, body)).sort((a, b) => a.start - b.start)) {
-    const last = windows.at(-1);
-    if (last && match.end - last.start <= room) {
-      last.end = Math.max(last.end, match.end);
-      continue;
-    }
-    let from = last ? Math.max(last.end, match.start) : match.start;
-    while (from < match.end) {
-      const to = match.end - from <= room ? match.end : cutBefore(flat, from + room, from);
-      windows.push({ start: from, end: to });
-      from = to;
-    }
-  }
-  return windows.map((one, index) => {
-    const spare = room - (one.end - one.start);
-    const lowest = windows[index - 1]?.end ?? body.start;
-    const highest = windows[index + 1]?.start ?? body.end;
-    let start = Math.max(lowest, one.start - (spare >> 1));
-    const end = Math.min(highest, one.end + spare - (one.start - start));
-    start = Math.max(lowest, Math.min(start, end - room));
-    if (start > body.start) start = Math.min(one.start, cutAfter(flat, start, one.start));
-    return { start, end: end === body.end ? end : Math.max(one.end, cutBefore(flat, end, one.end)) };
-  });
-}
-
-/** What leads in gets at most half of a quote, and one line of it at most half of that. */
-const LEAD_ROOM = MAX_FILE_QUOTE_CHARS / 2;
-
-/** Too long a line that leads in keeps its end, where the "must not:" is. */
-function endOf(flat: string, { start, end }: Range): string {
-  if (end - start <= LEAD_ROOM / 2) return flat.slice(start, end);
-  return `…${flat.slice(cutAfter(flat, end - LEAD_ROOM / 2 + 1, end), end)}`;
-}
-
-/** The outermost line and the nearest ones, as far as there's room. */
-function fitting(flat: string, leads: Lead[]): Lead[] {
-  const kept: Lead[] = [];
-  let left = LEAD_ROOM;
-  for (const lead of [...new Set([...leads.slice(-1), ...leads.slice(0, 1), ...[...leads].reverse()])]) {
-    const length = endOf(flat, lead).length + 3;
-    if (length > left) continue;
-    left -= length;
-    kept.push(lead);
-  }
-  return kept.sort((a, b) => a.start - b.start);
-}
-
 /**
- * A unit as it's shown: the file's own words and signs, with wrapped lines joined and items and rows on lines of their
- * own, under what leads into it. A long one is cut around its matches, with an ellipsis at each cut. More than one text
- * only when they're too far apart for one.
+ * The sentences, item or rows around the words, from the line that leads into them. When that doesn't fit, without that
+ * line, and when a sentence alone doesn't, only the words. Several only when the words themselves are too long for one.
  */
-function shown(file: FileText, { from, to, matches }: Unit): string[] {
+function quotesAt(file: FileText, place: Place, rank: number): Quote[] {
   const { flat, segments } = file;
-  const body = { start: segments[from].start, end: segments[to].end };
-  const leads = leadsInto(file, from);
-  /** What's left out between two lines gets a line with an ellipsis. */
-  const under = (above: Range[], at: number, isCut: boolean) =>
-    above
-      .map((lead, index) => {
-        const next = above[index + 1]?.start ?? at;
-        const hasOwnMark = isCut && index === above.length - 1;
-        return `${endOf(flat, lead)}\n${next > lead.end + 1 && !hasOwnMark ? "…\n" : ""}`;
-      })
-      .join("");
-  // Nothing tells whether a guessed line still leads in, so all from there on is shown and the person can see it for themselves.
-  const guess = leads.findIndex(({ isGuess }) => isGuess);
-  if (guess >= 0) {
-    const { start } = leads[guess];
-    const whole = under(leads.slice(0, guess), start, false) + flat.slice(start, body.end);
-    if (whole.length <= MAX_FILE_QUOTE_CHARS) return [whole];
+  const first = indexAt(segments, place.start);
+  const high = segments[indexAt(segments, place.end - 1)].end;
+  const low = leadStart(file, first, high - MAX_FILE_QUOTE_CHARS);
+  const whole = [low, segments[first].start].find((start) => high - start <= MAX_FILE_QUOTE_CHARS);
+  if (whole !== undefined) return [{ start: whole, end: high, low, high, rank }];
+  const words = withSigns(flat, place, { start: segments[first].start, end: high });
+  const parts: Quote[] = [];
+  for (let start = words.start; start < words.end; start = parts.at(-1)!.end) {
+    const end = words.end - start <= MAX_FILE_QUOTE_CHARS ? words.end : cutBefore(flat, start + MAX_FILE_QUOTE_CHARS, start);
+    parts.push({ start, end, low, high, rank });
   }
-  const above = fitting(flat, leads);
-  const room = MAX_FILE_QUOTE_CHARS - under(above, body.start, false).length;
-  let windows = windowsOf(flat, body, matches, room);
-  const inside = windows[0].start > body.start ? colonBefore(file, body.start, windows[0].start) : null;
-  if (inside) windows = windowsOf(flat, body, matches, room - (inside.end - inside.start) - 1);
-  return windows.map((part) => {
-    const isCut = part.start > body.start;
-    const over = inside && inside.end <= part.start ? [...above, inside] : above;
-    return `${under(over, part.start, isCut)}${isCut ? "…" : ""}${flat.slice(part.start, part.end).trim()}${part.end < body.end ? "…" : ""}`;
-  });
+  return parts;
 }
 
-/** In a long text without items or sentences, the last line with a colon before a cut: it can lead into what's shown. */
-function colonBefore(file: FileText, start: number, cut: number): Range | null {
-  for (let at = indexAt(file.lines, cut); at >= 0 && file.lines[at].start >= start; at -= 1) {
-    const line = file.lines[at];
-    if (line.end <= cut && line.end - line.start <= LEAD_ROOM / 2 && endsInColon(file, line)) return line;
-  }
-  return null;
+/** The one unbroken stretch of the file that's shown for a quote. */
+function stretchOf(flat: string, { start, end, low, high }: Quote): Range {
+  if (high - low <= MAX_FILE_QUOTE_CHARS) return { start: low, end: high };
+  const spare = MAX_FILE_QUOTE_CHARS - (end - start);
+  const to = Math.min(high, end + (spare >> 1) + Math.max(0, (spare >> 1) - (start - low)));
+  const from = Math.max(low, to - MAX_FILE_QUOTE_CHARS);
+  return {
+    start: from === low ? low : Math.min(start, cutAfter(flat, from, start)),
+    end: to === high ? high : Math.max(end, cutBefore(flat, to, end)),
+  };
+}
+
+/** The file's own words and signs, with wrapped lines joined and items and rows on lines of their own. */
+function shown(flat: string, quote: Quote): string {
+  const { start, end } = stretchOf(flat, quote);
+  return `${start > quote.low ? "…" : ""}${flat.slice(start, end).trim()}${end < quote.high ? "…" : ""}`;
 }
 
 /** Whether the words are all there is between a sentence's, item's, row's or line's start and end. */
@@ -171,57 +112,50 @@ function fills(file: FileText, place: Place): boolean {
   return place.before <= lines[indexAt(lines, place.start)].start && place.after >= lines[indexAt(lines, place.end - 1)].end;
 }
 
-/** The one place a quote means, or null when it isn't in the file or nothing tells which of several was meant. */
-function unitOf(file: FileText, places: Place[], isOneWord: boolean, rank: number): Unit | null {
+/** What to show for the one place a quote means: nothing when nothing tells which of several was meant. */
+function meantBy(file: FileText, places: Place[], isOneWord: boolean, rank: number): Quote[] {
   const whole = places.filter((place) => fills(file, place));
-  let found: { unit: Unit; says: string } | null = null;
+  let found: { quotes: Quote[]; says: string } | null = null;
   // A whole sentence or line wins over the same words inside another. One word inside something says nothing.
   for (const place of whole.length > 0 || isOneWord ? whole : places) {
-    const unit = { from: indexAt(file.segments, place.start), to: indexAt(file.segments, place.end - 1), matches: [{ start: place.start, end: place.end }], rank };
-    const says = shown(file, unit).join("\n");
-    if (found && found.says !== says) return null;
-    found ??= { unit, says };
+    const quotes = quotesAt(file, place, rank);
+    const says = quotes.map((quote) => shown(file.flat, quote)).join("\n");
+    if (found && found.says !== says) return [];
+    found ??= { quotes, says };
   }
-  return found?.unit ?? null;
+  return found?.quotes ?? [];
+}
+
+/** Two quotes whose stretches touch are one, as long as all that has to be shown of both fits. */
+function joined(flat: string, a: Quote, b: Quote): Quote | null {
+  const both = { start: Math.min(a.start, b.start), end: Math.max(a.end, b.end), low: Math.min(a.low, b.low), high: Math.max(a.high, b.high), rank: Math.min(a.rank, b.rank) };
+  const touch = stretchOf(flat, b).start <= stretchOf(flat, a).end + 1;
+  return touch && both.end - both.start <= MAX_FILE_QUOTE_CHARS ? both : null;
 }
 
 /**
  * The model's quotes as the file itself writes them, in the file's order. Only words that stand in the file one after
- * another count, and what's shown is the file's whole sentence, list item or row around them: a piece could leave out
- * the "not" before it, and the model's copy could lose a sign. Words that stand in several places that say different
+ * another count, and what's shown is the file's whole sentence, list item or row around them, as one unbroken stretch: a
+ * piece could leave out the "not" before it, and the model's copy could lose a sign. Words that stand in several places that say different
  * things are left out, since nothing tells which was meant.
  */
 export function quotesFromFile(text: string, wanted: string[]): string[] {
   const file = readFileText(text);
   const { flat } = file;
   const byPattern = [WORDS, JOINED_WORDS].map((pattern) => ({ pattern, words: wordsOf(flat, pattern) }));
-  const units: Unit[] = [];
-  for (const [rank, quote] of wanted.slice(0, MAX_FILE_QUOTES).entries()) {
+  const found = wanted.slice(0, MAX_FILE_QUOTES).flatMap((quote, rank) => {
     const places = byPattern.flatMap(({ pattern, words }) => [...placesOf(wordsOf(quote, pattern), words, flat.length)]);
-    const unit = unitOf(file, places, wordsOf(quote, WORDS).length < 2, rank);
-    if (unit) units.push(unit);
+    return meantBy(file, places, wordsOf(quote, WORDS).length < 2, rank);
+  });
+  const quotes: Quote[] = [];
+  for (const quote of found.sort((a, b) => a.start - b.start || a.end - b.end)) {
+    const both = quotes.length > 0 ? joined(flat, quotes.at(-1)!, quote) : null;
+    if (both) quotes[quotes.length - 1] = both;
+    else quotes.push(quote);
   }
-  const merged: Unit[] = [];
-  for (const unit of units.sort((a, b) => a.from - b.from)) {
-    const last = merged.at(-1);
-    if (last && unit.from <= last.to) {
-      last.to = Math.max(last.to, unit.to);
-      last.matches.push(...unit.matches);
-      last.rank = Math.min(last.rank, unit.rank);
-    } else {
-      merged.push(unit);
-    }
-  }
-  // The model puts the most useful first, so when long quotes need more than their share, the least useful go, whole.
-  const texts = new Map<Unit, string[]>();
-  let left = MAX_FILE_QUOTES;
-  for (const unit of [...merged].sort((a, b) => a.rank - b.rank)) {
-    const parts = shown(file, unit);
-    if (parts.length > left) continue;
-    left -= parts.length;
-    texts.set(unit, parts);
-  }
-  return [...new Set(merged.flatMap((unit) => texts.get(unit) ?? []))];
+  // The model puts the most useful first, so when long quotes need more than their share, the least useful go.
+  const kept = new Set([...quotes].sort((a, b) => a.rank - b.rank).slice(0, MAX_FILE_QUOTES));
+  return [...new Set(quotes.filter((quote) => kept.has(quote)).map((quote) => shown(flat, quote)))];
 }
 
 /** The company's side of an answer that also quotes a file. With nothing on it, it says so instead of refusing. */

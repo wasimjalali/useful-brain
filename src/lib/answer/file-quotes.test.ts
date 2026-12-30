@@ -17,13 +17,16 @@ const CONTRACT = [
   "| Support | $300 |",
 ].join("\n");
 
+/** Its first clause, from the title that stands above the list. */
+const TOP = "Supplier agreement\n1. Payment is due within 60 days of the invoice date. Late payments carry interest of 2.5% a month.";
+
 describe("quotesFromFile", () => {
   it.each<[string, string, string]>([
-    ["a whole sentence, wrapped in the file", "Late payments carry interest of 2.5% a month.", "Supplier agreement\n…\nLate payments carry interest of 2.5% a month."],
-    ["a piece that leaves out the not before it", "share customer data with third parties", "Supplier agreement\n…\n2. The supplier must not share customer data with third parties."],
+    ["a whole sentence, wrapped in the file", "Late payments carry interest of 2.5% a month.", TOP],
+    ["a piece that leaves out the not before it", "share customer data with third parties", `${TOP}\n2. The supplier must not share customer data with third parties.`],
     ["a copy that lost a sign", "Hosting $1,200", "| Hosting | -$1,200 |"],
     ["other case and punctuation", "PAYMENT IS DUE, within 60 days", "Supplier agreement\n1. Payment is due within 60 days of the invoice date."],
-    ["a sentence with an abbreviation", "approx 5 years of records", "Supplier agreement\n…\nIt keeps approx. 5 years of records."],
+    ["a sentence with an abbreviation", "approx 5 years of records", `${TOP}\n2. The supplier must not share customer data with third parties. It keeps approx. 5 years of records.`],
   ])("shows the file's own words for %s", (_what, wanted, shown) => {
     expect(quotesFromFile(CONTRACT, [wanted])).toEqual([shown]);
   });
@@ -44,11 +47,12 @@ describe("quotesFromFile", () => {
 
   it("keeps the file's order, joins quotes that overlap and stops at six", () => {
     expect(quotesFromFile(CONTRACT, ["Support $300", "Payment is due within 60 days", "within 60 days of the invoice date. Late payments"])).toEqual([
-      "Supplier agreement\n1. Payment is due within 60 days of the invoice date. Late payments carry interest of 2.5% a month.",
+      TOP,
       "| Support | $300 |",
     ]);
     const many = Array.from({ length: 9 }, (_, n) => `Rule number ${n} stands here.`);
-    expect(quotesFromFile(many.join("\n\n"), many)).toHaveLength(6);
+    expect(quotesFromFile(many.join("\n\nMore text.\n\n"), many)).toHaveLength(6);
+    expect(quotesFromFile(many.join("\n\n"), many.slice(0, 2))).toEqual([many.slice(0, 2).join("\n")]);
   });
 
   it("reads a file made to be slow: the same words again and again, with and without sentences, and items without a start", () => {
@@ -87,60 +91,73 @@ describe("a text too long to show whole", () => {
     const quote = items.slice(5, 50).join("\n");
     const parts = quotesFromFile(items.join("\n"), [quote]);
     expect(parts.length).toBeGreaterThan(1);
-    expect(parts.map((part) => part.replaceAll("…", "")).join(" ")).toContain(quote.replaceAll("\n", " "));
-  });
-
-  it("keeps the line with a colon above the cut", () => {
-    const [quote] = quotesFromFile(["The supplier must not buy:", ...items].join("\n"), ["Item 58 blue folders"]);
-    expect(quote).toMatch(/^The supplier must not buy:\n…\S.*Item 58 blue folders/);
+    for (const item of items.slice(5, 50)) expect(parts.some((part) => part.includes(item)), item).toBe(true);
   });
 });
 
 describe("a list item", () => {
   it.each<[string, string, string, string]>([
     ["the first", "The Supplier must not:\n(a) accept gifts from a competitor;\n(b) share data.", "accept gifts from a competitor", "The Supplier must not:\n(a) accept gifts from a competitor;"],
-    ["a later one", "The Supplier must not:\n(a) accept gifts;\n(b) share data;\n(c) hire staff.", "hire staff", "The Supplier must not:\n…\n(c) hire staff."],
+    ["a later one", "The Supplier must not:\n(a) accept gifts;\n(b) share data;\n(c) hire staff.", "hire staff", "The Supplier must not:\n(a) accept gifts;\n(b) share data;\n(c) hire staff."],
     [
       "one of a list in a list",
       "The Supplier must not:\n1. accept gifts;\n2. share data with:\n(a) partners of ours;\n(b) advisers of ours.\n3. hire staff.",
       "advisers of ours",
-      "The Supplier must not:\n…\n2. share data with:\n…\n(b) advisers of ours.",
+      "The Supplier must not:\n1. accept gifts;\n2. share data with:\n(a) partners of ours;\n(b) advisers of ours.",
     ],
     [
       "one after a list in a list",
       "The Supplier must not:\n1. accept gifts;\n2. share data with:\n(a) partners of ours;\n(b) advisers of ours.\n3. hire staff.",
       "hire staff",
-      "The Supplier must not:\n…\n3. hire staff.",
+      "The Supplier must not:\n1. accept gifts;\n2. share data with:\n(a) partners of ours;\n(b) advisers of ours.\n3. hire staff.",
     ],
-    ["roman numbers after letters", "Never:\n(h) share data with:\n(i) partners of ours;\n(ii) advisers of ours.", "advisers of ours", "Never:\n(h) share data with:\n…\n(ii) advisers of ours."],
-    ["the letter i", "Never:\n(g) sell the data;\n(h) copy the data;\n(i) lend the data.", "lend the data", "Never:\n…\n(i) lend the data."],
-    ["one that starts again under another line", "You may:\n1. use it;\n2. copy it.\n\nYou may not:\n1. sell it;\n2. lend it.", "lend it", "You may not:\n…\n2. lend it."],
-    ["a heading without a colon", "## Prohibited uses\n\n- selling the data\n\n- lending the data", "lending the data", "## Prohibited uses\n…\n- lending the data"],
-    ["a page number in the list", "You must not:\n- sell it\n\nPage 2 of 7\n\n- lend it", "lend it", "You must not:\n…\nPage 2 of 7\n- lend it"],
-    ["a table between the two", "You must not:\n\n| Kind | Fee |\n\n- sell it", "sell it", "You must not:\n…\n- sell it"],
+    ["roman numbers after letters", "Never:\n(h) share data with:\n(i) partners of ours;\n(ii) advisers of ours.", "advisers of ours", "Never:\n(h) share data with:\n(i) partners of ours;\n(ii) advisers of ours."],
+    ["one that starts again under another line", "You may:\n1. use it;\n2. copy it.\n\nYou may not:\n1. sell it;\n2. lend it.", "lend it", "You may not:\n1. sell it;\n2. lend it."],
+    ["a heading without a colon", "## Prohibited uses\n\n- selling the data\n\n- lending the data", "lending the data", "## Prohibited uses\n- selling the data\n- lending the data"],
+    ["a page number in the list", "You must not:\n- sell it\n\nPage 2 of 7\n\n- lend it", "lend it", "You must not:\n- sell it\nPage 2 of 7\n- lend it"],
+    ["a table between the two", "You must not:\n\n| Kind | Fee |\n\n- sell it", "sell it", "You must not:\n| Kind | Fee |\n- sell it"],
     ["a sentence between the two", "You must not:\n\nRead this well.\n\n(a) sell it", "sell it", "You must not:\nRead this well.\n(a) sell it"],
   ])("comes with the line that leads into it: %s", (_what, text, wanted, quote) => {
     expect(quotesFromFile(text, [wanted])).toEqual([quote]);
   });
 
-  it("shows all there is from that line on when nothing tells whether it still leads in", () => {
-    // A Word file keeps no indents, and a scan often loses its bullets.
-    const word = "- The supplier must not:\n\n- accept gifts\n\n- Payment is due in 30 days";
-    expect(quotesFromFile(word, ["Payment is due in 30 days"])).toEqual([word.replaceAll("\n\n", "\n")]);
-    const scan = "You must not:\nAccept gifts.\nShare the data.";
-    expect(quotesFromFile(scan, ["Share the data."])).toEqual(["You must not: Accept gifts. Share the data."]);
+  it.each<[string, string, string]>([
+    ["a paragraph right under a list", "Not covered:\n- Water damage.\n- Theft.\nFire damage is covered up to $500.", "Fire damage is covered up to $500."],
+    ["a clause under a list whose indents were lost", "- The supplier must not:\n- accept gifts\n- Payment is due in 30 days", "Payment is due in 30 days"],
+    ["a line of a list whose bullets were lost", "You must not:\nAccept gifts.\nShare the data.", "Share the data."],
+    ["a lead-in inside the item before", "The Supplier shall:\n(a) keep the data;\n(b) delete it; and shall not:\n(c) sell the data.", "sell the data"],
+  ])("shows all there is from a line that only might lead in: %s", (_what, text, wanted) => {
+    expect(quotesFromFile(text, [wanted])).toEqual([text]);
+  });
+
+  it("starts at the nearest line that leads in when the numbers run on under a new one", () => {
+    const text = "The Supplier shall:\n(a) keep the data;\n(b) delete the data.\n\nThe Supplier shall not:\n(c) sell the data;\n(d) move the data abroad.";
+    expect(quotesFromFile(text, ["move the data abroad"])).toEqual(["The Supplier shall not:\n(c) sell the data;\n(d) move the data abroad."]);
+  });
+
+  it("starts with the text right above it when the line that might lead in is too far up", () => {
+    const clauses = Array.from({ length: 40 }, (_, n) => `- Clause ${n} is about the blue folders and the paper`);
+    const text = ["- The supplier must not:", ...clauses, "- Payment is due in 30 days", "- It ends in May"].join("\n");
+    const [quote] = quotesFromFile(text, ["Payment is due in 30 days"]);
+    expect(quote).toMatch(/^…[^…]*\n- Clause 39 is about the blue folders and the paper\n- Payment is due in 30 days$/);
+    expect(quote).not.toContain("must not");
+    expect(quote.length).toBeGreaterThan(MAX_FILE_QUOTE_CHARS - 50);
+  });
+
+  it("is joined with another only when both fit", () => {
+    const items = Array.from({ length: 40 }, (_, n) => `- item ${n} of the blue folders and paper`);
+    const text = ["You must not buy:", ...items].join("\n");
+    expect(quotesFromFile(text, ["item 3 of", "item 1 of"])).toEqual([text.split("\n").slice(0, 5).join("\n")]);
+    const far = quotesFromFile(text, ["item 1 of", "item 39 of"]);
+    expect(far).toHaveLength(2);
+    expect(far[0]).toBe(text.split("\n").slice(0, 3).join("\n"));
+    expect(far[1]).toMatch(/^…[^…]*- item 39 of the blue folders and paper$/);
   });
 
   it("leaves a paragraph and a table row as they are", () => {
     const text = "Terms:\n\nThe fee is 5% of what\nis paid. It's due in May.\n\n| Fee | 5% |";
-    expect(quotesFromFile(text, ["It's due in May.", "Fee 5%"])).toEqual(["It's due in May.", "| Fee | 5% |"]);
-  });
-
-  it("keeps the end of a lead-in that's too long, and stays short enough to store", () => {
-    const lead = `${"the supplier and its partners ".repeat(60)}must not:`;
-    const [quote] = quotesFromFile(`${lead}\n(a) ${"accept gifts and favours ".repeat(80)}today`, ["favours today"]);
-    expect(quote).toMatch(/^….*must not:\n….*favours today$/);
-    expect(quote.length).toBeLessThanOrEqual(1_300);
+    expect(quotesFromFile(text, ["It's due in May."])).toEqual(["It's due in May."]);
+    expect(quotesFromFile(text, ["Fee 5%"])).toEqual(["| Fee | 5% |"]);
   });
 });
 
@@ -160,26 +177,34 @@ describe("words that stand in more than one place", () => {
   });
 });
 
-it("property: shows only the file's own words in their order, with every quote that's in the file in full", () => {
+it("property: every quote is one unbroken stretch of the file, with the words that were quoted in full", () => {
   const pieces = ["pay it", "do not", "the fee", "Never:", "(a) sell", "(b) lend", "(i) give", "- take", "1. Keep", "2. Drop", "| x | -5 |", "# Rules", "agree-\nment", "end.", "é𝒳", "\n", "\n\n", "  "];
+  const flatten = (text: string) => text.replace(/\s+/g, " ").replace(/- (?=\p{L})/gu, "-").trim();
+  let shown = 0;
   for (let seed = 1; seed <= 1_500; seed += 1) {
     const random = seededRandom(seed);
     const long = random.chance(0.4);
     const text = Array.from({ length: long ? 700 : 30 }, (_, n) => (random.chance(0.3) ? `w${n}` : random.pick(pieces))).join(random.chance(0.5) ? " " : "\n");
-    const flat = text.replace(/\s+/g, " ").trim();
-    const words = flat.split(" ");
-    const at = random.int(0, words.length - 1);
-    const wanted = words.slice(at, at + random.int(1, long ? 400 : 8)).join(" ");
-    const quotes = quotesFromFile(text, [wanted]);
+    const flat = flatten(text);
+    const words = text.trim().split(/\s+/);
+    const wanted = Array.from({ length: random.int(1, 3) }, () => {
+      const at = random.int(0, words.length - 1);
+      return words.slice(at, at + random.int(1, long ? 400 : 8)).join(" ");
+    });
+    const quotes = quotesFromFile(text, wanted);
+    shown += quotes.length;
     for (const quote of quotes) {
-      expect(quote.length).toBeLessThanOrEqual(1_300);
-      for (const line of quote.split(/\n|…/)) expect(flat, `seed ${seed}`).toContain(line.trim());
+      expect(quote.length).toBeLessThanOrEqual(MAX_FILE_QUOTE_CHARS + 2);
+      expect(flat, `seed ${seed}`).toContain(flatten(quote.replace(/^…|…$/g, "")));
     }
-    // The first and last word that make a place of it are there.
-    const found = quotes.join(" ");
-    const unique = wanted.split(" ").filter((word) => /^w\d+$/.test(word));
-    if (quotes.length > 0) for (const word of unique) expect(found.split(/\s|…/), `seed ${seed}: ${word}`).toContain(word);
+    // The first and last word that make a place of it are there. Past six texts, some are left out.
+    const found = new Set(quotes.join(" ").split(/\s|…/));
+    for (const one of quotes.length < 6 ? wanted : []) {
+      const unique = one.split(" ").filter((word) => /^w\d+$/.test(word));
+      if (quotesFromFile(text, [one]).length > 0) for (const word of unique) expect(found, `seed ${seed}: ${word}`).toContain(word);
+    }
   }
+  expect(shown).toBeGreaterThan(1_500);
 });
 
 describe("besideFileQuotes", () => {
