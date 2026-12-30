@@ -67,6 +67,7 @@ function ClosestDocuments({
 
 export function NoEvidence({
   closest = [],
+  documentTitle,
   documentsSearched,
   latencyMs,
   requested,
@@ -78,6 +79,8 @@ export function NoEvidence({
 }: {
   /** Readable documents the search came close to; without any, the card is only its next steps. */
   closest?: ClosestDocument[];
+  /** The one document searched, while the person can read it. */
+  documentTitle?: string;
   /** Null when the question was about one document, the only one searched. */
   documentsSearched: number | null;
   latencyMs?: number;
@@ -106,8 +109,8 @@ export function NoEvidence({
         <p className="m-0 text-[15px] leading-6 text-foreground">
           I couldn&apos;t find this in {one ? "the document you asked about" : "the documents you can read"}, so I won&apos;t guess.
         </p>
-        <span className="font-mono text-[11px] text-muted-foreground">
-          Searched {one ? "this document" : plural(documentsSearched, "document", "documents")}
+        <span className="font-mono text-[11px] wrap-anywhere text-muted-foreground">
+          Searched {one ? (documentTitle ?? "this document") : plural(documentsSearched, "document", "documents")}
           {latencyMs === undefined ? null : ` · ${formatSeconds(latencyMs)}`}
         </span>
       </div>

@@ -95,6 +95,8 @@ export type ChatTurnExtras = {
    * have lost access to it.
    */
   scopeDocumentId?: string;
+  /** That document's title today, on a refusal. Absent once the person can't read it. */
+  scopeTitle?: string;
   /** Stored answer type, never collapsed. Null for failed turns. */
   answerType: ConversationAnswerType | null;
   latencyMs: number | null;

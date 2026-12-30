@@ -154,6 +154,7 @@ describe("ChatComposer paste and length", () => {
 
 it("the chip shows that its document counts for one question, apart from the title, which is cut first", () => {
   render(<Composer scope={{ title: "Travel Policy", onDrop: vi.fn() }} />);
-  expect(screen.getByText("· this question only")).toBeVisible();
-  expect(screen.getByText("· this question only")).toHaveClass("shrink-0");
+  const once = screen.getByText(/^· this question/);
+  expect(once).toHaveTextContent("· this question only");
+  expect(once).toHaveClass("shrink-0");
 });

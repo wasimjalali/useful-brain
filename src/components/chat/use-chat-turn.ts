@@ -72,6 +72,7 @@ function mergeStoredTurn(local: ChatTurnState, stored: ChatTurnState): ChatTurnS
     steps: stored.steps ?? local.steps,
     // Asked again, a question can search every document: once an admin answered the request for it.
     scopeDocumentId: stored.scopeDocumentId,
+    scopeTitle: stored.scopeTitle,
     approval: local.approval ?? stored.approval,
     documentRequested: local.documentRequested || stored.documentRequested || false,
     requestOutcome: stored.requestOutcome ?? local.requestOutcome,
@@ -511,7 +512,8 @@ export function useChatTurn({
         retryOfMessageId?: string;
         replaceTurnId?: string;
         repeatOf?: string;
-        scopeDocumentId?: string;
+        /** Null asks every document, also in a new chat scoped to one. */
+        scopeDocumentId?: string | null;
         /** The chat it's in, when this view has only just learned it. */
         chat?: string;
       } = {},
@@ -530,7 +532,8 @@ export function useChatTurn({
         startedAt: now,
         retryOf: options.replaceTurnId,
         repeatOf: options.repeatOf,
-        scopeDocumentId: options.scopeDocumentId ?? (chat === null ? (scopeDocumentId ?? undefined) : undefined),
+        scopeDocumentId:
+          (options.scopeDocumentId === undefined && chat === null ? scopeDocumentId : options.scopeDocumentId) ?? undefined,
         awaited: true,
         checkAt: now + RUNNING_TURN_MAX_AGE_MS,
       };
@@ -742,6 +745,15 @@ export function useChatTurn({
     [assumePrincipalId, conversationId, learnChat, loadConversation, settle, submit, turns],
   );
 
+  /** Asks a question whose document can't be read any more of every document, in its place. */
+  const askEveryDocument = useCallback(
+    async (turnId: string) => {
+      const turn = turns.find((candidate) => candidate.id === turnId);
+      if (turn) await submit(turn.question, { replaceTurnId: turn.id, scopeDocumentId: null });
+    },
+    [submit, turns],
+  );
+
   /** New chat: drop the transcript and any in-flight answer. */
   const reset = useCallback(() => {
     guard.current += 1;
@@ -776,6 +788,7 @@ export function useChatTurn({
     isStopping,
     stopError,
     submit,
+    askEveryDocument,
     retryTurn,
     patchTurn,
     stop,

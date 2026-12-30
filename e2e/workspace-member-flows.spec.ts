@@ -614,14 +614,16 @@ test("a document picked with the plus button in a chat with answers is the only 
   await page.keyboard.type("Who waters the travel cactus?");
   await page.keyboard.press("Enter");
   const log = page.getByRole("log");
-  await expect(log.getByText(/^Searched this document/)).toBeVisible();
+  // By name, once the stored answer is read.
+  const searched = log.getByText(`Searched ${title}`);
+  await expect(searched).toBeVisible();
   await expect(chip).toHaveCount(0);
   await field.fill("And the lobby cactus?");
   await page.keyboard.press("Enter");
   await expect(log.getByText(/^Searched \d+ documents/)).toHaveCount(2);
   // Said from the stored chat too.
   await page.reload();
-  await expect(log.getByText(/^Searched this document/)).toHaveCount(1);
+  await expect(searched).toHaveCount(1);
 });
 
 test("Ask about this from a cited passage scopes a new chat to that document, wide and in the sheet", async ({ page }) => {

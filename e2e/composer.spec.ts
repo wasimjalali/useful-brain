@@ -169,6 +169,8 @@ for (const theme of THEMES) {
       // A name with nowhere to break wraps too.
       await title.evaluate((el) => el.append("x".repeat(120)));
       expect(await fit()).toMatchObject({ cut: false, pastStage: false, pastBox: false });
+      // And keeps more than half the chip.
+      expect((await fit()).width).toBeGreaterThan((await chip.boundingBox())!.width / 2);
 
       expect((await drop.boundingBox())!.width).toBeGreaterThanOrEqual(24);
       await drop.tap();

@@ -1910,6 +1910,32 @@ describe("the plus button: a document picked for the next question", () => {
     expect(screen.getByText(/in the document you asked about/)).toBeInTheDocument();
   });
 
+  it("a refusal names the document while the person can read it", () => {
+    renderChat({ initialTurns: [stored("msg-refusal", "Who approves it?", refusal, { scopeDocumentId: LEAVE, scopeTitle: "Parental Leave Policy" })] });
+    expect(screen.getByText("Searched Parental Leave Policy · 2.1 s")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["a new chat, from its address", undefined, LEAVE],
+    ["a chat with answers, from the plus button", [stored("msg-1", "First?", grounded)], undefined],
+  ])("a document lost before sending says so, keeps the question and asks it of every document: %s", async (_where, initialTurns, scopeDocumentId) => {
+    const askAction = vi
+      .fn<AskAction>()
+      .mockResolvedValueOnce(actionFailure(new AppError("NOT_FOUND", "That resource was not found.", false)))
+      .mockResolvedValue(actionSuccess(answerFor("Ask your manager", { assistantMessageId: "msg-9" })));
+    renderChat({ askAction, initialTurns, scopeDocumentId });
+    if (!scopeDocumentId) await pickDocument("Travel Policy");
+    askQuestion("Who approves it?");
+    expect(await screen.findByText("You can't ask about that document any more.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ask every document" }));
+    await screen.findByText(/Ask your manager/);
+    expect(screen.queryByText(/that document any more/)).toBeNull();
+    expect(screen.getAllByText("Who approves it?", { selector: "[role=log] *" }).length).toBeGreaterThan(0);
+    noChip();
+    expect(askAction.mock.calls[1][0]).toMatchObject({ question: "Who approves it?" });
+    expect(askAction.mock.calls[1][0]).not.toHaveProperty("scopeDocumentId");
+  });
+
   it("isn't offered in View as, where the list would be the admin's own", () => {
     nav.search = "viewAs=p1";
     renderChat({ identity: admin });

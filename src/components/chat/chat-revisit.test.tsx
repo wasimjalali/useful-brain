@@ -887,6 +887,18 @@ describe("revisiting a chat", () => {
       }
     });
 
+    it("Ask about this takes the place of a document picked earlier in the blank chat, also for a question sent early", async () => {
+      const askAction = vi.fn<AskAction>(never);
+      const app = renderApp({ start: "/chat/c1", askAction, arrives: () => arrives });
+      writeDraft(NEW_CHAT, "", undefined, { id: "d2", title: "Travel Policy" });
+      await app.askAbout("d1");
+      expect(screen.queryByRole("group", { name: /Travel Policy/ })).toBeNull();
+      await askNow("asked early");
+      await land();
+      expect(askAction).toHaveBeenCalledOnce();
+      expect(askAction.mock.calls[0][0]).toMatchObject({ question: "asked early", scopeDocumentId: "d1" });
+    });
+
     type App = ReturnType<typeof renderApp>;
     /** From a blank page to a saved chat that lands, then Ask about this, a question and Back, before the next page. */
     const backToBlank = async (app: App) => {

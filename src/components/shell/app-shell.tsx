@@ -275,6 +275,8 @@ export function AppShell({
     // it counts as elsewhere.
     const { pathname: at, search } = window.location;
     if (options?.chosen && at === "/chat" && !new URLSearchParams(search).has("viewAs")) writeDraft(NEW_CHAT, "");
+    // Ask about this brings its own document, which takes the place of one picked earlier.
+    else if (!options?.chosen && options?.pushUrl === false) writeDraft(NEW_CHAT, readDraft(NEW_CHAT));
     setNewChatNonce((value) => value + 1);
     setFreshFromPath(pathname);
     // The URL must say /chat too, so a reload or a shared link opens the blank
