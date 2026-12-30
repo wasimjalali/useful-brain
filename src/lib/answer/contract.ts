@@ -3,7 +3,7 @@ import type { InForce } from "./in-force";
 export const INSUFFICIENT_EVIDENCE_ANSWER =
   "I do not have enough retrieved evidence to answer that question.";
 
-export const PROMPT_VERSION = "grounded-answer.v18";
+export const PROMPT_VERSION = "grounded-answer.v19";
 
 export type ChatMessage = {
   role: "system" | "user" | "assistant";
@@ -65,8 +65,8 @@ export function ticketDetailsText(details: TicketDetail[]): string {
 export type GroundedAnswerParagraph = {
   text: string;
   citations: string[];
-  /** Host-typed paragraph. Absent on every grounded (cited) paragraph. */
-  kind?: "action_note" | "missing_part" | "ticket_details";
+  /** Host-typed paragraph. Absent on every paragraph quoted from the evidence. Only "worked_out" has citations. */
+  kind?: "action_note" | "missing_part" | "ticket_details" | "worked_out";
 };
 
 export type StructuredGroundedAnswer = {
@@ -166,13 +166,22 @@ export function buildInsufficientEvidenceAnswer(): StructuredGroundedAnswer {
 export function answerFromEvidence(
   rawContent: string,
   evidence: CitedRetrievalResult[],
-  options: { actionNote?: boolean; missingPart?: boolean; ticketDetails?: TicketDetail[] } = {},
+  options: {
+    /** The host's own sum (worked-out.ts), whose figures the cited paragraphs show. */
+    workedOut?: GroundedAnswerParagraph | null;
+    actionNote?: boolean;
+    missingPart?: boolean;
+    ticketDetails?: TicketDetail[];
+  } = {},
 ): StructuredGroundedAnswer {
   const answer =
     evidence.length === 0
       ? buildInsufficientEvidenceAnswer()
       : parseStructuredGroundedAnswer(rawContent, evidence);
   // Only under cited paragraphs: with none left the turn is a refusal, which already says so.
+  if (options.workedOut && answer.answerType === "grounded") {
+    answer.paragraphs = [...answer.paragraphs, options.workedOut];
+  }
   if (options.missingPart && answer.answerType === "grounded") {
     answer.paragraphs = [...answer.paragraphs, { text: MISSING_PART_TEXT, citations: [], kind: "missing_part" }];
   }

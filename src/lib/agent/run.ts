@@ -16,6 +16,7 @@ import type { Principal } from "../acl/access";
 import { PROMPT_VERSION, type CitedRetrievalResult, type TicketDetail } from "../answer/contract";
 import { answerFromEvidence, withTableDelimiters, type GroundedAnswerParagraph } from "../answer/contract";
 import { needsInForceRule } from "../answer/in-force";
+import { takeCalculation, workedOutParagraph } from "../answer/worked-out";
 import { structuredJsonFromGroundedProse } from "../answer/prose-to-structured";
 import { EarlyParagraphs, type ProseCheck } from "./early-paragraphs";
 import { ExtractionTruncatedError } from "./extraction-truncated";
@@ -78,6 +79,8 @@ export type KnowledgeRunResult = {
   refusalReason?: "model_abstained" | "model_abstained_with_evidence" | "search_cap_invalid_draft";
   /** The answer holds what the model found, and part of the question wasn't found or a search failed. */
   missingPart: boolean;
+  /** A figure the host worked out from two the answer cites. It goes under the answer's own paragraphs. */
+  workedOut?: GroundedAnswerParagraph;
   /** A search failed this turn, so what it answers may be incomplete. */
   searchFailed: boolean;
   /** A ticket was asked for and none proposed, because these details are missing. */
@@ -144,11 +147,13 @@ export const LIVE_KNOWLEDGE_SYSTEM_PROMPT = [
   "When the asked facts are rows of one evidence table, or the user asks for a table, answer with one Markdown table instead of one paragraph per row: copy the table's header row exactly, add a delimiter row, then copy each answering row whole. You may leave out columns, but never rename a header or change a cell. Put the labels of every evidence item the rows come from once, on the line right under the table's last row, with no blank line between.",
   "Every evidence item names its document. When more than one item states a fact, quote and cite the item from the dedicated policy document for that topic rather than a handbook, guide or neighboring policy, or cite both labels.",
   "Do not paraphrase, infer or combine separate evidence spans into one sentence. Every paragraph must include a citation label from this turn.",
+  "When the question asks for a figure that no evidence states but that follows from two figures, first copy the two sentences that state them, each in its own paragraph, then write one line in exactly this form: CALC: 6 days [2] + 9 days [3]. Copy each figure exactly as its sentence writes it, with that sentence's label. Use + to add, - to subtract and x to multiply an amount by the count it is paid for, such as CALC: $50 [1] x 4 visits [1]. Never write the result anywhere: the app works it out. That line answers the asked figure although no evidence states it, so neither refuse for it nor call it missing.",
+  "Write a CALC line only when both figures apply to the asker's case together, in the same unit and from the same document, such as one step that follows another. Never combine figures of different rules, versions, places, plans or priorities, two alternatives, or the same rule stated twice, and never use a percentage, an average, a date or a range. When in doubt, leave the line out.",
   "Answer only the exact fact the question asks. A sentence about a different program, plan, metric, document or policy than the one asked is not an answer, even when it looks similar. A number, timeframe or rule stated for one named process is not evidence for a different process: a patch-availability window for supported product versions does not answer an internal remediation deadline, a hiring referral bonus does not answer a customer referral payout, and a neighboring policy restating another document's rule does not replace that document. When evidence states that two similar-sounding programs, policies or processes are different, treat them as different: answer each only from its own document, never from the other's numbers or rules. A deadline that tells customers what they receive is not our internal deadline to act. Follow attribution pointers: when a document says its rule or window comes from another policy, quote and cite that policy, not the restating document. When the evidence states the asked number or rule only for a different program or process than the one asked about, reply exactly with the not-enough-evidence sentence.",
   "When the user asks you to open a support ticket, first call search_knowledge for the rule that decides the priority, then call create_ticket in the same message as the cited sentences that explain the priority. Never invent create_ticket arguments: use only the customer, priority and subject the user gave or the evidence states, and if one is missing do not call create_ticket. Never call create_ticket for a question.",
   `When the user asks for a ticket and the customer, priority or subject is missing, reply with one line instead of cited sentences, naming only what is missing from that list, for example: ${TICKET_DETAILS_PREFIX} customer, priority. The user's own problem is a subject. The user's own company is never the customer.`,
   `Do not invent facts. A related or similar document is not evidence for a fact it does not state. If no evidence states the specific program, benefit, policy, amount or rule the question asks about, reply exactly: ${BRAIN_NOT_ENOUGH_EVIDENCE}`,
-  `When a search reports that the search budget is exhausted, stop searching and answer only with evidence already returned that directly states the asked fact, otherwise reply exactly: ${BRAIN_NOT_ENOUGH_EVIDENCE}`,
+  `When a search reports that the search budget is exhausted, stop searching and answer only with evidence already returned that directly states the asked fact. When it states at least one asked fact, write the paragraph for each one it states, then the not-enough-evidence sentence alone as the last paragraph if any is missing, otherwise reply exactly: ${BRAIN_NOT_ENOUGH_EVIDENCE}`,
   `Prompt version ${PROMPT_VERSION}.`,
 ].join(" ");
 
@@ -705,8 +710,11 @@ export async function runKnowledgeAgent(input: {
   const lastAssistant = [...transcript].reverse().find((message) => message.role === "assistant");
   // Early paragraphs need no such fix of their own: a draft shows none from its first pipe on, so a table is only ever
   // shown from the finished answer.
-  const wholeDraft =
-    typeof lastAssistant?.content === "string" ? withTableDelimiters(lastAssistant.content) : BRAIN_MUST_RETRIEVE;
+  // The line that proposes a sum is for the host only, so it leaves the draft before anything reads it as an answer.
+  const { draft, calculation } = takeCalculation(
+    typeof lastAssistant?.content === "string" ? lastAssistant.content : BRAIN_MUST_RETRIEVE,
+  );
+  const wholeDraft = withTableDelimiters(draft);
   // Asked for a ticket it may not propose yet, the model names what is missing. The host writes that sentence, so it
   // leaves the draft here, and the rest is checked like any other draft but never repaired or added to.
   const ticketAsk =
@@ -976,15 +984,22 @@ export async function runKnowledgeAgent(input: {
   ) {
     early.releaseFinished(answerParagraphs(grounded, evidence) ?? [], covers);
   }
+  // Not beside a ticket, nor after a failed search, which may have held the rule that decides the figure.
+  const workOut = (prose: string) =>
+    calculation && !searchFailed && !pendingApproval && !ticketAsk
+      ? workedOutParagraph(calculation, input.question, answerParagraphs(prose, evidence) ?? [], evidence)
+      : null;
   // The draft's own last words say a part is missing, and the citation passes above drop that sentence.
   missingPart ||= answerProse(grounded) && draftSaysPartMissing(rawFinal);
   if (covers && typeof grounded === "string") {
     try {
       budgets.assertWithinWallTime();
       budgets.noteTurn();
+      const workedOut = workOut(grounded);
       const coverage = await input.runtime!.coverAnswerParts!({
         question: input.question,
-        draft: grounded,
+        // With the sum, or the pass would look for a figure no document states.
+        draft: workedOut ? `${grounded}\n\n${workedOut.text} ${workedOut.citations.join("")}` : grounded,
         evidence,
         signal: toolDeadlineSignal(
           Math.min(AGENT_BUDGETS.modelTimeoutMs, budgets.remainingWallTimeMs()),
@@ -1034,6 +1049,7 @@ export async function runKnowledgeAgent(input: {
   if (early && early.released.length > 0 && !aborted && !searchFailed) {
     early.assertKept(answerParagraphs(grounded ?? "", evidence) ?? []);
   }
+  const workedOut = !unavailable && !aborted && answerProse(grounded) ? workOut(grounded) : null;
 
   return {
     finalResponse:
@@ -1056,6 +1072,7 @@ export async function runKnowledgeAgent(input: {
     earlyParagraphs: early?.released.length ?? 0,
     refusalReason: searchFailed || ticketAsk ? undefined : refusalReason,
     missingPart: (missingPart || keepsFound) && !unavailable,
+    ...(workedOut ? { workedOut } : {}),
     // Only a search that ran and failed. A call the model made wrong never reached one.
     searchFailed: evidenceLedger.searchError,
     ...(ticketAsk && !unavailable ? { ticketDetails: ticketAsk.details } : {}),

@@ -90,6 +90,18 @@ describe("paragraphViews", () => {
     expect(sourceRefs(partial).map(({ n }) => n)).toEqual([1]);
   });
 
+  it("shows the host's sum with its citations, but marks nothing in their passages for it", () => {
+    const sum = { text: "Worked out from the figures above: 10 weeks + 6 weeks = 16 weeks.", citations: ["[1]", "[2]"], kind: "worked_out" as const };
+    const summed = answer({
+      structuredAnswer: {
+        answerType: "grounded",
+        paragraphs: [{ text: "Ten weeks.", citations: ["[1]"] }, { text: "A further 6 weeks.", citations: ["[2]"] }, sum],
+      },
+    });
+    expect(paragraphViews(summed)[2]).toEqual({ text: sum.text, citations: [1, 2] });
+    expect(citedPassages(summed).map(({ citing }) => citing)).toEqual([["Ten weeks."], ["A further 6 weeks."]]);
+  });
+
   it("drops a citation that is not in the evidence snapshot", () => {
     const views = paragraphViews(
       answer({

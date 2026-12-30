@@ -27,3 +27,16 @@ The rules above for three asked facts and two found paragraphs now hold only aft
 
 - **A turn with searches left (#475):** its draft ends by saying there isn't enough evidence, and at least one cited paragraph passes the checks, whatever the number of asked facts. The line goes when the coverage pass adds a checked passage, leaves nothing unanswered and had no quote dropped. A draft that leaves a part out without saying so gets no line.
 - **A turn with a failed search (#463):** one cited fact is enough. With no cited fact, or with a ticket proposed, the turn is unavailable. The turn's diagnostics say `searchFailed`, and the eval harness stops on it instead of scoring the answer.
+
+## Amended 2026-12-30 (#551)
+
+After the search cap, one found paragraph was always refused, also when it answered its part in full. A person who couldn't read the NDA Policy lost the answer about press releases too.
+
+A found paragraph now counts alone, and for a question with two asked facts, when all of these hold:
+
+- The part it answers asks how long, how many or how much, and the paragraph holds such a figure.
+- That part points back at nothing: "how long does it run" is about another part.
+- The asker's situation names what it's about ("A company wants to announce a joint press release with us").
+- All the part's words stand in the quoted sentence or the one right before it. There are at least three, not counting common words and verbs like "answer" or "take".
+
+Anything else is refused as before. Played without a model, each of 7,401 corpus sentences as the one found paragraph, no must-refuse question of the tuning sets kept a wrong one. That includes 15 versions with a situation added to make it harder. The price: a part that asks who, which or where still gets the whole refusal, and so does a question that describes no situation.

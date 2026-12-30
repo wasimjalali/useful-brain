@@ -2,12 +2,18 @@ import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from "@ear
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { describe, expect, it, vi } from "vitest";
 
-import { BRIGHTWELL_TUNING_FILE, BRIGHTWELL_TWO_DOCUMENT_FILE, loadBrightwellQuestions } from "../eval/brightwell-questions";
+import { loadBrightwellCorpus } from "../eval/brightwell-corpus";
+import {
+  BRIGHTWELL_PARTIAL_FILE,
+  BRIGHTWELL_TUNING_FILE,
+  BRIGHTWELL_TWO_DOCUMENT_FILE,
+  loadBrightwellQuestions,
+} from "../eval/brightwell-questions";
 import type { SearchHit } from "../retrieve/types";
 import { TICKET_DETAILS, ticketDetailsText } from "../answer/contract";
 import { AGENT_BUDGETS } from "./budgets";
 import { BRAIN_KNOWLEDGE_UNAVAILABLE, BRAIN_NOT_ENOUGH_EVIDENCE } from "./host-grounding";
-import { askedFactCount } from "./partial-answer";
+import { askedFactCount, foundBeforeMissingPart } from "./partial-answer";
 import { runKnowledgeAgent, type AgentRuntime, type AnswerCoverage } from "./run";
 
 const NDA = "An NDA must be signed before any confidential information is shared with an outside party.";
@@ -150,6 +156,75 @@ describe("a capped turn that found part of the question", () => {
     expect(early).toEqual([NDA, TERM]);
     expect(result.earlyParagraphs).toBe(2);
     expect(result.missingPart).toBe(true);
+  });
+});
+
+/** Real passages: what a capped turn that found one paragraph keeps of it. */
+describe("a capped turn that found one paragraph", () => {
+  const documents = new Map(loadBrightwellCorpus().map((document) => [document.documentId, document.text]));
+  const questions = new Map(
+    [BRIGHTWELL_PARTIAL_FILE, BRIGHTWELL_TWO_DOCUMENT_FILE]
+      .flatMap((file) => loadBrightwellQuestions(file).questions)
+      .map((question) => [question.questionId, question.query]),
+  );
+  const keeps = (question: string, documentId: string, quote: string) => {
+    const text = (documents.get(documentId) ?? "").split(/\n\s*\n/u).find((block) => block.includes(quote));
+    expect(text, `${documentId} holds the quote`).toBeDefined();
+    const evidence = [
+      { rank: 1, score: 1, chunkId: "a__000", source: documentId, section: "", text: text!, tokenEstimate: 1, citationLabel: "[1]", documentId },
+    ];
+    return foundBeforeMissingPart(question, `${quote} [1]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`, evidence, () => true);
+  };
+  const LEGAL = "Legal aims to respond within 5 business days.";
+  const PRESS = "A company wants to announce a joint press release with us.";
+
+  it.each([
+    ["b2047", "bw_legal_trademark_and_brand_usage", LEGAL],
+    ["b2044", "bw_support_complaint_escalation_path", "The support manager can offer goodwill up to $2,000."],
+  ])("keeps it for %s, whose own part it answers", (id, documentId, quote) => {
+    expect(keeps(questions.get(id)!, documentId, quote)).toBe(`${quote} [1]`);
+  });
+
+  it("keeps it for a question with two asked facts too", () => {
+    const question = `${PRESS} Do they need an NDA first, and how quickly does Legal answer on the press release?`;
+    expect(keeps(question, "bw_legal_trademark_and_brand_usage", LEGAL)).toBe(`${LEGAL} [1]`);
+  });
+
+  it.each([
+    ["the only asked fact, which can't be found and missing", `${PRESS} How quickly does Legal answer on the press release?`],
+    ["a part that points back at another", `${PRESS} Who signs the NDA, and how quickly does Legal answer on it?`],
+    ["a part whose subject only another part names", "Do we need an NDA for a joint press release, and how quickly does Legal answer on the press release?"],
+    ["a part with a word the passage doesn't have", `${PRESS} Who signs the NDA, and how quickly does Legal archive the press release?`],
+    ["a part that asks for another kind of figure", `${PRESS} Who signs the NDA, and how much does Legal need for the press release?`],
+    ["a part that points at something else", `${PRESS} Who signs the NDA, and how quickly does Legal answer on that press release?`],
+    ["a part too short to say what it's about", `We asked Legal about a press release. Who signs the NDA, and how quickly does Legal answer?`],
+    ["a part that asks for no figure", `${PRESS} How long does the NDA run, and who in Legal answers on the press release?`],
+  ])("refuses beside %s", (_label, question) => {
+    expect(keeps(question, "bw_legal_trademark_and_brand_usage", LEGAL)).toBeNull();
+  });
+
+  // Must be refused: each near neighbour is true and on topic, and answers nothing that was asked. The set's questions
+  // describe no situation, so each is also asked with one that names its words.
+  it.each([
+    ["bp006", "I'm back at work and pay for childcare, so I want the childcare subsidy.", "bw_hr_perks_and_allowances", "Employees can claim a commuter benefit of up to $120 a month for public transit."],
+    ["bp007", "I drive a leased company car and I'm near the yearly mileage limit.", "bw_finance_corporate_card_policy", "Cardholders must upload receipts within 10 days of the purchase."],
+    ["bp008", "A new hire asked about stock options when someone leaves.", "bw_hr_parental_leave_policy", "Each eligible parent receives 18 weeks of parental leave at full base pay."],
+    ["bp009", "Brightwell pays an engineer who files a patent.", "bw_engineering_on_call_rotation", "An engineer who has more than **3 overnight pages** in one on-call week gets **1 day off in lieu**."],
+    ["bp010", "I joined a gym and have the receipt for my gym allowance.", "bw_hr_perks_and_allowances", "Employees who work from home also receive an internet allowance of $40 a month."],
+    ["bp011", "A sales rep earned commission on a new customer.", "bw_sales_customer_referral_program", "Referrals earn a flat payout of $2,500 for each new customer."],
+    ["bp012", "I work in Denver, my salary is at the top of the B5 band and the bands get reviewed.", "bw_hr_performance_review_policy", "Bands are reviewed each February, as described in the Salary Bands document."],
+    ["bp013", "The board let the CEO go.", "bw_executive_board_reporting_calendar", "Non-employee directors receive an annual retainer of $45,000 and $3,000 for each board meeting attended."],
+  ])("still refuses %s beside a related fact, whatever the asker's situation names", (id, situation, documentId, quote) => {
+    expect(keeps(questions.get(id)!, documentId, quote)).toBeNull();
+    expect(keeps(`${situation} ${questions.get(id)}`, documentId, quote)).toBeNull();
+  });
+
+  it("shows it with the missing-part line, though the turn may make no host pass", async () => {
+    const question = "We want to share confidential information with an outside party. How many years is the term of each NDA from signature, and who signs it?";
+    const signature = await ask(`${TERM} [2]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`, { question: `Each NDA needs a signature. ${question}` });
+    expect(signature.result).toMatchObject({ finalResponse: `${TERM} [2]`, missingPart: true });
+    expect(signature.hostPass).not.toHaveBeenCalled();
+    expect(signature.cover).not.toHaveBeenCalled();
   });
 });
 

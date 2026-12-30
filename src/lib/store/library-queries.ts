@@ -372,8 +372,10 @@ export async function loadReliedOnSpans(
     if (!chunk || loaded.body.slice(chunk.start_offset, chunk.end_offset) !== chunk.content) {
       continue;
     }
-    for (const paragraph of paragraphs as Array<{ text?: unknown; citations?: unknown }>) {
+    for (const paragraph of paragraphs as Array<{ text?: unknown; citations?: unknown; kind?: unknown }>) {
       if (
+        // The host's own sum is no quote; the paragraphs above it are what its figures were read from.
+        paragraph.kind === "worked_out" ||
         typeof paragraph.text !== "string" ||
         !Array.isArray(paragraph.citations) ||
         !paragraph.citations.includes(item.citation_label)
