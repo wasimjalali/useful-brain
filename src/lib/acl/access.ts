@@ -323,20 +323,30 @@ export async function countReadableDocuments(
 }
 
 /**
- * `ReadableCorpus.activeDocuments` without reading any ACL: distinct documents with chunks in the active generation.
- * The corpus total, never shown to a member. No active generation reads as 0. `uploadedDocuments` leaves out what a
- * connector synced (GitHub, Google Drive): their sources have their own kind.
+ * What an admin's own readable count is out of: distinct documents with chunks in the active generation, the shared
+ * ones and `viewerId`'s own private ones. Other people's private documents aren't in it. Never shown to a member. No
+ * active generation reads as 0. `uploadedDocuments` leaves out what a connector synced (GitHub, Google Drive): their
+ * sources have their own kind. It's what Sources lists, private ones included.
  */
-export async function countActiveDocuments(db: {
-  prepare(query: string): { first<T>(): Promise<T | null> };
-}): Promise<{ activeDocuments: number; uploadedDocuments: number }> {
+export async function countActiveDocuments(
+  db: { prepare(query: string): { bind(...values: string[]): { first<T>(): Promise<T | null> } } },
+  viewerId: string,
+): Promise<{ activeDocuments: number; uploadedDocuments: number }> {
+  // A private row whose owner isn't non-empty text, or can't be read, is someone else's.
+  const othersPrivate = (table: string) => `SELECT p.document_id FROM corpus_state a
+       JOIN ${table} p ON p.generation_id = a.active_generation_id
+       WHERE a.singleton = 1 AND p.access_scope = 'private'
+         AND CASE WHEN json_valid(p.metadata) AND json_type(p.metadata, '$.owner_user_id') = 'text'
+                  THEN json_extract(p.metadata, '$.owner_user_id') ELSE '' END NOT IN (SELECT ? WHERE ? <> '')`;
   const row = await db
     .prepare(
-      `SELECT COUNT(DISTINCT k.document_id) AS n, COUNT(DISTINCT CASE WHEN o.kind = 'upload' THEN k.document_id END) AS uploaded
+      `SELECT COUNT(DISTINCT CASE WHEN k.document_id NOT IN (${othersPrivate("chunks")} UNION ${othersPrivate("document_catalog")})
+                             THEN k.document_id END) AS n, COUNT(DISTINCT CASE WHEN o.kind = 'upload' THEN k.document_id END) AS uploaded
        FROM corpus_state s JOIN chunks k ON k.generation_id = s.active_generation_id
        LEFT JOIN documents d ON d.id = k.document_id LEFT JOIN sources o ON o.id = d.source_id
        WHERE s.singleton = 1`,
     )
+    .bind(viewerId, viewerId, viewerId, viewerId)
     .first<{ n: number; uploaded: number }>();
   if (!row) {
     throw new Error("active document count returned no row");
@@ -382,7 +392,7 @@ type RowAcl = {
  * Read live on every request, so an in-place catalog backfill or a promotion shows on the next read.
  */
 export type ReadableCorpus = {
-  /** Distinct documents with chunks in the active generation: the corpus total, never shown to a member. */
+  /** Distinct shared documents with chunks in the active generation: none with a private row. Never shown to a member. */
   activeDocuments: number;
   documents: Array<RowAcl & { hasBody: boolean; chunkShapes: RowAcl[] }>;
 };
@@ -462,7 +472,9 @@ export async function loadReadableCorpus(db: {
   for (const [documentId, document] of documents) {
     document.chunkShapes = shapes.get(documentId) ?? [];
   }
-  return { activeDocuments: shapes.size, documents: [...documents.values()] };
+  const isShared = ([documentId, chunks]: [string, RowAcl[]]) =>
+    documents.get(documentId)?.scope !== "private" && chunks.every(({ scope }) => scope !== "private");
+  return { activeDocuments: [...shapes].filter(isShared).length, documents: [...documents.values()] };
 }
 
 function rowReadable(filter: AclFilter, row: RowAcl): boolean {

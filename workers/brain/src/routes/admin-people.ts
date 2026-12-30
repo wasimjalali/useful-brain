@@ -289,7 +289,7 @@ export async function handleAdminPeopleRoute(input: {
     // The corpus total is admin-only, like this route; no member-facing count reads it.
     const [counts, documents] = await Promise.all([
       countPeople(operations),
-      corpus ? countActiveDocuments(corpus) : { activeDocuments: 0, uploadedDocuments: 0 },
+      corpus ? countActiveDocuments(corpus, principal.id) : { activeDocuments: 0, uploadedDocuments: 0 },
     ]);
     done("admin-people-count");
     return json(

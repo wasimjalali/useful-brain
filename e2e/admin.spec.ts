@@ -11,8 +11,11 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { VISITOR } from "./support";
 
 /** Documents in the demo corpus: every document in content/brightwell/manifest.json, whatever its format. */
-const DOCUMENTS = (JSON.parse(readFileSync("content/brightwell/manifest.json", "utf8")) as { documents: unknown[] }).documents
-  .length;
+const MANIFEST = (JSON.parse(readFileSync("content/brightwell/manifest.json", "utf8")) as { documents: Array<{ access_scope: string }> })
+  .documents;
+const DOCUMENTS = MANIFEST.length;
+/** What People counts out of: everyone's private documents are left out. */
+const SHARED_DOCUMENTS = MANIFEST.filter(({ access_scope }) => access_scope !== "private").length;
 /** The Brightwell test questions the Evals screen's full check asked. */
 const EVAL_QUESTIONS = (JSON.parse(readFileSync("content/brightwell/questions.json", "utf8")) as { questions: unknown[] })
   .questions.length;
@@ -234,7 +237,7 @@ test.describe("on the shared demo visitor", () => {
       const row = member(department);
       const label = await row.getByRole("button", { name: /^View as / }).getAttribute("aria-label");
       const name = (label ?? "").replace(/^View as /, "");
-      const count = await row.getByRole("cell", { name: new RegExp(`^\\d+ of ${DOCUMENTS}$`) }).innerText();
+      const count = await row.getByRole("cell", { name: new RegExp(`^\\d+ of ${SHARED_DOCUMENTS}$`) }).innerText();
       const [, readable] = /^(\d+) of /.exec(count) ?? [];
       expect(readable).toBeDefined();
       expect(name).not.toBe("");
