@@ -404,12 +404,13 @@ export class DictationControl {
     this.stopRunning();
     this.landing = true;
     morph(this.host.box(), () => {
+      // First, so the field takes text again.
+      flushSync(() =>
+        this.set({ phase: "idle", slot: null, foot, said: `${foot ? `${foot.lead}. ` : ""}Text added.` }),
+      );
       if (field && !away) field.focus({ preventScroll: true });
       const typed = field !== null && !away && typeInto(field, start, end, steps);
-      flushSync(() => {
-        if (!typed) this.host.set(last.value);
-        this.set({ phase: "idle", slot: null, foot, said: `${foot ? `${foot.lead}. ` : ""}Text added.` });
-      });
+      if (!typed) flushSync(() => this.host.set(last.value));
       if (!away) field?.setSelectionRange(last.caret, last.caret);
     });
     this.landing = false;

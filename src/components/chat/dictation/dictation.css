@@ -93,6 +93,8 @@
 .dictation-about { flex: 1; min-width: 0; }
 .dictation-about b { display: flex; align-items: center; gap: 6px; font-size: 15px; line-height: 21px; font-weight: 500; animation: dictation-in .15s ease; }
 .dictation-about p { margin: 1px 0 0; font-variant-numeric: tabular-nums; color: var(--foreground-3); animation: dictation-in .15s ease; }
+.dictation-licence { border-radius: 4px; color: var(--foreground-3); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+.dictation-licence:hover { color: var(--foreground); }
 .dictation-actions { display: flex; flex: none; align-items: center; gap: 4px; }
 .dictation-actions > button { border-radius: 999px; animation: dictation-in .15s ease; }
 /* A row that has gone fades where it stood, while the box closes over it. */

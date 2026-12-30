@@ -18,18 +18,39 @@ beforeEach(() => {
   getUserMedia.mockReset().mockImplementation(async () => ({ getTracks: () => [track] }));
   permission = "granted";
   reduced = true;
-  vi.stubGlobal("matchMedia", (query: string) => ({ matches: reduced && query.includes("reduced-motion"), addEventListener() {}, removeEventListener() {} }));
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: reduced && query.includes("reduced-motion"),
+    addEventListener() {},
+    removeEventListener() {},
+  }));
   vi.stubGlobal("AudioWorkletNode", class {});
   vi.stubGlobal("Worker", class {});
-  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });
-  vi.stubGlobal("DOMMatrixReadOnly", class { m41 = 0; });
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+      unobserve() {}
+    },
+  );
+  vi.stubGlobal(
+    "DOMMatrixReadOnly",
+    class {
+      m41 = 0;
+    },
+  );
   for (const [name, value] of Object.entries({
     mediaDevices: { getUserMedia },
-    storage: { getDirectory: async () => { throw new DOMException("x", "NotFoundError"); } },
+    storage: {
+      getDirectory: async () => {
+        throw new DOMException("x", "NotFoundError");
+      },
+    },
     locks: {},
     permissions: { query: async () => ({ state: permission }) },
     onLine: true,
-  })) Object.defineProperty(navigator, name, { configurable: true, value });
+  }))
+    Object.defineProperty(navigator, name, { configurable: true, value });
   // jsdom has no animations. Each one here is over at once.
   Element.prototype.animate = function () {
     const animation = { cancel() {}, onfinish: null as (() => void) | null };
@@ -175,7 +196,9 @@ describe("a dictation", () => {
   it("doesn't record when there's no room left", async () => {
     show({ draft: "a".repeat(2000) });
     await press();
-    await waitFor(() => expect(document.querySelector("[data-dictation-row]")).toHaveTextContent("already 2,000 characters"));
+    await waitFor(() =>
+      expect(document.querySelector("[data-dictation-row]")).toHaveTextContent("already 2,000 characters"),
+    );
     expect(getUserMedia).not.toHaveBeenCalled();
   });
 });
@@ -364,6 +387,10 @@ describe("setting it up", () => {
     await press();
     expect(panel()).toHaveTextContent("284 MB, one time. Your voice never leaves this computer.");
     expect(within(panel()).getByRole("button", { name: "Download and start" })).toHaveFocus();
+    expect(within(panel()).getByRole("link", { name: "Licence" })).toHaveAttribute(
+      "href",
+      "/api/dictation/model/LICENSE",
+    );
     expect(getUserMedia).not.toHaveBeenCalled();
     fireEvent.click(within(panel()).getByRole("button", { name: "Not now" }));
     expect(screen.queryByRole("group", { name: "Set up dictation" })).toBeNull();
@@ -421,7 +448,9 @@ describe("setting it up", () => {
     setUp({ stopAt: { share: 0, as: "unable" } });
     await press();
     fireEvent.click(screen.getByRole("button", { name: "Download and start" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("This browser can't run dictation. Use a current Chrome or Edge.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This browser can't run dictation. Use a current Chrome or Edge.",
+    );
     await press();
     expect(screen.getByRole("alert")).toHaveTextContent("can't run dictation");
   });

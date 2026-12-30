@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type UIEv
 
 import { CheckIcon, CircleAlertIcon, MicIcon, XIcon } from "@/components/icons";
 import { DICTATION_MODEL_SIZE } from "@/lib/dictation/model";
+import { DICTATION_LICENSE_PATH } from "@/lib/dictation/papers";
 import { Button, IconButton } from "@/ui/button";
 
 import type { DictationControl } from "./control";
@@ -204,7 +205,17 @@ function Setup({ control, view, step }: { control: DictationControl; view: Dicta
           {stopped ? <CircleAlertIcon className="dictation-error" /> : null}
           {title}
         </b>
-        <p key={step}>{text}</p>
+        <p key={step}>
+          {text}
+          {step === "ask" ? (
+            <>
+              {" "}
+              <a className="dictation-licence ub-ring" href={DICTATION_LICENSE_PATH} rel="noreferrer" target="_blank">
+                Licence
+              </a>
+            </>
+          ) : null}
+        </p>
       </div>
       <div className="dictation-actions">
         {step === "ask"

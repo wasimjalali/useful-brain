@@ -46,6 +46,7 @@ evals/
   system-evals/        one report per application improvement campaign
   embedder-bakeoff/    harness for the dense-retrieval embedder comparison (eval-only Worker plus script)
   conflicts/           harness for the conflict detector (eval-only Worker, run and score scripts)
+  dictation/           50 spoken questions and their scorer for dictation (not run yet)
   results/<date>/      frozen findings JSON backing each report
 ```
 

@@ -191,6 +191,7 @@ export function ChatComposer({
       )}
       onSubmit={() => {
         if (canSend) {
+          typed();
           onSend();
         }
       }}
@@ -247,6 +248,7 @@ export function ChatComposer({
           }}
           onPaste={handlePaste}
           placeholder={placeholder}
+          readOnly={dictating && view.layered}
           ref={(node) => {
             textareaRef.current = node;
             if (fieldRef) {
