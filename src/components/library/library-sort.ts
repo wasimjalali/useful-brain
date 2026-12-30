@@ -8,8 +8,8 @@ export type LibrarySort = {
 export const DEFAULT_LIBRARY_SORT: LibrarySort = { key: "title", direction: "asc" };
 
 /** Clicking the sorted column flips it; another starts at its natural order: titles A to Z, dates newest first. */
-export function nextLibrarySort(sort: LibrarySort, key: LibrarySort["key"]): LibrarySort {
-  if (sort.key === key) return { key, direction: sort.direction === "asc" ? "desc" : "asc" };
+export function nextLibrarySort(sort: LibrarySort | null, key: LibrarySort["key"]): LibrarySort {
+  if (sort?.key === key) return { key, direction: sort.direction === "asc" ? "desc" : "asc" };
   return { key, direction: key === "title" ? "asc" : "desc" };
 }
 

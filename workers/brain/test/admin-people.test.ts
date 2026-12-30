@@ -157,13 +157,33 @@ describe("GET /admin/people", () => {
     expect(byEmail.get("jordan.ellis@brightwell.example")).toMatchObject({ name: "Jordan Ellis", role: "admin", roles: [], departments: ["operations"], removedAt: null, self: true });
     expect(byEmail.get("maya.chen@brightwell.example")).toMatchObject({ role: "member", roles: ["standard"], departments: ["engineering"], self: false });
     expect(typeof byEmail.get("maya.chen@brightwell.example")!.lastActive).toBe("number");
-    expect(body.activeDocuments).toBe(CORPUS_DOCUMENT_IDS.length);
+    // Maya's one private document is in nobody's count, so it isn't in the total either.
+    expect(body.activeDocuments).toBe(CORPUS_DOCUMENT_IDS.length - 1);
   });
 
-  it("the count route carries the same head counts and corpus total as the list, without the list", async () => {
+  it("the count route carries the same head counts and total as the list, without the list", async () => {
     const list = (await (await get("/admin/people", cookies["member-jordan"])).json()) as PeopleResponse;
     const count = (await (await get("/admin/people/count", cookies["member-jordan"])).json()) as PeopleCountResponse;
-    expect(count).toEqual({ total: list.total, enabledTotal: list.enabledTotal, activeDocuments: CORPUS_DOCUMENT_IDS.length, uploadedDocuments: CORPUS_DOCUMENT_IDS.length });
+    expect(count).toEqual({ total: list.total, enabledTotal: list.enabledTotal, activeDocuments: list.activeDocuments, uploadedDocuments: CORPUS_DOCUMENT_IDS.length });
+  });
+
+  it("the count route's total includes the admin's own private document and nobody else's", async () => {
+    const total = async () => ((await (await get("/admin/people/count", cookies["member-jordan"])).json()) as PeopleCountResponse).activeDocuments;
+    const give = (documentId: string, scope: string, metadata: string) =>
+      env.CORPUS_DB.batch(
+        ["chunks", "document_catalog"].map((table) =>
+          env.CORPUS_DB.prepare(`UPDATE ${table} SET access_scope = ?, metadata = ? WHERE generation_id = ? AND document_id = ?`).bind(scope, metadata, generationId, documentId),
+        ),
+      );
+    const before = await total();
+    try {
+      await give("doc-public-handbook", "private", JSON.stringify({ owner_user_id: "member-priya" }));
+      expect(await total()).toBe(before - 1);
+      await give("doc-public-handbook", "private", JSON.stringify({ owner_user_id: "member-jordan" }));
+      expect(await total()).toBe(before);
+    } finally {
+      await give("doc-public-handbook", "public", "{}");
+    }
   });
 
   it("readable counts equal the whoami counts per persona, without their private documents", async () => {

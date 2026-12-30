@@ -7,6 +7,7 @@ import {
   countReadableActiveDocuments,
   countReadableDocuments,
   loadReadableCorpus,
+  withoutPrivate,
   type Principal,
 } from "../../../src/lib/acl/access";
 import { seededRandom, type SeededRandom } from "../../../src/test/seeded-random";
@@ -175,6 +176,19 @@ async function settle<T>(work: () => Promise<T> | T): Promise<{ value: T } | { e
   }
 }
 
+/** Documents with chunks, without those that hold a private row, except where every private row is `viewerId`'s own. */
+async function documentsInTotal(generationId: string, viewerId: string): Promise<number> {
+  type Row = { document_id: string; access_scope: string; metadata: string };
+  const read = async (table: string) =>
+    (await env.CORPUS_DB.prepare(`SELECT document_id, access_scope, metadata FROM ${table} WHERE generation_id = ?`).bind(generationId).all<Row>()).results;
+  const chunks = await read("chunks");
+  const rows = [...chunks, ...(await read("document_catalog"))];
+  const own = (row: Row) => viewerId !== "" && (JSON.parse(row.metadata) as { owner_user_id?: unknown }).owner_user_id === viewerId;
+  return [...new Set(chunks.map((row) => row.document_id))].filter((id) =>
+    rows.every((row) => row.document_id !== id || row.access_scope !== "private" || own(row)),
+  ).length;
+}
+
 const CASES = 150;
 const PRINCIPALS_PER_CASE = 12;
 /** About 1,800 real D1 comparisons per property: seconds on a laptop, more on a CI runner. */
@@ -190,18 +204,20 @@ describe("countReadable over loadReadableCorpus equals the SQL predicate", () =>
       await clear();
       await seedGenerated(random, generationId, `rc-noise-${seed}`, false);
       const corpus = await loadReadableCorpus(env.CORPUS_DB);
-      const chunkDocuments = await env.CORPUS_DB.prepare(
-        `SELECT COUNT(DISTINCT document_id) AS n FROM chunks WHERE generation_id = ?`,
-      )
-        .bind(generationId)
-        .first<{ n: number }>();
-      expect(corpus.activeDocuments, `seed ${seed}`).toBe(chunkDocuments!.n);
-      expect((await countActiveDocuments(env.CORPUS_DB)).activeDocuments, `seed ${seed}`).toBe(chunkDocuments!.n);
+      expect(corpus.activeDocuments, `seed ${seed}`).toBe(await documentsInTotal(generationId, ""));
+      for (const viewerId of [USERS[0], ""]) {
+        const { activeDocuments } = await countActiveDocuments(env.CORPUS_DB, viewerId);
+        expect(activeDocuments, `seed ${seed}, viewer ${viewerId}`).toBe(await documentsInTotal(generationId, viewerId));
+      }
       for (let p = 0; p < PRINCIPALS_PER_CASE; p += 1) {
         const asker = principal(random);
         const oracle = await countReadableDocuments(env.CORPUS_DB, generationId, asker);
         expect(countReadable(corpus, asker), `seed ${seed}, ${JSON.stringify(asker)}`).toBe(oracle);
         expect(await countReadableActiveDocuments(env.CORPUS_DB, asker), `seed ${seed}`).toBe(oracle);
+        // No "62 of 61": each count stays within the total it's shown with, in People and in the admin's own Settings.
+        expect(countReadable(corpus, { ...asker, ...withoutPrivate(asker) }), `seed ${seed}`).toBeLessThanOrEqual(corpus.activeDocuments);
+        const own = await countActiveDocuments(env.CORPUS_DB, asker.userId);
+        expect(oracle, `seed ${seed}, ${JSON.stringify(asker)}`).toBeLessThanOrEqual(own.activeDocuments);
         compared += 1;
         nonZero += oracle > 0 ? 1 : 0;
       }
@@ -304,7 +320,7 @@ describe("countReadable over loadReadableCorpus equals the SQL predicate", () =>
       ]),
     );
     await db.prepare(`UPDATE corpus_state SET active_generation_id = 'rc-kinds' WHERE singleton = 1`).run();
-    expect(await countActiveDocuments(db)).toEqual({ activeDocuments: 3, uploadedDocuments: 1 });
+    expect(await countActiveDocuments(db, "user-a")).toEqual({ activeDocuments: 3, uploadedDocuments: 1 });
   });
 
   it("with no active generation every count is 0", async () => {
@@ -312,7 +328,7 @@ describe("countReadable over loadReadableCorpus equals the SQL predicate", () =>
     await env.CORPUS_DB.prepare(`UPDATE corpus_state SET active_generation_id = NULL WHERE singleton = 1`).run();
     const corpus = await loadReadableCorpus(env.CORPUS_DB);
     expect(corpus).toEqual({ activeDocuments: 0, documents: [] });
-    expect(await countActiveDocuments(env.CORPUS_DB)).toEqual({ activeDocuments: 0, uploadedDocuments: 0 });
+    expect(await countActiveDocuments(env.CORPUS_DB, "user-a")).toEqual({ activeDocuments: 0, uploadedDocuments: 0 });
     const asker = { userId: "user-a", roles: ["manager"], departments: ["hr"] };
     expect(countReadable(corpus, asker)).toBe(0);
     expect(await countReadableActiveDocuments(env.CORPUS_DB, asker)).toBe(0);

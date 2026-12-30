@@ -92,6 +92,16 @@ export type DocumentSearchHit = {
   passage: MarkedText | null;
 };
 
+/** A readable document whose title, headings or body hold every searched word: why the Library lists it. */
+export type LibraryMatch = {
+  id: string;
+  /** The heading to open at; null for the top. */
+  section: string | null;
+  snippet: SearchSnippet | null;
+};
+
+export type LibraryMatchesResponse = { documents: LibraryMatch[] };
+
 /** The longest search query /api/search accepts; the palette's field stops there too. */
 export const SEARCH_QUERY_MAX = 200;
 

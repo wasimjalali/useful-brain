@@ -173,8 +173,6 @@ export type EvalRunDetailView = {
   modelId: string | null;
   generation: string;
   generationId: string | null;
-  /** Prompt and retrieval configuration versions, when the run recorded them. */
-  versions: string | null;
   /** Failures, what newly fails first. */
   failed: EvalCaseView[];
   newlyPassing: EvalCaseView[];
@@ -324,7 +322,6 @@ export function mapRunDetail(response: EvalRunDetailResponse, runs: EvalRunListI
     modelId: run.answerModel,
     generation: run.corpusGenerationId ? shortGenerationId(run.corpusGenerationId) : "-",
     generationId: run.corpusGenerationId,
-    versions: [run.promptVersion, run.retrievalConfigVersion].filter(Boolean).join(" · ") || null,
     failed: [...cases("fail", true), ...cases("fail", false)],
     newlyPassing: cases("pass", true),
     unchecked: cases("unchecked", false),

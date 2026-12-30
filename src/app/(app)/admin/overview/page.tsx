@@ -10,12 +10,10 @@ import type {
 
 import { PeriodControl } from "@/components/admin/overview/period-control";
 import { ADMIN_RANGE_DAYS, parseAdminRange, type AdminRange } from "@/lib/contracts/admin-metrics";
-import type { SourcesSummaryResponse } from "@/lib/contracts/sources";
 import type { ToFixSummaryResponse } from "@/lib/contracts/to-fix";
 
 import {
   mapEvalsSummary,
-  mapFacts,
   mapHealth,
   mapKpis,
   mapToFixSummary,
@@ -52,7 +50,7 @@ export default async function OverviewPage({
   const { range: rangeParam } = await searchParams;
   const range: AdminRange = parseAdminRange(typeof rangeParam === "string" ? rangeParam : null) ?? "7d";
   const overviewRead = brainJson<OverviewResponse>(`/admin/overview?range=${range}`);
-  const [kpis, subtitle, answers, toFix, system, evals, tokens, facts] = await Promise.all(
+  const [kpis, subtitle, answers, toFix, system, evals, tokens] = await Promise.all(
     [
       card(overviewRead, mapKpis),
       card(overviewRead, (o) => rangeSubtitle(o.daily, o.range)),
@@ -63,7 +61,6 @@ export default async function OverviewPage({
         mapEvalsSummary(r.runs),
       ),
       card(overviewRead, (o) => mapTokenUsage(o.tokenUsage)),
-      card(brainJson<SourcesSummaryResponse>("/admin/sources/summary"), mapFacts),
     ],
   );
   return (
@@ -76,9 +73,8 @@ export default async function OverviewPage({
       <div className="px-12 pt-6 pb-10">
         <OverviewView
           evals={evals}
-          facts={facts}
           kpis={kpis}
-          status={mapStatus(system, answers, evals)}
+          status={mapStatus(system, answers, evals, toFix)}
           system={system}
           tokens={tokens}
           toFix={toFix}
