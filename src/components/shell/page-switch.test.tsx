@@ -108,6 +108,17 @@ describe("switching pages", () => {
     expect(screen.getByText("the chat").closest(".ub-page")).not.toHaveAttribute("data-replaced");
   });
 
+  it("shows the skeleton for a chat picked while New chat's blank page is still on its way", async () => {
+    vi.useFakeTimers();
+    // Opened at another query of the chat, so its row's bare address isn't a page the router kept.
+    const pages = (href: string) => (href === "/chat/c1?doc=d1" ? <p>the chat</p> : new Promise<ReactNode>(() => {}));
+    render(<TestApp pages={pages} shell={shellOf()} start="/chat/c1?doc=d1" />);
+    await open(/New chat/);
+    await open("Parental leave");
+    await act(async () => vi.advanceTimersByTime(SLOW_PAGE_MS));
+    expect(document.querySelector(".ub-stage [aria-busy]")).toBeInTheDocument();
+  });
+
   it("reads a page again on its next visit after this tab changed something, once", async () => {
     let version = 0;
     const pages = vi.fn((href: string) => (href === "/library" ? <p>library v{(version += 1)}</p> : <p>the chat</p>));

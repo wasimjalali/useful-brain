@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render as renderAlone, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
 import type { ActivityPage as Rows } from "@/app/admin-insights-actions";
+import { shellStub } from "@/components/shell/test-support";
 
 const loadActivity = vi.fn();
 const loadTrace = vi.fn();
@@ -17,6 +18,9 @@ vi.mock("next/navigation", () => ({
 }));
 
 import ActivityPage from "./page";
+
+const wrapper = shellStub(vi.fn());
+const render = (ui: React.ReactElement) => renderAlone(ui, { wrapper });
 
 const rows: Rows = {
   rows: [{ id: "a", createdAt: 0, person: "Maya", question: "Question a", outcome: "error", sources: 1, latency: "3.4 s", feedback: "down", feedbackReason: null }],
@@ -34,6 +38,7 @@ const rows: Rows = {
 it("a refresh after a pick changed the URL keeps the feedback filter and the open row", async () => {
   loadActivity.mockImplementation(async () => ({ ok: true, data: { ...rows } }));
   loadTrace.mockResolvedValue({ ok: true, data: [{ step: "retrieve", detail: "chunks: 6", duration: "420 ms" }] });
+  window.history.replaceState(null, "", "/admin/activity");
   const view = render(await ActivityPage({ searchParams: Promise.resolve({}) }));
   fireEvent.click(screen.getByRole("radio", { name: /Error/ }));
   await waitFor(() => expect(window.location.search).toBe("?outcome=error"));

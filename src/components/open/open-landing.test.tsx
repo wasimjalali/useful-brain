@@ -1,4 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { gunzipSync } from "node:zlib";
 
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
@@ -58,9 +60,20 @@ describe("OpenLanding", () => {
       FULL_CHECK.failedIds.includes(questionId),
     );
     expect(misses).toHaveLength(questions - passed);
-    expect(misses.filter(({ category }) => category === "unanswerable" || category === "permission")).toHaveLength(
-      answeredMustRefuse,
-    );
+    // Answered where a refusal was due: a must-refuse question failed any other way doesn't count.
+    const run = path.join("evals/results", FULL_CHECK.results, "live-summary.json.gz");
+    const { results } = JSON.parse(gunzipSync(readFileSync(run)).toString("utf8")) as {
+      results: { questionId: string; answerType: string }[];
+    };
+    const answered = new Set(results.filter(({ answerType }) => answerType === "grounded").map(({ questionId }) => questionId));
+    expect(
+      misses.filter(
+        ({ questionId, category }) => (category === "unanswerable" || category === "permission") && answered.has(questionId),
+      ),
+    ).toHaveLength(answeredMustRefuse);
+    expect(
+      screen.getByText(/Some can't be answered from the documents the person asking may read, and there the only right answer is to say so\./),
+    ).toBeInTheDocument();
     expect(
       screen.getByText(
         `In ${answeredMustRefuse} of the ${questions - passed} misses, it answered when it should have said it couldn't.`,

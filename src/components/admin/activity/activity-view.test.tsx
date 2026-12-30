@@ -1,7 +1,8 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render as renderAlone, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ActivityPage } from "@/app/admin-insights-actions";
+import { shellStub } from "@/components/shell/test-support";
 
 const loadActivity = vi.fn();
 const loadTrace = vi.fn();
@@ -20,6 +21,9 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { ActivityView } from "./activity-view";
+
+const wrapper = shellStub((href) => void href);
+const render = (ui: React.ReactElement) => renderAlone(ui, { wrapper });
 
 const filters = [
   { value: "all" as const, label: "All", count: 3 },

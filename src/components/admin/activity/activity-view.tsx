@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 
 import {
   loadActivityAction,
@@ -9,6 +9,7 @@ import {
   type ActivityPage,
 } from "@/app/admin-insights-actions";
 import { activityHref, emptyMessage, parseFeedbackFilter, parseOutcome } from "@/app/(app)/admin/activity/mappers";
+import { replaceFilters, useAddressWrite, useShell } from "@/components/shell/shell-context";
 import type {
   ActivityFeedbackFilterValue,
   ActivityFilterValue,
@@ -50,6 +51,8 @@ export function ActivityView({
   range?: AdminRange;
 }) {
   const router = useRouter();
+  const { switching } = useShell();
+  const writeAddress = useAddressWrite(switching);
   const params = useSearchParams();
   const url: Picked = {
     outcome: parseOutcome(params.get("outcome") ?? undefined),
@@ -59,6 +62,11 @@ export function ActivityView({
   const [page, setPage] = useState<ActivityPage | null>(initial);
   /** The filters the rows on screen belong to. */
   const [shown, setShown] = useState<Picked>(first);
+  /** For a write that runs late: by then another page may have put other rows up. */
+  const shownNow = useRef(shown);
+  useLayoutEffect(() => {
+    shownNow.current = shown;
+  }, [shown]);
   const [shownRange, setShownRange] = useState(range);
   /** The filters just picked, while their rows load: the pick shows at once. */
   const [picked, setPicked] = useState<Picked | null>(null);
@@ -114,8 +122,8 @@ export function ActivityView({
       setShown(next);
       setShownRange(range);
       setPage(result.data);
-      // A reload or a copied link keeps the filters, without loading the page again now.
-      window.history.replaceState(null, "", activityHref(next.outcome, next.feedback, range));
+      // A reload or a copied link keeps the filters, without loading the page again now. Not over a page on its way.
+      writeAddress((late) => replaceFilters(activityHref(next.outcome, next.feedback, range), late && !same(shownNow.current, next)));
     });
   }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 
 import { loadChangesAction } from "@/app/admin-insights-actions";
 import {
@@ -13,6 +13,7 @@ import {
   type ChangesPage,
 } from "@/app/(app)/admin/activity/changes";
 import { ActivityIcon } from "@/components/icons";
+import { replaceFilters, useAddressWrite, useShell } from "@/components/shell/shell-context";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { ChangePerson } from "@/lib/contracts/admin-changes";
 import { rejectedAction } from "@/lib/rag/app-errors";
@@ -68,11 +69,18 @@ function PersonFilter({
 /** Every admin change as a sentence, newest first. It follows the same rules as ActivityView for picks and refreshes. */
 export function ChangesView({ initial, initialFilters }: { initial: ChangesPage | null; initialFilters: ChangeFilters }) {
   const router = useRouter();
+  const { switching } = useShell();
+  const writeAddress = useAddressWrite(switching);
   const params = useSearchParams();
   const url = parseChangeFilters({ kind: params.get("kind"), person: params.get("person") });
   const [page, setPage] = useState(initial);
   /** The filters the rows on screen belong to. */
   const [shown, setShown] = useState(initialFilters);
+  /** For a write that runs late: by then another page may have put other rows up. */
+  const shownNow = useRef(shown);
+  useLayoutEffect(() => {
+    shownNow.current = shown;
+  }, [shown]);
   /** The filters just picked, while their rows load: the pick shows at once. */
   const [picked, setPicked] = useState<ChangeFilters | null>(null);
   /** The filters that couldn't load, for Retry. The rows on screen stay. */
@@ -118,8 +126,8 @@ export function ChangesView({ initial, initialFilters }: { initial: ChangesPage 
       setMoreFailed(false);
       setShown(next);
       setPage(result.data);
-      // A reload or a copied link keeps the filters, without loading the page again now.
-      window.history.replaceState(null, "", changesHref(next));
+      // A reload or a copied link keeps the filters, without loading the page again now. Not over a page on its way.
+      writeAddress((late) => replaceFilters(changesHref(next), late && !same(shownNow.current, next)));
     });
   }
 

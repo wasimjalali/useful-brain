@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { StatusView } from "@/app/(app)/admin/overview/status-mapper";
+import { shellStub } from "@/components/shell/test-support";
 import type { KpiView, SystemRowView } from "@/lib/contracts/admin-insights-view";
 
 import { EvalsSummary } from "./evals-summary";
@@ -15,6 +16,7 @@ import { SystemHealth } from "./system-health";
 const push = vi.fn();
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh }) }));
+const wrapper = shellStub(push);
 
 const kpi = (id: string, over: Partial<KpiView> = {}): KpiView => ({
   id,
@@ -92,7 +94,7 @@ describe("KnowledgeBase", () => {
 describe("PeriodControl", () => {
   it("picks 7 or 30 days through the URL", () => {
     push.mockClear();
-    render(<PeriodControl range="7d" />);
+    render(<PeriodControl range="7d" />, { wrapper });
     const period = screen.getByRole("radiogroup", { name: "Period" });
     expect(within(period).getByRole("radio", { name: "7 days" })).toHaveAttribute("aria-checked", "true");
     fireEvent.click(within(period).getByRole("radio", { name: "30 days" }));
@@ -101,7 +103,7 @@ describe("PeriodControl", () => {
 
   it("goes back to the default for 7 days", () => {
     push.mockClear();
-    render(<PeriodControl range="30d" />);
+    render(<PeriodControl range="30d" />, { wrapper });
     fireEvent.click(screen.getByRole("radio", { name: "7 days" }));
     expect(push).toHaveBeenCalledWith("/admin/overview");
   });

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
+import { focusAs } from "@/test/focus";
 import { hover } from "@/test/hover";
 import type { TraceStepView } from "@/lib/contracts/admin-insights-view";
 
@@ -71,6 +72,20 @@ describe("TraceTimeline", () => {
     fireEvent.keyDown(document, { key: "Escape" });
     hover(() => screen.getByText("DeepSeek V4.1 Flash"));
     expect(await screen.findByRole("tooltip")).toHaveTextContent("@cf/deepseek-ai/deepseek-v4.1-flash-1214");
+  });
+
+  it("lets Tab reach a chip that says more than it shows, and reads that out", async () => {
+    render(<TraceTimeline steps={steps} />);
+    open(/^Search/);
+    open(/^Rerank/);
+    const chip = screen.getByRole("button", { name: "g-55d7d6cf" });
+    expect(chip).toHaveClass("ub-ring");
+    expect(chip.tabIndex).toBe(0);
+    focusAs("keyboard", chip);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(GEN);
+    expect(chip).toHaveAccessibleDescription(GEN);
+    // A chip that shows all it has to say is text, not a stop on the way.
+    expect(screen.queryByRole("button", { name: "Hybrid" })).toBeNull();
   });
 
   it("formats durations in seconds on the step's line", () => {

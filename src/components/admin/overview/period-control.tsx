@@ -1,8 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { startTransition, useOptimistic } from "react";
-
+import { usePagePick } from "@/components/shell/shell-context";
 import type { AdminRange } from "@/lib/contracts/admin-metrics";
 import { Segmented } from "@/ui/segmented";
 
@@ -13,14 +11,9 @@ const OPTIONS = [
 
 /** Overview's window: the last 7 or 30 days. It lives in the URL, so a reload or a link keeps it. The pick shows at once. */
 export function PeriodControl({ range }: { range: AdminRange }) {
-  const router = useRouter();
-  const [shown, show] = useOptimistic(range);
-  function pick(next: AdminRange) {
-    startTransition(() => {
-      show(next);
-      router.push(next === "30d" ? "/admin/overview?range=30d" : "/admin/overview");
-    });
-  }
+  const { shown, pick } = usePagePick(range, (next) =>
+    next === "30d" ? "/admin/overview?range=30d" : "/admin/overview",
+  );
   return (
     <Segmented
       label="Period"
