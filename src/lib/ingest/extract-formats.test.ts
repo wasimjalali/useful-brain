@@ -290,6 +290,11 @@ describe("a Word file's tables", () => {
       "|  | Price |\n| --- | --- |\n| Relay |  |\n|  | $9 |",
     ],
     [
+      "keep a self-closed cell in its place",
+      tableOf(HEADER, ["<w:tc/>", cell(p("$70"))], [cell(p("Relay")), "<w:tc/>"]),
+      "| Plan | Price |\n| --- | --- |\n|  | $70 |\n| Relay |  |",
+    ],
+    [
       "join a cell's paragraphs, line breaks and tabs with a space",
       tableOf(HEADER, [cell(p("Relay") + "<w:p/>" + p("Premium")), cell("<w:p><w:r><w:t>$70</w:t><w:br/><w:t>a</w:t><w:tab/><w:t>month</w:t></w:r></w:p>")]),
       "| Plan | Price |\n| --- | --- |\n| Relay Premium | $70 a month |",
@@ -332,6 +337,7 @@ describe("a Word file's tables", () => {
       tableOf(HEADER, [cell(p("Relay") + tableOf(HEADER, plain) + p("end")), cell(p("$70"))]) + p("After"),
       "Plan\n\nPrice\n\nRelay\n\nPlan\n\nPrice\n\nRelay\n\n$70\n\nend\n\n$70\n\nAfter",
     ],
+    ["too many rows", tableOf(HEADER, plain).replace("</w:tbl>", `${`${"<w:tr></w:tr>".repeat(500)}<w:p></w:p>`.repeat(700)}$&`), "Plan\n\nPrice\n\nRelay\n\n$70"],
     ["one row", tableOf(HEADER), "Plan\n\nPrice"],
     ["one column", tableOf([cell(p("Note"))], [cell(p("Text"))]), "Note\n\nText"],
     ["a heading in a cell", tableOf([cell(p("Fees", '<w:pPr><w:pStyle w:val="Heading2"/></w:pPr>')), cell(p("x"))], plain), "## Fees\n\nx\n\nRelay\n\n$70"],
@@ -349,16 +355,16 @@ describe("a Word file's tables", () => {
     );
   });
 
-  it("count their pipes toward the text limit, and crafted ones don't grow or slow the reader", async () => {
+  it("count their pipes toward the text limit, also when they're large or unfinished", async () => {
     const long = "x".repeat(499_000);
     const near = tableOf([cell(p(long)), cell(p(long))], ...Array.from({ length: 400 }, () => [cell(p("a")), cell("<w:p/>")]));
     expect(await failureOf(() => wordText(near))).toBe("TEXT_TOO_LARGE");
     const empty = tableOf(HEADER, plain, ["<w:tc><w:p></w:p></w:tc>".repeat(400_000)]);
     expect(await wordText(empty)).toBe("Plan\n\nPrice\n\nRelay\n\n$70");
-    // A long run of backslashes is escaped in one pass.
+    // A long run of backslashes stays as it is.
     const slashes = "\\".repeat(200_000);
     expect(await wordText(tableOf(HEADER, [cell(p(slashes)), cell(p("|"))]))).toContain(`| ${slashes} | \\| |`);
-    // Text tags that never end don't each read on to the end of the paragraph.
+    // Unfinished text tags are left out.
     expect(await wordText(`${"<w:t ".repeat(400_000)}${p("a")}`)).toBe("a");
     // Tables opened inside each other and never closed cost one pass.
     expect(await wordText(`<w:tbl><w:tr><w:tc>${p("a")}`.repeat(20_000))).toBe(Array(20_000).fill("a").join("\n\n"));

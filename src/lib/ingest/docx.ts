@@ -38,9 +38,9 @@ function paragraphText(xml: string): string {
 
 /** What opens and closes a table, its rows and its cells, and what says cells are merged or a row starts off the grid. */
 const TABLE_TAGS =
-  /<(\/?)w:(tbl|tr|tc)(?=[\s>])|<w:(?:vMerge|hMerge|cellMerge|gridBefore|gridAfter)(?=[\s/>])|<w:gridSpan(?![^<>]*\sw:val=["']1["'])/g;
+  /<(\/?)w:(tbl(?=[\s>])|t[rc](?=[\s/>]))|<w:(?:vMerge|hMerge|cellMerge|gridBefore|gridAfter)(?=[\s/>])|<w:gridSpan(?![^<>]*\sw:val=["']1["'])/g;
 
-/** `|  ` at least: what an empty cell adds to a pipe table. */
+/** `|  ` at least: what an empty cell adds to a pipe table. A row counts as a cell too. */
 const MIN_CELL_BYTES = 3;
 
 const utf8Bytes = (text: string) => new TextEncoder().encode(text).byteLength;
@@ -52,6 +52,7 @@ type OpenTable = {
   paragraphs: string[];
   /** Each row's cells, or null once the table can't be a pipe table. */
   rows: string[][] | null;
+  /** Cells and rows so far. */
   cells: number;
 };
 
@@ -121,7 +122,7 @@ export async function extractDocxText(bytes: Uint8Array): Promise<string> {
         table.depth -= 1;
         if (table.depth === 0) closeTable(table);
       } else if (table?.rows && !closing) {
-        if (name === "tr") {
+        if (name === "tr" && (table.cells += 1) * MIN_CELL_BYTES <= MAX_EXTRACTED_TEXT_BYTES) {
           table.rows.push([]);
         } else if (name === "tc" && table.rows.length > 0 && (table.cells += 1) * MIN_CELL_BYTES <= MAX_EXTRACTED_TEXT_BYTES) {
           table.rows.at(-1)!.push("");
