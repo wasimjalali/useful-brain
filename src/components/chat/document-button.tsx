@@ -69,7 +69,7 @@ export function useDocumentButton({
         className={cn(
           "ub-press-glyph ub-ring relative grid size-9 place-items-center rounded-full text-foreground-3 transition-[background-color,color] duration-(--app-dur-tone) ease-out hover:bg-fill hover:text-foreground aria-expanded:bg-fill aria-expanded:text-foreground disabled:cursor-not-allowed disabled:bg-transparent disabled:text-faint",
           // 44px for a finger, without moving Send.
-          "max-md:after:absolute max-md:after:-inset-1",
+          "max-md:after:absolute max-md:after:-inset-1 pointer-coarse:after:absolute pointer-coarse:after:-inset-1",
         )}
         data-composer-document=""
         disabled={disabled}

@@ -136,7 +136,7 @@ for (const theme of THEMES) {
       const chip = page.getByRole("group", { name: "Asking about Parental Leave Policy" });
       await expect(chip).toBeVisible();
       await settle(page, theme);
-      const title = chip.locator(":scope > span");
+      const title = chip.locator(":scope > span").first();
       const drop = chip.getByRole("button", { name: "Ask about every document instead" });
 
       // The title has room for a word, shows all of itself and stays on the screen.

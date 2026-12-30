@@ -102,7 +102,9 @@ it("searches every title but draws fifty, and starts at the first match again", 
   open();
   await screen.findByRole("option", { name: "Policy 1" });
   expect(rows()).toHaveLength(50);
-  expect(screen.getByText("Showing 50 of 60. Type to find the rest.")).toBeInTheDocument();
+  const cut = "Showing 50 of 60. Type to find the rest.";
+  expect(screen.getByRole("status")).toHaveTextContent(cut);
+  expect(screen.getByText(cut, { ignore: "[role=status]" })).toBeVisible();
   fireEvent.keyDown(search(), { key: "ArrowDown" });
   fireEvent.change(search(), { target: { value: "policy 6" } });
   expect(rows()).toEqual(["Policy 6", "Policy 60"]);
@@ -121,6 +123,13 @@ it("an older list shows at once and is read again behind it", async () => {
   open();
   expect(rows()).toEqual(["Travel Policy"]);
   await waitFor(() => expect(rows()).toEqual(["Expense Policy", "Travel Policy"]));
+});
+
+it("on a wide touch screen too, the keyboard waits for a tap on the search", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(pointer: coarse)", addEventListener() {}, removeEventListener() {} }));
+  fetchList.mockResolvedValue(answer(["Travel Policy"]));
+  open();
+  await waitFor(() => expect(screen.getByRole("dialog", { name: "Ask about a document" })).toHaveFocus());
 });
 
 it("on a phone it's a sheet with its name and Close, and the keyboard waits for a tap on the search", async () => {

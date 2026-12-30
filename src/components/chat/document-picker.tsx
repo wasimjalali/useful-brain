@@ -42,6 +42,12 @@ export function DocumentPicker({
   const picked = useRef(false);
   const place = {
     "aria-describedby": undefined,
+    // On a touch screen the keyboard would cover the list: it comes with a tap on the search field.
+    onOpenAutoFocus: (event: Event) => {
+      event.preventDefault();
+      const content = event.currentTarget as HTMLElement;
+      (window.matchMedia?.("(pointer: coarse)").matches ? content : content.querySelector("input"))?.focus();
+    },
     onCloseAutoFocus: (event: Event) => {
       event.preventDefault();
       (picked.current ? field : anchor).current?.focus();
@@ -67,12 +73,6 @@ export function DocumentPicker({
         <SheetContent
           {...place}
           className="h-[85dvh] gap-0 rounded-t-2xl border-0 data-[state=open]:duration-300"
-          // On a touch screen the keyboard would cover half the list: it comes with a tap on the search field.
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            const sheet = event.currentTarget as HTMLElement;
-            (window.matchMedia("(pointer: coarse)").matches ? sheet : sheet.querySelector("input"))?.focus();
-          }}
           showCloseButton={false}
           side="bottom"
           tabIndex={-1}
@@ -98,6 +98,7 @@ export function DocumentPicker({
         className="flex h-90 max-h-(--radix-popover-content-available-height) w-90 flex-col overflow-hidden p-0"
         collisionPadding={12}
         side="top"
+        tabIndex={-1}
       >
         {list}
       </PopoverContent>
@@ -148,6 +149,7 @@ function Documents({ hint, onPick }: { hint: string; onPick: (document: Readable
     root.current?.querySelector("input")?.focus();
   }
 
+  const cut = found.length > rows.length ? `Showing ${rows.length} of ${found.length}. Type to find the rest.` : null;
   const words =
     documents === null
       ? "Loading your documents"
@@ -184,12 +186,12 @@ function Documents({ hint, onPick }: { hint: string; onPick: (document: Readable
       ) : (
         <>
           <p className={words ? "m-0 px-4 py-6 text-center text-sm wrap-anywhere text-foreground-3" : "sr-only"} role="status">
-            {words ?? (terms.length > 0 ? `${found.length} ${found.length === 1 ? "document" : "documents"}` : null)}
+            {words ?? cut ?? (terms.length > 0 ? `${found.length} ${found.length === 1 ? "document" : "documents"}` : null)}
           </p>
           <CommandList className="max-h-none min-h-0 flex-1 overscroll-contain p-1.5" label="Documents">
             {rows.map((document) => (
               <CommandItem
-                className="items-start gap-2.5 text-sm leading-5 max-md:min-h-11 max-md:py-3"
+                className="items-start gap-2.5 text-sm leading-5 max-md:min-h-11 max-md:py-3 pointer-coarse:min-h-11 pointer-coarse:py-3"
                 key={document.id}
                 onSelect={() => onPick(document)}
                 value={document.id}
@@ -198,12 +200,13 @@ function Documents({ hint, onPick }: { hint: string; onPick: (document: Readable
                 <span className="line-clamp-2 min-w-0 wrap-anywhere">{document.title}</span>
               </CommandItem>
             ))}
-            {found.length > rows.length ? (
-              <p className="m-0 px-2.5 py-2 text-xs leading-4 text-muted-foreground">
-                {`Showing ${rows.length} of ${found.length}. Type to find the rest.`}
-              </p>
-            ) : null}
           </CommandList>
+          {/* The status line says it to a screen reader. */}
+          {cut ? (
+            <p aria-hidden="true" className="m-0 border-t border-divider px-4 py-2 text-xs leading-4 text-muted-foreground">
+              {cut}
+            </p>
+          ) : null}
         </>
       )}
       <ActiveRowName active={active} rows={rows.map(({ id }) => id).join("\n")} />

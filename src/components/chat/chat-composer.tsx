@@ -228,9 +228,11 @@ export function ChatComposer({
                 <span className="max-sm:sr-only">Asking about </span>
                 {scope.title}
               </span>
+              {/* The title gives way first. */}
+              <span className="shrink-0 whitespace-nowrap text-foreground-3">· this question only</span>
               <button
                 aria-label="Ask about every document instead"
-                className="ub-press-glyph ub-ring relative grid size-5 shrink-0 max-md:after:absolute max-md:after:-inset-2.5 max-sm:size-6 place-items-center rounded-md text-foreground-3 transition-colors duration-(--app-dur-tone) hover:bg-fill-hover hover:text-foreground"
+                className="ub-press-glyph ub-ring relative grid size-5 shrink-0 max-md:after:absolute max-md:after:-inset-2.5 pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5 max-sm:size-6 place-items-center rounded-md text-foreground-3 transition-colors duration-(--app-dur-tone) hover:bg-fill-hover hover:text-foreground"
                 onClick={() => {
                   scope.onDrop();
                   // The button goes with the chip.
