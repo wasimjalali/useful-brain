@@ -97,22 +97,34 @@ export function useShell(): ShellContextValue {
 /**
  * For writes to the address that don't navigate. Next drops a page still on its way when the address is written, so a
  * write made while `switching` waits for that page. A component the page replaces takes its waiting writes with it.
- * `write` runs late: it must read the address when it runs.
+ * `write` may run late: it must read the address when it runs. `late` says it waited.
  */
-export function useAddressWrite(switching: boolean): (write: () => void) => void {
+export function useAddressWrite(switching: boolean): (write: (late: boolean) => void) => void {
   const busy = useRef(switching);
-  const waiting = useRef<(() => void)[]>([]);
+  const waiting = useRef<((late: boolean) => void)[]>([]);
   useLayoutEffect(() => {
     busy.current = switching;
   }, [switching]);
   useEffect(() => {
     if (switching) return;
-    for (const write of waiting.current.splice(0)) write();
+    for (const write of waiting.current.splice(0)) write(true);
   }, [switching]);
   return useCallback((write) => {
     if (busy.current) waiting.current.push(write);
-    else write();
+    else write(false);
   }, []);
+}
+
+/**
+ * Puts a list's filters (`href`) in the address, without loading the page again. Not once the address has left that
+ * list (Back), or when the screen no longer shows what they name (`stale`). Settings stays open.
+ */
+export function replaceFilters(href: string, stale: boolean): void {
+  const at = new URL(window.location.href);
+  const to = new URL(href, at);
+  if (stale || at.pathname !== to.pathname || at.searchParams.get("view") !== to.searchParams.get("view")) return;
+  if (at.searchParams.get("settings") === "1") to.searchParams.set("settings", "1");
+  window.history.replaceState(null, "", `${to.pathname}${to.search}`);
 }
 
 /**

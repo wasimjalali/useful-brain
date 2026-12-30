@@ -38,6 +38,7 @@ const rows: Rows = {
 it("a refresh after a pick changed the URL keeps the feedback filter and the open row", async () => {
   loadActivity.mockImplementation(async () => ({ ok: true, data: { ...rows } }));
   loadTrace.mockResolvedValue({ ok: true, data: [{ step: "retrieve", detail: "chunks: 6", duration: "420 ms" }] });
+  window.history.replaceState(null, "", "/admin/activity");
   const view = render(await ActivityPage({ searchParams: Promise.resolve({}) }));
   fireEvent.click(screen.getByRole("radio", { name: /Error/ }));
   await waitFor(() => expect(window.location.search).toBe("?outcome=error"));
