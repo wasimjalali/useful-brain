@@ -7,7 +7,7 @@ import { seededRandom } from "../../test/seeded-random";
 import type { WorkersAiRunner } from "../embeddings/workers-ai-embed";
 import { UploadFailure } from "./error-codes";
 import { extractUploadText } from "./extract";
-import { imageBudget } from "./pdf-limits";
+import { fitsBudget, imageBudget } from "./pdf-limits";
 
 /** What was going on each time a page of the file itself was about to be decoded: bytes pdf.js still held for later pages, and calls to the model. */
 const opened: { heldBytes: number; calls: number }[] = [];
@@ -140,14 +140,24 @@ describe("a page's picture limit", () => {
     ["a mask of a picture with an empty byte for a space", () => masked(image(LARGE), "/SMask 10 0 R", (text) => text.replaceAll("/Subtype/Image/Width 220", "/Subtype\0/Image/Width 220"))],
     ["a mask of a picture with a comment before its data", () => masked(image(LARGE), "/SMask 10 0 R", (text) => text.replaceAll(">>stream", ">>%data\nstream"))],
     ["see-through colours", () => masked(image(300), "/Mask[0 9]")],
+    // pdf.js can't read a page with one of these, or reads less of it than without.
+    ["a mask that doesn't state its size plainly", () => pdf([draws([11])], [[`/Subtype/Image/Width 12 0 R/Height 220${GREY}/Filter/FlateDecode`, pack(220 * 220, 0)], image(220, "/SMask 10 0 R"), "220"])],
+    ["a hard mask with a depth it can't have", () => masked(image(220, "", "/ImageMask true/BitsPerComponent 8"), "/Mask 10 0 R")],
+    ["a mask with half its rows missing", () => masked(image(220, "", GREY, 220 * 110))],
+    ["a mask in colour", () => masked(image(220, "", rgb, 3 * 220 * 220))],
+    ["a mask that gives its depth only for how it's packed", () => masked(image(220, "/DecodeParms<</Predictor 15/Colors 1/BitsPerComponent 8/Columns 220>>", "/ColorSpace/DeviceGray", 221 * 220, 0))],
   ])("leaves out %s, and reads the picture at its own size", async (_, build) => {
-    expect((await read(build())).sent).toEqual(Array(3).fill("220 x 220"));
+    const { sent, pictures } = await read(build());
+    expect(sent).toEqual(Array(sent.length).fill("220 x 220"));
+    // The picture's own grey, all over.
+    for (const png of pictures) expect(new Set(inflateSync(png.subarray(41, 41 + png.readUInt32BE(33))).subarray(1, 100))).toEqual(new Set([0x80]));
+    expect(sent.length).toBeGreaterThan(0);
   });
 
   /** Black on see-through, blended with black, so every sample is 0. Only the mask, `side` wide, tells the writing (its left half) from the page. */
-  const blended = (matte: string, side = 220, more: Part[] = []) => {
+  const blended = (matte: string, side = 220, more: Part[] = [], colour = 0) => {
     const alpha = deflateSync(Buffer.from(Array.from({ length: side * side }, (_, index) => (index % side < side / 2 ? 255 : 0))));
-    return pdf([draws([11])], [[`/Subtype/Image/Width ${side}/Height ${side}${GREY}${matte}/Filter/FlateDecode`, alpha], image(220, "/SMask 10 0 R", GREY, 220 * 220, 0), ...more]);
+    return pdf([draws([11])], [[`/Subtype/Image/Width ${side}/Height ${side}${GREY}${matte}/Filter/FlateDecode`, alpha], image(220, "/SMask 10 0 R", GREY, 220 * 220, colour), ...more]);
   };
   /** A picture's size, and the first and last grey of its first row. */
   const seen = async (file: Uint8Array) => {
@@ -165,9 +175,73 @@ describe("a page's picture limit", () => {
     ["keeps one larger than its picture, at its size", () => blended("/Matte[0]", 440), ["440 x 440", 0, 255]],
     ["keeps one whose matte is written elsewhere", () => blended("/Matte 12 0 R", 220, ["[0]"]), ["220 x 220", 0, 255]],
     ["keeps one that was saved twice", () => again(blended("/Matte[0]")), ["220 x 220", 0, 255]],
-    ["leaves out one without a matte", () => blended(""), ["220 x 220", 0, 0]],
-  ])("%s: without it, what's see-through would be as dark as the matte", async (_, build, expected) => {
+    ["keeps one without a matte", () => blended(""), ["220 x 220", 0, 255]],
+    ["keeps one smaller than its picture", () => blended("", 110), ["220 x 220", 0, 255]],
+    ["leaves out one larger than its picture without a matte", () => blended("", 440), ["220 x 220", 0, 0]],
+    ["leaves out one that was saved twice without a matte", () => again(blended("")), ["220 x 220", 0, 0]],
+    ["reads white on see-through on black", () => blended("", 220, [], 255), ["220 x 220", 255, 0]],
+  ])("%s: without it, what's see-through would be as dark as the colour under it", async (_, build, expected) => {
     expect(await seen(build())).toEqual(expected);
+  });
+
+  /** Letters as rows of dots, on a picture that's black all over: only its mask holds the word. */
+  const WORD = ["###..##..###.##.", "#.#.#..#..#..#.#", "###.####..#..#.#", "#...#..#..#..#.#", "#...#..#.###.##."];
+  const DOT = 20;
+  const word = (key: string, kind: string, bits: number) => {
+    const [width, height] = [DOT * WORD[0]!.length, DOT * WORD.length * 2];
+    const isInk = (x: number, y: number) => WORD[Math.floor(y / DOT)]?.[Math.floor(x / DOT)] === "#";
+    const row = (y: number) => Array.from({ length: (width * bits) / 8 }, (_, at) =>
+      bits === 8 ? (isInk(at, y) ? 255 : 0) : Array.from({ length: 8 }, (_, bit) => (isInk(8 * at + bit, y) ? 0 : 0x80 >> bit)).reduce((sum, value) => sum + value, 0));
+    const mask = deflateSync(Buffer.from(Array.from({ length: height }, (_, y) => row(y)).flat()));
+    const size = `/Subtype/Image/Width ${width}/Height ${height}`;
+    return pdf([draws([11])], [[`${size}${kind}/Filter/FlateDecode`, mask], [`${size}${rgb}/Filter/FlateDecode/${key} 10 0 R`, pack(3 * width * height, 0)]]);
+  };
+  /** Reads the word only if the picture shows it, dark on light. */
+  const reader: WorkersAiRunner = {
+    async run(_, input) {
+      const [{ content }] = input.messages as [{ content: { image_url?: { url: string } }[] }];
+      const png = Buffer.from(content[1]!.image_url!.url.split(",")[1]!, "base64");
+      const raw = inflateSync(png.subarray(41, 41 + png.readUInt32BE(33)));
+      const stride = raw.length / png.readUInt32BE(20);
+      const rows = WORD.map((dots, y) => [...dots].map((_, x) => (raw[(y * DOT + DOT / 2) * stride + 1 + 3 * (x * DOT + DOT / 2)]! < 128 ? "#" : ".")).join(""));
+      return { response: rows.join() === WORD.join() ? "PAID" : "" };
+    },
+  };
+  it.each([
+    ["soft mask", "SMask", GREY, 8],
+    ["hard mask", "Mask", "/ImageMask true/BitsPerComponent 1", 1],
+  ])("reads a word that's black on see-through, over black: its %s is kept", async (_, key, kind, bits) => {
+    expect((await extractUploadText("signed.pdf", word(key, kind, bits), reader)).text).toBe("PAID");
+  });
+
+  it("leaves out the masks of a page they'd take over the limit, and keeps those of the others", async () => {
+    // Under its mask, one of the first page's two takes 8 bytes a pixel, and 3 without it.
+    const half = (side: number): Part => [`/Subtype/Image/Width ${side}/Height ${side}${GREY}/Filter/FlateDecode`, deflateSync(Buffer.concat([Buffer.alloc((side * side) / 2, 255), Buffer.alloc((side * side) / 2)]), { level: 1 })];
+    const black = (side: number, mask: number) => image(side, `/SMask ${mask} 0 R`, rgb, 3 * side * side, 0);
+    const { answer, sent, pictures } = await read(pdf([draws([11, 12]), draws([14])], [half(2_700), black(2_700, 10), black(2_700, 10), half(220), black(220, 13)]));
+    expect([answer, sent]).toEqual(["READ\n\nREAD\n\nREAD", ["1350 x 1350", "1350 x 1350", "220 x 220"]]);
+    // The last grey, which is see-through.
+    expect(pictures.map((png) => inflateSync(png.subarray(41, 41 + png.readUInt32BE(33))).at(-1))).toEqual([0, 0, 255]);
+  });
+
+  /** The file with an object saved once more, which is then the one that counts. */
+  const plus = (file: Uint8Array, object: string) => new Uint8Array(Buffer.concat([file, Buffer.from(`\n${object}\nendobj\ntrailer<</Root 1 0 R/Size 99>>\n%%EOF`, "latin1")]));
+
+  it("leaves out a mask that was saved twice, also with a comment in its object's first line", async () => {
+    const [head, data] = image(220, "", GREY, 220 * 220, 0) as [string, Buffer];
+    const file = plus(masked(image(220)), `10 %saved again\n0 obj\n<<${head}/Length ${data.length}>>stream\n${data.toString("latin1")}\nendstream`);
+    const { pictures } = await read(file);
+    expect(pictures.map((png) => inflateSync(png.subarray(41, 41 + png.readUInt32BE(33)))[1])).toEqual([0x80, 0x80, 0x80]);
+  });
+
+  it("reads a matte's mask at the size that was counted", async () => {
+    const mask: Part = [`/Subtype/Image/Width 12 0 R/Height 12 0 R${GREY}/Matte[0]/Filter/FlateDecode`, pack(440 * 440, 255)];
+    const file = pdf([draws([11])], [mask, image(220, "/SMask 10 0 R"), "440"]);
+    expect((await read(plus(file, "12 0 obj\n110"))).sent).toEqual(["440 x 440"]);
+  });
+
+  it.each([[NaN, false], [-1, false], [Infinity, false], [101, false], [100, true], [0, true]])("a count of %d bytes fits 100: %s", (bytes, fits) => {
+    expect(fitsBudget(bytes, 100)).toBe(fits);
   });
 
   it("counts a matte's mask, also when another page's picture of that size has none", async () => {
@@ -185,6 +259,7 @@ describe("a page's picture limit", () => {
     ["reads one under a mask whose last row is missing", () => pdf([draws([11])], [image(220), image(220, "/SMask 10 0 R", rgb, 3 * 220 * 219)]), "READ"],
     ["reads a black and white one whose last row is missing", () => pdf([draws([11])], [image(224), image(224, "/SMask 10 0 R", "/ColorSpace/DeviceGray/BitsPerComponent 1", 28 * 223)]), "READ"],
     ["doesn't take a third of one for a page", () => pdf([draws([10])], [image(220, "", rgb, 220 * 220)]), "PAGE_UNREADABLE"],
+    ["doesn't take a third of one under a mask for a page either", () => pdf([draws([11])], [image(220), image(220, "/SMask 10 0 R", rgb, 220 * 220)]), "PAGE_UNREADABLE"],
   ])("%s", async (_, build, answer) => {
     expect((await read(build())).answer).toBe(answer);
   });

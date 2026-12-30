@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import type { SourcesDocument, SourcesDraft, SourcesResponse } from "@/lib/contracts/sources";
+import { isPermanentFileFailure } from "@/lib/connectors/github-tree";
+import { UPLOAD_ERROR_CODES, type SourcesDocument, type SourcesDraft, type SourcesResponse } from "@/lib/contracts/sources";
 
-import { filterRows, mapSources } from "./sources-mappers";
+import { filterRows, mapSources, syncFailureMessage } from "./sources-mappers";
 
 const NOW = Date.UTC(2026, 8, 6, 12);
 
@@ -49,6 +50,11 @@ function response(over: Partial<SourcesResponse> = {}): SourcesResponse {
     ...over,
   };
 }
+
+it("has words for every upload code that can stop a GitHub sync", () => {
+  const stopping = UPLOAD_ERROR_CODES.filter((code) => !isPermanentFileFailure(code));
+  expect(stopping.filter((code) => syncFailureMessage(code) === null)).toEqual([]);
+});
 
 describe("mapSources", () => {
   it("maps the active generation", () => {

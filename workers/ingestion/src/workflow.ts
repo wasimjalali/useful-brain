@@ -7,7 +7,7 @@ import { NonRetryableError } from "cloudflare:workflows";
 
 import questionFixture from "../../../content/brightwell/questions.json";
 import { parseBoundedId, parseMutatingIdempotencyKey } from "../../../src/lib/cf/bounded-id";
-import { isUploadErrorCode, UploadFailure } from "../../../src/lib/ingest/error-codes";
+import { codeOf, errorSummary, ReadFailure, UploadFailure } from "../../../src/lib/ingest/error-codes";
 import type { DocumentDates } from "../../../src/lib/contracts/library";
 import type { UploadErrorCode } from "../../../src/lib/contracts/sources";
 import {
@@ -32,6 +32,7 @@ import {
   embedChunkRange,
   EMBED_RANGE,
   finalizeDocument,
+  indexPort,
   removeDocumentFromDraft,
   repairDraftVectorReaders,
   setDocumentReadersInDraft,
@@ -256,10 +257,11 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
   }
 
   private context(): IndexContext {
+    const index = this.env.VECTORIZE as unknown as VectorPort | undefined;
     return {
       db: this.db(),
       ai: (this.env.AI as unknown as IndexContext["ai"]) ?? null,
-      vectors: (this.env.VECTORIZE as unknown as VectorPort | undefined) ?? null,
+      vectors: index ? indexPort(index) : null,
     };
   }
 
@@ -460,7 +462,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         await finishDraftAction(this.db(), job.actionId, null);
       });
     } catch (error) {
-      const code = this.failureCode(error);
+      const code = this.failureCode(error, `change ${job.actionId}`);
       await step.do("fail-change", STEP_CONFIG, async () => {
         await finishDraftAction(this.db(), job.actionId, code);
         if (code !== "DRAFT_CLOSED") {
@@ -558,7 +560,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         });
       }
     } catch (error) {
-      await failFile(this.failureCode(error));
+      await failFile(this.failureCode(error, `file ${job.fileId}`));
     }
     await this.finalizeDraft(step, job.generationId, owner);
   }
@@ -617,23 +619,23 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
           after = result.nextAfterId;
         }
       }
-    } catch {
+    } catch (error) {
+      const code = this.failureCode(error, `removing file ${job.fileId}`);
       await step.do("fail-draft-on-cleanup", STEP_CONFIG, async () => {
-        await failDraft(this.db(), job.generationId, "INDEX_UNAVAILABLE");
+        await failDraft(this.db(), job.generationId, code);
         return { failed: true };
       });
     }
   }
 
-  private failureCode(error: unknown): UploadErrorCode {
+  /** Why `what` failed. Each failure is logged, with the ids to find it by. */
+  private failureCode(error: unknown, what: string): UploadErrorCode {
+    console.error("ingestion failed", what, errorSummary(error));
     const message = error instanceof Error ? error.message : String(error);
     if (message.includes("DRAFT_CLOSED")) {
       return "DRAFT_CLOSED";
     }
-    if (error instanceof UploadFailure) {
-      return error.code;
-    }
-    return isUploadErrorCode(message) ? message : "INDEX_UNAVAILABLE";
+    return codeOf(error) ?? "INTERNAL";
   }
 
   private async waitForBase(step: WorkflowStep, generationId: string): Promise<void> {
@@ -657,7 +659,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
   private async readFile(r2Key: string, fileName: string): Promise<ExtractedUpload & { contentSha: string }> {
     const object = await this.env.SOURCES.get(r2Key);
     if (!object) {
-      throw new UploadFailure("INTERNAL");
+      throw new UploadFailure("INTERNAL", "the stored original is missing");
     }
     if (object.size > MAX_UPLOAD_BYTES) {
       throw new UploadFailure("FILE_TOO_LARGE");
@@ -667,6 +669,15 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
     return { ...(await extractUploadText(fileName, bytes, this.context().ai)), contentSha };
   }
 
+  /** Like `readFile`, but an error nobody planned for says that it was reading that failed. */
+  private async readUpload(r2Key: string, fileName: string) {
+    try {
+      return await this.readFile(r2Key, fileName);
+    } catch (error) {
+      throw error instanceof UploadFailure ? error : new ReadFailure(error);
+    }
+  }
+
   /** Parse, chunk and write one upload into the draft. A bad file returns a failure, never throws. */
   private async indexUpload(job: FileJob): Promise<{ chunkCount: number } | Failure> {
     await this.assertOpen(job.generationId);
@@ -674,13 +685,14 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
     const file = await getUploadFile(db, job.fileId);
     const batch = file ? await getUploadBatch(db, file.batch_id) : null;
     if (!file || !batch) {
+      console.error("file refused", job.fileId, "its row is missing");
       return { failure: "INTERNAL" };
     }
     try {
       if (!file.r2_key) {
-        throw new UploadFailure("INTERNAL");
+        throw new UploadFailure("INTERNAL", "the file has no stored original");
       }
-      const extracted = await this.readFile(
+      const extracted = await this.readUpload(
         file.r2_key,
         // A Drive file's name carries its subfolders, which don't belong in a title.
         file.source_url === null ? file.file_name : file.file_name.slice(file.file_name.lastIndexOf("/") + 1),
@@ -690,7 +702,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       const synced = job.synced;
       const sourceSha = synced ? blobShaOfSyncedObject(file.r2_key) : null;
       if (synced && !sourceSha) {
-        throw new UploadFailure("INTERNAL");
+        throw new UploadFailure("INTERNAL", "the synced file has no version");
       }
       const replaced = batch.replaces_document === 1 ? await this.replacedDocument(job) : null;
       const doc: DocumentToIndex = replaced
@@ -739,6 +751,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       return { chunkCount: written.chunkCount };
     } catch (error) {
       if (error instanceof UploadFailure) {
+        if (error.cause) console.error("file refused", job.fileId, errorSummary(error));
         return { failure: error.code };
       }
       throw error;
@@ -759,8 +772,9 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         await this.reindexAll(step, job);
       }
     } catch (error) {
+      const code = this.failureCode(error, `draft ${job.generationId}`);
       await step.do("fail-draft", STEP_CONFIG, async () => {
-        await failDraft(this.db(), job.generationId, this.failureCode(error));
+        await failDraft(this.db(), job.generationId, code);
         return { failed: true };
       });
       return;
@@ -830,7 +844,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
   private async reindexAll(step: WorkflowStep, job: DraftJob): Promise<void> {
     const base = job.baseGenerationId;
     if (!base) {
-      throw new UploadFailure("INTERNAL");
+      throw new UploadFailure("INTERNAL", "there is no live generation to re-index");
     }
     const ids = await step.do("list-base-documents", STEP_CONFIG, async () => {
       const rows = await this.db()
@@ -873,7 +887,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         original_key: string | null;
       }>();
     if (!row) {
-      throw new UploadFailure("INTERNAL");
+      throw new UploadFailure("INTERNAL", "the document isn't in its generation");
     }
     const metadata = JSON.parse(row.metadata) as Record<string, unknown>;
     const doc: Omit<DocumentToIndex, "r2Key"> = {
@@ -893,7 +907,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
   /** The live document a replacement file is a new version of. */
   private async replacedDocument(job: FileJob) {
     if (!job.baseGenerationId) {
-      throw new UploadFailure("INTERNAL");
+      throw new UploadFailure("INTERNAL", "the file replaces nothing live");
     }
     const { doc, ...stored } = await this.storedDocument(job.baseGenerationId, job.documentId);
     const { source_url: _original, content_sha: _bytes, ...metadata } = doc.metadata as Record<string, unknown>;
