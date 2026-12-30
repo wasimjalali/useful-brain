@@ -86,7 +86,7 @@ export function PeopleView({
             Invite people
           </Button>
         }
-        subtitle="Admins manage people. Department and role decide what they can read."
+        subtitle="Admins manage people. Department and role decide what they can read. Counts and View as leave out private documents."
         title="People"
       />
       <div className="flex flex-col gap-1 px-12 pt-6">

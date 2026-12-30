@@ -18,6 +18,14 @@ export type Principal = {
   departments: string[];
 };
 
+/**
+ * What someone may read through public, department and role grants alone. It carries no user id, and no rule matches an
+ * empty one, so a private document never passes, whoever owns it.
+ */
+export function withoutPrivate({ roles, departments }: Pick<Principal, "roles" | "departments">): Principal {
+  return { userId: "", roles, departments };
+}
+
 export type AclFilter = {
   userId: string;
   roles: string[];

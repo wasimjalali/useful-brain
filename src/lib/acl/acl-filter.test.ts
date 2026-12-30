@@ -11,6 +11,7 @@ import {
   groupMatchesFilter,
   serializeAclGroupFilter,
   assertSerializedFilterSize,
+  withoutPrivate,
 } from "./access";
 import { aclGroupKey } from "./acl-group";
 import type { AccessScope } from "./acl-group";
@@ -62,6 +63,21 @@ describe("ACL predicate equivalence", () => {
       ownerUserId: "",
     });
     expect(one).not.toBe(two);
+  });
+
+  it("without private documents, a person reads what their grants give and nothing private, whoever owns it", () => {
+    const person = { userId: "kim@example.com", roles: ["finance", "admin"], departments: ["engineering"] };
+    for (const scope of SCOPES) {
+      for (const allowedRoles of [...ROLE_SETS, ["admin"]]) {
+        for (const allowedDepartments of DEPARTMENT_SETS) {
+          for (const owner of [...OWNERS, undefined]) {
+            const chunk = { accessScope: scope, allowedRoles, allowedDepartments, metadata: { owner_user_id: owner } };
+            const expected = scope !== "private" && canAccessChunk(person, chunk).allowed;
+            expect(chunkMatchesFilter(aclFilterFor(withoutPrivate(person)), chunk)).toBe(expected);
+          }
+        }
+      }
+    }
   });
 
   it("raises AclTooWide instead of truncating grants", () => {
