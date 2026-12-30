@@ -33,6 +33,7 @@ const FAULTS = {
   memory: "Couldn't start dictation. Close some tabs, then try again.",
   damaged: "Dictation's files on this computer were damaged. Press the mic to set it up again.",
   network: COULD_NOT_START,
+  loading: "Dictation took too long to load on this computer. Close some tabs, then try again.",
   slow: "That took too long on this computer. Try again with a shorter question.",
   stopped: "Dictation stopped working. Try again.",
 } as const;
@@ -625,8 +626,10 @@ export class DictationControl {
   cancelSetUp(): void {
     this.turn += 1;
     this.set({ waiting: false });
-    this.engine!.cancelDownload();
+    // Both first: a model that goes while they still wait for it went by itself (modelChanged).
+    if (asker === this) asker = null;
     this.closePanel();
+    this.engine!.cancelDownload();
     this.host.field()?.focus({ preventScroll: true });
   }
 
@@ -641,10 +644,19 @@ export class DictationControl {
           : state === "failed" || state === "full"
             ? "stopped"
             : null;
+    const wasOnItsWay = this.now.ring !== null;
     this.set({ share, left, ring: kind && { kind, share } });
     if (!this.busy) this.set({ micLabel: this.idleLabel() });
     if (finished) {
       void this.modelReady();
+      return;
+    }
+    // Its files were damaged, and are gone. They didn't cancel, so it's news to them.
+    if (state === "none" && wasOnItsWay && asker === this) {
+      asker = null;
+      this.set({ waiting: false });
+      this.closePanel();
+      this.problem({ text: FAULTS.damaged, plain: false });
       return;
     }
     // The panel follows the download, once the microphone question is out of the way.

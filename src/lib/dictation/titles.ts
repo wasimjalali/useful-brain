@@ -1,26 +1,44 @@
+import { stemOf } from "@/lib/search/porter";
 import { editDistance } from "@/lib/search/typos";
 
 import { isCommonWord } from "./common-words";
 
-// Title correction: a dictated word that just misses a name in the titles this person can read becomes that name
-// ("subprocesser register" -> "subprocessor register", "N D A" -> "NDA"). It runs on the person's own computer, after the
-// clean-up. The speech model has never seen the company's names, but a wrong guess costs more than a missed one, so:
-//   - a common English word, a word with a digit in it and a word already in a title stay as heard;
-//   - one word alone needs five letters and the same first letter; a shorter one needs the rest of its title around it;
-//   - it must be within one letter (two from nine letters) of one name, and at least two further from the next.
+// Title correction: when what was said is nearly a whole title this person can read, the words that just miss become the
+// title's ("subprocesser register" -> "subprocessor register", "N D A" -> "NDA"). It runs on the person's own computer,
+// after the clean-up. The speech model has never seen the company's names, but a word put wrong changes the question and
+// nobody sees it, so in doubt it stays as heard:
+//   - the rest of the title has to be there, word for word. One word alone is never corrected, a person's name least of all;
+//   - a word that can be ordinary English stays: a common word, a title's word, another form of one, or one with a prefix
+//     ("unscheduled" beside "Scheduled Maintenance Policy" is the opposite, not a slip);
+//   - so does a short word, often another acronym, and anything with a digit in it;
+//   - it must start with the same letter and be within one letter (two from nine letters), and no other title as near.
 
-/** Shorter words have too many neighbours to guess from ("visa" and "vista"). */
+/** Shorter words have too many neighbours to guess from ("visa" and "vista", "SLA" and "SLO"). */
 const MIN_LENGTH = 5;
 const TWO_EDITS_FROM = 9;
-/** How much further away the next best name has to be. */
+/** How much further away the next best title has to be. */
 const CLEAR_GAP = 2;
+/** What makes another word of a word, often its opposite. Not "sub": the model hears "subprocesser". */
+const PREFIXES =
+  "un in im il ir non dis de re pre pro mis over under out up inter intra extra hyper hypo macro micro multi anti counter co ex".split(
+    " ",
+  );
 
 const LETTERS = /\p{L}+/gu;
 const ACRONYM = /^\p{Lu}{3,5}$/u;
 
 const editsAllowed = (word: string): number => (word.length >= TWO_EDITS_FROM ? 2 : 1);
-/** The word without its ending: "workflows" is the title's "workflow", not a near miss of it. */
-const base = (word: string): string => word.replace(/(?:ies|es|s|ed|d|ing|er|ly|y|e)$/, "");
+
+/** Whether `low` can be a word of its own beside the title's `target`. `known`: the stems of every title's words. */
+function isItsOwnWord(low: string, target: string, known: ReadonlySet<string>): boolean {
+  const real = (word: string) => isCommonWord(word) || known.has(stemOf(word));
+  // Two sides of one deal: "assigner" and "assignee".
+  if (real(low) || low.endsWith("ee") !== target.endsWith("ee")) return true;
+  return PREFIXES.some((prefix) => {
+    const rest = low.startsWith(prefix) ? low.slice(prefix.length) : "";
+    return rest.length > 2 && (real(rest) || target.endsWith(rest));
+  });
+}
 
 /** `name` as it should read where `heard` stood: names with capitals inside keep them, others take the heard capital. */
 function inPlaceOf(heard: string, name: string): string {
@@ -63,17 +81,14 @@ function nearTitle(heard: readonly Heard[], at: number, title: readonly string[]
   if (at + title.length > heard.length) return null;
   const wrong: number[] = [];
   for (let i = 0; i < title.length; i += 1) if (heard[at + i].low !== title[i].toLowerCase()) wrong.push(i);
-  const right = title.length - wrong.length;
-  if (wrong.length === 0 || right === 0) return null;
+  if (wrong.length === 0 || wrong.length === title.length) return null;
   let edits = 0;
   for (const i of wrong) {
     const { low, exact } = heard[at + i];
-    if (exact || known.has(low) || isCommonWord(low)) return null;
-    // Short words are often another acronym ("FDA policy"), so more of the title has to be right.
-    if (Math.min(low.length, title[i].length) < MIN_LENGTH && right < 2) return null;
     const target = title[i].toLowerCase();
+    if (exact || low[0] !== target[0] || Math.min(low.length, target.length) < MIN_LENGTH) return null;
     const off = editDistance(low, target);
-    if (off > editsAllowed(low) || base(low) === base(target)) return null;
+    if (off > editsAllowed(low) || isItsOwnWord(low, target, known)) return null;
     edits += off;
   }
   return { edits, wrong };
@@ -106,29 +121,11 @@ function phrases(
   return fixes;
 }
 
-function singles(heard: readonly Heard[], names: ReadonlyMap<string, string>): Fix[] {
-  return heard.flatMap(({ text, low, start, end, exact }) => {
-    if (exact || low.length < MIN_LENGTH || names.has(low) || isCommonWord(low)) return [];
-    const reach = editsAllowed(low);
-    const near = [...names.keys()]
-      .filter((name) => Math.abs(name.length - low.length) < reach + CLEAR_GAP)
-      .map((name) => ({ name, edits: editDistance(low, name) }))
-      .sort((a, b) => a.edits - b.edits);
-    const [best, next] = near;
-    if (!best || best.edits > reach || (next && next.edits - best.edits < CLEAR_GAP)) return [];
-    const target = names.get(best.name)!;
-    if (best.name[0] !== low[0] || best.name.length < MIN_LENGTH) return [];
-    if (isCommonWord(best.name) || ACRONYM.test(target) || base(best.name) === base(low)) return [];
-    return [{ start, end, text: inPlaceOf(text, target) }];
-  });
-}
-
-/** `text` with the words that just miss a name in `titles` replaced by it. */
+/** `text` with the words that just miss a title in `titles` put right. */
 export function correctTitles(text: string, titles: readonly string[]): string {
   if (titles.length === 0) return text;
   const words = titles.map((title) => title.match(LETTERS) ?? []);
-  const names = new Map(words.flat().map((word) => [word.toLowerCase(), word]));
-  const known = new Set(names.keys());
+  const known = new Set(words.flat().map((word) => stemOf(word.toLowerCase())));
   const heard = heardWords(text);
   const whole = [
     // One title of each spelling: the same title twice would look like two candidates.
@@ -141,11 +138,9 @@ export function correctTitles(text: string, titles: readonly string[]): string {
   const fixes = [
     ...spelled(text, new Set(words.flat().filter((word) => ACRONYM.test(word)))),
     ...phrases(text, heard, whole, known),
-    ...singles(heard, names),
   ];
   let out = "";
   let at = 0;
-  // The surest kind of fix comes first above, and the sort keeps that order for the same place.
   for (const fix of fixes.sort((a, b) => a.start - b.start)) {
     if (fix.start < at) continue;
     out += text.slice(at, fix.start) + fix.text;

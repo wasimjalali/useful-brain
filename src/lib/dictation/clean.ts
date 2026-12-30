@@ -335,7 +335,9 @@ function section(words: readonly Word[], i: number): Replaced | null {
   if (goesOn(words, next)) return null;
   const number = `${words[i].core} ${parts.join(".")}`;
   const letter = words[next];
-  if (letter?.gap === " " && words[next - 1].trail === "" && /^[A-Za-z]$/.test(letter.core)) {
+  // "Article 6 G D P R" is an article of the GDPR, not 6(g).
+  const spelled = follows(words, next + 1) && /^[A-Z]$/.test(words[next + 1].core);
+  if (letter?.gap === " " && words[next - 1].trail === "" && /^[A-Za-z]$/.test(letter.core) && !spelled) {
     if (letter.lead === "(" && letter.trail.startsWith(")")) {
       return { count: next + 1 - i, text: `${number}(${letter.core.toLowerCase()})`, trail: letter.trail.slice(1) };
     }

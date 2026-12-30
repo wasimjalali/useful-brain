@@ -12,7 +12,7 @@ import {
   type ModelState,
   type ModelStatus,
 } from "./engine";
-import { finishTimeout, timeLeft } from "./rules";
+import { finishTimeout, LOAD_LIMIT_MS, timeLeft } from "./rules";
 
 /** The part of a Worker this uses (a fake one in the tests). */
 export interface WorkerLike {
@@ -147,6 +147,7 @@ export function makeDeviceEngine(deps: DeviceEngineDeps = DEPS): DictationEngine
         end(new Error(message.error));
         return;
       case "bytes":
+        if (status.state !== "down") return; // Sent before the worker heard Cancel.
         measure(message.bytes);
         set({
           share: message.bytes / DICTATION_MODEL_BYTES,
@@ -154,6 +155,7 @@ export function makeDeviceEngine(deps: DeviceEngineDeps = DEPS): DictationEngine
         });
         return;
       case "downloaded":
+        if (status.state !== "down") return;
         set({ state: "open", share: 1 });
         // Cancelled while it loaded: the answer isn't theirs any more.
         void load().then(
@@ -163,7 +165,10 @@ export function makeDeviceEngine(deps: DeviceEngineDeps = DEPS): DictationEngine
         return;
       case "stopped": {
         const { reason } = message;
-        if (reason === "removed") set({ state: "none", share: 0 });
+        // They cancelled, then asked again while the files were still going.
+        const again = reason === "removed" && status.state === "down";
+        if (again) set({ share: 0 });
+        else if (reason === "removed") set({ state: "none", share: 0 });
         else
           set({
             state:
@@ -172,7 +177,7 @@ export function makeDeviceEngine(deps: DeviceEngineDeps = DEPS): DictationEngine
         // A runtime that failed to start once never does in the same worker.
         retire(new Error("The dictation download stopped."));
         // The connection came back while the worker was still stopping.
-        if (reason === "paused" && navigator.onLine) begin();
+        if (again || (reason === "paused" && navigator.onLine)) begin();
         return;
       }
       case "loaded":
@@ -195,7 +200,12 @@ export function makeDeviceEngine(deps: DeviceEngineDeps = DEPS): DictationEngine
         if (message.type === "text") {
           if (waiting) cost = message.ms / 1000 / waiting.seconds;
           waiting?.done(message.text);
-        } else waiting?.failed(new DictationFailed(message.fault, message.error));
+          return;
+        }
+        // A runtime that crashed or ran out of memory never recovers. The next clip starts a fresh one.
+        const error = new DictationFailed(message.fault, message.error);
+        waiting?.failed(error);
+        retire(error);
       }
     }
   }
@@ -247,8 +257,25 @@ export function makeDeviceEngine(deps: DeviceEngineDeps = DEPS): DictationEngine
       secondsWaiting -= seconds;
     };
     text.then(settled, settled);
+    void load(); // Already here, unless its worker has gone since.
     post({ type: "transcribe", id, audio }, [audio.buffer]);
     return text;
+  };
+  /** `work`, or its failure once `ms` have passed: the worker is stuck then, so it goes. */
+  const within = async <T>(ms: number, fault: "loading" | "slow", work: Promise<T>): Promise<T> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        const error = new DictationFailed(fault, "The dictation model took too long.");
+        reject(error);
+        end(error);
+      }, ms);
+    });
+    try {
+      return await Promise.race([work, late]);
+    } finally {
+      clearTimeout(timer);
+    }
   };
   /** Whether a pause is worth transcribing before Finish: nothing else waits, and it's done before anyone could notice. */
   const worthAhead = (seconds: number): boolean => {
@@ -282,6 +309,8 @@ export function makeDeviceEngine(deps: DeviceEngineDeps = DEPS): DictationEngine
       begin();
     },
     cancelDownload() {
+      // At once: what the worker said before it reads this no longer counts.
+      set({ state: "none", share: 0 });
       post({ type: "remove" });
     },
     async listen({ onEnd, onFail }: ListeningEvents): Promise<Listening> {
@@ -304,9 +333,8 @@ export function makeDeviceEngine(deps: DeviceEngineDeps = DEPS): DictationEngine
         over = true;
         if (worker) rest();
       };
-      // The model loads while they talk. `finish` waits for it; if it can't load, they hear it now and not after a minute.
-      const model = load();
-      model.catch((error: unknown) => {
+      // The model loads while they talk. If it can't load, they hear it now and not after a minute.
+      load().catch((error: unknown) => {
         if (!over) onFail(error);
       });
       return {
@@ -319,23 +347,11 @@ export function makeDeviceEngine(deps: DeviceEngineDeps = DEPS): DictationEngine
           stopped();
           await sound.stop();
           if (pieces.length === 0) return "";
-          let timer: ReturnType<typeof setTimeout> | undefined;
-          const late = new Promise<never>((_, reject) => {
-            timer = setTimeout(() => {
-              const error = new DictationFailed("slow", "The dictation model took too long.");
-              reject(error);
-              end(error);
-            }, finishTimeout(secondsWaiting));
-          });
-          const text = async () => {
-            await model;
-            return (await Promise.all(pieces)).filter((t) => t !== "").join(" ");
-          };
-          try {
-            return await Promise.race([text(), late]);
-          } finally {
-            clearTimeout(timer);
-          }
+          const said = Promise.all(pieces);
+          // Pieces fail with the model, so `said` settles in time when there's no load to wait for.
+          await within(LOAD_LIMIT_MS, "loading", Promise.race([said, ...(loaded ? [loaded.promise] : [])]));
+          const texts = await within(finishTimeout(secondsWaiting), "slow", said);
+          return texts.filter((t) => t !== "").join(" ");
         },
       };
     },

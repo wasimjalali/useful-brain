@@ -30,6 +30,22 @@ export function wer(reference: string, hypothesis: string): number {
   return last[h.length] / r.length;
 }
 
+/**
+ * The words the model heard right and our corrections then changed: `heard` is its own text, `written` what the composer
+ * got. An error rate alone hides these, since each word put right makes up for one put wrong.
+ */
+export function spoiled(reference: string, heard: string, written: string): string[] {
+  const left = [words(heard), words(written)];
+  return words(reference).filter((word) => {
+    const [wasRight, isRight] = left.map((list) => {
+      const at = list.indexOf(word);
+      if (at !== -1) list.splice(at, 1);
+      return at !== -1;
+    });
+    return wasRight && !isRight;
+  });
+}
+
 /** Whether `entity` is in `text` whole: the same characters (case aside), not inside a longer number or word. */
 export function hasEntity(text: string, entity: string): boolean {
   const normal = (s: string) => s.toLowerCase().replace(/\s+/g, " ");

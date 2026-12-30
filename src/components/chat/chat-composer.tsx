@@ -23,6 +23,8 @@ type ChatComposerProps = {
   /** The field, for a caller that moves focus into it (after a send or a picked suggestion). */
   fieldRef?: RefObject<HTMLTextAreaElement | null>;
   onChange: (value: string) => void;
+  /** Someone started dictating, or the last of their words is in the field. */
+  onDictating?: (on: boolean) => void;
   onSend: () => void;
   onStop?: () => void;
   pending: boolean;
@@ -45,6 +47,7 @@ export function ChatComposer({
   disabled = false,
   fieldRef,
   onChange,
+  onDictating,
   onSend,
   onStop,
   pending,
@@ -75,6 +78,8 @@ export function ChatComposer({
   });
   const dictating = view.phase !== "idle";
   const { inkHeight } = view;
+  const running = dictating || view.layered;
+  useEffect(() => onDictating?.(running), [onDictating, running]);
 
   const hasText = value.trim().length > 0;
   const stopMode = pending && onStop !== undefined;

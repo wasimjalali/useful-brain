@@ -1,7 +1,8 @@
 // Dictation in the composer, on /design-check/dictation (a page only this suite's build has: the demo itself has no
 // mic). The engine follows a script and the microphone is Chromium's fake one, so this is what a person presses, sees and
-// gets, and how it moves. One test runs the real engine as far as the demo can: its worker and runtime start in the
-// built app, and the model's files aren't there. Nothing here sends a question.
+// gets, and how it moves. Two tests run the real parts on a page isolated as the chat is: the engine as far as the demo
+// can (its worker and runtime start in the built app, and the model's files aren't there), and the recorder. Nothing here
+// sends a question.
 import { expect, test, type Page } from "@playwright/test";
 
 import type { DictationScript } from "../src/components/chat/dictation/scripted-engine";
@@ -40,6 +41,16 @@ async function open(page: Page, script: DictationScript = {}, { query = "", calm
   }, script);
   await page.goto(`/design-check/dictation${query}`);
   await expect(field(page)).toBeVisible();
+}
+/** Serves the check with the headers the chat's own page gets (src/proxy.ts): isolated, so the runtime has its threads. */
+async function likeTheChat(page: Page): Promise<void> {
+  const sent = (await page.request.get("/chat")).headers();
+  const theirs = Object.fromEntries(["document-isolation-policy", "permissions-policy"].map((name) => [name, sent[name]]));
+  expect(Object.values(theirs)).toEqual(["isolate-and-credentialless", expect.stringContaining("microphone=(self)")]);
+  await page.route(/\/design-check\/dictation(\?|$)/, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, headers: { ...response.headers(), ...theirs } });
+  });
 }
 const microphoneOn = (page: Page) =>
   page.evaluate(() =>
@@ -164,6 +175,7 @@ test("the first time: one press sets it up, and they're talking", async ({ page 
   expect(await microphoneOn(page)).toBe(false);
   await expect(timer(page)).toBeVisible();
   await expect(panel(page)).toHaveCount(0);
+  await expect(button(page, "Finish")).toBeFocused();
   await expect(form(page)).toContainText("Start talking.");
   await page.keyboard.press("Enter");
   await expect(field(page)).toHaveValue(TEXT);
@@ -180,6 +192,34 @@ test("typing while it downloads keeps the microphone off, and the mic says it's 
   await expect(panel(page)).toHaveCount(0);
   expect(await microphoneOn(page)).toBe(false);
   await expect(field(page)).toHaveValue("What");
+});
+
+test("a click on what the empty pill says goes to the field", async ({ page }) => {
+  await open(page, { model: "none", downloadMs: 300 });
+  await button(page, "Dictate").click();
+  await button(page, "Download and start").click();
+  await expect(panel(page)).toContainText("Downloading dictation");
+  // Outside the composer: they aren't waiting for it any more.
+  await page.getByRole("heading", { name: "Dictation check" }).click();
+  const words = form(page).getByText("Dictation is ready. Press the mic to talk");
+  await expect(words).toBeVisible();
+  await expect(field(page)).not.toBeFocused();
+  const at = (await words.boundingBox())!;
+  await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+  await expect(field(page)).toBeFocused();
+});
+
+test("Tab never lands on the mic while the panel has it", async ({ page }) => {
+  await open(page, { model: "none" });
+  await button(page, "Dictate").click();
+  await expect(button(page, "Download and start")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Leave the chat" })).toBeFocused();
+  await button(page, "Not now").click();
+  await page.keyboard.press("Tab");
+  await expect(button(page, "Dictate")).toBeFocused();
 });
 
 test("a narrow composer keeps every control on it", async ({ page }) => {
@@ -204,16 +244,34 @@ test("a narrow composer keeps every control on it", async ({ page }) => {
   await inside();
 });
 
-test("the real engine's worker and runtime start in the built app", async ({ page }) => {
+test("the real engine's worker and runtime start in the built app, isolated and on several threads", async ({ page }) => {
+  await likeTheChat(page);
   await open(page, {}, { query: "?engine=device" });
+  expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
   // The worker asks for a model file only once the runtime has run a tiny model of its own (dictation.worker.ts).
   const modelFile = page.waitForResponse((response) => response.url().includes("/api/dictation/model/"));
+  const starting = page.waitForEvent("worker");
   await button(page, "Dictate").click();
+  const worker = await starting;
+  // What the worker picks its threads by.
+  expect(await worker.evaluate(() => crossOriginIsolated && navigator.hardwareConcurrency > 1)).toBe(true);
   await button(page, "Download and start").click();
   expect((await modelFile).status()).toBe(404);
   await expect(panel(page)).toContainText("The download stopped");
   await button(page, "Cancel").click();
   await expect(panel(page)).toHaveCount(0);
+});
+
+test("the app's recorder hears the microphone through its worklet, on a page isolated as the chat is", async ({ page }) => {
+  await likeTheChat(page);
+  await open(page, { recorder: true });
+  expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
+  await dictate(page);
+  // Chromium's fake microphone beeps. The recorder hands over nothing for silence, and then there'd be no text.
+  await expect(timer(page)).toHaveText("0:02");
+  await page.keyboard.press("Enter");
+  await expect(field(page)).toHaveValue(TEXT);
+  expect(await microphoneOn(page)).toBe(false);
 });
 
 // ---------- how it moves ----------

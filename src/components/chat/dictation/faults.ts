@@ -15,3 +15,6 @@ export function startFault(error: unknown, reachable: boolean): EngineFault {
 
 /** Why the model didn't load, in a browser whose runtime did start: no memory, or a file that isn't what it was. */
 export const loadFault = (error: unknown): EngineFault => (outOfMemory(error) ? "memory" : "damaged");
+
+/** Why a clip gave no text, once the model had loaded. */
+export const textFault = (error: unknown): EngineFault => (outOfMemory(error) ? "memory" : "stopped");

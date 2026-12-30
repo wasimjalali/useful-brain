@@ -1,5 +1,6 @@
 // The tests' engine: a real microphone question, then a scripted voice, one text and a scripted download. The app never
 // uses it: only the tests and /design-check/dictation, a page a production build doesn't have.
+import { capture } from "./capture";
 import { DictationFailed, type DictationEngine, type EngineFault, type ModelStatus } from "./engine";
 import { closeMicrophone, openMicrophone } from "./microphone";
 
@@ -20,8 +21,10 @@ export interface DictationScript {
   loadFails?: { afterMs: number; fault: EngineFault };
   /** A microphone that hears nothing. */
   silent?: boolean;
-  /** Stops the download at this share, once. */
-  stopAt?: { share: number; as: "failed" | "full" | "unable" };
+  /** Records with the app's own recorder (capture.ts), and gives the text only if a sound came through it. */
+  recorder?: boolean;
+  /** Stops the download at this share, once. `none`: the files turned out damaged, and are gone. */
+  stopAt?: { share: number; as: "failed" | "full" | "unable" | "none" };
 }
 
 declare global {
@@ -57,7 +60,7 @@ export function makeScriptedEngine(script: DictationScript = window.__dictation 
       const share = Math.min(1, status.share + TICK_MS / (script.downloadMs ?? 2000));
       if (stopAt && share >= stopAt.share) {
         clearInterval(timer);
-        set({ state: stopAt.as, share: stopAt.share });
+        set({ state: stopAt.as, share: stopAt.as === "none" ? 0 : stopAt.share });
         stopAt = undefined;
       } else if (share < 1) set({ share });
       else {
@@ -94,6 +97,21 @@ export function makeScriptedEngine(script: DictationScript = window.__dictation 
       set({ state: "none", share: 0 });
     },
     async listen({ onEnd, onFail }) {
+      if (script.recorder) {
+        let heard = false;
+        const onPiece = () => {
+          heard = true;
+        };
+        const sound = await capture({ onPiece, onPause() {}, onEnd });
+        return {
+          level: sound.level,
+          cancel: sound.drop,
+          async finish() {
+            await sound.stop();
+            return heard ? (script.text ?? TEXT) : "";
+          },
+        };
+      }
       const stream = await openMicrophone();
       for (const track of stream.getTracks()) track.onended = onEnd;
       const from = performance.now();

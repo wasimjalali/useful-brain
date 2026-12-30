@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { loadFault, startFault } from "./faults";
+import { loadFault, startFault, textFault } from "./faults";
 
 describe("why the model didn't start", () => {
   it.each([
@@ -21,4 +21,9 @@ describe("why the model didn't start", () => {
     expect(loadFault(new Error("A dictation file is shorter than its list says."))).toBe("damaged");
     expect(loadFault(new Error("Failed to load model: Protobuf parsing failed."))).toBe("damaged");
   });
+});
+
+it("a clip that fails for lack of memory says so, and anything else is a crash", () => {
+  expect(textFault(new WebAssembly.RuntimeError("memory access out of bounds"))).toBe("memory");
+  expect(textFault(new WebAssembly.RuntimeError("unreachable"))).toBe("stopped");
 });

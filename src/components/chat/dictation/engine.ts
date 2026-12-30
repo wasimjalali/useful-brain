@@ -18,9 +18,10 @@ export interface ModelStatus {
 /**
  * Why the engine couldn't do it. `unable`: this browser can't run the model. `memory`: the computer has none left for
  * it. `damaged`: a file on this computer can't be read (it's deleted, and dictation has to be set up again). `network`:
- * a part of it couldn't be fetched. `slow`: no text in a fair time. `stopped`: the worker died, or anything else.
+ * a part of it couldn't be fetched. `loading`: the model wasn't loaded in a fair time. `slow`: no text in a fair time.
+ * `stopped`: the worker died, or anything else.
  */
-export type EngineFault = "unable" | "memory" | "damaged" | "network" | "slow" | "stopped";
+export type EngineFault = "unable" | "memory" | "damaged" | "network" | "loading" | "slow" | "stopped";
 
 export class DictationFailed extends Error {
   constructor(

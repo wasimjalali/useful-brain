@@ -316,7 +316,8 @@ describe("the microphone", () => {
 describe("what goes wrong", () => {
   it.each([
     ["error", /Couldn't turn that into text/],
-    ["slow", /too long on this computer/],
+    ["slow", /Try again with a shorter question/],
+    ["loading", /too long to load/],
     ["stopped", /stopped working/],
     ["memory", /Close some tabs/],
     ["damaged", /were damaged/],
@@ -430,6 +431,7 @@ describe("setting it up", () => {
     await press(mic().getAttribute("aria-label")!);
     fireEvent.click(within(panel()).getByRole("button", { name: "Cancel" }));
     expect(mic()).toHaveAccessibleName("Dictate");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it.each([
@@ -453,6 +455,33 @@ describe("setting it up", () => {
     );
     await press();
     expect(screen.getByRole("alert")).toHaveTextContent("can't run dictation");
+  });
+
+  it.each([
+    ["in the panel", false],
+    ["after a press outside it", true],
+  ])("files that turn out damaged say so %s, and setting it up again works", async (_, outside) => {
+    setUp({ stopAt: { share: 1, as: "none" } });
+    await press();
+    fireEvent.click(screen.getByRole("button", { name: "Download and start" }));
+    await waitFor(() => expect(panel()).toHaveTextContent("Downloading"));
+    if (outside) fireEvent.pointerDown(document.body);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Press the mic to set it up again.");
+    expect(screen.queryByRole("group", { name: "Set up dictation" })).toBeNull();
+    expect(mic()).toHaveAccessibleName("Dictate");
+    await press();
+    expect(panel()).toHaveTextContent("284 MB, one time.");
+  });
+
+  it("tells a screen reader each step, in a place that was there before the words", async () => {
+    setUp({ stopAt: { share: 0.5, as: "full" } });
+    await press();
+    const says = within(panel()).getByRole("status");
+    expect(says).toHaveTextContent(/^Set up dictation$/);
+    fireEvent.click(screen.getByRole("button", { name: "Download and start" }));
+    await waitFor(() => expect(says).toHaveTextContent(/^Downloading dictation$/));
+    await waitFor(() => expect(says).toHaveTextContent(/^Not enough space on this computer$/));
+    expect(within(panel()).getByRole("status")).toBe(says);
   });
 
   it("needs a connection once", async () => {

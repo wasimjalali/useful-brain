@@ -9,9 +9,11 @@ export const ALMOST_MS = 600;
 /** Enter does nothing for this long after the text lands, so a quick second Enter can't send words nobody has read yet. */
 export const NO_SEND_MS = 400;
 
+/** How long the model may still take to load after Finish. It started when they pressed the mic, or before. */
+export const LOAD_LIMIT_MS = 90_000;
 /**
- * How long the text may take after Finish. A slow laptop on one thread writes about as fast as people talk, so twice
- * the sound still waiting is generous there, and 15 s covers loading the model.
+ * How long the text may take once the model has loaded. A slow laptop on one thread writes about as fast as people talk,
+ * so twice the sound still waiting is generous there.
  */
 export const finishTimeout = (secondsWaiting: number): number => Math.max(15_000, 2_000 * secondsWaiting);
 /** How loud a voice is, on the trace's scale. */

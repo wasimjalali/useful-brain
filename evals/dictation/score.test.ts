@@ -8,7 +8,7 @@ import { pick, seeded, times } from "@/lib/dictation/random-text";
 import { correctTitles } from "@/lib/dictation/titles";
 
 import { PHRASES } from "./dataset";
-import { hasEntity, score, summarise, wer } from "./score";
+import { hasEntity, score, spoiled, summarise, wer } from "./score";
 
 describe("wer", () => {
   it("is 0 for the same words, however cased or punctuated", () => {
@@ -31,6 +31,13 @@ describe("wer", () => {
       expect(wer(a, b)).toBeGreaterThanOrEqual(0);
     }
   });
+});
+
+it("spoiled names the words a correction got wrong, and none it put right or left wrong", () => {
+  const said = "What's the unscheduled maintenance policy?";
+  expect(spoiled(said, said, "What's the scheduled maintenance policy?")).toEqual(["unscheduled"]);
+  expect(spoiled("the NDA policy", "the N D A policy", "the NDA policy")).toEqual([]);
+  expect(spoiled("the relay log", "the delay log", "the delay log")).toEqual([]);
 });
 
 describe("hasEntity", () => {

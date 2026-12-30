@@ -40,7 +40,9 @@
 @keyframes dictation-in { from { opacity: 0; } }
 
 /* ---------- what it says: in the empty pill's own line, or bottom left in the box ---------- */
-.dictation-slot { position: absolute; top: 10px; right: 96px; left: 20px; display: flex; align-items: center; gap: 6px; height: 32px; font-size: 13px; white-space: nowrap; color: var(--muted-foreground); }
+.dictation-slot { position: absolute; top: 10px; right: 96px; left: 20px; display: flex; align-items: center; gap: 6px; height: 32px; font-size: 13px; white-space: nowrap; color: var(--muted-foreground); pointer-events: none; }
+/* It lies over the field, whose clicks go through it. */
+.dictation-slot > button { pointer-events: auto; }
 /* Cancel and the timer stand there while someone talks. */
 .dictation-slot[data-kind="hint"] { right: 188px; }
 /* Past the open caret: 32px of trace, and 10px between them. */
@@ -115,6 +117,8 @@
 .dictation-flight .dictation-disc { animation: none; }
 /* Never fades: it takes over from the mic in the air in one frame. */
 [data-dictates]:is([data-dictation-panel], :has([data-mic-flying])) [data-composer-mic] { opacity: 0; pointer-events: none; }
+/* Nor is it there for Tab while the panel is up. On its way back it is: the recording gives it focus. */
+[data-dictation-panel] [data-composer-mic] { visibility: hidden; }
 [data-dictates] [data-mic-flying] .dictation-row .dictation-disc { opacity: 0; animation: none; }
 
 /* A narrow composer (the evidence panel open, a small window) keeps what it says and drops which keys do it. */

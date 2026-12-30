@@ -201,10 +201,13 @@ function Setup({ control, view, step }: { control: DictationControl; view: Dicta
     >
       <Disc control={control} percent={percent} step={step} />
       <div className="dictation-about">
-        <b key={title}>
-          {stopped ? <CircleAlertIcon className="dictation-error" /> : null}
-          {title}
-        </b>
+        {/* Not the line below it, which changes with every percent. */}
+        <div role="status">
+          <b key={title}>
+            {stopped ? <CircleAlertIcon className="dictation-error" /> : null}
+            {title}
+          </b>
+        </div>
         <p key={step}>
           {text}
           {step === "ask" ? (

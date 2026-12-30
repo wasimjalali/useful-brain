@@ -11,7 +11,7 @@ import {
 } from "@/lib/dictation/model";
 
 import type { EngineFault } from "./engine";
-import { loadFault, startFault } from "./faults";
+import { loadFault, startFault, textFault } from "./faults";
 import { readTables } from "./features";
 import { bytesHere, download, DownloadStopped, filesReady, type Folder } from "./model-files";
 import { findFolder, openFolder, removeVersions } from "./opfs";
@@ -256,7 +256,7 @@ async function load(): Promise<SpeechModel> {
   }
 }
 
-const faultOf = (error: unknown): EngineFault => (error instanceof Failed ? error.fault : "stopped");
+const faultOf = (error: unknown): EngineFault => (error instanceof Failed ? error.fault : textFault(error));
 
 let model: Promise<SpeechModel> | null = null;
 /** The clips in the order they were said: the model does one at a time. */

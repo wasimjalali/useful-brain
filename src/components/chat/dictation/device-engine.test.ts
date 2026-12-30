@@ -115,6 +115,34 @@ describe("the download", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(t.engine.status().state).toBe("none");
   });
+  it("is cancelled at once, whatever the worker sent before it heard so", async () => {
+    const t = setUp();
+    t.engine.download();
+    t.worker().say({ type: "downloaded" });
+    t.engine.cancelDownload();
+    expect(t.engine.status()).toMatchObject({ state: "none", share: 0 });
+    t.worker().say({ type: "loaded" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.engine.status().state).toBe("none");
+
+    const u = setUp();
+    u.engine.download();
+    u.engine.cancelDownload();
+    u.worker().say({ type: "bytes", bytes: DICTATION_MODEL_BYTES });
+    u.worker().say({ type: "downloaded" });
+    expect(u.engine.status()).toMatchObject({ state: "none", share: 0 });
+    expect(u.worker().last).toEqual({ type: "remove" });
+  });
+  it("starts over in a fresh worker when they ask again before the files are gone", () => {
+    const t = setUp();
+    t.engine.download();
+    t.engine.cancelDownload();
+    t.engine.download();
+    t.worker().say({ type: "stopped", reason: "removed" });
+    expect(t.engine.status()).toMatchObject({ state: "down", share: 0 });
+    expect(t.workers).toHaveLength(2);
+    expect(t.worker().heard).toEqual([{ type: "download" }]);
+  });
   it("carries on at once when the connection came back while it was stopping", () => {
     const t = setUp();
     t.engine.download();
@@ -174,6 +202,7 @@ describe("listening", () => {
   it("gives up after the time the sound still waiting needs, ends the worker, and the next one starts fresh", async () => {
     const t = setUp();
     const listening = await t.engine.listen(quiet);
+    t.worker().say({ type: "loaded" });
     t.talk(new Float32Array(16_000 * 20));
     let failed: unknown;
     listening.finish().catch((e: unknown) => {
@@ -186,6 +215,58 @@ describe("listening", () => {
     expect(t.workers[0].ended).toBe(true);
     await t.engine.listen(quiet);
     expect(t.workers).toHaveLength(2);
+  });
+  it("doesn't count loading the model as time the text takes, and gives it a longer limit of its own", async () => {
+    const wait = async (t: ReturnType<typeof setUp>) => {
+      const listening = await t.engine.listen(quiet);
+      t.talk();
+      const end = vi.fn();
+      void listening.finish().then(end, end);
+      return end;
+    };
+    const slow = setUp();
+    const text = await wait(slow);
+    await vi.advanceTimersByTimeAsync(60_000);
+    slow.worker().say({ type: "loaded" });
+    await vi.advanceTimersByTimeAsync(14_000);
+    expect(text).not.toHaveBeenCalled();
+    answer(slow, ["Here at last."]);
+    await vi.waitFor(() => expect(text).toHaveBeenCalledWith("Here at last."));
+
+    const stuck = setUp();
+    const failed = await wait(stuck);
+    await vi.advanceTimersByTimeAsync(89_000);
+    expect(failed).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(failed).toHaveBeenCalledWith(expect.objectContaining({ fault: "loading" }));
+    expect(stuck.worker().ended).toBe(true);
+  });
+  it("never uses a worker again after a clip failed in it: what they say next loads the model afresh", async () => {
+    const t = setUp();
+    const listening = await t.engine.listen(quiet);
+    t.worker().say({ type: "loaded" });
+    t.talk();
+    const text = listening.finish();
+    const failed = expect(text).rejects.toMatchObject({ fault: "memory" });
+    await vi.advanceTimersByTimeAsync(0);
+    t.worker().say({ type: "text-failed", id: 0, fault: "memory", error: "memory access out of bounds" });
+    await failed;
+    expect(t.workers[0].ended).toBe(true);
+    const again = await t.engine.listen(quiet);
+    expect(t.worker().heard).toEqual([{ type: "load" }]);
+
+    // The same while they talk: a clip sent ahead, or left from a cancelled dictation, takes only itself down.
+    t.worker().say({ type: "loaded" });
+    t.pause();
+    t.worker().say({ type: "text-failed", id: 1, fault: "stopped", error: "unreachable" });
+    t.talk(new Float32Array(32_000));
+    expect(t.workers).toHaveLength(3);
+    expect(t.worker().heard.map((m) => m.type)).toEqual(["load", "transcribe"]);
+    const second = again.finish();
+    t.worker().say({ type: "loaded" });
+    await vi.advanceTimersByTimeAsync(0);
+    answer(t, ["All of it."]);
+    expect(await second).toBe("All of it.");
   });
   it("says at once that the model can't load, and loads it in a fresh worker next time", async () => {
     const t = setUp();
