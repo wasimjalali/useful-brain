@@ -151,3 +151,20 @@ describe("ChatComposer paste and length", () => {
     expect(screen.getByText("1,900 of 2,000")).toBeInTheDocument();
   });
 });
+
+it("the chip shows that its document counts for one question, apart from the title, which is cut first", () => {
+  render(<Composer scope={{ title: "Travel Policy", onDrop: vi.fn() }} />);
+  const once = screen.getByText(/^· this question/);
+  expect(once).toHaveTextContent("· this question only");
+  expect(once).toHaveClass("shrink-0");
+});
+
+it("the chip's x has a 44px target on a touch screen of any width", () => {
+  render(<Composer scope={{ title: "Travel Policy", onDrop: vi.fn() }} />);
+  // 20px, and 12px on each side.
+  expect(screen.getByRole("button", { name: "Ask about every document instead" })).toHaveClass(
+    "size-5",
+    "max-md:after:-inset-3",
+    "pointer-coarse:after:-inset-3",
+  );
+});

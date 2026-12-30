@@ -28,7 +28,7 @@ import { fullLoad } from "@/lib/full-load";
 import type { WorkspaceBranding } from "@/lib/workspace-branding";
 
 import { forgetChat, forgetChats } from "../chat/chat-memory";
-import { NEW_CHAT, readDraft, unsentThen, writeDraft } from "../chat/drafts";
+import { draftAbout, NEW_CHAT, readDraft, unsentThen, writeDraft, type AboutDocument } from "../chat/drafts";
 
 import { prefetchSearch, SearchHost, SettingsHost } from "./lazy-overlays";
 import { deleteChat, renameChat } from "./chat-requests";
@@ -246,12 +246,12 @@ export function AppShell({
   // A held question whose page never came (the person went elsewhere, or Back) is the blank chat's unsent one again.
   const [heldQuestion, setHeldQuestion] = useState<ShellContextValue["heldQuestion"]>(null);
   const holdQuestion = useCallback(
-    (text: string | null) => setHeldQuestion(text === null ? null : { text, to: target }),
+    (text: string | null, about?: AboutDocument) => setHeldQuestion(text === null ? null : { text, to: target, about }),
     [target],
   );
   useEffect(() => {
     if (heldQuestion === null || switching || pathname === "/chat") return;
-    writeDraft(NEW_CHAT, unsentThen(heldQuestion.text, readDraft(NEW_CHAT)));
+    writeDraft(NEW_CHAT, unsentThen(heldQuestion.text, readDraft(NEW_CHAT)), undefined, draftAbout(NEW_CHAT) ?? heldQuestion.about);
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setHeldQuestion(null);
   }, [heldQuestion, pathname, switching]);
@@ -275,6 +275,8 @@ export function AppShell({
     // it counts as elsewhere.
     const { pathname: at, search } = window.location;
     if (options?.chosen && at === "/chat" && !new URLSearchParams(search).has("viewAs")) writeDraft(NEW_CHAT, "");
+    // Ask about this brings its own document, which takes the place of one picked earlier.
+    else if (!options?.chosen && options?.pushUrl === false) writeDraft(NEW_CHAT, readDraft(NEW_CHAT));
     setNewChatNonce((value) => value + 1);
     setFreshFromPath(pathname);
     // The URL must say /chat too, so a reload or a shared link opens the blank

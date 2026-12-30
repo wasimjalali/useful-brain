@@ -14,8 +14,6 @@ export type ChatTurnState = ChatTurn &
     replaces?: string[];
     /** The answered message this turn asked again, for a Retry of a failure Brain never stored. */
     repeatOf?: string;
-    /** The one document this turn asked about, for its Retry: the address drops it once the question is sent. */
-    scopeDocumentId?: string;
     /** Code of the failure that replaced the answer, when the server gave one. */
     errorCode?: AppErrorCode;
     assumedPerson?: AssumedPersonEcho;
