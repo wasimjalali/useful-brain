@@ -42,9 +42,19 @@ Sources: draft checks and promote
 Sources: read a document
   Path:     /admin/sources, an active document's title
   Selector: a row's title button, complementary "Document"
-  Expected: the reader's code isn't in the page's first load; it's fetched once the page is idle. An active document's title opens it in the reader beside the table (the same reader as chat, with the admin-only Index when expanded, and no Copy link: no Sources URL reopens a document); the open row is marked. Narrowed by the docked reader, the table gives up Department, Chunks and Updated under 64rem of its own width, then Who can read under 42rem, so every title, and a status beside it, stays readable and clickable, at the reader's default width and its narrowest. Close puts focus back on the title. The document is read with the admin's own read rights, since the admin role grants none: one they can't read says "This document isn't available". A private document, a draft one and a failed one have no title button.
+  Expected: the reader's code isn't in the page's first load; it's fetched once the page is idle. An active document's title opens it in the reader beside the table (the same reader as chat, with the admin-only Index when expanded, and no Copy link: no Sources URL reopens a document); the open row is marked. Narrowed by the docked reader, the table gives up Department, Chunks and Updated under 64rem of its own width, then Who can read under 42rem, so every title, and a status beside it, stays readable and clickable, at the reader's default width and its narrowest. Close puts focus back on the title. The document is read with the admin's own read rights, since the admin role grants none: one they can't read says "This document isn't available". A private document, a failed one and a draft file that isn't read yet have no title button.
   Covered:  src/components/admin/sources/sources.test.tsx, src/components/chat/evidence/document-panel.test.tsx,
             src/components/admin/sources/sources-first-load.test.ts, e2e/admin.spec.ts, e2e/visual.spec.ts
+
+Sources: read a draft file's text before promoting
+  Path:     /admin/sources, a draft file's title
+  Selector: a Draft row's title button, complementary "Document"
+  Expected: once a file in the open draft has been read, its title opens the text in the same reader, whole and in the document's order (a scan above all). Markdown is drawn, not shown as its source, so a link definition doesn't show. A heading with nothing under it says "Not searched", since search never finds a heading alone. The text is drawn as the Library draws a document, never as HTML. There's no Ask about this and no Download original, since both work on live documents.
+            Only an admin who is among the file's readers sees the text: the admin role grants no read rights. Any other admin sees "The text is only shown to this file's readers", and the server sends nothing else. View as doesn't change this: it only applies to a question in chat, so the admin's own rights count here.
+            The reader closes when the draft is promoted or discarded, and when the file leaves it or is read again. A file that isn't read yet, a failed one, one with only headings and a file of a closed draft can't be opened.
+  Covered:  workers/brain/test/admin-sources.test.ts, workers/brain/test/admin-whoami.test.ts, workers/brain/test/admin-people.test.ts,
+            src/components/admin/sources/sources.test.tsx, src/components/admin/sources/sources-workspace.test.tsx,
+            src/components/chat/evidence/document-panel.test.tsx
 
 Sources: delete a document or edit its readers and dates
   Path:     /admin/sources, a document row's actions

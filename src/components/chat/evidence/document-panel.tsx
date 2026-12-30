@@ -9,11 +9,19 @@ import { DocumentReader, ReaderIndex } from "@/components/chat/late-parts";
 import { readerFromDocument } from "@/components/chat/reader-view";
 import { ShellPanel, useShell } from "@/components/shell/shell-context";
 import type { ReaderDocumentView } from "@/lib/contracts/chat-view";
+import type { DraftDocumentResponse } from "@/lib/contracts/sources";
+import type { ActionResult } from "@/lib/rag/app-errors";
 
 type Loaded =
   | { status: "loading" }
   | { status: "ready"; view: ReaderDocumentView }
-  | { status: "missing" | "failed" };
+  | { status: "missing" | "failed" | "readers_only" };
+
+const UNAVAILABLE = {
+  missing: "This document isn't available",
+  failed: "The document could not be loaded",
+  readers_only: "The text is only shown to this file's readers",
+};
 
 /** The reader's body while the document loads: the title the caller knows, nothing else yet. */
 function placeholder(title: string): ReaderDocumentView {
@@ -34,12 +42,14 @@ function placeholder(title: string): ReaderDocumentView {
  * One document in the reader beside a page such as Sources: loads it with the viewer's own read rights, so a
  * document they can't read says it isn't available. Key it by the document id: a new id starts a new load. It offers
  * Copy link only when given `onCopyLink`: a page whose URL reopens the document (the Library's ?doc=) passes one.
+ * Given `readDraft`, it shows a file as the open draft holds it; chat can't answer from that, so there's no Ask.
  */
 export function DocumentPanel({
   documentId,
   title,
   onClose,
   onCopyLink,
+  readDraft,
   opener,
 }: {
   documentId: string;
@@ -47,6 +57,8 @@ export function DocumentPanel({
   title: string;
   onClose: () => void;
   onCopyLink?: () => void;
+  /** Reads the draft's copy instead of the live one. A new function reads again, so keep the same one while it's open. */
+  readDraft?: () => Promise<ActionResult<DraftDocumentResponse>>;
   opener?: () => HTMLElement | null;
 }) {
   const shell = useShell();
@@ -55,17 +67,27 @@ export function DocumentPanel({
 
   useEffect(() => {
     let current = true;
-    void loadDocumentAction({ documentId })
+    const read = async (): Promise<ActionResult<DraftDocumentResponse>> => {
+      if (readDraft) return readDraft();
+      const live = await loadDocumentAction({ documentId });
+      return live.ok ? { ok: true, data: { readable: true, document: live.data } } : live;
+    };
+    void read()
       .catch(() => null)
       .then((result) => {
         if (!current) return;
-        if (result?.ok) setLoaded({ status: "ready", view: readerFromDocument(result.data).view });
-        else setLoaded({ status: result?.error.code === "NOT_FOUND" ? "missing" : "failed" });
+        if (result?.ok) {
+          setLoaded(
+            result.data.readable
+              ? { status: "ready", view: readerFromDocument(result.data.document).view }
+              : { status: "readers_only" },
+          );
+        } else setLoaded({ status: result?.error.code === "NOT_FOUND" ? "missing" : "failed" });
       });
     return () => {
       current = false;
     };
-  }, [documentId]);
+  }, [documentId, readDraft]);
 
   // Expanded only while the panel is docked: a sheet on a narrow window has no room for the details column.
   const isExpanded = expanded && shell.panelDocked;
@@ -85,17 +107,11 @@ export function DocumentPanel({
         doc={loaded.status === "ready" ? loaded.view : placeholder(title)}
         expanded={isExpanded}
         loading={loaded.status === "loading"}
-        onAsk={() => shell.navigate(`/chat?scope=${encodeURIComponent(documentId)}`)}
+        onAsk={readDraft ? undefined : () => shell.navigate(`/chat?scope=${encodeURIComponent(documentId)}`)}
         onClose={onClose}
         onCopyLink={onCopyLink}
         onExpandedChange={shell.panelDocked ? setExpanded : undefined}
-        unavailable={
-          loaded.status === "missing"
-            ? "This document isn't available"
-            : loaded.status === "failed"
-              ? "The document could not be loaded"
-              : undefined
-        }
+        unavailable={loaded.status === "loading" || loaded.status === "ready" ? undefined : UNAVAILABLE[loaded.status]}
       />
     </ShellPanel>
   );

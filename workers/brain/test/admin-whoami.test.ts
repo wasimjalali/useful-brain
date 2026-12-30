@@ -60,7 +60,7 @@ beforeAll(async () => {
 });
 
 describe("admin gate", () => {
-  for (const path of ["/config", "/admin", "/admin/anything", "/admin/changes", "/admin/connectors/github", "/admin/connectors/drive", "/admin/connectors/drive/shared", "/admin/connectors/drive/nested"]) {
+  for (const path of ["/config", "/admin", "/admin/anything", "/admin/changes", "/admin/drafts/g-x/documents/doc-x", "/admin/connectors/github", "/admin/connectors/drive", "/admin/connectors/drive/shared", "/admin/connectors/drive/nested"]) {
     it(`${path}: no cookie is 401, a member is 403`, async () => {
       expect((await call(path)).status).toBe(401);
       expect((await call(path, cookies["member-maya"])).status).toBe(403);

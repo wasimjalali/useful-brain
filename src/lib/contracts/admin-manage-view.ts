@@ -48,6 +48,8 @@ export type SourceRowView = {
   chunks: number | null;
   updatedLabel: string;
   status: SourceStatus;
+  /** A draft file whose text can be opened. */
+  draftReady?: boolean;
   /** The current readers, when an admin can remove the document or edit its readers and dates through the draft. */
   changeableReaders: UploadReaders | null;
   dates: DocumentDates;
