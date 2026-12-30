@@ -158,6 +158,7 @@ describe("the page an address opens", () => {
     // It changes who is asking, so nobody lands in it from sign-in.
     ["/chat?viewAs=maya&scope=doc-1", "/chat?scope=doc-1"],
     ["/chat?doc=a&doc=b&scope=doc-1", "/chat?scope=doc-1"],
+    [`/chat?${"m&".repeat(4000)}scope=doc-1`, "/chat?scope=doc-1"],
     ["/chat?doc=%2F%2Fevil.example", "/chat"],
     ["/chat?doc=doc-1%0a&c=2", "/chat?c=2"],
     ["/chat?doc=doc-1&section=a%00b", "/chat?doc=doc-1"],

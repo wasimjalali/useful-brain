@@ -9,7 +9,8 @@ const READER = ["evidence", "doc", "c", "section", "m"];
 
 /**
  * The pages sign-in can come back to, each with the parameters it reads. A page or parameter is left out until it's
- * named here. Never add one that does something on load. `viewAs` is left out for that: it changes who is asking.
+ * named here. Never add one that changes who is asking (`viewAs` is left out for that), or that changes anything on load
+ * beyond marking the person's own things as seen, as the Library's `view=requests` does.
  */
 const PAGES: readonly (readonly [path: RegExp, params: readonly string[]])[] = [
   [/^\/chat$/, [...READER, "scope"]],
@@ -53,8 +54,9 @@ export function linkedPage(address: string): string | null {
   const known = [...page[1], ...ANYWHERE];
   const given = new URLSearchParams(address.slice(path.length));
   const kept = new URLSearchParams();
-  for (const [name, value] of given) {
-    if (known.includes(name) && given.getAll(name).length === 1 && fits(name, value)) kept.append(name, value);
+  for (const name of new Set(given.keys())) {
+    const values = known.includes(name) ? given.getAll(name) : [];
+    if (values.length === 1 && fits(name, values[0])) kept.append(name, values[0]);
   }
   const query = kept.toString();
   return query ? `${path}?${query}` : path;
