@@ -48,11 +48,15 @@ describe("AuthForm", () => {
 
   it("loads itself again as its own page when it opens inside the app's isolated one, so Turnstile can run", () => {
     fullLoad.mockClear();
+    // Where to go after signing in stays in the address.
+    const address = "/login?next=%2Fchat%3Fdoc%3Ddoc-1";
+    window.history.replaceState(null, "", address);
     render(<AuthForm branding={DEFAULT_WORKSPACE_BRANDING} turnstileSiteKey="key" />);
     expect(fullLoad).not.toHaveBeenCalled();
     vi.stubGlobal("crossOriginIsolated", true);
     render(<AuthForm branding={DEFAULT_WORKSPACE_BRANDING} turnstileSiteKey="key" />);
-    expect(fullLoad).toHaveBeenCalledExactlyOnceWith(`${window.location.pathname}${window.location.search}`);
+    expect(fullLoad).toHaveBeenCalledExactlyOnceWith(address);
+    window.history.replaceState(null, "", "/");
   });
 
   it("toggles password visibility", () => {
