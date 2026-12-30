@@ -104,7 +104,9 @@ export type AgentRuntime = {
  * the current-turn evidence, return extra verbatim "quote [n]" paragraphs
  * for asked facts the draft left unanswered (null when there are none), and
  * whether an asked fact is still unanswered after them. Returned text is only
- * kept if it re-validates against the evidence ledger.
+ * kept if it re-validates against the evidence ledger. `unanswered` counts the
+ * facts the pass itself lists as open, `unsure` says its reply can't be relied
+ * on for that, and `missing` is either.
  */
 export type AnswerCoveragePass = (input: {
   question: string;
@@ -113,7 +115,7 @@ export type AnswerCoveragePass = (input: {
   signal?: AbortSignal;
 }) => Promise<AnswerCoverage>;
 
-export type AnswerCoverage = { additions: string | null; missing: boolean };
+export type AnswerCoverage = { additions: string | null; missing: boolean; unsure: boolean; unanswered: number };
 
 export type GroundedAnswerRepair = (input: {
   question: string;
@@ -1016,6 +1018,8 @@ export async function runKnowledgeAgent(input: {
       : null;
   // The draft's own last words say a part is missing, and the citation passes above drop that sentence.
   missingPart ||= answerProse(grounded) && draftSaysPartMissing(rawFinal);
+  let openFacts = 0;
+  let coveredWithSum = false;
   if (covers && typeof grounded === "string") {
     try {
       budgets.assertWithinWallTime();
@@ -1031,6 +1035,9 @@ export async function runKnowledgeAgent(input: {
           input.abort?.signal,
         ),
       });
+      // Not beside a proposed action, which the pass can't see and may list as open.
+      openFacts = pendingApproval ? 0 : coverage.unanswered;
+      coveredWithSum = workedOut !== null;
       const extra = coverage.additions?.trim();
       // enforce() passes text through unvalidated once the run counts as
       // interrupted, so a wall timeout during the coverage call must drop
@@ -1040,7 +1047,8 @@ export async function runKnowledgeAgent(input: {
         if (enforce(candidate) === candidate) {
           grounded = candidate;
           // The additions may be the part the draft missed.
-          missingPart &&= coverage.missing;
+          // Its list counts through openFacts, except beside a proposed action.
+          missingPart &&= pendingApproval ? coverage.missing : coverage.unsure;
         }
       }
     } catch (error) {
@@ -1075,6 +1083,8 @@ export async function runKnowledgeAgent(input: {
     early.assertKept(answerParagraphs(grounded ?? "", evidence) ?? []);
   }
   const workedOut = !unavailable && !aborted && answerProse(grounded) ? workOut(grounded) : null;
+  // A sum that needed the pass's own quotes came after its list, and is one of the facts on it.
+  if (workedOut && !coveredWithSum) openFacts -= 1;
 
   return {
     finalResponse:
@@ -1105,7 +1115,7 @@ export async function runKnowledgeAgent(input: {
           ? "turn budget exhausted"
           : undefined),
     ),
-    missingPart: (missingPart || keepsFound) && !unavailable,
+    missingPart: (missingPart || openFacts > 0 || keepsFound) && !unavailable,
     ...(workedOut ? { workedOut } : {}),
     // Only a search that ran and failed. A call the model made wrong never reached one.
     searchFailed: evidenceLedger.searchError,
