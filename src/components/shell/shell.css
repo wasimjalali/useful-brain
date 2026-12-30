@@ -471,15 +471,41 @@
     width: 100%;
     height: 100%;
   }
+  /* The whole menu scrolls between its name and its account row, so a short screen reaches every row. Its box is 4px
+     wider than the rows on each side: room for their focus ring, as in the chat list. */
+  .ub-menu [data-slot="sidebar-inner"] {
+    width: calc(100% + 8px);
+    margin: 0 -4px;
+    padding: 0 4px;
+    overflow-y: auto;
+    scroll-padding-block: 48px 64px;
+  }
+  .ub-menu [data-slot="sidebar-inner"] > * {
+    flex-shrink: 0;
+  }
+  .ub-menu .ub-rail-chats {
+    flex-basis: auto;
+  }
+  .ub-menu :is(.ub-rail-logo, .ub-rail-profile) {
+    position: sticky;
+    z-index: 2;
+    margin-inline: -4px;
+    background: var(--sidebar);
+  }
+  .ub-menu .ub-rail-logo {
+    top: 0;
+    padding: 0 52px 0 14px;
+  }
+  .ub-menu .ub-rail-profile {
+    bottom: 0;
+    padding: 0 8px 0 12px;
+  }
   /* The sheet's own Close, level with the name. */
   .ub-menu > button {
     top: 8px;
     right: 8px;
     width: 44px;
     height: 44px;
-  }
-  .ub-menu .ub-rail-logo {
-    padding-right: 48px;
   }
   .ub-menu .ub-row {
     height: 44px;
@@ -498,12 +524,6 @@
   .ub-menu .ub-rail-profile button {
     width: 44px;
     height: 44px;
-  }
-
-  /* Safari on iOS zooms the page into a field whose text is under 16px, and it stays zoomed. */
-  .ub-shell :is(input, textarea),
-  [role="dialog"] :is(input, textarea) {
-    font-size: 16px;
   }
 
   .ub-page-header {

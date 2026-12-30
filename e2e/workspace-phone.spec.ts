@@ -27,7 +27,7 @@ async function expectNothingCut(page: Page) {
       .map((el) => `${el.tagName} ${el.getAttribute("aria-label") ?? el.textContent?.slice(0, 40)}`),
   );
   expect(past).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 }
 
 /** Checks the screen as it is and keeps its picture, light and dark. */
@@ -88,6 +88,16 @@ test("chat: a question is asked and its source read, and the menu holds every pa
     await page.keyboard.press("Tab");
     expect(await menu(page).evaluate((el) => el.contains(document.activeElement))).toBe(true);
   }
+  // On short screens every control still takes a tap: the check scrolls to it and fails if anything covers it.
+  for (const height of [664, 500]) {
+    await page.setViewportSize({ width: 390, height });
+    for (const control of controls) await control.tap({ trial: true });
+    await expect(menu(page).getByRole("button", { name: "Settings" })).toBeInViewport({ ratio: 1 });
+    await expect(menu(page).getByRole("button", { name: "Close" })).toBeInViewport({ ratio: 1 });
+  }
+  await look(page, "menu-short");
+  await page.setViewportSize({ width: 390, height: 844 });
+
   await page.keyboard.press("Escape");
   await expect(menu(page)).toHaveCount(0);
   await expect(menuButton(page)).toBeFocused();
@@ -118,12 +128,35 @@ test("Library: the menu goes there and closes, the list filters, and a row opens
   await expectNothingCut(page);
 });
 
+test("a refusal: its closest documents fit, and the requested question reads whole in Your requests", async ({ page }) => {
+  const question = "Can I work from home on Fridays when the office is closed for a public holiday in another country?";
+  await page.goto("/chat");
+  await page.getByRole("textbox", { name: "Question" }).fill(question);
+  await page.getByRole("button", { name: "Send" }).tap();
+  const thread = page.getByRole("log");
+  await expect(thread.getByRole("list", { name: "Closest documents" }).getByRole("button").first()).toBeVisible({ timeout: 30_000 });
+  await look(page, "refusal");
+  await thread.getByRole("button", { name: "Request a missing document" }).tap();
+  await expect(thread.getByText("Requested", { exact: true })).toBeVisible();
+
+  await openMenu(page);
+  await menu(page).getByRole("link", { name: "Library", exact: true }).tap();
+  await page.getByRole("tab", { name: /^Your requests/ }).tap();
+  const asked = page.getByRole("list", { name: "Your requests" }).getByText(question, { exact: true });
+  await expect(asked).toBeVisible();
+  expect(await asked.evaluate((el) => el.scrollHeight > el.clientHeight && getComputedStyle(el).overflow === "hidden")).toBe(false);
+  await look(page, "requests");
+});
+
 test("search: it opens from the menu, takes the whole width, and a tap opens a result", async ({ page }) => {
   await page.goto("/chat");
   await openMenu(page);
   await menu(page).getByRole("button", { name: "Search", exact: true }).tap();
   const search = page.getByRole("dialog", { name: "Search" });
   await expect(search.getByRole("combobox")).toBeFocused();
+  // No key hints where there are no keys.
+  await expect(search.getByRole("option", { name: "New chat" })).toBeVisible();
+  await expect(search.locator("kbd").filter({ visible: true })).toHaveCount(0);
   await search.getByRole("combobox").fill("parental leave");
   const found = search.getByRole("option", { name: /Parental Leave Policy/ }).first();
   await expect(found).toBeVisible();
@@ -165,6 +198,19 @@ test("Settings: it opens from the menu, and every section reads in one column", 
     expect(squeezed, name).toEqual([]);
     await look(page, `settings-${name.split(" ")[0].toLowerCase()}`);
   }
+  // The narrowest phones: the theme switch and the sections still fit.
+  await page.setViewportSize({ width: 320, height: 568 });
+  await nav.getByRole("button", { name: "General" }).tap();
+  const theme = settings.getByRole("radiogroup", { name: "Theme" });
+  const right = async (part: Locator) => {
+    const box = (await part.boundingBox())!;
+    return box.x + box.width;
+  };
+  expect(await right(theme)).toBeLessThanOrEqual(await right(settings.locator('[data-slot="item"]').first()));
+  for (const section of await nav.getByRole("button").all()) expect(await right(section)).toBeLessThanOrEqual(await right(settings));
+  await look(page, "settings-narrow");
+  await page.setViewportSize({ width: 390, height: 844 });
+
   await settings.getByRole("button", { name: "Close settings" }).tap();
   await expect(settings).toHaveCount(0);
   await expect(menuButton(page)).toBeFocused();

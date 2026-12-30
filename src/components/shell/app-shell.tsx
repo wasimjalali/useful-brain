@@ -376,6 +376,15 @@ export function AppShell({
     if (href) railLinks().find((link) => link.getAttribute("href") === href)?.focus();
   }, [conversations]);
 
+  // The rail says what failed. On a phone it's in the menu, usually closed by then, so a toast says it instead.
+  const chatChangeFailed = useCallback(
+    (message: string) => {
+      if (phone) showToast({ key: "chat-change-failed", text: message, tone: "error" });
+      else setConversationError(message);
+    },
+    [phone, showToast],
+  );
+
   // Delete with Undo: the chat leaves the rail (and its page) at once, and Brain deletes it only once the toast ends
   // (it times out or is dismissed). Undo puts it back where it was. A failed delete puts it back and says why.
   const removeConversation = useCallback(
@@ -411,7 +420,7 @@ export function AppShell({
       const fail = (message: string) => {
         noteSentDelete(id, false);
         restore();
-        setConversationError(message);
+        chatChangeFailed(message);
       };
       showToast({
         key: `chat-delete-${id}`,
@@ -444,7 +453,7 @@ export function AppShell({
         },
       });
     },
-    [conversations, deleteConversation, navigate, newChat, pathname, showToast],
+    [chatChangeFailed, conversations, deleteConversation, navigate, newChat, pathname, showToast],
   );
 
   // The new name shows at once. If Brain refuses it, the old one comes back and the rail says why.
@@ -458,7 +467,7 @@ export function AppShell({
       );
     const fail = (message: string) => {
       show(before, title);
-      setConversationError(message);
+      chatChangeFailed(message);
     };
     setConversationError(null);
     show(title);
@@ -670,6 +679,10 @@ export function AppShell({
               menuButton.current?.focus();
               afterMenu.current?.();
               afterMenu.current = null;
+            }}
+            // In a chat's name field, Escape cancels the rename and leaves the menu open.
+            onEscapeKeyDown={(event) => {
+              if (event.target instanceof HTMLInputElement) event.preventDefault();
             }}
             // A press on a toast (Undo) isn't a press outside.
             onPointerDownOutside={keepUnlessScrim}

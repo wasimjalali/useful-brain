@@ -50,10 +50,12 @@ import { parseWorkspaceBranding, type WorkspaceBranding } from "@/lib/workspace-
 
 export { SETTINGS_WINDOW };
 
+// The narrowest phones have room for the three words alone.
+const THEME_ICON = "size-4 max-[359px]:hidden";
 const THEME_OPTIONS = [
-  { value: "system", label: "System", icon: <MonitorIcon className="size-4" /> },
-  { value: "light", label: "Light", icon: <SunIcon className="size-4" /> },
-  { value: "dark", label: "Dark", icon: <MoonIcon className="size-4" /> },
+  { value: "system", label: "System", icon: <MonitorIcon className={THEME_ICON} /> },
+  { value: "light", label: "Light", icon: <SunIcon className={THEME_ICON} /> },
+  { value: "dark", label: "Dark", icon: <MoonIcon className={THEME_ICON} /> },
 ];
 
 type NavItem = { id: SettingsSection; label: string; icon: ReactNode };
@@ -433,14 +435,14 @@ export function SettingsPanel(props: SettingsProps) {
         <SidebarContent>
           <SidebarGroup className="px-2.5 py-1">
             <SidebarGroupContent>
-              <SidebarMenu className="gap-px max-md:flex-row">{GENERAL_NAV.map(renderNav)}</SidebarMenu>
+              <SidebarMenu className="gap-px max-md:flex-row max-md:flex-wrap">{GENERAL_NAV.map(renderNav)}</SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
           {isAdmin ? (
             <SidebarGroup className="px-2.5 py-1">
               <SidebarGroupLabel className="h-7 px-2.5 text-xs leading-4 font-medium text-muted-foreground max-md:hidden">Admin</SidebarGroupLabel>
               <SidebarGroupContent>
-                <SidebarMenu className="gap-px max-md:flex-row">{ADMIN_NAV.map(renderNav)}</SidebarMenu>
+                <SidebarMenu className="gap-px max-md:flex-row max-md:flex-wrap">{ADMIN_NAV.map(renderNav)}</SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
           ) : null}

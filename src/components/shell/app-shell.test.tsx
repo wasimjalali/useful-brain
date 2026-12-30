@@ -123,7 +123,7 @@ describe("global shortcuts", () => {
     renderShell();
     const search = press("k", { ctrlKey: true });
     expect(search.defaultPrevented).toBe(true);
-    expect(await screen.findByRole("dialog", { name: "Search" })).toBeInTheDocument();
+    await searchField();
     fireEvent.keyDown(document, { key: "Escape" });
 
     press("n", { ctrlKey: true });
@@ -263,6 +263,42 @@ describe("the menu on a phone", () => {
     fireEvent.pointerDown(undo);
     fireEvent.click(undo);
     expect(within(menu).getByRole("link", { name: "Parental leave" })).toHaveFocus();
+  });
+});
+
+describe("a chat change that fails on a phone", () => {
+  beforeEach(() => setViewport(390));
+  const failed = async () => actionFailure(new Error("offline"));
+  const openMenu = () => fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+
+  it("says so over the page when the menu is closed after a delete", async () => {
+    renderShell({ deleteConversation: failed });
+    nav.pathname = "/library";
+    openMenu();
+    pickInChatMenu("Parental leave", "Delete");
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Dismiss" })));
+    expect(screen.getByRole("alert")).toHaveTextContent(/\w/);
+    openMenu();
+    expect(screen.getByRole("link", { name: "Parental leave" })).toBeInTheDocument();
+    // Said once, not in the menu as well.
+    expect(screen.getAllByRole("alert", { hidden: true })).toHaveLength(1);
+  });
+
+  it("says so when a rename fails, and Escape in the name field cancels only the rename", async () => {
+    renderShell({ renameConversation: failed });
+    openMenu();
+    pickInChatMenu("Parental leave", "Rename");
+    const field = () => screen.getByRole("textbox", { name: "Rename Parental leave" });
+    fireEvent.keyDown(field(), { key: "Escape" });
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Menu" })).toBeInTheDocument();
+
+    pickInChatMenu("Parental leave", "Rename");
+    fireEvent.change(field(), { target: { value: "Leave in Lisbon" } });
+    await act(async () => void fireEvent.keyDown(field(), { key: "Enter" }));
+    expect(screen.getByRole("alert", { hidden: true })).toHaveTextContent(/\w/);
   });
 });
 

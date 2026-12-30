@@ -8,7 +8,7 @@ Decision 0004 removed the phone code because the app is used at a desk and a pho
 
 ## Decision
 
-1. **Chat, Library, search and Settings work from 390px.** They show no sideways scroll or cut text, in light and dark.
+1. **Chat, Library, search and Settings work from 390px.** Nothing goes past the screen's edge, in light and dark. One-line names may end in an ellipsis.
 2. **Under 768px the rail goes behind one menu button**, in a bar over the page. It's the same rail, in the base Sheet: focus stays in it, and Escape, a tap beside it, Close or going to a page closes it. From 768px the rail is docked, as before.
 3. **Settings puts its sections in rows over one column of content** under 768px. Search shows its list without the preview.
 4. **New controls are at least 44px for a finger.**

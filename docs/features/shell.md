@@ -41,9 +41,10 @@ Shell: the menu on a phone
             included, with rows 44px high, no shortcut hints and each chat's menu button always shown. Focus stays in
             the sheet. Escape, a tap beside it or Close closes it and gives focus back to the button; so does picking a
             page or a chat, New chat, or the browser's Back. Search and Settings close it and open in its place, and
-            closing them gives focus to the button. Deleting or renaming a chat keeps it open, and so does Undo, unless
-            the open chat was deleted. Widening the window to 768px docks the rail again.
-            A field's text is 16px there, so Safari on iOS doesn't zoom into it. Admin pages open but aren't laid out
+            closing them gives focus to the button. Deleting or renaming a chat keeps it open, and so do Undo and
+            Escape in the name field, unless the open chat was deleted. A delete or rename that fails says so in a toast,
+            also with the menu closed. On a short screen the whole menu scrolls between the name and the account row, which stay. Widening the window to 768px docks the rail again.
+            A field's text is 16px there, on every page, sign-in too, so Safari on iOS doesn't zoom into it. Admin pages open but aren't laid out
             for a phone.
   Covered:  src/components/shell/app-shell.test.tsx, e2e/workspace-phone.spec.ts
 

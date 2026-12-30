@@ -124,7 +124,7 @@ export function SearchTypoLine({ typo }: { typo?: TypoNotice }) {
       {typo ? (
         <span className="flex shrink-0 items-center gap-2">
           {typo.kind === "corrected" ? choose("Search exact words") : null}
-          <span aria-hidden="true" className="inline-flex">
+          <span aria-hidden="true" className="inline-flex max-md:hidden">
             <KeyCombo keys={["⇧", "↵"]} />
           </span>
         </span>
@@ -310,7 +310,7 @@ export function SearchDialog({
               <KindIcon icon={action.icon} />
               <span className="min-w-0 flex-1 truncate">{action.label}</span>
               {action.shortcut ? (
-                <span aria-hidden="true" className="group-data-[selected=true]:hidden">
+                <span aria-hidden="true" className="group-data-[selected=true]:hidden max-md:hidden">
                   <KeyCombo keys={shortcutKeys(isMac, action.shortcut)} />
                 </span>
               ) : null}
