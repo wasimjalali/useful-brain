@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 
 import { BRIGHTWELL_LOCKED_FILE, loadBrightwellQuestions } from "./brightwell-questions";
@@ -8,8 +9,7 @@ import { FULL_CHECK, PERMISSION_QUESTIONS } from "./full-check";
 const { principals, questions } = loadBrightwellQuestions(BRIGHTWELL_LOCKED_FILE);
 
 function committed<T>(name: string): T {
-  const suffix = `${FULL_CHECK.model.replace(/^@cf\//, "").replaceAll("/", "-")}.effort-${FULL_CHECK.effort}`;
-  return JSON.parse(readFileSync(path.join("evals/results", FULL_CHECK.results, `${name}.${suffix}.json`), "utf8")) as T;
+  return JSON.parse(gunzipSync(readFileSync(path.join("evals/results", FULL_CHECK.results, `${name}.json.gz`))).toString("utf8")) as T;
 }
 
 type Findings = {

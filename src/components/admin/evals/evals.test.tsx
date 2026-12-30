@@ -32,7 +32,7 @@ describe("FullCheck", () => {
   it("is the page's answer until there's a run, and says what its score measures", () => {
     const { rerender } = render(<FullCheck lead />);
     const panel = screen.getByRole("region", { name: "Full check" });
-    expect(within(panel).getByRole("heading", { level: 2 })).toHaveTextContent("115 of 120 test questions right");
+    expect(within(panel).getByRole("heading", { level: 2 })).toHaveTextContent("116 of 120 test questions right");
     expect(panel).toHaveTextContent("29 Dec 2026 · DeepSeek V4.1 Flash");
     expect(panel).toHaveTextContent(/Right means the answer stated the facts and cited a document for each.+asked as 15 people with different access.+answer key changed on 29 Dec 2026/);
     expect(within(panel).getAllByRole("listitem")).toHaveLength(8);
@@ -40,7 +40,7 @@ describe("FullCheck", () => {
     // Under a run it's the reference, so the run's own score keeps the headline.
     rerender(<FullCheck />);
     expect(within(panel).getByRole("heading", { level: 2 })).toHaveTextContent("Full check");
-    expect(panel).toHaveTextContent("115 of 120 test questions right");
+    expect(panel).toHaveTextContent("116 of 120 test questions right");
   });
 });
 
