@@ -7,7 +7,7 @@ import { NonRetryableError } from "cloudflare:workflows";
 
 import questionFixture from "../../../content/brightwell/questions.json";
 import { parseBoundedId, parseMutatingIdempotencyKey } from "../../../src/lib/cf/bounded-id";
-import { isUploadErrorCode, UploadFailure } from "../../../src/lib/ingest/error-codes";
+import { errorSummary, isUploadErrorCode, UploadFailure } from "../../../src/lib/ingest/error-codes";
 import type { DocumentDates } from "../../../src/lib/contracts/library";
 import type { UploadErrorCode } from "../../../src/lib/contracts/sources";
 import {
@@ -32,6 +32,7 @@ import {
   embedChunkRange,
   EMBED_RANGE,
   finalizeDocument,
+  indexPort,
   removeDocumentFromDraft,
   repairDraftVectorReaders,
   setDocumentReadersInDraft,
@@ -256,10 +257,11 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
   }
 
   private context(): IndexContext {
+    const index = this.env.VECTORIZE as unknown as VectorPort | undefined;
     return {
       db: this.db(),
       ai: (this.env.AI as unknown as IndexContext["ai"]) ?? null,
-      vectors: (this.env.VECTORIZE as unknown as VectorPort | undefined) ?? null,
+      vectors: index ? indexPort(index) : null,
     };
   }
 
@@ -460,7 +462,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         await finishDraftAction(this.db(), job.actionId, null);
       });
     } catch (error) {
-      const code = this.failureCode(error);
+      const code = this.failureCode(error, `change ${job.actionId}`);
       await step.do("fail-change", STEP_CONFIG, async () => {
         await finishDraftAction(this.db(), job.actionId, code);
         if (code !== "DRAFT_CLOSED") {
@@ -520,6 +522,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         return { failed: code };
       });
     };
+    let isReading = false;
     try {
       const already = await step.do("check-file", STEP_CONFIG, async () => {
         const row = await getUploadFile(this.db(), job.fileId);
@@ -529,9 +532,11 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         return;
       }
       await this.waitForBase(step, job.generationId);
+      isReading = true;
       const indexed = await step.do("index-document", STEP_CONFIG, async () =>
         this.indexUpload(job),
       );
+      isReading = false;
       if ("failure" in indexed) {
         await failFile(indexed.failure);
       } else {
@@ -558,7 +563,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         });
       }
     } catch (error) {
-      await failFile(this.failureCode(error));
+      await failFile(this.failureCode(error, `file ${job.fileId}`, isReading ? "READ_FAILED" : "INTERNAL"));
     }
     await this.finalizeDraft(step, job.generationId, owner);
   }
@@ -617,15 +622,18 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
           after = result.nextAfterId;
         }
       }
-    } catch {
+    } catch (error) {
+      const code = this.failureCode(error, `removing file ${job.fileId}`);
       await step.do("fail-draft-on-cleanup", STEP_CONFIG, async () => {
-        await failDraft(this.db(), job.generationId, "INDEX_UNAVAILABLE");
+        await failDraft(this.db(), job.generationId, code);
         return { failed: true };
       });
     }
   }
 
-  private failureCode(error: unknown): UploadErrorCode {
+  /** Why `what` failed: `unexpected` for an error that carries no code of its own. Each is logged, with the ids to find it by. */
+  private failureCode(error: unknown, what: string, unexpected: "READ_FAILED" | "INTERNAL" = "INTERNAL"): UploadErrorCode {
+    console.error("ingestion failed", what, errorSummary(error));
     const message = error instanceof Error ? error.message : String(error);
     if (message.includes("DRAFT_CLOSED")) {
       return "DRAFT_CLOSED";
@@ -633,7 +641,9 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
     if (error instanceof UploadFailure) {
       return error.code;
     }
-    return isUploadErrorCode(message) ? message : "INDEX_UNAVAILABLE";
+    // A failed step's error may have its name folded into the message.
+    const [code] = message.replace(/^(?:[A-Za-z]*(?:Error|Failure): )+/, "").split(":");
+    return isUploadErrorCode(code) ? code : unexpected;
   }
 
   private async waitForBase(step: WorkflowStep, generationId: string): Promise<void> {
@@ -739,6 +749,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       return { chunkCount: written.chunkCount };
     } catch (error) {
       if (error instanceof UploadFailure) {
+        if (error.cause) console.error("file refused", job.fileId, error.code, errorSummary(error.cause));
         return { failure: error.code };
       }
       throw error;
@@ -759,8 +770,9 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         await this.reindexAll(step, job);
       }
     } catch (error) {
+      const code = this.failureCode(error, `draft ${job.generationId}`);
       await step.do("fail-draft", STEP_CONFIG, async () => {
-        await failDraft(this.db(), job.generationId, this.failureCode(error));
+        await failDraft(this.db(), job.generationId, code);
         return { failed: true };
       });
       return;

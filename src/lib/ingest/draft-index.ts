@@ -14,7 +14,7 @@ import {
 import { UPSERT_CHUNK_SQL } from "../store/generations";
 import { chunkDocument } from "./chunker";
 import { MutationPendingError } from "./draft-checks";
-import { UploadFailure } from "./error-codes";
+import { IndexFailure, UploadFailure } from "./error-codes";
 import { contentDigest, generationNamespace, sha256Hex, vectorIdForChunk } from "./digests";
 
 /** The source every admin upload belongs to. A connector has its own source row. */
@@ -58,6 +58,23 @@ export type VectorPort = {
   deleteByIds(ids: string[]): Promise<{ mutationId?: string } | void>;
   describe(): Promise<{ processedUpToMutation?: unknown }>;
 };
+
+/** The index with its errors told apart from the database's and the model's. */
+export function indexPort(index: VectorPort): VectorPort {
+  const call = async <T>(run: () => Promise<T>): Promise<T> => {
+    try {
+      return await run();
+    } catch (error) {
+      throw new IndexFailure(error);
+    }
+  };
+  return {
+    upsert: (vectors) => call(() => index.upsert(vectors)),
+    getByIds: (ids) => call(() => index.getByIds(ids)),
+    deleteByIds: (ids) => call(() => index.deleteByIds(ids)),
+    describe: () => call(() => index.describe()),
+  };
+}
 
 export type IndexContext = {
   db: SqlExecutor;
@@ -387,7 +404,7 @@ export async function embedChunkRange(
     const result = await ctx.vectors.upsert(records.slice(index, index + VECTOR_UPSERT_LIMIT));
     const recorded = await recordMutation(ctx.db, input.generationId, result, now);
     if (!recorded) {
-      throw new Error("Vectorize returned no mutation identifier for an upsert");
+      throw new IndexFailure("Vectorize returned no mutation identifier for an upsert");
     }
   }
   return { embedded: toEmbed.length, reused: rows.length - toEmbed.length, skipped: 0 };
@@ -652,7 +669,7 @@ export async function repairDraftVectorReaders(
   for (let index = 0; index < records.length; index += VECTOR_UPSERT_LIMIT) {
     const result = await ctx.vectors.upsert(records.slice(index, index + VECTOR_UPSERT_LIMIT));
     if (!(await recordMutation(db, generationId, result, now))) {
-      throw new Error("Vectorize returned no mutation identifier for an upsert");
+      throw new IndexFailure("Vectorize returned no mutation identifier for an upsert");
     }
   }
   return { upserted: records.length };
@@ -907,7 +924,7 @@ export async function copyBaseChunkPage(
     for (let index = 0; index < records.length; index += VECTOR_UPSERT_LIMIT) {
       const result = await ctx.vectors.upsert(records.slice(index, index + VECTOR_UPSERT_LIMIT));
       if (!(await recordMutation(db, input.draftGenerationId, result, now))) {
-        throw new Error("Vectorize returned no mutation identifier for an upsert");
+        throw new IndexFailure("Vectorize returned no mutation identifier for an upsert");
       }
     }
   }

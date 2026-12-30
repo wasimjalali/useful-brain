@@ -38,6 +38,7 @@ const CHECK_FAILURES: Record<string, string> = {
   RETRIEVAL_UNAVAILABLE: "Search couldn't be tested. Try again in a few minutes.",
   RECALL_BELOW_FLOOR: "Search quality dropped below the accepted floor.",
   NOTHING_ADDED: "No file in this draft could be added.",
+  INTERNAL: "Something went wrong while building this draft. Start it again.",
 };
 
 const DOT = " · ";

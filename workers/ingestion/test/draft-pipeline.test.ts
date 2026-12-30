@@ -21,6 +21,7 @@ import {
   DISCARD_GRACE_MS,
   embedChunkRange,
   finalizeDocument,
+  indexPort,
   purgeDiscardedDraft,
   repairDraftVectorReaders,
   setDocumentReadersInDraft,
@@ -579,6 +580,19 @@ describe("document write, replace and embedding reuse", () => {
     const r2 = await embedChunkRange(ctx, { generationId: draft.generationId, documentId: fresh.documentId, from: 0, to: w2.chunkCount, reuseFromGenerationId: active.generationId });
     expect(r2.embedded).toBe(w2.chunkCount);
     expect(ai.embedded.length).toBe(before + w2.chunkCount);
+  });
+
+  it("tells the index's own errors from the model's", async () => {
+    const draft = await newDraft();
+    const down = async () => { throw new Error("refused"); };
+    const { port } = fakeVectors();
+    const ctx = { db: db(), ai: fakeAi(), vectors: indexPort({ ...port, upsert: down }) };
+    const doc = deptDoc("upl-down", ["hr"]);
+    const { chunkCount } = await writeDocumentChunks(ctx, { generationId: draft.generationId, doc, body: "# K\n\nwords", documentSourceId: UPLOADS_SOURCE_ID });
+    const range = { generationId: draft.generationId, documentId: doc.documentId, from: 0, to: chunkCount, reuseFromGenerationId: null };
+    await expect(embedChunkRange(ctx, range)).rejects.toThrow("INDEX_UNAVAILABLE: Error: refused");
+    await expect(embedChunkRange({ ...ctx, vectors: indexPort({ ...port, upsert: async () => {} }) }, range)).rejects.toThrow(/^INDEX_UNAVAILABLE: .*no mutation identifier/);
+    await expect(embedChunkRange({ ...ctx, ai: { run: down } }, range)).rejects.toThrow(/^refused$/);
   });
 
   it("with no AI or index bound it writes no vectors and says so", async () => {

@@ -19,15 +19,33 @@ const UPLOAD_ERROR_MESSAGES: Record<UploadErrorCode, string> = {
   INDEX_UNAVAILABLE: "The search index couldn't be reached. Try again in a few minutes.",
   DRAFT_CLOSED: "The draft was discarded before this file finished.",
   NOT_RECEIVED: "This file never finished uploading. Add it again.",
-  INTERNAL: "Something went wrong while processing this file.",
+  READ_FAILED: "We couldn't read this file. Add it again in a few minutes. If that doesn't work, save it as a new file and add that one.",
+  INTERNAL: "Something went wrong while processing this file. Add it again.",
 };
 
-/** Thrown for a file problem that retrying cannot fix. Carries a closed code. */
+/** Thrown for a file problem that retrying cannot fix. Carries a closed code, and as its cause the error it stands for, if any. */
 export class UploadFailure extends Error {
-  constructor(readonly code: UploadErrorCode) {
-    super(code);
+  constructor(readonly code: UploadErrorCode, options?: ErrorOptions) {
+    super(code, options);
     this.name = "UploadFailure";
   }
+}
+
+/**
+ * An error of the search index itself, which a retry may fix. Only an error's message is sure to outlive a workflow step,
+ * so the code is in there, and the name stays the error's own.
+ */
+export class IndexFailure extends Error {
+  constructor(error: unknown) {
+    super(`INDEX_UNAVAILABLE: ${errorSummary(error)}`, { cause: error });
+    this.name = error instanceof Error ? error.name : "Error";
+  }
+}
+
+/** An error for the log. A parser quotes what it stopped at, so all between the first and last quote is left out. */
+export function errorSummary(error: unknown): string {
+  const text = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+  return text.replace(/(?<!\w)["'`](?:[^]*["'`](?!\w)|[^]*)/, "...").slice(0, 300);
 }
 
 export function isUploadErrorCode(value: unknown): value is UploadErrorCode {

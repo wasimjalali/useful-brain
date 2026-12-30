@@ -5,9 +5,10 @@ import {
   introspectWorkflowInstance,
 } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import worker from "../src";
+import { IndexFailure } from "../../../src/lib/ingest/error-codes";
 import { readersToAcl } from "../../../src/lib/ingest/upload-validation";
 import { activeGenerationId, rollbackGeneration } from "../../../src/lib/store/corpus-d1";
 import { ensureDraftGeneration } from "../../../src/lib/store/corpus-d1";
@@ -415,10 +416,45 @@ describe("files that never arrived", () => {
   });
 });
 
+describe("why a file failed", () => {
+  /** The code a file ends with when a step keeps failing, and what the log says. */
+  const failedAt = async (step: string, error: Error) => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const s = await setup([{ name: "notes.md", bytes: enc("# Notes\n\nKept short.") }]);
+      await runWorkflow(s.draft.generationId);
+      await runWorkflow(s.batch.files[0].id, async (m) => {
+        await m.disableRetryDelays();
+        await m.mockStepError({ name: step }, error);
+      });
+      return { code: (await stageOf(s.batch.files[0].id))?.error_code, logged: log.mock.calls.map((line) => line.join(" ")).join("\n") };
+    } finally {
+      log.mockRestore();
+    }
+  };
+
+  it.each([
+    ["reading", "index-document", new Error("the reader stopped"), "READ_FAILED", "the reader stopped"],
+    ["embedding, in the index", "embed-0", new IndexFailure(new Error("40041 too many requests")), "INDEX_UNAVAILABLE", "40041 too many requests"],
+    ["embedding, outside the index", "embed-0", new Error("the model stopped"), "INTERNAL", "the model stopped"],
+    ["the last step", "finish-file", new Error("D1_ERROR: storage reset"), "INTERNAL", "D1_ERROR: storage reset"],
+  ])("a failure in %s has its own code, and the log has the error", async (_, step, error, code, logged) => {
+    const failed = await failedAt(step, error);
+    expect(failed.code).toBe(code);
+    expect(failed.logged).toContain(logged);
+  });
+
+  it("logs no text from the file", async () => {
+    const { logged } = await failedAt("index-document", new SyntaxError(`Unexpected token 'S', "Salary: 5"... is not valid JSON`));
+    expect(logged).toContain("Unexpected token");
+    expect(logged).not.toContain("Salary");
+  });
+});
+
 describe("a file that fails after indexing began", () => {
   const failEmbedding: Modify = async (m) => {
     await m.disableRetryDelays();
-    await m.mockStepError({ name: "embed-0" }, new Error("index unavailable"));
+    await m.mockStepError({ name: "embed-0" }, new IndexFailure(new Error("index unavailable")));
   };
 
   it("removes its content from the draft so it cannot be promoted", async () => {
@@ -548,7 +584,7 @@ describe("a corrected file for one document", () => {
   it("puts the live version back in the draft when the file can't be added", async () => {
     const s = await replaceHandbook(async (m) => {
       await m.disableRetryDelays();
-      await m.mockStepError({ name: "embed-0" }, new Error("index unavailable"));
+      await m.mockStepError({ name: "embed-0" }, new IndexFailure(new Error("index unavailable")));
     });
     expect(await stageOf(s.batch.files[0].id)).toMatchObject({ stage: "failed" });
     expect(await read(s.draft.generationId)).toEqual(await read(s.active.generationId));
@@ -798,7 +834,7 @@ describe("document dates", () => {
     await runWorkflow(s.draft.generationId);
     await runWorkflow(s.batch.files[0].id, async (m) => {
       await m.disableRetryDelays();
-      await m.mockStepError({ name: "embed-0" }, new Error("index unavailable"));
+      await m.mockStepError({ name: "embed-0" }, new IndexFailure(new Error("index unavailable")));
     });
     const file = await stageOf(s.batch.files[0].id);
     expect(file?.stage).toBe("failed");

@@ -110,11 +110,26 @@ export type Picture<T> = T[][];
 /** Whether data has the size it should, or ends in the last tenth of it, as a careless writer leaves it. More missing isn't the page. */
 export const isNearlyWhole = (data: ArrayLike<number>, bytes: number) => data.length <= bytes && data.length >= 0.9 * bytes;
 
+/** A colour as it looks on a white page, `alpha` of it covered. */
+const onWhite = (value: number, alpha: number) => 255 - Math.round(((255 - value) * alpha) / 255);
+/** A colour this light can't be told from the page. */
+const FAINT = 192;
+
+/** Whether a tile shows anything on a white page. White writing on see-through doesn't: it was made for a dark one. */
+function showsOnWhite({ data, channels }: Pixels): boolean {
+  for (let at = 0; at < data.length; at += channels) {
+    for (let c = 0; c < 3; c += 1) {
+      if (onWhite(data[at + c]!, data[at + 3]!) < FAINT) return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Decoded page pixels (1 grey, 3 RGB or 4 RGBA channels) as a PNG, box-averaged down by a whole
- * factor until the long side is at most 2,048 px. Alpha is dropped: scans are opaque. Strips are
- * all of one width, and a strip's tiles of one height. It's in colour if any tile is. Tiles are read in place, never
- * copied together.
+ * factor until the long side is at most 2,048 px. What's see-through is white, but a tile that would then be blank keeps
+ * its own colours. Strips are all of one width, and a strip's tiles of one height. It's in colour if any tile is. Tiles
+ * are read in place, never copied together.
  */
 export async function encodePng(strips: Picture<Pixels>): Promise<Uint8Array> {
   const widthOf = (tiles: Pixels[]) => tiles.reduce((total, tile) => total + tile.width, 0);
@@ -131,6 +146,7 @@ export async function encodePng(strips: Picture<Pixels>): Promise<Uint8Array> {
   const outWidth = Math.floor(width / step);
   const outHeight = Math.floor(height / step);
   const outChannels = strips.flat().every(({ channels }) => channels === 1) ? 1 : 3;
+  const seeThrough = new Set(strips.flat().filter((tile) => tile.channels === 4 && showsOnWhite(tile)));
   const stride = outWidth * outChannels + 1;
   const raw = new Uint8Array(outHeight * stride);
   const area = step * step;
@@ -139,7 +155,9 @@ export async function encodePng(strips: Picture<Pixels>): Promise<Uint8Array> {
     sums.fill(0);
     for (const { tiles, y: tileRow } of rows.slice(y * step, (y + 1) * step)) {
       let left = 0;
-      for (const { data, width: across, channels } of tiles) {
+      for (const tile of tiles) {
+        const { data, width: across, channels } = tile;
+        const isOnWhite = seeThrough.has(tile);
         const start = tileRow * across * channels;
         const end = start + Math.min(across, outWidth * step - left) * channels;
         // Grey is the same in every colour.
@@ -148,7 +166,8 @@ export async function encodePng(strips: Picture<Pixels>): Promise<Uint8Array> {
         let room = step - (left % step);
         for (let from = start; from < end; from += channels) {
           for (let c = 0; c < outChannels; c += 1) {
-            sums[to + c]! += data[from + c * colour]! | 0;
+            const value = data[from + c * colour]! | 0;
+            sums[to + c]! += isOnWhite ? onWhite(value, data[from + 3]! | 0) : value;
           }
           room -= 1;
           if (room === 0) {

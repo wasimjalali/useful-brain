@@ -40,6 +40,7 @@ type Unpdf = {
 
 const MARK_WIDTH = 101;
 type Size = { width: number; height: number };
+const sizeKey = ({ width, height }: Size) => `${width} ${height}`;
 /**
  * What the file's image dictionaries add up to, keeping only numbers. `markHeight` is a height no image MARK_WIDTH wide
  * has: together they mark an oversize image in the undecodable copy, so no real image is taken for one.
@@ -136,8 +137,8 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
   const open = async (file: Uint8Array): Promise<PdfDocument> => {
     try {
       return await getDocumentProxy(file, { maxImageSize: MAX_IMAGE_PIXELS });
-    } catch {
-      throw new UploadFailure("CORRUPT_FILE");
+    } catch (error) {
+      throw new UploadFailure("CORRUPT_FILE", { cause: error });
     }
   };
   let pages: string[];
@@ -148,7 +149,7 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
     }
     pages = (await extractText(typed, { mergePages: false })).text;
   } catch (error) {
-    throw error instanceof UploadFailure ? error : new UploadFailure("CORRUPT_FILE");
+    throw error instanceof UploadFailure ? error : new UploadFailure("CORRUPT_FILE", { cause: error });
   } finally {
     await typed.destroy();
   }
@@ -162,7 +163,7 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
     try {
       return await read();
     } catch (error) {
-      throw error instanceof UploadFailure ? error : new UploadFailure("CORRUPT_FILE");
+      throw error instanceof UploadFailure ? error : new UploadFailure("CORRUPT_FILE", { cause: error });
     }
   };
   /**
@@ -183,11 +184,12 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
   if (inline.mostBytes > budget) {
     throw new UploadFailure("PAGE_TOO_HEAVY");
   }
-  dropMasks(bytes);
-  const takes = await checkImageSizes(bytes);
+  // A picture keeps its mask, which says what's see-through, unless its page would go over the budget with it.
+  const { takes, masked, masks } = await checkImageSizes(bytes);
+  dropMasks(bytes, masks);
   // One whose size isn't in the file's plain bytes counts as an 8-bit image in four colours.
   const bytesOf = (sizes: Size[]) =>
-    pageBytes(sizes.map((size) => ({ ...size, ...(takes.get(`${size.width} ${size.height}`) ?? { kept: 4 * size.width * size.height, most: 8 * size.width * size.height, left: 4 * size.width * size.height }) })));
+    pageBytes(sizes.map((size) => ({ ...size, ...(masked.get(sizeKey(size)) ?? takes.get(sizeKey(size)) ?? { kept: 4 * size.width * size.height, most: 8 * size.width * size.height, left: 4 * size.width * size.height }) })));
   const { hasOversize, hasUnsized, sizes, markHeight } = measureImages(bytes);
   // pdf.js leaves an oversize image out of its page without a word. One drawn inline, or whose size isn't in
   // the file's plain bytes, can't be placed, so a page with nothing on it may have lost it.
@@ -196,12 +198,17 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
   /** What each page's images take. The file's together, for a file that has room for all of them. */
   const needs = new Map<number, number>();
   const all = bytesOf(sizes);
+  /** What a page's images take, their masks left out when they're too much with them. */
+  const neededOf = (images: Size[]) => {
+    if (bytesOf(images) > budget) images.forEach((image) => masked.delete(sizeKey(image)));
+    return bytesOf(images);
+  };
   // Only a file that could hold such a page is opened a second time; most never are.
   if (hasOversize || hasUnsized || all > budget) {
     readable = await onUndecodable(markHeight, async (undecodable) => {
       const kept: number[] = [];
       for (const index of blank) {
-        const limit = await pageImageLimit(undecodable, index + 1, OPS, markHeight, bytesOf, budget);
+        const limit = await pageImageLimit(undecodable, index + 1, OPS, markHeight, neededOf, budget);
         if (typeof limit === "string" && visible(pages[index]!) === 0) {
           throw new UploadFailure(limit === "over budget" ? "PAGE_TOO_HEAVY" : "IMAGE_TOO_LARGE");
         }
@@ -212,6 +219,7 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
       return kept;
     });
   }
+  dropMasks(bytes, masks.filter(({ size }) => masked.has(size)));
   let toRead = readable;
   if (blank.length > MAX_SCANNED_PAGES) {
     // Photo slides keep a title on each page; scanned pages carry no text at all. Past the cap only
