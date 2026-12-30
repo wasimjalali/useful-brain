@@ -1096,7 +1096,8 @@ export async function runKnowledgeAgent(input: {
     extractionTruncatedCount,
     earlyParagraphs: early?.released.length ?? 0,
     refusalReason: searchFailed || ticketAsk ? undefined : refusalReason,
-    searchCapped: budgetBlockedCallIds.size > 0,
+    // The soft cap, or the hard one a search meets in a message that also holds another tool.
+    searchCapped: budgetBlockedCallIds.size > 0 || budgetStopOf(hardBudgetBlockMessage) === "search_limit",
     budgetStop: budgetStopOf(
       budgetErrorMessage ??
         hardBudgetBlockMessage ??

@@ -104,6 +104,19 @@ describe("why a turn was refused", () => {
     expect(answer).toMatchObject({ searchCapped: true });
   });
 
+  it.each([
+    ["an uncited claim", "Refunds are probably handled by someone."],
+    ["a claim its passage doesn't state", "Refunds are escalated to the chief astronaut on Mars within nine parsecs.[1]"],
+  ])("says the citation check rejected %s, not that the model refused", async (_name, draft) => {
+    const { result } = await turn([searches(1), says(draft)]);
+    expect(result).toEqual(refused("invalid_draft"));
+  });
+
+  it("says the model answered without searching", async () => {
+    const { result } = await turn([says("Refunds take five days.")]);
+    expect(result).toEqual(refused("no_search"));
+  });
+
   it("says the draft after the cap didn't pass", async () => {
     const { result } = await turn([searches(5), says("Refunds are probably handled by someone.")]);
     expect(result).toEqual(refused("search_cap_invalid_draft", { capped: true }));
@@ -116,7 +129,7 @@ describe("why a turn was refused", () => {
         stopReason: "toolUse",
       }),
     ]);
-    expect(result).toMatchObject({ reason: "search_limit" });
+    expect(result).toEqual(failed("search_limit", { capped: true }));
   });
 });
 
@@ -130,6 +143,14 @@ describe("why a turn failed", () => {
   ] as const)("records %s", async (reason, script, extra) => {
     const { result } = await turn([...script]);
     expect(result).toEqual(failed(reason, extra));
+  });
+
+  it("doesn't call a malformed search call a failed search", async () => {
+    const malformed = fauxAssistantMessage([search(), fauxToolCall("search_knowledge", { q: 1 }, { id: "bad" })], {
+      stopReason: "toolUse",
+    });
+    const { result } = await turn([malformed, says(BRAIN_NOT_ENOUGH_EVIDENCE)]);
+    expect(result).toEqual(failed("invalid_search_call"));
   });
 
   it("records a failed search", async () => {

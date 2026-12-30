@@ -26,7 +26,7 @@ import { loadCatalogTitles } from "../store/document-catalog";
 import { withMemberEvidenceView } from "./member-view";
 import { buildTurnSteps, resultStep, type SearchRecord } from "./turn-trace";
 import { structuredJsonFromGroundedProse } from "../answer/prose-to-structured";
-import { BRAIN_KNOWLEDGE_UNAVAILABLE } from "../agent/host-grounding";
+import { BRAIN_KNOWLEDGE_UNAVAILABLE, BRAIN_MUST_RETRIEVE, BRAIN_NOT_ENOUGH_EVIDENCE } from "../agent/host-grounding";
 import {
   LIVE_KNOWLEDGE_SYSTEM_PROMPT,
   runKnowledgeAgent,
@@ -746,7 +746,9 @@ async function executeTurnFull(
 /** Why a run with no answer to store failed. */
 function failureReason(result: RunForSideData): TurnReason {
   if (result.budgetStop) return result.budgetStop;
-  return result.aborted ? "model_error" : "search_failed";
+  if (result.aborted) return "model_error";
+  // Only a search that ran and threw sets `searchFailed`; otherwise the model's call never reached one.
+  return result.searchFailed ? "search_failed" : "invalid_search_call";
 }
 
 /** Why a stored or returned answer is a refusal. Another answer has a reason only when a budget cut the run short. */
@@ -756,7 +758,12 @@ function answerReason(answerType: string, result: RunForSideData, approvalFailed
   if (approvalFailed) return "approval_not_recorded";
   if (result.budgetStop) return result.budgetStop;
   if (result.ticketDetails) return "ticket_details_missing";
-  return result.refusalReason ?? (result.evidence.length > 0 ? "model_abstained_with_evidence" : "model_abstained");
+  if (result.refusalReason) return result.refusalReason;
+  // The host's own rejections are stored as refusals too, and aren't the model saying it found nothing.
+  const final = result.finalResponse.trim();
+  if (final === BRAIN_MUST_RETRIEVE) return "no_search";
+  if (final !== BRAIN_NOT_ENOUGH_EVIDENCE) return "invalid_draft";
+  return result.evidence.length > 0 ? "model_abstained_with_evidence" : "model_abstained";
 }
 
 /** The one-step trace of a turn that failed. Best-effort, like every trace write. */

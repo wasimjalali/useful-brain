@@ -9,6 +9,8 @@ export const TURN_REASONS = {
   // Refused.
   model_abstained_with_evidence: "The model read the passages it found and said they don't answer this.",
   model_abstained: "The searches found no passages to answer from.",
+  invalid_draft: "The model wrote an answer, but it didn't pass the citation check.",
+  no_search: "The model answered without searching.",
   search_cap_invalid_draft: "The draft didn't pass the citation check after the searches ran out.",
   ticket_details_missing: "A ticket was asked for and some details were missing.",
   approval_not_recorded: "The proposed action couldn't be saved.",
@@ -19,6 +21,7 @@ export const TURN_REASONS = {
   search_limit: "It asked for too many searches.",
   token_limit: "It used up its token limit.",
   search_failed: "A search failed.",
+  invalid_search_call: "The model made a search call that couldn't run.",
   model_error: "The model call failed.",
   stopped: "The turn was stopped.",
   busy: "Another question in this chat was still running.",
