@@ -75,6 +75,15 @@ Shell: shortcuts and layers
             src/components/shell/lazy-overlays.test.tsx, src/components/shell/rail.test.tsx,
             e2e/workspace-member-flows.spec.ts
 
+Shell: a page or panel that couldn't load
+  Path:     Library, a ticket, Cmd+K search, Settings, the document reader
+  Selector: role "alert", button "Sign in" or "Retry"
+  Expected: there's always a way on. After the session ends, the Library, search, Settings (an admin's sections and Claude and ChatGPT) and the reader (in chat, Library, Sources and To fix) offer Sign in, which comes back to the same page. Any other failure offers Retry: the Library and a ticket read the page again, search runs the same words again, the reader reads its document again. In search, Enter does it when no row would take Enter, and Shift+Enter always does, because Tab moves the tabs. A document that isn't there or can't be read, and a draft only its readers may read, say so with no button.
+  Covered:  src/app/(app)/library/page.test.tsx, src/app/(app)/tickets/[id]/page.test.tsx,
+            src/components/search/search-host.test.tsx, src/components/shell/settings-host.test.tsx,
+            src/components/settings/connected-apps.test.tsx, src/components/chat/evidence/document-panel.test.tsx,
+            src/components/chat/chat-view.test.tsx
+
 Shell: rename a chat
   Path:     rail, a chat row's menu, Rename
   Selector: button "More for <title>", menuitem "Rename", textbox "Rename <title>"

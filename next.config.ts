@@ -21,6 +21,8 @@ const nextConfig: NextConfig = {
       // Two libraries Streamdown imports and our renderer never calls: streamdown-unused.ts says why.
       "rehype-raw": "./src/components/markdown/streamdown-unused.ts",
       marked: "./src/components/markdown/streamdown-unused.ts",
+      // Loaded late, for a saved chat's first load: streamdown-remend.ts says how.
+      remend: "./src/components/markdown/streamdown-remend.ts",
     },
   },
 };

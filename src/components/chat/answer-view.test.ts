@@ -168,6 +168,18 @@ describe("highlightRanges", () => {
     expect(ranges.map((range) => passage.slice(range.start, range.end))).toEqual(["| Denver | 18 |"]);
   });
 
+  it("marks only its own table's rows when a PDF wrote two tables as bare lines", () => {
+    const passage =
+      "Hotels are capped.\nLocation Nightly cap\nUnited States $260\n\nMeals have a daily amount.\nLocation Daily per-diem\nUnited States $70\nThe per-diem covers a full travel day.";
+    const marked = (...paragraphs: string[]) =>
+      highlightRanges(passage, paragraphs).map((range) => passage.slice(range.start, range.end));
+    expect(marked("Location Nightly cap\nUnited States $260[1]")).toEqual(["United States $260"]);
+    expect(marked("Location Nightly cap\nUnited States $260[1]", "The per-diem covers a full travel day.[1]")).toEqual([
+      "United States $260",
+      "The per-diem covers a full travel day.",
+    ]);
+  });
+
   const chunk = "Eligible employees receive sixteen weeks of fully paid leave. Office hours are nine to five.";
 
   it("marks the sentence the answer relied on", () => {

@@ -8,6 +8,7 @@ import {
   MessageSquareIcon,
 } from "@/components/icons";
 import { Markdown, type MarkRenderers } from "@/components/markdown/markdown";
+import { SIGN_IN } from "@/components/auth/sign-in-again";
 import { SEARCH_WINDOW } from "@/components/shell/overlay-windows";
 import { ariaShortcut, shortcutKeys, useIsMac } from "@/components/shell/platform";
 import { isShortcut } from "@/components/shell/shortcuts";
@@ -21,6 +22,7 @@ import {
 } from "@/components/ui/command";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
+import { InlineAlert } from "@/ui/inline-alert";
 import { EmptyState } from "@/ui/empty-state";
 import { Kbd, KeyCombo } from "@/ui/kbd";
 import { SEARCH_QUERY_MAX, type MarkedText, type MatchRange, type SearchSnippet } from "@/lib/contracts/library";
@@ -28,6 +30,8 @@ import type { SearchChatRowView, SearchDocumentRowView } from "@/lib/contracts/l
 import { cn } from "@/lib/utils";
 
 import { emptyText, paletteGroups, stepTab, TAB_LABEL, TABS, type GroupKind, type PaletteTab } from "./palette-view";
+
+import { SEARCH_SIGNED_OUT } from "./search-client";
 
 import "./search.css";
 
@@ -125,6 +129,15 @@ export function SearchTypoLine({ typo }: { typo?: TypoNotice }) {
   );
 }
 
+function SearchError({ action, children }: { action: { label: string; onClick: () => void }; children: string }) {
+  return (
+    // The button is the field's neighbour, so pressing it must not take focus, and its own Enter isn't the row's.
+    <div onKeyDown={(event) => event.key === "Enter" && event.stopPropagation()} onMouseDown={(event) => event.preventDefault()}>
+      <InlineAlert action={action}>{children}</InlineAlert>
+    </div>
+  );
+}
+
 /**
  * Names the active row on the field (`aria-activedescendant`), which is how a screen reader hears it. cmdk 1.1.1 does so
  * only after an arrow key: not for the preselected first row, nor for the one that takes over when new results drop the
@@ -156,6 +169,7 @@ export function SearchDialog({
   documents,
   loading,
   error = null,
+  onRetry,
   typo,
   onQueryChange,
   onTabChange,
@@ -176,6 +190,8 @@ export function SearchDialog({
   loading: boolean;
   /** Set when the search itself failed. */
   error?: string | null;
+  /** Runs the failed search again. */
+  onRetry: () => void;
   /** Set when a typed word looks like a typo. */
   typo?: TypoNotice;
   onQueryChange: (value: string) => void;
@@ -209,8 +225,11 @@ export function SearchDialog({
   // back: the first row took over.
   if (active !== selected) setSelected(active);
 
-  // Pages are matched here, on the words as typed.
-  const typoShown = tab === "pages" ? undefined : typo;
+  // Pages are matched here, on the words as typed. After a failed search Shift+Enter belongs to the error's button.
+  const typoShown = tab === "pages" || error ? undefined : typo;
+
+  // What a failed search offers: Sign in when the session ended, else Retry.
+  const fix = error === SEARCH_SIGNED_OUT ? SIGN_IN : { label: "Retry", onClick: onRetry };
 
   function showTab(next: PaletteTab) {
     if (next === tab) return;
@@ -235,6 +254,13 @@ export function SearchDialog({
     if (event.key === "Enter" && event.shiftKey && event.repeat) {
       // The held key already took the typo line's choice, and that line may be gone: a repeat must not open a row.
       event.preventDefault();
+      return;
+    }
+    // Tab moves the tabs, so the error's button answers to Shift+Enter, and to Enter when no row would take it.
+    // A focused button's own Enter stops before it gets here.
+    if (error && event.key === "Enter" && (event.shiftKey || !shown) && !event.metaKey && !event.ctrlKey) {
+      event.preventDefault();
+      fix.onClick();
       return;
     }
     if (typoShown && event.key === "Enter" && event.shiftKey && !event.metaKey && !event.ctrlKey) {
@@ -395,17 +421,15 @@ export function SearchDialog({
         <span className="sr-only" role="status">{`${TAB_LABEL[tab]} tab`}</span>
         <div aria-labelledby={`search-tab-${tab}`} id="search-panel" role="tabpanel">
           {error && shown ? (
-            <p className="px-5 pt-3 text-[13px] text-destructive" role="alert">
-              {error}
-            </p>
+            <div className="px-5 pt-3">
+              <SearchError action={fix}>{error}</SearchError>
+            </div>
           ) : null}
           <SearchTypoLine typo={typoShown} />
           {!shown ? (
             <CommandEmpty className="px-5 py-8 text-[13px]">
               {error ? (
-                <p className="text-destructive" role="alert">
-                  {error}
-                </p>
+                <SearchError action={fix}>{error}</SearchError>
               ) : loading ? (
                 <p className="text-foreground-3" role="status">
                   Searching

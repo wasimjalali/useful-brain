@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AppError } from "@/lib/rag/app-errors";
@@ -15,6 +17,7 @@ vi.mock("next/headers", () => ({ headers: async () => new Headers({ "x-linked-pa
 vi.mock("next/navigation", () => ({
   redirect: (path: string) => redirect(path),
   notFound: () => notFound(),
+  useRouter: () => ({ refresh: vi.fn() }),
 }));
 
 import TicketPage from "./page";
@@ -36,5 +39,12 @@ describe("ticket page", () => {
   it("returns not-found for a missing ticket", async () => {
     brainJson.mockRejectedValue(new AppError("NOT_FOUND", "x", false));
     await expect(TicketPage({ params: Promise.resolve({ id: "SUP-1" }) })).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("offers Retry when the ticket can't be read", async () => {
+    brainJson.mockRejectedValue(new AppError("INTERNAL_ERROR", "The request could not be completed.", true));
+    render(await TicketPage({ params: Promise.resolve({ id: "SUP-1" }) }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load this ticket.");
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 });

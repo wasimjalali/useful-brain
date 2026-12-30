@@ -44,6 +44,7 @@ function setup(over: Partial<React.ComponentProps<typeof SearchDialog>> = {}) {
     chats,
     documents,
     loading: false,
+    onRetry: vi.fn(),
     onQueryChange: vi.fn(),
     onTabChange: vi.fn(),
     onRunAction: vi.fn(),

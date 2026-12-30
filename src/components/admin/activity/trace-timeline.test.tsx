@@ -5,6 +5,7 @@ import { focusAs } from "@/test/focus";
 import { hover } from "@/test/hover";
 import type { TraceStepView } from "@/lib/contracts/admin-insights-view";
 
+import { SEARCH_CAPPED_WORDS, TURN_REASONS } from "@/lib/turn-reasons";
 import { TraceTimeline } from "./trace-timeline";
 
 const GEN = "g-55d7d6cf-ace5-4784-ba6f-c6c03adb8556";
@@ -170,5 +171,16 @@ describe("TraceTimeline", () => {
   it("keeps an unknown step and a bare dash detail", () => {
     render(<TraceTimeline steps={[{ step: "new_step", detail: "-", duration: "-" }]} />);
     expect(screen.getByText("New step")).toBeInTheDocument();
+  });
+
+  it.each(Object.entries(TURN_REASONS))("says in plain words why, for %s, without opening anything", (reason, words) => {
+    render(<TraceTimeline steps={[{ step: "result", detail: `answerType: unavailable · reason: ${reason}`, duration: "-" }]} />);
+    expect(screen.getByText(words)).toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(`reason|[a-z]_[a-z]`, "iu"))).not.toBeInTheDocument();
+  });
+
+  it("adds that the search limit was reached", () => {
+    render(<TraceTimeline steps={[{ step: "result", detail: "answerType: grounded · capped: true", duration: "-" }]} />);
+    expect(screen.getByText(SEARCH_CAPPED_WORDS)).toBeInTheDocument();
   });
 });
