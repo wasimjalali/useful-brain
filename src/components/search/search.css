@@ -50,6 +50,16 @@
   padding: 24px 28px 0;
   overflow: auto;
 }
+/* A phone has room for the list alone: a tap opens a result. */
+@media (max-width: 767px) {
+  .app-search .app-search-list {
+    flex: 1 1 auto;
+    border-right: 0;
+  }
+  .app-search-preview {
+    display: none;
+  }
+}
 /* A row's kind: its icon in a small tile, white on the active row. */
 .app-search-kind {
   display: grid;

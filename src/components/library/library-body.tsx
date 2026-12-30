@@ -126,20 +126,21 @@ export function LibraryBody({
   onRetrySearch?: () => void;
 }) {
   const whyId = useId();
-  const searchRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const empty = rows.length === 0;
   const hasQuery = query.trim() !== "";
   return (
-    <div className="flex flex-col gap-4 px-12 pb-8 pt-5">
-      <div ref={searchRef}>
-        <SearchField
-          label="Search documents"
-          onChange={onQueryChange}
-          placeholder="Search documents"
-          value={query}
-          width={340}
-        />
-      </div>
+    <div
+      className="flex flex-col gap-4 px-12 pb-8 pt-5 max-md:px-5 max-md:*:data-[slot=input-group]:w-full!"
+      ref={bodyRef}
+    >
+      <SearchField
+        label="Search documents"
+        onChange={onQueryChange}
+        placeholder="Search documents"
+        value={query}
+        width={340}
+      />
       <FilterChips
         label="Filter by department"
         onChange={onDepartmentChange}
@@ -163,7 +164,7 @@ export function LibraryBody({
                     label: "Retry",
                     // The alert and its button leave while the search runs again.
                     onClick: () => {
-                      searchRef.current?.querySelector("input")?.focus();
+                      bodyRef.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
                       onRetrySearch();
                     },
                   }

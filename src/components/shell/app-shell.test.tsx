@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StrictMode } from "react";
 
@@ -123,7 +123,7 @@ describe("global shortcuts", () => {
     renderShell();
     const search = press("k", { ctrlKey: true });
     expect(search.defaultPrevented).toBe(true);
-    expect(await screen.findByRole("dialog", { name: "Search" })).toBeInTheDocument();
+    await searchField();
     fireEvent.keyDown(document, { key: "Escape" });
 
     press("n", { ctrlKey: true });
@@ -192,15 +192,113 @@ describe("global shortcuts", () => {
 });
 
 describe("rail", () => {
-  it("stays docked beside the page at every desktop width, with no menu button", () => {
+  it("stays docked beside the page at every desktop width", () => {
     for (const width of [1024, 1440]) {
       setViewport(width);
       const { unmount } = renderShell();
       expect(screen.getByRole("complementary", { name: "Workspace" })).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "Open navigation" })).toBeNull();
-      expect(screen.queryByRole("dialog")).toBeNull();
+            expect(screen.queryByRole("dialog")).toBeNull();
       unmount();
     }
+  });
+});
+
+describe("the menu on a phone", () => {
+  /** Opens the menu from its button, as the keyboard does. */
+  function openMenu() {
+    const button = screen.getByRole("button", { name: "Open menu" });
+    button.focus();
+    fireEvent.click(button);
+    return { button, menu: screen.getByRole("dialog", { name: "Menu" }) };
+  }
+  beforeEach(() => setViewport(390));
+
+  it("holds the rail, admin pages included, and takes focus until Escape gives it back to the button", async () => {
+    renderShell({ identity: admin });
+    expect(screen.queryByRole("complementary", { name: "Workspace" })).toBeNull();
+    const { button, menu } = openMenu();
+    const rail = within(menu).getByRole("complementary", { name: "Workspace" });
+    for (const name of ["Library", "Overview", "To fix", "Sources", "People", "Evals", "Activity", "Parental leave"]) {
+      expect(within(rail).getByRole("link", { name })).toBeInTheDocument();
+    }
+    expect(menu).toContainElement(document.activeElement as HTMLElement);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(button).toHaveFocus());
+  });
+
+  it.each(["New chat", "Library", "Parental leave"])("closes when %s is picked", (name) => {
+    renderShell();
+    const { menu } = openMenu();
+    fireEvent.click(within(menu).getByRole("link", { name }));
+    expect(nav.push).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("closes on the browser's Back", () => {
+    renderShell();
+    openMenu();
+    act(() => void window.dispatchEvent(new PopStateEvent("popstate")));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("gives way to Search, whose close gives focus to the menu button", async () => {
+    renderShell();
+    const { button, menu } = openMenu();
+    fireEvent.click(within(menu).getByRole("button", { name: "Search" }));
+    await searchField();
+    expect(screen.queryByRole("dialog", { name: "Menu" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Close search" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(button).toHaveFocus();
+  });
+
+  it("stays open while a deleted chat is brought back", () => {
+    renderShell();
+    nav.pathname = "/library";
+    const { menu } = openMenu();
+    pickInChatMenu("Parental leave", "Delete");
+    expect(within(menu).queryByRole("link", { name: "Parental leave" })).toBeNull();
+    const undo = screen.getByRole("button", { name: "Undo" });
+    fireEvent.pointerDown(undo);
+    fireEvent.click(undo);
+    expect(within(menu).getByRole("link", { name: "Parental leave" })).toHaveFocus();
+  });
+});
+
+describe("a chat change that fails on a phone", () => {
+  beforeEach(() => setViewport(390));
+  const failed = async () => actionFailure(new Error("offline"));
+  const openMenu = () => fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+
+  it("says so over the page when the menu is closed after a delete", async () => {
+    renderShell({ deleteConversation: failed });
+    nav.pathname = "/library";
+    openMenu();
+    pickInChatMenu("Parental leave", "Delete");
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Dismiss" })));
+    expect(screen.getByRole("alert")).toHaveTextContent(/\w/);
+    openMenu();
+    expect(screen.getByRole("link", { name: "Parental leave" })).toBeInTheDocument();
+    // Said once, not in the menu as well.
+    expect(screen.getAllByRole("alert", { hidden: true })).toHaveLength(1);
+  });
+
+  it("says so when a rename fails, and Escape in the name field cancels only the rename", async () => {
+    renderShell({ renameConversation: failed });
+    openMenu();
+    pickInChatMenu("Parental leave", "Rename");
+    const field = () => screen.getByRole("textbox", { name: "Rename Parental leave" });
+    fireEvent.keyDown(field(), { key: "Escape" });
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Menu" })).toBeInTheDocument();
+
+    pickInChatMenu("Parental leave", "Rename");
+    fireEvent.change(field(), { target: { value: "Leave in Lisbon" } });
+    await act(async () => void fireEvent.keyDown(field(), { key: "Enter" }));
+    expect(screen.getByRole("alert", { hidden: true })).toHaveTextContent(/\w/);
   });
 });
 
