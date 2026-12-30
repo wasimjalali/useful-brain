@@ -11,7 +11,7 @@ import type {
   DocumentSpan,
   LibraryDocument,
 } from "../contracts/library";
-import { findMatches, ftsAnyPrefixQuery, matchedTerms, snippetAround, termCounts } from "../search/match";
+import { findMatches, ftsAnyPrefixQuery, matchedTerms, snippetAround, termCounts, withoutMarks } from "../search/match";
 import type { SuspectWord } from "../search/typos";
 import type { SqlExecutor } from "./corpus-d1";
 import { datesOf, fileNameOf, type DatesRow } from "./document-catalog";
@@ -630,7 +630,7 @@ export async function searchDocuments(
       department: candidate.department,
       titleMatches: findMatches(candidate.title, terms, "stem"),
       section: shown ? sectionOf(shown.heading, candidate.title) : null,
-      snippet: shown ? snippetAround(shown.content, terms, "stem") : null,
+      snippet: shown ? snippetAround(withoutMarks(shown.content, { citations: false }), terms, "stem") : null,
       passage: shown ? { text: shown.content, matches: findMatches(shown.content, terms, "stem") } : null,
     };
   });
@@ -643,7 +643,8 @@ function escapeLike(value: string): string {
 
 /**
  * The caller's own chats that contain every word, in any order, across the title and the messages. Owner is part of
- * the WHERE, never a post-filter. More words in the title rank first, then the most recently updated.
+ * the WHERE, never a post-filter. A chat whose newest answer was a refusal ranks last; otherwise more words in the
+ * title rank first, then the most recently updated.
  */
 export async function searchChats(
   operations: OperationsDatabase,
@@ -661,7 +662,10 @@ export async function searchChats(
       `SELECT cv.id AS id, cv.title AS title,
          (SELECT m.content FROM messages m
           WHERE m.conversation_id = cv.id AND (${terms.map(() => like("m.content")).join(" OR ")})
-          ORDER BY (${sum("m.content")}) DESC, m.created_at, m.id LIMIT 1) AS message
+          ORDER BY (${sum("m.content")}) DESC, m.created_at, m.id LIMIT 1) AS message,
+         COALESCE((SELECT a.answer_type = 'insufficient_evidence' FROM messages a
+          WHERE a.conversation_id = cv.id AND a.role = 'assistant' AND a.status = 'completed'
+          ORDER BY a.created_at DESC, a.id DESC LIMIT 1), 0) AS refused
        FROM conversations cv
        WHERE cv.owner_principal_id = ?
          AND ${terms
@@ -670,7 +674,7 @@ export async function searchChats(
                `(${like("cv.title")} OR EXISTS (SELECT 1 FROM messages m2 WHERE m2.conversation_id = cv.id AND ${like("m2.content")}))`,
            )
            .join(" AND ")}
-       ORDER BY (${sum("cv.title")}) DESC, cv.updated_at DESC, cv.id DESC
+       ORDER BY refused, (${sum("cv.title")}) DESC, cv.updated_at DESC, cv.id DESC
        LIMIT ?`,
     )
     .bind(
@@ -681,11 +685,12 @@ export async function searchChats(
       ...likes,
       SEARCH_RESULT_LIMIT,
     )
-    .all<{ id: string; title: string; message: string | null }>();
+    .all<{ id: string; title: string; message: string | null; refused: number }>();
   return rows.results.map((row) => ({
     id: row.id,
     title: row.title,
     titleMatches: findMatches(row.title, terms, "substring"),
-    snippet: row.message ? snippetAround(row.message, terms, "substring") : null,
+    snippet: row.message ? snippetAround(withoutMarks(row.message, { citations: true }), terms, "substring") : null,
+    ...(row.refused ? { refused: true } : {}),
   }));
 }
