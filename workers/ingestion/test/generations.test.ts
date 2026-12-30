@@ -41,7 +41,6 @@ describe("embedder guard", () => {
 
 describe("corpus generation pointer", () => {
   it("promotes, rolls back, and leaves the active pointer unchanged when a draft fails", async () => {
-    await env.CORPUS_DB.prepare("PRAGMA foreign_keys = ON").run();
     await ensureDraftGeneration(env.CORPUS_DB, "gen-active", 1);
     await setGenerationState(env.CORPUS_DB, "gen-active", "ready", 2);
     await promoteGeneration(env.CORPUS_DB, "gen-active");
@@ -60,7 +59,6 @@ describe("corpus generation pointer", () => {
   });
 
   it("rolls back the pointer when a promotion state update fails", async () => {
-    await env.CORPUS_DB.prepare("PRAGMA foreign_keys = ON").run();
     await ensureDraftGeneration(env.CORPUS_DB, "gen-atomic-old", 10);
     await setGenerationState(env.CORPUS_DB, "gen-atomic-old", "ready", 11);
     await promoteGeneration(env.CORPUS_DB, "gen-atomic-old", 12);

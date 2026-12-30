@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const loadWorkspaceBranding = vi.hoisted(() => vi.fn());
@@ -44,5 +45,16 @@ describe("LoginPage", () => {
     expect(screen.getByRole("heading", { name: "Sign in to Acme Corp" })).toBeInTheDocument();
     expect(screen.getByLabelText("Acme Brain")).toHaveTextContent("Acme Brain");
     await expect(generateMetadata()).resolves.toEqual({ title: "Acme Brain" });
+  });
+
+  it("sends the form back to a linked document, and home for any other address", async () => {
+    loadWorkspaceBranding.mockResolvedValue({ companyName: "Acme Corp", productName: "Acme Brain" });
+    const returnTo = async (next: string | string[]) => {
+      const page = await LoginPage({ searchParams: Promise.resolve({ next }) });
+      return (page as ReactElement<{ returnTo: string }>).props.returnTo;
+    };
+    expect(await returnTo("/chat?doc=doc-1")).toBe("/chat?doc=doc-1");
+    expect(await returnTo("//evil.example/chat?doc=doc-1")).toBe("/");
+    expect(await returnTo(["/chat?doc=doc-1", "/chat?doc=doc-2"])).toBe("/");
   });
 });

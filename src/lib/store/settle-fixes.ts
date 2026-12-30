@@ -173,7 +173,8 @@ async function announce(db: OperationsDatabase, fix: LiveFix, group: Group | und
          FROM json_each(?) WHERE ${noneUnsettledSince} AND ${stillWaiting}
          ON CONFLICT (principal_id, question_normalized) DO UPDATE SET
            id = excluded.id, message_id = excluded.message_id, question = excluded.question,
-           created_at = excluded.created_at, status = excluded.status, resolved_at = excluded.resolved_at,
+           scope_document_id = NULL, created_at = excluded.created_at, status = excluded.status,
+           resolved_at = excluded.resolved_at,
            resolved_by = excluded.resolved_by, seen_at = NULL
          WHERE document_requests.status <> 'open' AND document_requests.resolved_at <= excluded.created_at`,
       )

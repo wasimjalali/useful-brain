@@ -9,7 +9,7 @@ import { pipeTables } from "./pipe-tables";
 export const VISION_MODEL = "@cf/mistralai/mistral-small-3.1-24b-instruct";
 const VISION_MAX_TOKENS = 4_096;
 /** Pages are scaled down by whole steps until their long side fits; the model downsizes larger images itself. */
-const PAGE_MAX_SIDE = 2_048;
+export const PAGE_MAX_SIDE = 2_048;
 
 export const VISION_PROMPT =
   "Read this image for a company search index. First transcribe every piece of text exactly as written. " +

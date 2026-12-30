@@ -140,6 +140,8 @@ function Section({
   return (
     <section className="ub-reader-section" data-section={index}>
       <h3 className="ub-reader-h3">{section.heading}</h3>
+      {/* Only a draft's copy has these: search reads the text under headings, never a heading alone. */}
+      {section.text === "" ? <p className="m-0 text-xs leading-4 text-muted-foreground">Not searched</p> : null}
       <Markdown
         className="text-foreground"
         look="reader"

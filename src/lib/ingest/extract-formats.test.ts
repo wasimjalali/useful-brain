@@ -714,6 +714,66 @@ describe("images and scanned pages go through the vision model", () => {
     expect(calls.map(({ image }) => pngSize(image))).toEqual([{ width: 1_275, height: 1_650 }]);
   });
 
+  /** A page of `across` by `down` pictures of `side` pixels, 2 pixels to a point, `gap` points apart. */
+  const spacedPage = (across: number, down: number, side: number, gap: number): PhotoPage => ({
+    sizes: Array.from({ length: across * down }, () => [side, side]),
+    shades: Array.from({ length: across * down }, (_, index) => index + 1),
+    content: Array.from({ length: across * down }, (_, index) => paintAt(index, (index % across) * (side / 2 + gap), 700 - Math.floor(index / across) * (side / 2 + gap), side / 2, side / 2)).join(" "),
+  });
+  it("reads a page of small tiles drawn apart as one picture, its gaps white, beside a typed page", async () => {
+    const { ai, calls } = fakeVision();
+    const { text } = await extractUploadText("scan.pdf", photoPdf([{ text: TYPED }, spacedPage(6, 8, 120, 5)]), ai);
+    expect(text).toBe(`${TYPED}\n\nTRANSCRIBED`);
+    expect(calls.map(({ image }) => pngSize(image))).toEqual([{ width: 770, height: 1_030 }]);
+    const samples = samplesSent(calls[0]!.image);
+    const row = (first: number) => [0, 1, 2, 3, 4, 5].flatMap((column) => [...(column ? Array(10).fill(255) : []), ...Array(120).fill(first + column)]);
+    expect([samples(119), samples(120), samples(129), samples(130)]).toEqual([row(1), Array(770).fill(255), Array(770).fill(255), row(7)]);
+  });
+
+  it.each<[string, PhotoPage[], [number, number][] | "PAGE_UNREADABLE"]>([
+    ["joins tiles that are too many for a file one by one", Array(2).fill(spacedPage(5, 7, 256, 5)), [[1_320, 1_852], [1_320, 1_852]]],
+    ["reads a grid of photos one by one in a file that may hold them", [spacedPage(3, 3, 256, 5)], Array(9).fill([256, 256])],
+    ["refuses pages of a few photos each when they're too many", Array(16).fill(spacedPage(2, 2, 256, 5)), "PAGE_UNREADABLE"],
+    ["refuses pages of large photos when they're too many", Array(7).fill(spacedPage(3, 3, 520, 5)), "PAGE_UNREADABLE"],
+  ])("%s", async (_, pages, sent) => {
+    const { ai, calls } = fakeVision();
+    const reading = extractUploadText("scan.pdf", photoPdf(pages), ai);
+    if (sent === "PAGE_UNREADABLE") {
+      expect(await failureOf(() => reading)).toBe(sent);
+      expect(calls).toEqual([]);
+    } else {
+      await reading;
+      expect(calls.map(({ image }) => pngSize(image))).toEqual(sent.map(([width, height]) => ({ width, height })));
+    }
+  });
+
+  /** 35 tiles, the last column too narrow to be read alone: 28 pictures one by one, or 1 joined. */
+  const NARROW_LAST: PhotoPage = {
+    sizes: Array.from({ length: 35 }, (_, index) => [index % 5 === 4 ? 100 : 256, 256]),
+    content: Array.from({ length: 35 }, (_, index) => paintAt(index, (index % 5) * 133, 650 - Math.floor(index / 5) * 133, index % 5 === 4 ? 50 : 128, 128)).join(" "),
+  };
+  it.each<[string, PhotoPage[], number, string[]]>([
+    ["a page without text", [NARROW_LAST, { ...spacedPage(5, 8, 220, 5), text: "Team" }, spacedPage(5, 5, 220, 5)], 26, ["TRANSCRIBED", "Team", Array(25).fill("TRANSCRIBED").join("\n\n")]],
+    ["another captioned page", [NARROW_LAST, { ...spacedPage(5, 8, 220, 5), text: "Team" }, { ...spacedPage(5, 5, 220, 5), text: "Office" }], 26, ["TRANSCRIBED", "Team", "Office", Array(25).fill("TRANSCRIBED").join("\n\n")]],
+  ])("never gives the room that joining saves to a captioned page when %s needs it", async (_, pages, pictures, expected) => {
+    const { ai, calls } = fakeVision();
+    expect((await extractUploadText("scan.pdf", photoPdf(pages), ai)).text).toBe(expected.join("\n\n"));
+    expect(calls).toHaveLength(pictures);
+  });
+
+  it("reads a page of small tiles that carries a stamp, and keeps the stamp", async () => {
+    const { ai, calls } = fakeVision();
+    const { text } = await extractUploadText("scan.pdf", photoPdf([{ text: TYPED }, { ...spacedPage(6, 8, 120, 5), text: "ACME000123" }]), ai);
+    expect(text).toBe(`${TYPED}\n\nACME000123\n\nTRANSCRIBED`);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("joins nothing where a picture may have been lost", async () => {
+    const { ai } = fakeVision();
+    const pages = [spacedPage(6, 8, 120, 5), { text: TYPED, content: "BI /W 5000 /H 5000 /CS /G /BPC 8 ID x EI" }];
+    expect(await failureOf(() => extractUploadText("scan.pdf", photoPdf(pages), ai))).toBe("PAGE_UNREADABLE");
+  });
+
   /** A scanned page with `photos` photos on it, each picture in its own shade from `shade` on. */
   const pageWithPhotos = (photos: number, shade = 1): PhotoPage => ({
     sizes: [[500, 700], ...Array<[number, number]>(photos).fill([350, 300])],

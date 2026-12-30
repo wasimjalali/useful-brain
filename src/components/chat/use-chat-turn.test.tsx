@@ -562,20 +562,6 @@ describe("useChatTurn turns, stop and first-answer path", () => {
     expect(result.current.turns).toHaveLength(2);
   });
 
-  it("sends the assumed principal when one is set", async () => {
-    const askAction = vi.fn<AskAction>(async () => actionSuccess(answer));
-    const principal = { userId: "maya", roles: ["support"], departments: ["support"] };
-    const { result } = renderHook(() =>
-      useChatTurn({ askAction, getAssumedPrincipal: () => principal }),
-    );
-    await act(async () => {
-      await result.current.submit("question");
-    });
-    expect(askAction).toHaveBeenCalledWith(
-      expect.objectContaining({ assumePrincipal: principal }),
-    );
-  });
-
   it("stops an in-flight answer by its request id and keeps a cancelled turn", async () => {
     const askAction = vi.fn(never);
     const cancelAction = vi.fn(async () =>
@@ -707,7 +693,7 @@ describe("useChatTurn document scope", () => {
   it("sends scopeDocumentId on the first turn only", async () => {
     const askAction = vi.fn<AskAction>(async () => actionSuccess(answer));
     const { result } = renderHook(() =>
-      useChatTurn({ askAction, scopeDocumentId: "doc-9", getAssumedPrincipal: () => null }),
+      useChatTurn({ askAction, scopeDocumentId: "doc-9" }),
     );
     await act(async () => {
       await result.current.submit("first");

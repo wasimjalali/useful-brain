@@ -125,8 +125,11 @@ export async function resolveScopedDocument(
 
 export type ParsedSection = DocumentSection & { bodyStart: number; bodyEnd: number };
 
-/** Splits a markdown body on heading lines. Sections without text are dropped. */
-export function splitSections(body: string, fallbackHeading: string): ParsedSection[] {
+/**
+ * Splits a markdown body on heading lines. Sections without text are dropped, unless `keepBareHeadings` asks for the
+ * headings that hold none too. One that only repeats `fallbackHeading`, the document's title, always goes.
+ */
+export function splitSections(body: string, fallbackHeading: string, keepBareHeadings = false): ParsedSection[] {
   const headings: Array<{ heading: string; lineStart: number; textFrom: number }> = [];
   for (const match of body.matchAll(/^#{1,6}[ \t]+(.+?)[ \t]*$/gm)) {
     const lineStart = match.index ?? 0;
@@ -147,7 +150,7 @@ export function splitSections(body: string, fallbackHeading: string): ParsedSect
     const raw = body.slice(part.from, part.to);
     const lead = raw.length - raw.trimStart().length;
     const text = raw.trim();
-    if (text.length === 0) {
+    if (text.length === 0 && !(keepBareHeadings && part.heading !== fallbackHeading)) {
       continue;
     }
     sections.push({

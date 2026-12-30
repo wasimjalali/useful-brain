@@ -123,6 +123,7 @@ import { handleAdminWorkspaceRoute, handleWorkspaceRoute } from "./routes/worksp
 import { handleAdminMetricsRoute } from "./routes/admin-metrics";
 import { handleAdminFixesRoute } from "./routes/admin-fixes";
 import { handleAdminToFixRoute } from "./routes/admin-to-fix";
+import { handleDictationModelRoute } from "./routes/dictation-model";
 import { handleLibraryRoute } from "./routes/documents";
 import { handleTicketRoute } from "./routes/tickets";
 import { handleAdminSourcesRoute, runSourcesMaintenance, type SourcesEnv } from "./routes/admin-sources";
@@ -504,6 +505,18 @@ const brainWorker = {
         return adminMetricsResponse;
       }
 
+      const dictationModelResponse = await handleDictationModelRoute({
+        request,
+        path,
+        env,
+        principal,
+        requestId,
+        started,
+      });
+      if (dictationModelResponse) {
+        return dictationModelResponse;
+      }
+
       const libraryResponse = await handleLibraryRoute({
         request,
         path,
@@ -848,7 +861,7 @@ const brainWorker = {
         const repeat =
           body.repeatOfMessageId === undefined
             ? null
-            : await resolveTurnRepeat(env, principal, body.repeatOfMessageId, body.conversationId);
+            : await resolveTurnRepeat(env, principal, body.repeatOfMessageId, body.conversationId, body.requestId);
         const saved = retry ?? repeat;
         const question = saved
           ? saved.question
