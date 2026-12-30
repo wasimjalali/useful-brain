@@ -332,8 +332,8 @@ const FILTERS = mapFilters(212, {
 // A ticket turn: the proposal and its approval nest under Write answer, which opens because it has them.
 const STEPS: TurnStep[] = [
   { seq: 1, step: "rewrite", detail: { queryTokens: 9 }, durationMs: null },
-  { seq: 2, step: "retrieve", detail: { mode: "hybrid", generation: "g-c305cf57", readable: 148, candidates: 12, searches: 1 }, durationMs: 1320 },
-  { seq: 3, step: "rerank", detail: { floor: 0.05, chunk1: "c-1", score1: 0.91, chunk2: "c-2", score2: 0.74 }, durationMs: null },
+  { seq: 2, step: "retrieve", detail: { mode: "hybrid", generation: "g-c305cf57", shared: 148, candidates: 12, searches: 1 }, durationMs: 1320 },
+  { seq: 3, step: "rerank", detail: { floor: 0.05, score1: 0.91, score2: 0.74 }, durationMs: null },
   { seq: 4, step: "generate", detail: { model: "@cf/deepseek-ai/deepseek-v4.1-flash-1214", citations: 1, toolProposals: 1 }, durationMs: 1080 },
   { seq: 5, step: "tool_call", detail: { tool: "create_ticket" }, durationMs: null },
   { seq: 6, step: "approval", detail: { state: "pending" }, durationMs: null },

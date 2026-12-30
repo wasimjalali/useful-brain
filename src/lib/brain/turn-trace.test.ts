@@ -12,10 +12,10 @@ function search(startedAt: number, endedAt: number): SearchRecord {
   };
 }
 
-function retrieveMs(searches: SearchRecord[]) {
+function stepsOf(searches: SearchRecord[]) {
   return buildTurnSteps({
     generationId: "g",
-    readableDocuments: 1,
+    sharedDocuments: 1,
     searches,
     relevanceFloor: 0,
     model: "model",
@@ -25,12 +25,24 @@ function retrieveMs(searches: SearchRecord[]) {
     approvalState: null,
     answerType: "grounded",
     generateMs: 0,
-  }).find((step) => step.step === "retrieve")?.durationMs;
+  });
 }
+
+const retrieveMs = (searches: SearchRecord[]) => stepsOf(searches).find((step) => step.step === "retrieve")?.durationMs;
 
 describe("the retrieve step's duration", () => {
   it("counts time spent searching once, and not the time between rounds", () => {
     // Out of start order, one inside another, and a later round after the model thought.
     expect(retrieveMs([search(50, 500), search(0, 400), search(100, 200), search(2000, 2300)])).toBe(800);
+  });
+});
+
+describe("the rerank step", () => {
+  it("keeps the best scores and no passage id, however short", () => {
+    const found = {
+      ...search(0, 1),
+      trace: { finalChunkIds: ["a__b__000", "c__d__001"], rerankScores: { a__b__000: 0.91234, c__d__001: 0.4 } } as unknown as SearchRecord["trace"],
+    };
+    expect(stepsOf([found]).find(({ step }) => step === "rerank")?.detail).toEqual({ floor: 0, score1: 0.912, score2: 0.4 });
   });
 });

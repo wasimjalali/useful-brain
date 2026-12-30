@@ -22,6 +22,7 @@ Proof: `src/lib/store/generations.test.ts`, `workers/ingestion/test/generations.
 - Rolling Brain back past #425: an eval run made since then stores no `citedSources`, which the older Brain reads, so that run's detail can't open. The Evals list still loads. Read from the code, not run.
 - Rolling back past #461: roll web and Brain back together. The newer web reads `scored` and a numeric `hidden`, so with an older Brain the Evals totals are wrong.
 - Rolling back past #569: roll web and Brain back together. An older Brain ignores `viewAs` on a document read, so with the newer web an admin in View as would see the title of a document that person can't read.
+- Rolling back past #607: roll web and Brain back together. An older Brain sends passage ids and its own document count in Activity's traces again, and the newer web prints them as they are.
 - Rolling Brain back past migration 0029 (files in chats, decision 0028), once an admin has turned them on: the older Brain has no clean-up, so texts outlive their 24 hours. Nobody can reach them. If the rollback lasts, delete the expired rows (`DELETE FROM chat_files WHERE expires_at <= <now in ms>`), or merge the fix and Brain does it within 5 minutes.
 - A revert PR for build loop 4 (#555) keeps `0028_request_scope_document.sql`: migrations only go forward, and the check for that stops a deploy with one removed.
 - Rolling web back alone past the old-chat sources release (#585): the older web shows a hidden source with a blank name. Roll web and Brain back together.
