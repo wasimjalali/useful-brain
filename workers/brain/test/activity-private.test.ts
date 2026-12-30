@@ -112,8 +112,15 @@ describe("what an admin reads about a question answered from a private document"
     expect(olive.retrieval.results[0]).toMatchObject({ documentTitle: "Olive Diary", text: FACT });
   });
 
-  it("stores no passage id, so nothing needs hiding later", async () => {
-    const { assistantMessageId } = await ask(OLIVE, "ap-stored", `${FACT} [1]`);
+  it("stores no passage id, however short, so nothing needs hiding later", async () => {
+    // A trace drops a value over 64 characters, as these ids are, so this one is short enough to be stored.
+    const rename = (from: string, to: string) => env.CORPUS_DB.prepare(`UPDATE chunks SET chunk_id = ? WHERE chunk_id = ?`).bind(to, from).run();
+    const { chunk_id: id } = (await env.CORPUS_DB.prepare(`SELECT chunk_id FROM chunks WHERE document_id = ?`)
+      .bind(DOCUMENT.olive)
+      .first<{ chunk_id: string }>())!;
+    await rename(id, "olive-diary__000");
+    const { assistantMessageId, retrieval } = await ask(OLIVE, "ap-stored", `${FACT} [1]`).finally(() => rename("olive-diary__000", id));
+    expect(retrieval.results).toHaveLength(1);
     const { results } = await env.OPERATIONS_DB.prepare(`SELECT detail_json FROM turn_steps WHERE message_id = ?`)
       .bind(assistantMessageId)
       .all<{ detail_json: string }>();

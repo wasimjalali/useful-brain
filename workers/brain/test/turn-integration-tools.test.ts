@@ -379,7 +379,7 @@ describe("best candidate department", () => {
     },
   };
 
-  it("records the department of the best candidate the floor dropped, for a refusal", async () => {
+  async function refusedBelowFloor(): Promise<string | null | undefined> {
     const answer = await executeTurn(
       deps({
         ai: rerankStub as never,
@@ -396,7 +396,26 @@ describe("best candidate department", () => {
     const row = await env.OPERATIONS_DB.prepare(`SELECT best_candidate_department AS d FROM messages WHERE id = ?`)
       .bind(answer.assistantMessageId)
       .first<{ d: string | null }>();
-    expect(row?.d).toBe("engineering");
+    return row?.d;
+  }
+
+  it("records the department of the best candidate the floor dropped, for a refusal", async () => {
+    expect(await refusedBelowFloor()).toBe("engineering");
+  });
+
+  it("records nothing when that candidate is the asker's private document", async () => {
+    const set = (scope: string, departments: string, metadata: string) =>
+      env.CORPUS_DB.batch(
+        ["chunks", "document_catalog"].map((table) =>
+          env.CORPUS_DB.prepare(`UPDATE ${table} SET access_scope = ?, allowed_departments = ?, metadata = ? WHERE document_id = 'doc-eng-runbook'`).bind(scope, departments, metadata),
+        ),
+      );
+    await set("private", "[]", JSON.stringify({ department: "engineering", owner_user_id: MAYA.id }));
+    try {
+      expect(await refusedBelowFloor()).toBeNull();
+    } finally {
+      await set("department", '["engineering"]', JSON.stringify({ department: "engineering", version: "2.0" }));
+    }
   });
 
   it("omits it when no candidate was dropped", async () => {
