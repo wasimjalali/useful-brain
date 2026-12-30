@@ -57,6 +57,18 @@ describe("SettingsHost", () => {
     expect(screen.queryByText(/ of \d+/)).toBeNull();
   });
 
+  it("offers Sign in when the admin data can't load because the session ended", async () => {
+    loadAdminSettingsAction.mockResolvedValue({ ok: false, error: { code: "AUTH_REQUIRED", message: "Sign in to continue.", retryable: false } });
+    await act(async () => {
+      render(<SettingsHost beforeSignOut={async () => {}} identity={admin} onClose={vi.fn()} onSaveWorkspace={vi.fn()} onSignOutFailed={vi.fn()} />);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Model and retrieval" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Your session has ended. Sign in to continue.");
+    window.history.replaceState(null, "", "/library?settings=1");
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(fullLoad).toHaveBeenCalledWith(`/login?${new URLSearchParams({ next: "/library?settings=1" })}`);
+  });
+
   it("shows an admin the total and the live config", async () => {
     loadAdminSettingsAction.mockResolvedValue({ ok: true, data: adminData });
     await act(async () => {

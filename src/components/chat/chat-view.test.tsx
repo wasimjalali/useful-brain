@@ -796,6 +796,18 @@ describe("evidence panel", () => {
     });
   });
 
+  it("offers Retry, then Sign in, when the reader can't load its document", async () => {
+    const loadDocument = vi
+      .fn<ChatActions["loadDocument"]>()
+      .mockResolvedValueOnce(actionFailure(new AppError("INTERNAL_ERROR", "x", true)))
+      .mockResolvedValueOnce(actionFailure(new AppError("AUTH_REQUIRED", "x", false)));
+    renderChat({ actions: makeActions({ loadDocument }), initialTurns: [turn()] });
+    fireEvent.click(screen.getAllByRole("button", { name: "Citation 1" })[0]);
+    fireEvent.click(await within(panel()).findByRole("button", { name: "Retry" }));
+    expect(await within(panel()).findByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    expect(loadDocument).toHaveBeenCalledTimes(2);
+  });
+
   it("opens a passage the answer didn't cite without spans, and gives admins the Index (collapsed)", async () => {
     const actions = makeActions({ loadDocument: vi.fn(async () => actionSuccess({ ...document, spans: undefined })) });
     renderChat({ actions, initialTurns: [turn()], identity: admin });

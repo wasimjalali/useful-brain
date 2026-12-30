@@ -9,7 +9,7 @@ describe("paletteGroups", () => {
       { kind: "pages", heading: "Pages" },
       { kind: "chats", heading: "Recent chats" },
     ]);
-    expect(paletteGroups("all", "leave").map((group) => group.kind)).toEqual(["chats", "documents", "pages", "actions"]);
+    expect(paletteGroups("all", "leave").map((group) => group.kind)).toEqual(["documents", "chats", "pages", "actions"]);
   });
 
   it("shows one unheaded group on every other tab", () => {

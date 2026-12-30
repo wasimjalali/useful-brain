@@ -151,6 +151,25 @@ describe("DocumentPanel", () => {
     expect(await within(reader()).findByText("The document could not be loaded")).toBeInTheDocument();
   });
 
+  it("reads again on Retry", async () => {
+    loadDocumentAction.mockResolvedValueOnce({ ok: false, error: { code: "INTERNAL_ERROR", message: "x", retryable: true } });
+    loadDocumentAction.mockResolvedValueOnce(actionSuccess(handbook));
+    const { reader } = renderPanel();
+    const retry = await within(reader()).findByRole("button", { name: "Retry" });
+    retry.focus();
+    fireEvent.click(retry);
+    // The button is gone, so focus stays in the reader, not the page body.
+    expect(reader()).toContainElement(document.activeElement as HTMLElement);
+    expect(await within(reader()).findByText("Core hours run from ten to four.")).toBeInTheDocument();
+  });
+
+  it("offers Sign in when the session ended", async () => {
+    loadDocumentAction.mockResolvedValue({ ok: false, error: { code: "AUTH_REQUIRED", message: "x", retryable: false } });
+    const { reader } = renderPanel();
+    expect(await within(reader()).findByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    expect(reader()).toHaveTextContent("Your session has ended. Sign in to continue.");
+  });
+
   it("expands to its details, asks about it in a new chat and closes", async () => {
     loadDocumentAction.mockResolvedValue(actionSuccess(handbook));
     const { reader, onClose } = renderPanel();

@@ -12,9 +12,25 @@ export const AGENT_BUDGETS = {
   maxRawExternalBytes: 1024 * 1024,
 } as const;
 
+const BUDGET_MESSAGES = {
+  TURN_LIMIT: "turn budget exhausted",
+  TOOL_LIMIT: "tool-call budget exhausted",
+  SEARCH_LIMIT: "search_knowledge budget exhausted",
+  WALL_TIME: "interactive wall time budget exhausted",
+  TOKEN_LIMIT: "token budget exhausted",
+} as const;
+
+type BudgetCode = keyof typeof BUDGET_MESSAGES;
+
+/** Which budget a run's message names, as the code Activity stores. */
+export function budgetStopOf(message: string | undefined): Lowercase<BudgetCode> | undefined {
+  const code = (Object.keys(BUDGET_MESSAGES) as BudgetCode[]).find((key) => BUDGET_MESSAGES[key] === message);
+  return code?.toLowerCase() as Lowercase<BudgetCode> | undefined;
+}
+
 export class BudgetExceededError extends Error {
   constructor(
-    readonly code: "TURN_LIMIT" | "TOOL_LIMIT" | "SEARCH_LIMIT" | "WALL_TIME" | "TOKEN_LIMIT",
+    readonly code: BudgetCode,
     message: string,
   ) {
     super(message);
@@ -36,26 +52,26 @@ export class BudgetTracker {
 
   assertWithinWallTime(now = Date.now()): void {
     if (now - this.startedAt > AGENT_BUDGETS.wallTimeMs) {
-      throw new BudgetExceededError("WALL_TIME", "interactive wall time budget exhausted");
+      throw new BudgetExceededError("WALL_TIME", BUDGET_MESSAGES.WALL_TIME);
     }
   }
 
   noteTurn(): void {
     this.turns += 1;
     if (this.turns >= AGENT_BUDGETS.maxTurns) {
-      throw new BudgetExceededError("TURN_LIMIT", "turn budget exhausted");
+      throw new BudgetExceededError("TURN_LIMIT", BUDGET_MESSAGES.TURN_LIMIT);
     }
   }
 
   noteToolCall(name: string): void {
     this.toolCalls += 1;
     if (this.toolCalls > AGENT_BUDGETS.maxToolCalls) {
-      throw new BudgetExceededError("TOOL_LIMIT", "tool-call budget exhausted");
+      throw new BudgetExceededError("TOOL_LIMIT", BUDGET_MESSAGES.TOOL_LIMIT);
     }
     if (name === "search_knowledge") {
       this.searchKnowledgeCalls += 1;
       if (this.searchKnowledgeCalls > AGENT_BUDGETS.maxSearchKnowledge) {
-        throw new BudgetExceededError("SEARCH_LIMIT", "search_knowledge budget exhausted");
+        throw new BudgetExceededError("SEARCH_LIMIT", BUDGET_MESSAGES.SEARCH_LIMIT);
       }
     }
   }
@@ -71,7 +87,7 @@ export class BudgetTracker {
       this.inputTokens > AGENT_BUDGETS.maxInputTokens ||
       this.outputTokens > AGENT_BUDGETS.maxOutputTokens
     ) {
-      throw new BudgetExceededError("TOKEN_LIMIT", "token budget exhausted");
+      throw new BudgetExceededError("TOKEN_LIMIT", BUDGET_MESSAGES.TOKEN_LIMIT);
     }
   }
 }

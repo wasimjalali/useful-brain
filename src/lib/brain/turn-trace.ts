@@ -1,6 +1,7 @@
 import type { TurnStepDetail } from "../contracts/admin-metrics";
 import type { RetrievalTrace } from "../retrieve/types";
 import type { TurnStepInput } from "../store/turn-steps";
+import type { TurnReason } from "../turn-reasons";
 
 const KEY_PATTERN = /^[a-z][A-Za-z0-9_]{0,31}$/;
 const TEXT_VALUE_PATTERN = /^[A-Za-z0-9@:._/-]{1,64}$/;
@@ -28,6 +29,9 @@ export type TurnTraceInput = {
   approvalState: "pending" | null;
   answerType: string;
   generateMs: number;
+  /** Why it was refused, and whether the search limit was reached (`turn-reasons.ts`). */
+  reason?: TurnReason;
+  capped?: boolean;
 };
 
 /**
@@ -122,8 +126,16 @@ export function buildTurnSteps(input: TurnTraceInput): TurnStepInput[] {
   if (input.approvalState) {
     steps.push({ step: "approval", detail: safeStepDetail({ state: input.approvalState }) });
   }
-  steps.push({ step: "result", detail: safeStepDetail({ answerType: input.answerType }) });
+  steps.push(resultStep(input.answerType, input.reason, input.capped));
   return steps;
+}
+
+/** The last step of a turn, and the only one of a turn that failed. */
+export function resultStep(answerType: string, reason?: TurnReason, capped?: boolean): TurnStepInput {
+  return {
+    step: "result",
+    detail: safeStepDetail({ answerType, ...(reason ? { reason } : {}), ...(capped ? { capped } : {}) }),
+  };
 }
 
 /**

@@ -75,6 +75,13 @@ describe("a person's connected apps", () => {
     expect(screen.getByRole("button", { name: "Copy link" })).toHaveFocus();
   });
 
+  it("offers Sign in when the session ended", async () => {
+    actions.loadConnectedAppsAction.mockResolvedValue({ ok: false, error: { code: "AUTH_REQUIRED", message: "Sign in to continue.", retryable: false } });
+    await open();
+    expect(screen.getByRole("alert")).toHaveTextContent("Your session has ended.");
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
+  });
+
   it("says it couldn't load, and Retry reads again", async () => {
     actions.loadConnectedAppsAction.mockResolvedValueOnce(failed("Couldn't load your connected apps. Try again."));
     actions.loadConnectedAppsAction.mockResolvedValueOnce(ready([]));

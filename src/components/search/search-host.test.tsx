@@ -38,6 +38,9 @@ const result: SearchResponse = {
   ],
 };
 
+const fullLoad = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/full-load", () => ({ fullLoad }));
+
 let fetchMock: ReturnType<typeof vi.fn>;
 const answer = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
@@ -206,10 +209,10 @@ describe("SearchHost searching", () => {
     await settle();
     expect(options().filter((text) => text.startsWith("Leave carryover"))).toHaveLength(1);
     expect(options().map((text) => text.split(/\d|Today|When/)[0])).toEqual([
+      "Leave PolicyEligibility · Leave starts after six months.HR",
       "Leave carryover",
       "Leave question",
       "Leave",
-      "Leave PolicyEligibility · Leave starts after six months.HR",
     ]);
   });
 
@@ -300,24 +303,46 @@ describe("SearchHost searching", () => {
     expect(fetchMock.mock.calls.at(-1)![0]).toBe("/api/search?q=settings&exact=1");
   });
 
-  it("Enter opens a chat, then a document in the reader; Cmd+Enter asks about a document", async () => {
+  it("Enter opens a document in the reader, then a chat; Cmd+Enter asks about a document", async () => {
     const onClose = vi.fn();
     render(<SearchHost onClose={onClose} />);
     const input = type("question");
     await settle();
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(navigate).toHaveBeenLastCalledWith("/chat/c9");
+    // The reader opens at the section the match is in.
+    expect(navigate).toHaveBeenLastCalledWith("/chat?doc=d1&section=Eligibility");
     expect(onClose).toHaveBeenCalled();
     expect(newChat).not.toHaveBeenCalled();
     fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "Enter" });
-    // The reader opens at the section the match is in.
-    expect(navigate).toHaveBeenLastCalledWith("/chat?doc=d1&section=Eligibility");
+    expect(navigate).toHaveBeenLastCalledWith("/chat/c9");
+    fireEvent.keyDown(input, { key: "ArrowUp" });
     fireEvent.keyDown(input, { key: "Enter", metaKey: true });
     expect(navigate).toHaveBeenLastCalledWith("/chat?scope=d1");
     // A fresh chat, so the scope applies to the first turn, and navigate follows, so no extra /chat history entry.
     expect(newChat).toHaveBeenCalledWith({ pushUrl: false });
     expect(newChat.mock.invocationCallOrder[0]).toBeLessThan(navigate.mock.invocationCallOrder.at(-1)!);
+  });
+
+  it("lets documents that arrive after a local chat title match take the highlight, so Enter opens the first one", async () => {
+    render(<SearchHost onClose={vi.fn()} />);
+    const input = type("leave");
+    // The chat titles match on the first keystroke, before the server has answered.
+    expect(options()[0]).toContain("Leave");
+    await settle();
+    expect(screen.getAllByRole("option")[0]).toHaveTextContent("Leave Policy");
+    expect(screen.getAllByRole("option")[0]).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(navigate).toHaveBeenLastCalledWith("/chat?doc=d1&section=Eligibility");
+  });
+
+  it("doesn't count the pointer over a group heading as choosing the highlighted chat", async () => {
+    render(<SearchHost onClose={vi.fn()} />);
+    type("leave");
+    fireEvent.pointerMove(document.querySelector("[cmdk-group-heading]")!);
+    await settle();
+    expect(screen.getAllByRole("option")[0]).toHaveTextContent("Leave Policy");
+    expect(screen.getAllByRole("option")[0]).toHaveAttribute("aria-selected", "true");
   });
 
   it("shows a failed search as an alert, not as no results", async () => {
@@ -335,6 +360,36 @@ describe("SearchHost searching", () => {
     type("qzq");
     await settle();
     expect(screen.getByRole("alert")).toHaveTextContent("Your session has ended. Sign in again to search.");
+    // Tab moves the tabs, so Enter takes the button when there's no row for it.
+    window.history.replaceState(null, "", "/library");
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    expect(fullLoad.mock.calls).toEqual([["/login?next=%2Flibrary"], ["/login?next=%2Flibrary"]]);
+  });
+
+  it("drops the typo line and its Shift+Enter hint while a search shows an error", async () => {
+    fetchMock.mockImplementation(() => answer({ ...result, correctedQuery: "leave" }));
+    render(<SearchHost onClose={vi.fn()} />);
+    type("leav");
+    await settle();
+    expect(screen.getByRole("button", { name: "Search exact words" })).toBeInTheDocument();
+    fetchMock.mockImplementation(() => answer({ code: "INTERNAL_ERROR" }, 500));
+    type("leav qzq");
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent("Search is unavailable right now.");
+    expect(screen.queryByRole("button", { name: "Search exact words" })).toBeNull();
+  });
+
+  it("searches again on Retry after a failed search", async () => {
+    fetchMock.mockImplementation(() => answer({ code: "INTERNAL_ERROR" }, 500));
+    render(<SearchHost onClose={vi.fn()} />);
+    type("qzq");
+    await settle();
+    fetchMock.mockImplementation(() => answer(result));
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await settle();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("closes on Escape", () => {
@@ -390,6 +445,28 @@ describe("groupChatsByTitle", () => {
     const rows = groupChatsByTitle([hit("a", "One"), hit("b", "Two")], new Map(), now);
     expect(rows.map((r) => r.id)).toEqual(["a", "b"]);
     expect(rows.every((r) => r.count === undefined)).toBe(true);
+  });
+
+  it("opens a chat that got its answer over a newer refused one with the same title", () => {
+    const rows = groupChatsByTitle(
+      [hit("answered", "Same"), { ...hit("refused", "same"), refused: true }],
+      new Map([["answered", 1], ["refused", 2]]),
+      now,
+    );
+    expect(rows.map((row) => row.id)).toEqual(["answered"]);
+  });
+
+  it("opens the answered chat when a newer refused one the server dropped comes back as a title match", () => {
+    const hits = chatHits(
+      [
+        { id: "answered", title: "Leave", updatedAt: 1 },
+        { id: "refused", title: "Leave", updatedAt: 2 },
+      ],
+      [{ id: "answered", title: "Leave", titleMatches: [], snippet: null }],
+      "leave",
+    );
+    const rows = groupChatsByTitle(hits, new Map([["answered", 1], ["refused", 2]]), now);
+    expect(rows.map((row) => row.id)).toEqual(["answered"]);
   });
 
   it("keeps the server's first hit when its timestamp is missing from a stale cache", () => {
