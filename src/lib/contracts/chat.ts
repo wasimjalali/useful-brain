@@ -90,6 +90,11 @@ export type ClosestDocument = { documentId: string; title: string; section: stri
 export type ChatTurnExtras = {
   /** The request the turn was sent as. A page whose reply was lost knows its turn, and what became of it, by this. */
   requestId?: string;
+  /**
+   * The one document the question was asked about: only that one was searched. An id with no title, since the person may
+   * have lost access to it.
+   */
+  scopeDocumentId?: string;
   /** Stored answer type, never collapsed. Null for failed turns. */
   answerType: ConversationAnswerType | null;
   latencyMs: number | null;

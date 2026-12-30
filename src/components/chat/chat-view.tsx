@@ -15,7 +15,7 @@ import type { ConversationView, FeedbackReason, FeedbackValue, RequestDocumentRe
 import type { ReaderDocumentView, RetrievedPassageView, SuggestionView } from "@/lib/contracts/chat-view";
 import type { DocumentResponse } from "@/lib/contracts/library";
 import { markPagesChanged } from "@/components/shell/page-freshness";
-import { knownTitles, loadTitles } from "@/lib/dictation/title-list";
+import { knownTitles, loadTitles, readDocuments } from "@/lib/dictation/title-list";
 import { CHAT_UNAVAILABLE_MESSAGE, type ActionResult } from "@/lib/rag/app-errors";
 import { deriveConversationTitle } from "@/lib/rag/chat-history";
 
@@ -30,7 +30,7 @@ import {
   sourceRefs,
 } from "./answer-view";
 import { rememberChat, type ChatPaint } from "./chat-memory";
-import { NEW_CHAT } from "./drafts";
+import { draftAbout, NEW_CHAT, readDraft, writeDraft, type AboutDocument } from "./drafts";
 import { ChatWorkspace, type QuestionField } from "./chat-workspace";
 import type { AssistantTurnProps } from "./conversation-turn";
 import type { DictationOption } from "./dictation/use-dictation";
@@ -266,7 +266,7 @@ function useSuggestions(source: SuggestionView[] | Promise<SuggestionView[]>): S
 }
 
 function ChatView({
-  askAction: ask = postTurn,
+  askAction: post = postTurn,
   cancelAction,
   actions = {},
   initialConversation = null,
@@ -292,7 +292,7 @@ function ChatView({
 }) {
   const shell = useShell();
   const questionField = useRef<QuestionField>(null);
-  const editQuestion = useCallback((question: string, repeatOf?: string) => questionField.current?.edit(question, repeatOf), []);
+  const fillField = useCallback<QuestionField["edit"]>((...draft) => questionField.current?.edit(...draft), []);
   const searchParams = useSearchParams();
   const pathname = usePathname();
   const { switching, heldQuestion, holdQuestion } = shell;
@@ -320,6 +320,11 @@ function ChatView({
   // The Library's "Ask about this" scopes a new chat's first question to one document, until it's dropped.
   const [droppedScope, setDroppedScope] = useState<string | null>(null);
   const scoped = scopeDocumentId !== droppedScope ? scopeDocumentId : null;
+  // The document picked in the composer for the next question, in any chat. A scope in the address is newer than a
+  // pick left in the draft, and picking drops the scope, so there's one at a time.
+  const [picked, setPicked] = useState<AboutDocument | null>(() =>
+    viewAsId || scopeDocumentId ? null : (draftAbout(initialConversation?.id ?? NEW_CHAT) ?? null),
+  );
 
   // Asked, retried or stopped in this view: its running turn is newer than what the reread found.
   const acted = useRef(false);
@@ -327,12 +332,12 @@ function ChatView({
     async (input) => {
       acted.current = true;
       try {
-        return await ask(input);
+        return await post(input);
       } finally {
         markPagesChanged();
       }
     },
-    [ask],
+    [post],
   );
   // The chat Brain made for a new chat's first question, known before its answer arrives.
   const [startedId, setStartedId] = useState<string | null>(null);
@@ -397,15 +402,64 @@ function ChatView({
     });
   }
 
+  const draftKey = viewAsId ? null : (chatId ?? NEW_CHAT);
+  const shownPending = chat.pendingQuestion ?? (chat.conversationId === null ? (heldQuestion?.text ?? null) : null);
+  // Also after a first question that failed before Brain stored it: the next one is still about the document.
+  const firstAbout = scoped !== null && chat.conversationId === null && !shownPending ? { id: scoped } : null;
+  const about: AboutDocument | null = firstAbout ?? picked;
+
+  function dropScope() {
+    setDroppedScope(scopeDocumentId);
+    writeAddress(() => {
+      const params = new URLSearchParams(window.location.search);
+      // Another document's page may have arrived meanwhile.
+      if (params.get("scope") !== scopeDocumentId) return;
+      params.delete("scope");
+      const next = params.toString();
+      window.history.replaceState(null, "", `${window.location.pathname}${next ? `?${next}` : ""}`);
+    });
+  }
+
+  /** What the next question is about: a picked document, or none for every document. */
+  function askAbout(next: AboutDocument | null) {
+    if (scoped) dropScope();
+    setPicked(next);
+    // Without `repeatOf`: Brain asks a repeated question about its own document and would ignore this one.
+    if (draftKey) writeDraft(draftKey, readDraft(draftKey), undefined, next ?? undefined);
+  }
+
+  function editQuestion(turn: ChatTurnState) {
+    // As Brain picks it: a question whose request was answered is asked of every document.
+    const own = turn.scopeDocumentId && !(turn.requestOutcome?.outcome === "answered" && !turn.requestOutcome.refusedAgain) ? { id: turn.scopeDocumentId } : null;
+    setPicked(own);
+    fillField(turn.question, messageIdOf(turn) ?? undefined, own ?? undefined);
+  }
+
   function send(question: string, repeatOf?: string) {
+    // The document is this question's alone.
+    if (picked) {
+      setPicked(null);
+      if (draftKey) writeDraft(draftKey, readDraft(draftKey));
+    }
+    ask(question, repeatOf, about);
+  }
+
+  function ask(question: string, repeatOf: string | undefined, asked: AboutDocument | null) {
     // The blank chat's own page isn't here yet: it asks the question.
     if (switching && shell.newChatChosen && chat.conversationId === null) {
-      holdQuestion(question);
+      // A document in the address is in the page on its way too.
+      holdQuestion(question, picked && asked === picked ? picked : undefined);
       return;
     }
-    void chat.submit(question, { repeatOf });
-    // The document was the first question's alone. View as has no chat to move to, which would end it.
+    void chat.submit(question, { repeatOf, scopeDocumentId: asked?.id });
+    // View as has no chat to move to, which would end it.
     if (viewAsId && scoped) dropScope();
+  }
+
+  function putBack({ text, about: held }: NonNullable<typeof heldQuestion>) {
+    questionField.current?.putBack(text);
+    // Not in View as, which offers no pick.
+    if (held && !picked && !viewAsId) askAbout(held);
   }
   const taken = useRef(false);
   useEffect(() => {
@@ -414,8 +468,10 @@ function ChatView({
     taken.current = true;
     holdQuestion(null);
     const meant = new URLSearchParams(heldQuestion.to.split("?")[1]);
-    if (meant.get("scope") === scopeDocumentId && meant.get("viewAs") === viewAsId) send(heldQuestion.text);
-    else questionField.current?.putBack(heldQuestion.text);
+    if (meant.get("scope") === scopeDocumentId && meant.get("viewAs") === viewAsId) ask(heldQuestion.text, undefined, heldQuestion.about ?? null);
+    // Follows the page that landed, once per held question.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    else putBack(heldQuestion);
   });
 
   // --- evidence panel ------------------------------------------------------
@@ -590,17 +646,24 @@ function ChatView({
     openDocument(scoped, null, null, "");
   }, [scoped, viewAsId, hasTurns, readerDocumentId, openDocument, loadDocument, showToast]);
 
-  function dropScope() {
-    setDroppedScope(scopeDocumentId);
-    writeAddress(() => {
-      const params = new URLSearchParams(window.location.search);
-      // Another document's page may have arrived meanwhile.
-      if (params.get("scope") !== scopeDocumentId) return;
-      params.delete("scope");
-      const next = params.toString();
-      window.history.replaceState(null, "", `${window.location.pathname}${next ? `?${next}` : ""}`);
-    });
-  }
+  // A document known by its id alone (Edit question, a request asked again) gets its name from the list of documents
+  // this person can read now. One that isn't there stays "this document".
+  const unnamed = !viewAsId && picked && !picked.title && !titles[picked.id] ? picked.id : null;
+  useEffect(() => {
+    if (!unnamed) return;
+    readDocuments().then(
+      (documents) => {
+        const found = documents.find(({ id }) => id === unnamed);
+        if (found) setTitles((current) => ({ ...current, [unnamed]: found.title }));
+      },
+      (error: unknown) => console.error("document_title_failed", error),
+    );
+  }, [unnamed]);
+  // Asking about a document from elsewhere takes the place of one left in the draft.
+  const fromAddress = firstAbout !== null;
+  useEffect(() => {
+    if (fromAddress && draftKey) writeDraft(draftKey, readDraft(draftKey));
+  }, [draftKey, fromAddress]);
 
   // The panel state lives in the URL without navigating. While a page is on its way the address is still the one being
   // left, and this write would cancel it (Ask about this from an open reader): it waits.
@@ -869,15 +932,12 @@ function ChatView({
       savedTitle ??
       deriveConversationTitle(turns[0].question))
     : "";
-  const shownPending = chat.pendingQuestion ?? (chat.conversationId === null ? (heldQuestion?.text ?? null) : null);
-  // Also after a first question that failed before Brain stored it: the next one is still about the document.
-  const showScope = scoped !== null && chat.conversationId === null && !shownPending;
   const placeholder = viewed
     ? `Ask as ${viewed.displayName}`
-    : turns.length > 0 || shownPending
-      ? "Ask a follow-up"
-      : showScope
-        ? "Ask about this document"
+    : about
+      ? "Ask about this document"
+      : turns.length > 0 || shownPending
+        ? "Ask a follow-up"
         : "Ask a question";
 
   if (loadError) {
@@ -909,7 +969,17 @@ function ChatView({
         micOff={shell.newChatComing}
         documents={viewAsId ? undefined : readable}
         field={questionField}
-        draftKey={viewAsId ? null : (chatId ?? NEW_CHAT)}
+        draftKey={draftKey}
+        // In View as the list would be the admin's own, so it isn't offered for the person viewed as.
+        documentPick={
+          viewAsId
+            ? undefined
+            : {
+                onPick: askAbout,
+                onUnavailable: () =>
+                  showToast({ key: "document-list", text: "The list of documents couldn't be opened. Try again.", tone: "error" }),
+              }
+        }
         hasTurns={visibleTurns.length > 0}
         onOpenKnowledge={() => shell.navigate("/admin/sources")}
         onStop={
@@ -917,7 +987,7 @@ function ChatView({
             ? () => {
                 if (heldQuestion !== null) {
                   holdQuestion(null);
-                  questionField.current?.putBack(heldQuestion.text);
+                  putBack(heldQuestion);
                   return;
                 }
                 acted.current = true;
@@ -930,13 +1000,13 @@ function ChatView({
         pendingQuestion={shownPending}
         placeholder={placeholder}
         scope={
-          showScope && scoped
+          about
             ? {
                 title:
                   (viewAsId
-                    ? viewedTitle?.documentId === scoped && viewedTitle.title
-                    : titles[scoped] || (reader?.documentId === scoped && reader.title)) || "this document",
-                onDrop: dropScope,
+                    ? viewedTitle?.documentId === about.id && viewedTitle.title
+                    : about.title || titles[about.id] || (reader?.documentId === about.id && reader.title)) || "this document",
+                onDrop: () => askAbout(null),
               }
             : undefined
         }
@@ -946,7 +1016,7 @@ function ChatView({
         startedAt={chat.startedAt}
         stopping={chat.isStopping}
         // Starter questions are about every document: under a scope they would be asked of the one document.
-        suggestions={showScope ? NO_SUGGESTIONS : suggestions}
+        suggestions={about ? NO_SUGGESTIONS : suggestions}
         title={title}
       >
         {visibleTurns.map((turn) => (
@@ -975,7 +1045,7 @@ function ChatView({
                 actionError={actionErrors[turn.id] ?? null}
                 approvalBusy={busyApprovals.has(turn.id)}
                 className={turn.id.startsWith("turn_") && turn.answer && !turn.shownEarly?.length ? "rise" : undefined}
-                documentsSearched={turn.assumedPerson?.readableDocuments ?? readable}
+                documentsSearched={turn.scopeDocumentId ? null : (turn.assumedPerson?.readableDocuments ?? readable)}
                 evidence={
                   hasEvidence(turn) && turn.answer
                     ? {
@@ -994,7 +1064,7 @@ function ChatView({
                 onSignIn={SIGN_IN.onClick}
                 // It names the answer it repeats: sent unchanged, the question keeps its place, as in Retry. It keeps its
                 // document too, unless its request was answered: Brain searches everything then.
-                onEditQuestion={() => editQuestion(turn.question, messageIdOf(turn) ?? undefined)}
+                onEditQuestion={() => editQuestion(turn)}
                 onRequestDocument={() => void requestDocument(turn)}
                 onRetry={() => void chat.retryTurn(turn.id)}
                 retryDisabled={chat.pendingQuestion !== null}

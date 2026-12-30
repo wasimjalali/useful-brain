@@ -22,8 +22,8 @@ import type { FeedbackReason, FeedbackValue } from "@/lib/contracts/chat-view";
 
 export type AssistantTurnProps = {
   turn: ChatTurnState;
-  /** Documents the asker can read, for "Searched N documents". */
-  documentsSearched: number;
+  /** Documents the asker can read, for "Searched N documents". Null for a question about one document. */
+  documentsSearched: number | null;
   now: number;
   approvalBusy: boolean;
   /** Short failure text for the last action on this turn (feedback, request, approval). */

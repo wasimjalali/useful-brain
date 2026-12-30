@@ -20,6 +20,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { ActiveRowName } from "@/ui/active-row-name";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { InlineAlert } from "@/ui/inline-alert";
@@ -139,23 +140,6 @@ function SearchError({ action, children }: { action: { label: string; onClick: (
       <InlineAlert action={action}>{children}</InlineAlert>
     </div>
   );
-}
-
-/**
- * Names the active row on the field (`aria-activedescendant`), which is how a screen reader hears it. cmdk 1.1.1 does so
- * only after an arrow key: not for the preselected first row, nor for the one that takes over when new results drop the
- * active row. A part of its own inside Command, so it runs once the window's content is in the page.
- */
-function ActiveRowName({ active, rows, tab }: { active: string; rows: string; tab: PaletteTab }) {
-  const here = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => {
-    const root = here.current?.closest("[cmdk-root]");
-    const input = root?.querySelector("[cmdk-input]");
-    const row = [...(root?.querySelectorAll("[cmdk-item]") ?? [])].find((each) => each.getAttribute("data-value") === active);
-    if (row) input?.setAttribute("aria-activedescendant", row.id);
-    else input?.removeAttribute("aria-activedescendant");
-  }, [active, rows, tab]);
-  return <span hidden ref={here} />;
 }
 
 /**
@@ -487,7 +471,7 @@ export function SearchDialog({
           ) : null}
         </div>
         {/* Last, so cmdk has written the rows' values by the time it looks for one. */}
-        <ActiveRowName active={active} rows={values.join("\n")} tab={tab} />
+        <ActiveRowName active={active} rows={`${tab}\n${values.join("\n")}`} />
       </Command>
     </Dialog>
   );

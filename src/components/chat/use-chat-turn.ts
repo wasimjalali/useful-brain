@@ -70,6 +70,8 @@ function mergeStoredTurn(local: ChatTurnState, stored: ChatTurnState): ChatTurnS
     latencyMs: stored.latencyMs ?? local.latencyMs ?? null,
     passagesRetrieved: stored.passagesRetrieved ?? local.passagesRetrieved ?? null,
     steps: stored.steps ?? local.steps,
+    // Asked again, a question can search every document: once an admin answered the request for it.
+    scopeDocumentId: stored.scopeDocumentId,
     approval: local.approval ?? stored.approval,
     documentRequested: local.documentRequested || stored.documentRequested || false,
     requestOutcome: stored.requestOutcome ?? local.requestOutcome,

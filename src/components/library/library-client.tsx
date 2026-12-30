@@ -147,11 +147,12 @@ export function LibraryClient({
             onAskAgain={({ question, status, followUpIn, messageId, scopeDocumentId }) => {
               // A follow-up goes back to its chat: on its own, "And for Dublin?" can't be answered. It names the
               // answer it repeats, so sent unchanged it's read where it was first asked, and Brain picks its documents.
-              if (followUpIn) writeDraft(followUpIn, question, messageId ?? undefined);
+              const about = scopeDocumentId && status !== "answered" ? { id: scopeDocumentId } : undefined;
+              if (followUpIn) writeDraft(followUpIn, question, messageId ?? undefined, about);
               else writeDraft(NEW_CHAT, question);
               // With no chat to go back to (a first question, or a deleted chat), a new one about the same document asks
               // it. Once answered, the answer may be in another document.
-              const blank = scopeDocumentId && status !== "answered" ? `/chat?scope=${encodeURIComponent(scopeDocumentId)}` : "/chat";
+              const blank = about ? `/chat?scope=${encodeURIComponent(about.id)}` : "/chat";
               shell.navigate(followUpIn ? `/chat/${encodeURIComponent(followUpIn)}` : blank);
             }}
             requests={requests}

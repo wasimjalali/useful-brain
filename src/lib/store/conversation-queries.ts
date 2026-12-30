@@ -226,11 +226,11 @@ export async function loadConversationForUi(
       .first<ConversationRow>(),
     db
       .prepare(
-        `SELECT id, role, content, status, parent_user_message_id, created_at
+        `SELECT id, role, content, status, parent_user_message_id, scope_document_id, created_at
          FROM messages WHERE conversation_id = ? ORDER BY created_at ASC, id ASC`,
       )
       .bind(conversationId)
-      .all<HistoryMessageRow & { created_at: number }>(),
+      .all<HistoryMessageRow & { scope_document_id: string | null; created_at: number }>(),
     db
       .prepare(
         `SELECT id, content, status, answer_type, answer_model, embedding_model, embedding_dimensions,
@@ -436,6 +436,7 @@ export async function loadConversationForUi(
       turns.push({
         id: assistant.id,
         requestId: assistant.request_id ?? undefined,
+        scopeDocumentId: parent?.scope_document_id ?? undefined,
         question,
         answer: null,
         error: cancelled ? null : "The previous answer could not be completed.",
@@ -474,6 +475,7 @@ export async function loadConversationForUi(
     const completedTurn: ChatTurnView = {
       id: assistant.id,
       requestId: assistant.request_id ?? undefined,
+      scopeDocumentId: parent?.scope_document_id ?? undefined,
       answerType: storedAnswerType,
       latencyMs: assistant.latency_ms,
       passagesRetrieved: assistant.passages_retrieved,

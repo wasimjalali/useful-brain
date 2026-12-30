@@ -10,14 +10,14 @@ import { GET } from "./route";
 beforeEach(() => brainFetch.mockReset());
 
 describe("GET /api/library/titles", () => {
-  it("answers the titles of the caller's own Library list and nothing else about the documents, uncached", async () => {
+  it("answers the ids and titles of the caller's own Library list and nothing else about the documents, uncached", async () => {
     brainFetch.mockResolvedValue(
       Response.json({ documents: [{ id: "d1", title: "Travel Policy", department: "finance", readers: {}, headings: ["Meals"] }] }),
     );
     const response = await GET();
     expect(brainFetch).toHaveBeenCalledExactlyOnceWith("/library");
     expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(await response.json()).toEqual({ titles: ["Travel Policy"] });
+    expect(await response.json()).toEqual({ documents: [{ id: "d1", title: "Travel Policy" }] });
   });
 
   it("keeps Brain's refusals as they are", async () => {
