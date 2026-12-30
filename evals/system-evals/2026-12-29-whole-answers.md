@@ -1,6 +1,7 @@
 # Whole answers: say what wasn't found, and keep a refusal a refusal
 
-**115 of 120 is the current score**, from one run of the code that ships. Both gates passed on every line. Before the merge
+**115 of 120**, from one run of the code that shipped. It was the published score until the relevance floor moved later that
+day, which scored [116](2026-12-29-trademark-guide.md). Both gates passed on every line. Before the merge
 with #463 the change scored 117 and 114, against 115 and 114 for `main`. One case from #442 (bw058) still fails, and its
 cause is now known. Each gate was written before its first locked run.
 
