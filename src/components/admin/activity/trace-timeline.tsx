@@ -21,6 +21,7 @@ import {
 import { cn } from "@/lib/utils";
 import { StatusDot, type StatusTone } from "@/ui/status";
 import type { TraceStepView } from "@/lib/contracts/admin-insights-view";
+import { SEARCH_CAPPED_WORDS, TURN_REASONS, type TurnReason } from "@/lib/turn-reasons";
 import { modelDisplayName, shortGenerationId } from "@/lib/labels";
 import { Tip } from "@/ui/tip";
 
@@ -145,6 +146,20 @@ function detailText(step: string, key: string, value: string): string {
   }
 }
 
+const WHY_KEYS = new Set(["reason", "capped"]);
+
+/** Why the turn was refused or failed, in plain words. A trace from before reasons were stored has none. */
+function why({ step, detail }: TraceStepView): string | null {
+  if (step !== "result") return null;
+  const parsed = new Map(parseDetail(detail));
+  const reason = parsed.get("reason");
+  const words = [
+    reason === undefined ? null : (TURN_REASONS[reason as TurnReason] ?? humanize(reason)),
+    parsed.get("capped") === "true" ? SEARCH_CAPPED_WORDS : null,
+  ].filter(Boolean);
+  return words.length > 0 ? words.join(" ") : null;
+}
+
 /** A step's details: its headline for the line, and chips for everything else. */
 function splitDetail(
   step: string,
@@ -169,7 +184,8 @@ function splitDetail(
     headline = <span className="text-foreground">{o.label}</span>;
     icon = <StatusDot tone={o.tone} />;
   }
-  return { headline, icon, chips: parsed.filter((entry) => entry !== lead).map(([k, v]) => chip(step, k, v)) };
+  const chips = parsed.filter((entry) => entry !== lead && !(step === "result" && WHY_KEYS.has(entry[0])));
+  return { headline, icon, chips: chips.map(([k, v]) => chip(step, k, v)) };
 }
 
 function chip(step: string, k: string, v: string): ReactNode {
@@ -237,10 +253,12 @@ function Line({ step, total }: { step: TraceStepView; total?: string }) {
 
 function Step({ node, total }: { node: Node; total?: string }) {
   const { chips } = splitDetail(node.step.step, node.step.detail);
+  const reason = why(node.step);
   if (chips.length === 0 && node.nested.length === 0) {
     return (
       <div role="listitem">
         <Line step={node.step} total={total} />
+        {reason ? <p className="pl-6 text-[13px] leading-5 text-foreground-3">{reason}</p> : null}
       </div>
     );
   }

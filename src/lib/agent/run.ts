@@ -33,7 +33,7 @@ import {
   toolPolicy,
   type ApprovalBinding,
 } from "./policy";
-import { AGENT_BUDGETS, BudgetExceededError, BudgetTracker } from "./budgets";
+import { AGENT_BUDGETS, BudgetExceededError, BudgetTracker, budgetStopOf } from "./budgets";
 import { toolDeadlineSignal } from "./deadlines";
 import { redactToolResultForStorage } from "./redact-tool-result";
 import {
@@ -77,6 +77,10 @@ export type KnowledgeRunResult = {
   earlyParagraphs: number;
   /** Why an insufficient-evidence answer was kept despite retrieved evidence. */
   refusalReason?: "model_abstained" | "model_abstained_with_evidence" | "search_cap_invalid_draft";
+  /** The search limit blocked at least one of the model's searches. */
+  searchCapped: boolean;
+  /** The budget that cut the run short, if one did. */
+  budgetStop?: ReturnType<typeof budgetStopOf>;
   /** The answer holds what the model found, and part of the question wasn't found or a search failed. */
   missingPart: boolean;
   /** A figure the host worked out from two the answer cites. It goes under the answer's own paragraphs. */
@@ -1092,6 +1096,14 @@ export async function runKnowledgeAgent(input: {
     extractionTruncatedCount,
     earlyParagraphs: early?.released.length ?? 0,
     refusalReason: searchFailed || ticketAsk ? undefined : refusalReason,
+    searchCapped: budgetBlockedCallIds.size > 0,
+    budgetStop: budgetStopOf(
+      budgetErrorMessage ??
+        hardBudgetBlockMessage ??
+        (turnLimitStopped && lastMessage?.role === "toolResult" && !lastBatchEndedItself
+          ? "turn budget exhausted"
+          : undefined),
+    ),
     missingPart: (missingPart || keepsFound) && !unavailable,
     ...(workedOut ? { workedOut } : {}),
     // Only a search that ran and failed. A call the model made wrong never reached one.
