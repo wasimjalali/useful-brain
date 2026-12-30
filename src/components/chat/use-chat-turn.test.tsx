@@ -1346,6 +1346,38 @@ describe("useChatTurn Retry after a lost connection", () => {
     expect(ids(result)).toEqual(["m-2"]);
   });
 
+  it("a stored failure retried, then asked of every document, shows its answer once when the chat is read again", async () => {
+    const failed = { id: "m-1", question: "Q", answer: null, error: "x", errorRetryable: true, scopeDocumentId: "d1" };
+    const busy = { id: "m-busy", question: "Another", answer: null, error: "x", errorCode: "RATE_LIMITED" };
+    const seams = liveSeams();
+    const askAction = vi
+      .fn<AskAction>()
+      .mockResolvedValueOnce({ ok: false, error: { code: "NOT_FOUND", message: "x", retryable: false } })
+      .mockResolvedValueOnce(actionSuccess({ ...answer, assistantMessageId: "m-2" }))
+      // A question refused as busy makes the page read the chat again.
+      .mockResolvedValue({
+        ok: false,
+        error: { code: "RATE_LIMITED", message: "x", retryable: true, turn: { conversationId: "c-1", assistantMessageId: "m-busy" } },
+      });
+    const { result } = renderHook(() =>
+      useChatTurn({
+        askAction,
+        loadConversation: async () =>
+          actionSuccess({ id: "c-1", title: "Q", turns: [failed, done("m-2"), busy] } as unknown as ConversationView),
+        initialTurns: [failed],
+        initialConversationId: "c-1",
+        follow: seams.follow,
+        poll: seams.poll,
+      }),
+    );
+    await act(async () => void (await result.current.retryTurn("m-1")));
+    await act(async () => void (await result.current.askEveryDocument(result.current.turns[0].id)));
+    expect(ids(result)).toEqual(["m-2"]);
+    await act(async () => void (await result.current.submit("Another")));
+    // As a reload shows it: Brain keeps the first failure.
+    expect(ids(result)).toEqual(["card", "m-2", "card"]);
+  });
+
   it("a lost Retry that was refused as busy retries the first failure", async () => {
     const failed = { id: "m-1", question: "Q", answer: null, error: "x", errorRetryable: true };
     const chat = await loseAnswer(() => ({ turns: [failed] }), { first: "m-1", initialTurns: [failed], initialConversationId: "c-1" });

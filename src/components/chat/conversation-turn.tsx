@@ -23,8 +23,8 @@ import type { FeedbackReason, FeedbackValue } from "@/lib/contracts/chat-view";
 
 export type AssistantTurnProps = {
   turn: ChatTurnState;
-  /** Documents the asker can read, for "Searched N documents". */
-  documentsSearched: number;
+  /** Documents the asker can read, for "Searched N documents". Null for a question about one document. */
+  documentsSearched: number | null;
   now: number;
   approvalBusy: boolean;
   /** Short failure text for the last action on this turn (feedback, request, approval). */
@@ -36,6 +36,8 @@ export type AssistantTurnProps = {
   /** The answer just arrived while the person watched: show it in a few quick steps. */
   reveal?: boolean;
   onRetry: () => void;
+  /** Asks this turn's question again without its document. */
+  onAskEveryDocument: () => void;
   /** Another question is running: Brain takes one at a time. */
   retryDisabled: boolean;
   /** Resolves to whether the answer reached the clipboard. */
@@ -94,6 +96,7 @@ function AssistantBody({
   viewingAs = false,
   reveal = false,
   onRetry,
+  onAskEveryDocument,
   retryDisabled,
   onCopy,
   onFeedback,
@@ -116,6 +119,7 @@ function AssistantBody({
         <ErrorAlert
           code={turn.errorCode}
           message={turn.error}
+          onAskEveryDocument={turn.scopeDocumentId ? onAskEveryDocument : undefined}
           onRetry={onRetry}
           onSignIn={onSignIn}
           retryDisabled={retryDisabled}
@@ -132,6 +136,7 @@ function AssistantBody({
       <>
         <NoEvidence
           closest={turn.closestDocuments}
+          documentTitle={turn.scopeTitle}
           documentsSearched={documentsSearched}
           latencyMs={turn.latencyMs ?? undefined}
           onEdit={onEditQuestion}

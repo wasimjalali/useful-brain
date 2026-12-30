@@ -7,9 +7,9 @@ export const dynamic = "force-dynamic";
 const NO_STORE = { "cache-control": "no-store" };
 
 /**
- * GET /api/library/titles: the titles of the documents the caller can read, nothing else about them. Dictation puts near
- * misses of them right on the person's computer. It's the Library's own list: Brain checks who's asking and applies the
- * ACL.
+ * GET /api/library/titles: the documents the caller can read, by id and title, nothing else about them. Dictation puts
+ * near misses of the titles right on the person's computer, and the composer lists them to ask about one. It's the
+ * Library's own list: Brain checks who's asking and applies the ACL.
  */
 export async function GET(): Promise<Response> {
   let upstream: Response;
@@ -24,5 +24,12 @@ export async function GET(): Promise<Response> {
   }
   if (!upstream.ok) return new Response(upstream.body, { status: upstream.status, headers: NO_STORE });
   const { documents } = (await upstream.json()) as LibraryResponse;
-  return Response.json({ titles: documents.map(({ title }) => title) }, { headers: NO_STORE });
+  return Response.json(
+    {
+      documents: documents.map(({ id, title }) => ({ id, title })),
+      // For tabs opened before `documents` was here: their dictation reads this. It can go after the next release.
+      titles: documents.map(({ title }) => title),
+    },
+    { headers: NO_STORE },
+  );
 }

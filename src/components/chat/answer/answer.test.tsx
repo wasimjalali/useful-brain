@@ -240,6 +240,15 @@ describe("chat states copy", () => {
     expect(onOpenClosest).toHaveBeenCalledWith(closest[0]);
   });
 
+  it("NoEvidence: a question about one document speaks of that document, and never asks an admin for it", () => {
+    const closest = [{ documentId: "d1", title: "Travel Policy", section: "Booking" }];
+    render(<NoEvidence closest={closest} documentsSearched={null} onEdit={vi.fn()} onOpenClosest={vi.fn()} onRequest={vi.fn()} requested={false} />);
+    expect(screen.getByText("Searched this document")).toBeInTheDocument();
+    expect(screen.getByText(/couldn.t find this in the document you asked about/)).toBeInTheDocument();
+    expect(screen.getByText("This part came closest. It may not have your answer.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Request a missing document" })).toBeInTheDocument();
+  });
+
   it("NoEvidence: one closest document is spoken of as one", () => {
     const closest = [{ documentId: "remote", title: "Hybrid and Remote Work Policy", section: null }];
     render(<NoEvidence closest={closest} documentsSearched={1} onEdit={vi.fn()} onOpenClosest={vi.fn()} requested={false} />);

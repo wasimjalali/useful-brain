@@ -97,6 +97,22 @@ describe("a refusal's closest documents", () => {
     expect((await reopen(turn, cookies["member-maya"])).turn.closestDocuments).toEqual(turn.closestDocuments);
   });
 
+  it("a question about one document names it only while the person can read it", async () => {
+    const scopeDocumentId = "doc-public-security";
+    const { conversationId } = await ask(cookies["member-maya"], "Who feeds the office cat?", "scope-title", { scopeDocumentId });
+    const read = async () => {
+      const { turns } = (await (await call(`/conversations/${conversationId}`, cookies["member-maya"])).json()) as {
+        turns: Array<{ answerType: string; scopeTitle?: string }>;
+      };
+      return turns[0];
+    };
+    const { title } = (await env.CORPUS_DB.prepare("SELECT title FROM document_catalog WHERE document_id = ?")
+      .bind(scopeDocumentId)
+      .first<{ title: string }>())!;
+    expect(await read()).toMatchObject({ answerType: "insufficient_evidence", scopeTitle: title });
+    await restricted(scopeDocumentId, async () => expect(await read()).not.toHaveProperty("scopeTitle"));
+  });
+
   it("are absent alike for a question about a hidden document and one about nothing", async () => {
     const hidden = await ask(cookies["member-maya"], "budget approval finance limit", "closest-hidden");
     const nothing = await ask(cookies["member-maya"], "zyxwv quasar plimsoll", "closest-nothing");

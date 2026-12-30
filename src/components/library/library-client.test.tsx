@@ -42,7 +42,7 @@ import { actionSuccess } from "@/lib/rag/app-errors";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
 import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
-import { NEW_CHAT, draftRepeatOf, readDraft, writeDraft } from "@/components/chat/drafts";
+import { NEW_CHAT, draftAbout, draftRepeatOf, readDraft, writeDraft } from "@/components/chat/drafts";
 import { warmLateParts } from "@/components/chat/late-parts";
 
 import { LibraryClient } from "./library-client";
@@ -540,6 +540,18 @@ describe("Your requests", () => {
     expect(draftRepeatOf("conv-1", "And for Dublin?")).toBe("m-d");
     expect(readDraft(NEW_CHAT)).toBe("");
     expect(push).toHaveBeenCalledWith("/chat/conv-1");
+  });
+
+  it.each([
+    ["declined", { id: "doc-1" }],
+    ["answered", undefined],
+  ] as const)("Ask again on a follow-up about one document, once %s, brings it along only when that one is asked again", (status, about) => {
+    nav.search = "view=requests";
+    markOutcomesSeenAction.mockResolvedValue(actionSuccess(null));
+    const scoped = request("f", { status, resolvedAt, followUpIn: "conv-1", messageId: "m-f", scopeDocumentId: "doc-1" });
+    renderLibrary(<LibraryClient documents={documents} requests={[scoped]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Ask again: Question f?" }));
+    expect(draftAbout("conv-1")).toEqual(about);
   });
 
   it("says when there are none, and offers Retry when they couldn't load while the documents still show", () => {

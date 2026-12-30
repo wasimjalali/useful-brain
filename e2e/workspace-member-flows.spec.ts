@@ -602,6 +602,32 @@ test("a Library row opens the document beside the list, and Ask about this scope
   await expect(page).toHaveURL((url) => !url.searchParams.has("scope"));
 });
 
+test("a document picked with the plus button in a chat with answers is the only one searched, for that question alone", async ({ page }) => {
+  await askOffScript(page, "Who waters the office cactus?");
+  const field = page.getByRole("textbox", { name: "Question" });
+  await page.getByRole("button", { name: "Ask about a document" }).click();
+  const list = page.getByRole("dialog", { name: "Ask about a document" });
+  await list.getByRole("combobox").fill("travel policy");
+  const title = (await list.getByRole("option").first().innerText()).trim();
+  await page.keyboard.press("Enter");
+  const chip = page.getByRole("group", { name: `Asking about ${title}` });
+  await expect(chip).toBeVisible();
+  await expect(field).toBeFocused();
+  await page.keyboard.type("Who waters the travel cactus?");
+  await page.keyboard.press("Enter");
+  const log = page.getByRole("log");
+  // By name, once the stored answer is read.
+  const searched = log.getByText(`Searched ${title}`);
+  await expect(searched).toBeVisible();
+  await expect(chip).toHaveCount(0);
+  await field.fill("And the lobby cactus?");
+  await page.keyboard.press("Enter");
+  await expect(log.getByText(/^Searched \d+ documents/)).toHaveCount(2);
+  // Said from the stored chat too.
+  await page.reload();
+  await expect(searched).toHaveCount(1);
+});
+
 test("Ask about this from a cited passage scopes a new chat to that document, wide and in the sheet", async ({ page }) => {
   const item = DEMO_QUESTIONS.find((q) => q.documentId === "bw_hr_parental_leave_policy")!;
   const title = titleOf(item.documentId);

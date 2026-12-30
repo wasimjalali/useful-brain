@@ -245,6 +245,39 @@ describe("scopeDocumentId", () => {
       new Set(["doc-public-security"]),
     );
   });
+
+  it("holds for every search of a follow-up, and the progress line counts that one document", async () => {
+    const query = (words: string) =>
+      fauxAssistantMessage([fauxToolCall("search_knowledge", { query: words })], { stopReason: "toolUse" });
+    /** Asks with two searches: the documents each one gave the model, and how many the progress line says. */
+    async function ask(extra: Partial<ExecuteTurnInput>) {
+      type Shown = { role: string; content: Array<{ text: string }> };
+      const shown: Array<{ messages: Shown[] }> = [];
+      const steps: Array<{ kind: string; documents?: number }> = [];
+      const script = [query("security password handbook"), query("handbook password security"), fauxAssistantMessage([fauxText("x")], { stopReason: "stop" })];
+      const { conversationId } = await executeTurn(
+        deps({
+          runtime: scriptedRuntime(script, shown),
+          eventsFor: () => ({ publish: async (step) => steps.push(step) }),
+          ...extra,
+        }),
+      );
+      const searches = shown
+        .at(-1)!
+        .messages.filter(({ role }) => role === "toolResult")
+        .map(({ content: [{ text }] }) => {
+          const { hits } = JSON.parse(text.slice(text.indexOf("{"))) as { hits: Array<{ document: string }> };
+          return new Set(hits.map(({ document }) => document)).size;
+        });
+      return { conversationId, searches, counted: steps.find(({ kind }) => kind === "searching")?.documents };
+    }
+    const first = await ask({});
+    expect(first.searches).toHaveLength(2);
+    expect(Math.min(...first.searches, first.counted!)).toBeGreaterThan(1);
+    const { searches, counted } = await ask({ conversationId: first.conversationId, scopeDocumentId: "doc-public-security" });
+    expect(searches).toEqual([1, 1]);
+    expect(counted).toBe(1);
+  });
 });
 
 describe("admin-only evidence fields", () => {
