@@ -13,7 +13,6 @@ import {
   AnswerText,
   EmptyState,
   ErrorAlert,
-  NoEvidence,
   RestrictedNote,
   SourceChanged,
   SourcesRow,
@@ -22,9 +21,11 @@ import {
   ViewAsBanner,
 } from "@/components/chat/answer";
 import { ApprovalCard } from "@/components/chat/answer/approval-card";
+import { NoEvidence } from "@/components/chat/answer/no-evidence";
 import { YourRequests } from "@/components/library/your-requests";
 import { GroupsTable } from "@/components/admin/people/groups-table";
 import { InviteDialog } from "@/components/admin/people/invite-dialog";
+import type { ClosestDocument } from "@/lib/contracts/chat";
 import type { OwnRequest } from "@/lib/contracts/document-requests";
 import type { PeopleRowActions } from "@/components/admin/people/people-table";
 import { PeopleView } from "@/components/admin/people/people-view";
@@ -120,6 +121,12 @@ const OWN_REQUESTS: OwnRequest[] = [
   { id: "dr-2", question: "What is the per diem for travel to Lagos, and does it change when the client pays for the hotel?", status: "open", createdAt: Date.UTC(2026, 9, 7), resolvedAt: null, unseen: false, followUpIn: null, messageId: null, scopeDocumentId: null },
   { id: "dr-3", question: "Executive bonus plan", status: "declined", createdAt: Date.UTC(2026, 9, 1), resolvedAt: Date.UTC(2026, 9, 5), unseen: false, followUpIn: null, messageId: null, scopeDocumentId: null },
 ];
+const CLOSEST: ClosestDocument[] = [
+  { documentId: "bw_hr_hybrid_and_remote_work_policy", title: "Hybrid and Remote Work Policy", section: "Anchor Days and Office Attendance" },
+  { documentId: "bw_hr_employee_handbook", title: "Employee Handbook", section: "Where we work" },
+  { documentId: "bw_hr_new_hire_onboarding_guide", title: "New Hire Onboarding Guide", section: "Your first week" },
+];
+
 const LIBRARY_ROWS: LibraryRowView[] = [
   { id: "d1", title: "Parental Leave Policy", readers: "Everyone", effective: "1 Mar 2026" },
   { id: "d2", title: "P1 Incident Response", readers: "Support, Engineering", effective: "12 Jan 2026" },
@@ -565,11 +572,12 @@ export function DesignCheckGallery() {
       </Group>
 
       <Group title="No evidence">
-        <NoEvidence documentsSearched={148} latencyMs={620} onEdit={noop} onRequest={noop} onSearch={noop} requested={false} />
-        <NoEvidence documentsSearched={148} latencyMs={620} onEdit={noop} onRequest={noop} onSearch={noop} requested />
-        <NoEvidence documentsSearched={148} latencyMs={620} onEdit={noop} onRequest={noop} onSearch={noop} outcome={{ outcome: "answered", refusedAgain: false }} requested={false} />
-        <NoEvidence documentsSearched={148} latencyMs={620} onEdit={noop} onRequest={noop} onSearch={noop} outcome={{ outcome: "declined", refusedAgain: false }} requested={false} />
-        <NoEvidence documentsSearched={148} latencyMs={620} onEdit={noop} onRequest={noop} onSearch={noop} outcome={{ outcome: "answered", refusedAgain: true }} requested={false} />
+        <NoEvidence documentsSearched={148} latencyMs={620} onEdit={noop} onOpenClosest={noop} onRequest={noop} onSearch={noop} requested={false} />
+        <NoEvidence closest={CLOSEST} documentsSearched={148} latencyMs={620} onEdit={noop} onOpenClosest={noop} onRequest={noop} onSearch={noop} requested={false} />
+        <NoEvidence documentsSearched={148} latencyMs={620} onEdit={noop} onOpenClosest={noop} onRequest={noop} onSearch={noop} requested />
+        <NoEvidence documentsSearched={148} latencyMs={620} onEdit={noop} onOpenClosest={noop} onRequest={noop} onSearch={noop} outcome={{ outcome: "answered", refusedAgain: false }} requested={false} />
+        <NoEvidence documentsSearched={148} latencyMs={620} onEdit={noop} onOpenClosest={noop} onRequest={noop} onSearch={noop} outcome={{ outcome: "declined", refusedAgain: false }} requested={false} />
+        <NoEvidence documentsSearched={148} latencyMs={620} onEdit={noop} onOpenClosest={noop} onRequest={noop} onSearch={noop} outcome={{ outcome: "answered", refusedAgain: true }} requested={false} />
       </Group>
 
       <Group title="Error">

@@ -9,6 +9,7 @@ import {
   searchTerms,
   plainText,
   snippetAround,
+  withoutMarks,
 } from "./match";
 
 describe("searchTerms", () => {
@@ -39,6 +40,65 @@ describe("searchTerms", () => {
         expect(query.split(" OR ").every((part) => /^"[\p{L}\p{N}_]+"\*$/u.test(part)), raw).toBe(true);
       }
     }
+  });
+});
+
+describe("searchTerms on everyday words", () => {
+  it("drops them from a question, so they don't decide the ranking", () => {
+    expect(searchTerms("How many days can I work from home each week, and who has to approve it?")).toEqual([
+      "days", "work", "home", "week", "approve",
+    ]);
+  });
+
+  it("drops a contraction's ending, which would match nearly every document as a prefix", () => {
+    expect(searchTerms("what's the hotel limit")).toEqual(["hotel", "limit"]);
+    expect(searchTerms("I\u2019ve lost my laptop and can't find it")).toEqual(["lost", "laptop", "find"]);
+  });
+
+  it("keeps them when they are all there is", () => {
+    expect(searchTerms("How many can each have")).toEqual(["how", "many", "can", "each", "have"]);
+  });
+});
+
+describe("withoutMarks", () => {
+  it("drops citation numbers but keeps a bracket number that is part of a word, as in code", () => {
+    expect(withoutMarks("Paid [10]. Twice.[1][2] Read items[0] first.", { citations: true })).toBe(
+      "Paid. Twice. Read items[0] first.",
+    );
+  });
+
+  it("keeps a document's brackets, which are never citation numbers", () => {
+    expect(withoutMarks("**Rooms:** [101]", { citations: false })).toBe("Rooms: [101]");
+  });
+
+  it("leaves what a code span or fence holds as written, without the backticks", () => {
+    expect(withoutMarks("Use `const a = [1, 2];` or `2**10` [3].", { citations: true })).toBe(
+      "Use const a = [1, 2]; or 2**10.",
+    );
+    expect(withoutMarks("Run:\n```sh\n# all [1]\n- x ** 2\n```\n- One", { citations: true })).toBe(
+      "Run:\n# all [1]\n- x ** 2\nOne",
+    );
+  });
+});
+
+describe("list items in a snippet", () => {
+  const snippet = (text: string, terms: string[] = [], length?: number) =>
+    snippetAround(withoutMarks(text, { citations: true }), terms, "prefix", length).text;
+
+  it("keeps them apart, bulleted or numbered, with nothing before the first or after a paragraph", () => {
+    expect(snippet("Three parts:\n\n- One\n- Two\n  wrapped\n\n* Three\n\nThen:\n1. Four\n2) Five\nDone.")).toBe(
+      "Three parts: One · Two wrapped · Three Then: Four · Five Done.",
+    );
+  });
+
+  it("never doubles a separator, even past an item that was only a citation number", () => {
+    expect(snippet("- One\n- [2]\n- Three")).toBe("One · Three");
+  });
+
+  it("never starts or ends a cut snippet with one", () => {
+    const list = "- alpha\n- bravo\n- charlie";
+    expect(snippet(list, [], "alpha ·".length + 1)).toBe("alpha…");
+    expect(snippet(`- ${"x".repeat(38)}\n- zulu`, ["zulu"])).not.toMatch(/^…?\s*·/);
   });
 });
 

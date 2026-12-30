@@ -187,6 +187,19 @@ test("a citation number never starts a line alone, at any width", async ({ page 
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
+test("a refusal names its closest documents, also after a reload, and one opens in the reader", async ({ page }) => {
+  await askOffScript(page, "Can I work from home on Fridays?");
+  const closest = page.getByRole("log").getByRole("list", { name: "Closest documents" });
+  const policy = closest.getByRole("button", { name: /^Hybrid and Remote Work Policy/ });
+  await expect(policy).toBeVisible();
+  await page.reload();
+  await expect(closest.getByRole("button")).toHaveCount(3);
+  await policy.click();
+  const reader = page.getByRole("complementary", { name: "Document" });
+  await expect(reader.getByRole("heading", { level: 2, name: "Hybrid and Remote Work Policy" })).toBeVisible();
+  await expect(page).toHaveURL(/[?&]doc=bw_hr_hybrid_and_remote_work_policy&section=/);
+});
+
 test("an off-script question gets the not-enough-evidence answer, with no citations, and can be requested", async ({
   page,
 }) => {
@@ -201,13 +214,13 @@ test("an off-script question gets the not-enough-evidence answer, with no citati
   await thread.getByRole("button", { name: "Edit question" }).click();
   await expect(page.getByRole("textbox", { name: "Question" })).toHaveValue("What is on the cafeteria menu on Fridays?");
 
-  await thread.getByRole("button", { name: "Request this document" }).click();
+  await thread.getByRole("button", { name: "Request a missing document" }).click();
   await expect(thread.getByText("Requested", { exact: true })).toBeVisible();
   await expect(thread.getByText("What happens to it shows in Library, under Your requests.")).toBeVisible();
   // The request is stored with the turn: it survives a reload.
   await page.reload();
   await expect(page.getByRole("log").getByText("Requested", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Request this document" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Request / })).toHaveCount(0);
 
   // It's on both sides: the person's own list, and an admin's To fix (where the demo offers no step).
   const question = "What is on the cafeteria menu on Fridays?";
@@ -736,7 +749,8 @@ test("Cmd+K finds a chat by its question, and Enter opens it", async ({ page }) 
   await page.keyboard.press(SEARCH_SHORTCUT);
   const search = page.getByRole("dialog", { name: "Search" });
   await search.getByRole("combobox").fill("bike storage");
-  // Chats come first, and the first result is picked.
+  // Documents come first under All, so go to Chats (the next tab), where the first result is picked.
+  await page.keyboard.press("Tab");
   const option = search.getByRole("option", { name: new RegExp(`^${escape(question)}`) });
   await expect(option).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Enter");

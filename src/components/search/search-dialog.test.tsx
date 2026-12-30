@@ -102,16 +102,16 @@ describe("SearchDialog", () => {
     const input = screen.getByRole("combobox");
     fireEvent.keyDown(input, { key: "ArrowUp" });
     expect(screen.getAllByRole("option")[0].getAttribute("aria-selected")).toBe("true");
-    fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(p.onOpenDocument).toHaveBeenCalledWith("d1", "Eligibility");
+    fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "ArrowDown" });
     expect(screen.getAllByRole("option")[2].getAttribute("aria-selected")).toBe("true");
   });
 
-  it("opens a chat on Enter at the first row", () => {
-    const p = setup();
+  it("opens a chat on Enter at the first row when no document matched", () => {
+    const p = setup({ documents: [] });
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
     expect(p.onOpenChat).toHaveBeenCalledWith("c1");
   });
@@ -119,12 +119,14 @@ describe("SearchDialog", () => {
   it("asks about a document with Cmd+Enter and does nothing on a chat row", () => {
     const p = setup();
     const input = screen.getByRole("combobox");
-    fireEvent.keyDown(input, { key: "Enter", metaKey: true });
-    expect(p.onAskDocument).not.toHaveBeenCalled();
-    expect(p.onOpenChat).not.toHaveBeenCalled();
-    fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
     expect(p.onAskDocument).toHaveBeenCalledWith("d1");
+    // The chat row, under the two documents.
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    fireEvent.keyDown(input, { key: "Enter", metaKey: true });
+    expect(p.onAskDocument).toHaveBeenCalledTimes(1);
+    expect(p.onOpenChat).not.toHaveBeenCalled();
   });
 
   it("leaves Enter to an IME composition", () => {
@@ -139,15 +141,8 @@ describe("SearchDialog", () => {
   it("previews the active row beside the list: a document's section and passage, opened there or asked about", () => {
     const p = setup();
     const input = screen.getByRole("combobox");
-    // The first row is a chat: its matching message.
+    // The first row is a document: its matched section.
     let preview = screen.getByRole("region", { name: "Preview" });
-    expect(preview).toHaveTextContent("Chat · 2d");
-    expect(within(preview).getByRole("heading", { name: "Parental leave question" })).toBeInTheDocument();
-    fireEvent.click(within(preview).getByRole("button", { name: "Open chat" }));
-    expect(p.onOpenChat).toHaveBeenCalledWith("c1");
-
-    fireEvent.keyDown(input, { key: "ArrowDown" });
-    preview = screen.getByRole("region", { name: "Preview" });
     expect(within(preview).getByRole("heading", { name: "Eligibility" })).toBeInTheDocument();
     expect(preview).toHaveTextContent("Parental Leave Policy");
     // The whole passage, not the row's one line: its table as a table, its last words, and every match marked.
@@ -167,6 +162,14 @@ describe("SearchDialog", () => {
     expect(within(preview).getAllByText(documents[1].title)).toHaveLength(1);
     fireEvent.click(within(preview).getByRole("button", { name: "Open document" }));
     expect(p.onOpenDocument).toHaveBeenLastCalledWith("d2", null);
+
+    // Under the documents, a chat: its matching message.
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    preview = screen.getByRole("region", { name: "Preview" });
+    expect(preview).toHaveTextContent("Chat · 2d");
+    expect(within(preview).getByRole("heading", { name: "Parental leave question" })).toBeInTheDocument();
+    fireEvent.click(within(preview).getByRole("button", { name: "Open chat" }));
+    expect(p.onOpenChat).toHaveBeenCalledWith("c1");
   });
 
   it("scrolls the preview to a first match that is far down the passage, and back to the top for the next row", () => {
@@ -222,7 +225,7 @@ describe("SearchDialog", () => {
     fireEvent.keyDown(input, { key: "ArrowDown" });
     expect(screen.getAllByRole("option")[2]).toHaveAttribute("aria-selected", "true");
     // The active row leaves the list, so the first row takes over; when it comes back, the first row stays.
-    p.rerender({ documents: [documents[0]] });
+    p.rerender({ chats: [] });
     expect(screen.getAllByRole("option")[0]).toHaveAttribute("aria-selected", "true");
     p.rerender({});
     expect(screen.getAllByRole("option")[0]).toHaveAttribute("aria-selected", "true");
@@ -417,14 +420,15 @@ describe("SearchDialog", () => {
     const p = setup({ chats: grouped });
     expect(screen.getByText("4 results")).toBeTruthy();
     const input = screen.getByRole("combobox");
+    fireEvent.keyDown(input, { key: "Enter", metaKey: true });
+    expect(p.onAskDocument).toHaveBeenCalledWith("d1");
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(p.onOpenChat).toHaveBeenLastCalledWith("c9");
     fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(p.onOpenChat).toHaveBeenLastCalledWith("c2");
-    fireEvent.keyDown(input, { key: "ArrowDown" });
-    fireEvent.keyDown(input, { key: "Enter", metaKey: true });
-    expect(p.onAskDocument).toHaveBeenCalledWith("d1");
     expect(within(screen.getByRole("listbox")).getAllByRole("option").length).toBe(4);
   });
 });
