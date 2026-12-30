@@ -28,6 +28,12 @@ const LOG_QUOTE =
 const heading = (page: Page, name: string) =>
   expect(page.getByRole("heading", { name, exact: true, level: 1 })).toBeVisible();
 
+/**
+ * The page's own region, for finding text right after a load. While a page streams in, React keeps a hidden copy of it
+ * at the end of the body, which only a role locator passes over.
+ */
+const inPage = (page: Page) => page.getByRole("main");
+
 /** A table's data rows: the rows with cells, not the header. */
 const dataRows = (table: Locator) => table.getByRole("row").filter({ has: table.page().getByRole("cell") });
 
@@ -62,7 +68,7 @@ test.describe("on the shared demo visitor", () => {
   }) => {
     await page.goto("/admin/overview");
     await heading(page, "Overview");
-    await expect(page.getByText(/^Last 7 days · /)).toBeVisible();
+    await expect(inPage(page).getByText(/^Last 7 days · /)).toBeVisible();
 
     const kpis = page.getByRole("list", { name: "Key numbers" });
     for (const label of ["Questions", "Answered with citations", "No evidence", "Median answer"]) {
@@ -79,10 +85,10 @@ test.describe("on the shared demo visitor", () => {
     const period = page.getByRole("radiogroup", { name: "Period" });
     await period.getByRole("radio", { name: "30 days" }).click();
     await expect(page).toHaveURL(/\/admin\/overview\?range=30d$/);
-    await expect(page.getByText(/^Last 30 days · /)).toBeVisible();
+    await expect(inPage(page).getByText(/^Last 30 days · /)).toBeVisible();
     await expect(kpis).toContainText("the 30 days before");
     await period.getByRole("radio", { name: "7 days" }).click();
-    await expect(page.getByText(/^Last 7 days · /)).toBeVisible();
+    await expect(inPage(page).getByText(/^Last 7 days · /)).toBeVisible();
 
     // The demo runs only the corpus database and its index: no model or vector index to report, and no row that is
     // always healthy.
@@ -100,10 +106,10 @@ test.describe("on the shared demo visitor", () => {
     await page.getByRole("link", { name: "Open evals" }).click();
     await expect(page).toHaveURL(/\/admin\/evals$/);
     await heading(page, "Evals");
-    await expect(page.getByText("No eval runs yet", { exact: true })).toBeVisible();
+    await expect(inPage(page).getByText("No eval runs yet", { exact: true })).toBeVisible();
   });
 
-  test("in a narrow window a header's actions and a To fix row's step go under the text, and beside it from 1024px", async ({
+  test("in a narrow window a header's actions and a To fix row's step go under the text, and beside it where they fit", async ({
     page,
   }, testInfo) => {
     // Both read at once: the design page scrolls by itself while it loads.
@@ -112,7 +118,8 @@ test.describe("on the shared demo visitor", () => {
         (low, up) => low.getBoundingClientRect().top >= up!.getBoundingClientRect().bottom,
         await upper.elementHandle(),
       );
-    for (const width of [640, 1024]) {
+    // Under 768px the page has the rail's room too, so a header's actions fit beside its text at 640px, not on a phone.
+    for (const width of [390, 640, 1024]) {
       await page.setViewportSize({ width, height: 800 });
       // The demo's own To fix offers no steps, so the row is the sample one. Its header is the one Overview has.
       await page.goto("/design-check");
@@ -125,7 +132,7 @@ test.describe("on the shared demo visitor", () => {
       await page.goto("/admin/overview");
       await heading(page, "Overview");
       const period = page.getByRole("radiogroup", { name: "Period" });
-      expect(await below(period, page.getByText(/^Last 7 days · /)), `header at ${width}px`).toBe(width < 768);
+      expect(await below(period, inPage(page).getByText(/^Last 7 days · /)), `header at ${width}px`).toBe(width === 390);
       await testInfo.attach(`header-${width}`, { body: await page.screenshot(), contentType: "image/png" });
     }
   });
@@ -194,8 +201,8 @@ test.describe("on the shared demo visitor", () => {
 
   test("a document title too long for its column shows whole in a hint on hover", async ({ page }) => {
     const title = "Headcount by Department and Office (Nov 2026)";
-    // Beside the 248px rail the table is about 330px wide here: the title column can't hold the longest title.
-    await page.setViewportSize({ width: 660, height: 844 });
+    // The table is about 320px wide on a phone: the title column can't hold the longest title.
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/admin/sources");
     const text = page.getByRole("table", { name: "Documents" }).getByText(title, { exact: true });
     await text.scrollIntoViewIfNeeded();
@@ -280,8 +287,8 @@ test.describe("on the shared demo visitor", () => {
       await expect(kinds.getByText(kind, { exact: true })).toBeVisible();
     }
     // The demo has no run, so nothing else on the page is a score.
-    await expect(page.getByText("No eval runs yet", { exact: true })).toBeVisible();
-    await expect(page.getByText(/^Run evals asks \d+ of these questions on the live model with your access\./)).toBeVisible();
+    await expect(inPage(page).getByText("No eval runs yet", { exact: true })).toBeVisible();
+    await expect(inPage(page).getByText(/^Run evals asks \d+ of these questions on the live model with your access\./)).toBeVisible();
     await expect(page.getByText(/Northwind/)).toHaveCount(0);
     await expect(page.getByText(/npm run/)).toHaveCount(0);
   });
@@ -333,7 +340,7 @@ test.describe("on the shared demo visitor", () => {
     await expect(confirm).toContainText(/Asks \d+ of the \d+ test questions on the live model, with your access\. It takes about \d+ minutes and costs about \$\d+\.\d\d\./);
     await confirm.getByRole("button", { name: "Run evals" }).click();
     await expect(page.getByRole("alert").filter({ hasText: READ_ONLY })).toBeVisible();
-    await expect(page.getByText("No eval runs yet", { exact: true })).toBeVisible();
+    await expect(inPage(page).getByText("No eval runs yet", { exact: true })).toBeVisible();
   });
 });
 

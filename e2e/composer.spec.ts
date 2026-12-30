@@ -127,7 +127,7 @@ for (const theme of THEMES) {
   });
 }
 
-// A phone, where the rail keeps its width and the stage beside it is about 130px. Pictures only, no baselines.
+// A phone. Pictures only, no baselines.
 for (const theme of THEMES) {
   test.describe(`${theme} phone`, () => {
     test.use({ colorScheme: theme, viewport: { width: 390, height: 844 }, hasTouch: true });

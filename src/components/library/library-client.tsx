@@ -121,7 +121,7 @@ export function LibraryClient({
 
   return (
     <>
-      <div className="px-12 pt-5">
+      <div className="px-12 pt-5 max-md:px-5">
         <Segmented
           label="Documents or your requests"
           mode="tablist"
@@ -142,7 +142,7 @@ export function LibraryClient({
         />
       </div>
       {view === "requests" ? (
-        <div className="px-12 pt-3 pb-8">
+        <div className="px-12 pt-3 pb-8 max-md:px-5">
           <YourRequests
             onAskAgain={({ question, status, followUpIn, messageId, scopeDocumentId }) => {
               // A follow-up goes back to its chat: on its own, "And for Dublin?" can't be answered. It names the

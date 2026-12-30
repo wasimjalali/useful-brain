@@ -1,6 +1,6 @@
 # 0004: shadcn and AI Elements for every component, desktop only, Playwright as the visual proof
 
-Date: 2026-12-10. Status: accepted. Decided by Wasim (issue #98).
+Date: 2026-12-10. Status: accepted. Decided by Wasim (issue #98). Point 2 amended by [0027](0027-phones-for-four-areas.md): chat, Library, search and Settings work on phones again.
 
 ## Context
 
