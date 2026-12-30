@@ -5,6 +5,8 @@ import {
   normalizeSupportText,
   paragraphClaims,
   previousChunkPassages,
+  quotesFlatTable,
+  stillHoldsFlatTable,
   type Claim,
   type GroundedAnswerParagraph,
 } from "../answer/contract";
@@ -209,6 +211,9 @@ class FullText {
     this.readings.set(listed, reading);
     return placesOf(sentence, reading);
   }
+  holdsFlatTable(lines: string): boolean {
+    return stillHoldsFlatTable(lines, this.body);
+  }
   holdsTable(claim: Claim): boolean {
     this.tables ??= claimChecker([this.body]);
     return this.tables(claim);
@@ -335,6 +340,10 @@ export async function loadChangedSources(
         const version = versions.get(cites);
         // The answer quotes its source's formatting too, so it's read the same way.
         const quoted = unformatted(paragraph.text);
+        // A flat table's rows are looked for under their header, as a table's are: other tables can hold the same words.
+        if (quotesFlatTable(quoted, taken.map((row) => row.text))) {
+          return !now.holdsFlatTable(quoted);
+        }
         const facts = shortFacts(withoutListMarkers(quoted));
         const changes = (claims: Claim[], listed: boolean) => {
           const readings = taken.map((row) => ({

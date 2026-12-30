@@ -602,14 +602,17 @@ describe("Workers AI citation repair", () => {
   });
 
   it.each([
-    [false, "every asked fact is stated", { quotes: [], unanswered: [] }],
-    [true, "a fact is still open after its quotes", { quotes: [], unanswered: ["the gym allowance"] }],
-    [true, "it doesn't say", { quotes: [] }],
-  ])("reports missing %s when %s", async (missing, _label, reply) => {
+    [false, false, 0, "every asked fact is stated", { quotes: [], unanswered: [] }],
+    [true, false, 1, "a fact is still open after its quotes", { quotes: [], unanswered: ["the gym allowance"] }],
+    [true, true, 0, "it doesn't say", { quotes: [] }],
+    [true, true, 0, "an entry isn't text", { quotes: [], unanswered: [null] }],
+    [false, false, 0, "its list holds only filler", { quotes: [], unanswered: ["", "None", "n/a", "Nothing."] }],
+    [true, false, 1, "a fact only starts like filler", { quotes: [], unanswered: ["none of the approvers"] }],
+  ])("reports missing %s, unsure %s and %i open when %s", async (missing, unsure, unanswered, _label, reply) => {
     const run = vi.fn().mockResolvedValue({ choices: [{ message: { role: "assistant", content: JSON.stringify(reply) } }] });
     await expect(
       createWorkersAiCoveragePass({ run })({ question: "What is the P1 target and the gym allowance?", draft: "None. [1]", evidence }),
-    ).resolves.toEqual({ additions: null, missing });
+    ).resolves.toEqual({ additions: null, missing, unsure, unanswered });
   });
 
   // The model lists what its own quotes leave open, and the host may drop those quotes.
@@ -631,7 +634,7 @@ describe("Workers AI citation repair", () => {
           { ...evidence[0], citationLabel: "[3]", text: "P2 tickets have a target of 4 hours." },
         ],
       }),
-    ).resolves.toEqual({ additions: `${kept} [1]`, missing });
+    ).resolves.toEqual({ additions: `${kept} [1]`, missing, unsure: missing, unanswered: 0 });
   });
 
   it("returns a repeated new quote once", async () => {

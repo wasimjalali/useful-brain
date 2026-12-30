@@ -1210,6 +1210,36 @@ describe("multi-part coverage pass", () => {
     expect(result.finalResponse).toContain("ESC-3 complaints are owned by the VP of Support. [2]");
   }, 20_000);
 
+  it("answers with a PDF table's own lines when the model drew them as a table", async () => {
+    const text = "Hotels are capped.\nLocation Nightly cap\nUnited States $260\nDublin and Ireland €320\n\nThe cap is for the room.";
+    const citation = { chunkId: "travel__body__001", documentId: "travel", sourceName: "travel.pdf", sourcePath: "travel.pdf", sectionHeading: "Body" };
+    const faux = fauxProvider({ provider: "useful-brain-flat-table" });
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall(SEARCH_KNOWLEDGE_TOOL, { query: "hotel cap" })], { stopReason: "toolUse" }),
+      fauxAssistantMessage(
+        [fauxText("| Location | Nightly cap |\n|---|---|\n| Dublin and Ireland | €320 |\n[1]")],
+        { stopReason: "stop" },
+      ),
+    ]);
+    const result = await runKnowledgeAgent({
+      question: "What's the hotel cap in Dublin?",
+      pipeline: {
+        search: async ({ query }: { query: string }) => ({
+          hits: [{ chunkId: citation.chunkId, content: text, score: 0.9, citation: { ...citation, charStart: 0, charEnd: text.length } }],
+          trace: { query, finalChunkIds: [], vectorScores: {}, keywordScores: {}, fusedScores: {}, rerankScores: {}, fingerprint: "flat" },
+        }),
+      } as unknown as Parameters<typeof runKnowledgeAgent>[0]["pipeline"],
+      principal,
+      policyPrincipal,
+      conversationId: "c-flat-table",
+      runtime: {
+        model: { ...faux.getModel(), api: "openai-completions" },
+        stream: (model, context, options) => faux.provider.streamSimple(model, context, options),
+      },
+    });
+    expect(result.finalResponse).toBe("Location Nightly cap\nDublin and Ireland €320[1]");
+  }, 20_000);
+
   it("runs the coverage pass when one cited document answers only one of two asked facts", async () => {
     const store = new MemoryChunkStore();
     const embedder = new FakeEmbeddingProvider(8);
