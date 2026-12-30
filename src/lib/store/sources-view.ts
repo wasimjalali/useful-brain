@@ -302,7 +302,7 @@ async function loadDocuments(
       byId.set(
         file.document_id,
         row
-          ? { ...toDocument(row, "draft"), ...(draftOpen && file.stage === "ready" ? { draftReady: true } : {}) }
+          ? { ...toDocument(row, "draft"), ...(draftOpen && file.stage === "ready" && row.chunk_count > 0 ? { draftReady: true } : {}) }
           : {
               id: file.document_id,
               title: file.file_name,

@@ -69,8 +69,8 @@ type Confirm =
 type OpenDocument = {
   id: string;
   title: string;
-  /** Set for a file of the open draft: which draft, and how to read its text there. */
-  draft?: { id: string; read: () => Promise<ActionResult<DraftDocumentResponse>> };
+  /** Set for a file of the open draft: which draft, when the file was last read, and how to read its text there. */
+  draft?: { id: string; updatedAt: number; read: () => Promise<ActionResult<DraftDocumentResponse>> };
 };
 
 export function SourcesWorkspace({
@@ -134,8 +134,15 @@ export function SourcesWorkspace({
   const model = useMemo(() => mapSources(data), [data]);
   const rows = useMemo(() => filterRows(model.rows, filter, query), [model.rows, filter, query]);
   const draftState = data.draft?.state;
-  // A draft's text goes away with the draft, once it's promoted or discarded.
-  const shownDoc = openDoc?.draft && openDoc.draft.id !== data.draft?.id ? null : openDoc;
+  // A draft's text goes away with the draft (promoted or discarded), and when its file is gone or was read again.
+  const openDraft = openDoc?.draft;
+  const stale =
+    openDraft &&
+    !(
+      openDraft.id === data.draft?.id &&
+      data.documents.some((file) => file.id === openDoc.id && file.draftReady && file.updatedAt === openDraft.updatedAt)
+    );
+  const shownDoc = stale ? null : openDoc;
   const polling = draftState === "building" || draftState === "checking";
 
   // Shows a successful read. Stable, so the polling effect can use it.
@@ -231,11 +238,14 @@ export function SourcesWorkspace({
   }
 
   function open(row: SourceRowView) {
-    const draftId = row.status === "draft" ? data.draft?.id : undefined;
+    const draftId = data.draft?.id;
+    const file = data.documents.find((document) => document.id === row.id && document.draftReady);
     setOpenDoc({
       id: row.id,
       title: row.title ?? "",
-      ...(draftId ? { draft: { id: draftId, read: () => actions.readDraftDocument(draftId, row.id) } } : {}),
+      ...(draftId && file
+        ? { draft: { id: draftId, updatedAt: file.updatedAt, read: () => actions.readDraftDocument(draftId, row.id) } }
+        : {}),
     });
   }
 

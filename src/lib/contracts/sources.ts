@@ -124,7 +124,7 @@ export type SourcesDocument = {
   sourceUrl?: string;
   /** An active document an admin can remove or give new readers through the draft: not private, not synced. */
   changeable?: boolean;
-  /** A file of the open draft whose text has been read, so it can be opened before the draft goes live. */
+  /** A file of the open draft whose text has been read and holds something to search, so it can be opened before the draft goes live. */
   draftReady?: boolean;
   /** What the open draft does to this active document. `readers` covers its dates too. */
   pendingChange?: "remove" | "readers";

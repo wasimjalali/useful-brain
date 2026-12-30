@@ -142,11 +142,13 @@ describe("DocumentPanel", () => {
   it("shows a draft's copy, with the text as text, and offers no chat about it", async () => {
     const text = "Read from a scan <img src=x onerror=alert(1)>";
     const readDraft = vi.fn(async () =>
-      actionSuccess({ readable: true as const, document: { ...handbook, sections: [{ heading: "Page 1", text }] } }),
+      actionSuccess({ readable: true as const, document: { ...handbook, sections: [{ heading: "Page 1", text }, { heading: "Fire exits", text: "" }] } }),
     );
     const { reader } = renderPanel(admin, vi.fn(), readDraft);
     expect(await within(reader()).findByText(/Read from a scan/)).toBeInTheDocument();
     expect(reader().querySelector("img")).toBeNull();
+    // Only the heading with nothing under it says so.
+    expect(within(reader()).getByText("Not searched").closest("section")).toHaveTextContent("Fire exits");
     expect(readDraft).toHaveBeenCalledOnce();
     expect(loadDocumentAction).not.toHaveBeenCalled();
     fireEvent.click(within(reader()).getByRole("button", { name: "Expand" }));

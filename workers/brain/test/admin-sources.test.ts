@@ -1259,6 +1259,24 @@ describe("GET /admin/drafts/:id/documents/:documentId", () => {
     }
   });
 
+  it("is not found for a file with only headings, which holds no passage, and Sources doesn't offer it", async () => {
+    const { draftId, documentId, chunkCount } = await readFile(theirs, "# Fire exits\n\n## Ground floor");
+    expect(chunkCount).toBe(0);
+    expect((await open(draftId, documentId)).status).toBe(404);
+    const list = (await (await call("/admin/sources", admin())).json()) as SourcesResponse;
+    expect(list.documents.some((document) => document.draftReady)).toBe(false);
+  });
+
+  it("is not found, never a refusal, while a sync removed or is rewriting the draft's copy", async () => {
+    const { draftId, documentId } = await readFile(theirs);
+    await env.CORPUS_DB.batch(
+      ["chunks", "document_catalog", "document_bodies"].map((table) =>
+        env.CORPUS_DB.prepare(`DELETE FROM ${table} WHERE generation_id = ? AND document_id = ?`).bind(draftId, documentId),
+      ),
+    );
+    expect((await open(draftId, documentId)).status).toBe(404);
+  });
+
   it("is not found for a file of another draft, a live document the draft only copied and an unknown one", async () => {
     const first = await readFile(theirs);
     expect((await draftStep(first.draftId, "discard")).status).toBe(200);

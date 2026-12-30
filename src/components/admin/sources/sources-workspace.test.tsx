@@ -465,6 +465,22 @@ describe("SourcesWorkspace promote and discard", () => {
     expect(screen.queryByRole("complementary", { name: "Document" })).toBeNull();
   });
 
+  it.each([
+    ["isn't ready any more", { draftReady: undefined }],
+    ["was read again", { updatedAt: NOW + 1 }],
+  ])("closes an open draft file once it %s", async (_, change) => {
+    const scan = { ...sources().documents[0]!, id: "d-new", title: "Site scan", status: "draft" as const, draftReady: true };
+    const draft = building().draft;
+    const loadSources = vi.fn(async () => ok(sources({ draft, documents: [scan] })));
+    mount(sources({ draft, documents: [scan] }), actions({ loadSources }));
+    fireEvent.click(screen.getByRole("button", { name: "Site scan" }));
+    await tick(SOURCES_POLL_MS);
+    expect(screen.getByRole("complementary", { name: "Document" })).toBeInTheDocument();
+    loadSources.mockResolvedValue(ok(sources({ draft, documents: [{ ...scan, ...change }] })));
+    await tick(SOURCES_POLL_MS);
+    expect(screen.queryByRole("complementary", { name: "Document" })).toBeNull();
+  });
+
   it("asks before discarding and discards only after confirming", async () => {
     const a = actions();
     mount(passed(), a);
