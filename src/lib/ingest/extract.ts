@@ -25,14 +25,26 @@ export type ExtractedUpload = { text: string; title: string };
 const MIN_PAGE_CHARS = 20;
 /** Scanned pages read per PDF. About 5-15 s each keeps a file well inside the 10-minute step. */
 export const MAX_SCANNED_PAGES = 20;
-/** Pictures read per PDF: a scan and two photos on each page. A scanned page is one, also when it's cut into strips or tiles. */
-const MAX_PICTURES_READ = 3 * MAX_SCANNED_PAGES;
+/** Pictures read per PDF, for each scanned page it may have: a scan and two photos. A scanned page is one, also when it's cut into strips or tiles. */
+const PICTURES_PER_PAGE = 3;
 /** Vision calls at once per PDF. At 15 s a picture the most one file may hold take 7.5 of the step's 10 minutes. */
 const MAX_VISION_CALLS = 2;
 /** What a picture takes while it's sent, over its own bytes: those, and its text form in the message and in the request. */
 const SENT_COPIES = 4;
 /** Images over this fail with IMAGE_TOO_LARGE. The model downsizes anything larger itself, so detail isn't lost. */
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+
+/** What one file may ask of the reader. An upload to the library gets `UPLOAD_LIMITS`, a file in a chat less. */
+export type ReadLimits = {
+  /** Pages of a PDF read from their image. */
+  scannedPages: number;
+  /** What a page's images may take at once, when that's less than there is. */
+  pictureBytes: number;
+  /** Characters of text, when that's less than MAX_EXTRACTED_TEXT_BYTES. */
+  textChars: number;
+};
+const UPLOAD_LIMITS: ReadLimits = { scannedPages: MAX_SCANNED_PAGES, pictureBytes: Infinity, textChars: Infinity };
+
 type Unpdf = {
   getDocumentProxy(data: Uint8Array, options: { maxImageSize: number }): Promise<PdfDocument>;
   extractText(pdf: PdfDocument, options: { mergePages: false }): Promise<{ text: string[] }>;
@@ -113,7 +125,7 @@ async function pageImageLimit(
  * The text layer of every page. Pages without one (under 20 visible characters) are read from
  * their largest picture, whole or in pieces, by the vision model and the transcription is added to whatever text the
  * page has. More than 20 such pages: a PDF with text elsewhere (a slide deck of photos) keeps its
- * text layer alone; more than 20 pages that paint an image with no text at all (a long scan) is refused
+ * text layer alone; more than 20 (`limits.scannedPages`) pages that paint an image with no text at all (a long scan) is refused
  * before any model call, and blank pages don't count. Without the model nothing is read from images.
  * The file's size once unpacked, its page count and its images' sizes are checked before anything is decoded
  * (pdf-limits.ts). pdf.js decodes no image over MAX_IMAGE_PIXELS (it drops it without a word), and a page whose images
@@ -124,7 +136,8 @@ async function pageImageLimit(
  * would pass for the whole document.
  * The file is held once while its images are decoded, so `bytes` is handed over and empty afterwards.
  */
-async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Promise<string> {
+async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null, limits: ReadLimits): Promise<string> {
+  const maxPicturesRead = PICTURES_PER_PAGE * limits.scannedPages;
   const mod = (await import("unpdf")) as unknown as Partial<Unpdf>;
   if (
     typeof mod.getDocumentProxy !== "function" ||
@@ -181,7 +194,7 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
       }
     });
   // Which page draws an inline image isn't known here, so a page's worth of them past the budget fails the file.
-  const budget = imageBudget(bytes.byteLength);
+  const budget = Math.min(imageBudget(bytes.byteLength), limits.pictureBytes);
   if (!fitsBudget(inline.mostBytes, budget)) {
     throw new UploadFailure("PAGE_TOO_HEAVY");
   }
@@ -222,7 +235,7 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
   }
   dropMasks(bytes, masks.filter(({ size }) => masked.has(size)));
   let toRead = readable;
-  if (blank.length > MAX_SCANNED_PAGES) {
+  if (blank.length > limits.scannedPages) {
     // Photo slides keep a title on each page; scanned pages carry no text at all. Past the cap only
     // pages with no text are read, and too many of those that paint an image (a long scan, even behind
     // a typed cover sheet) is refused rather than half indexed. Blank filler pages carry nothing to read.
@@ -231,7 +244,7 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
       for (const index of blank.filter((page) => visible(pages[page]!) === 0)) {
         if (await paintsImage(undecodable, index + 1, OPS)) scans.push(index);
         else if (mayLoseImage) throw new UploadFailure("IMAGE_TOO_LARGE");
-        if (scans.length > MAX_SCANNED_PAGES) {
+        if (scans.length > limits.scannedPages) {
           throw new UploadFailure("TOO_MANY_PAGES");
         }
       }
@@ -251,7 +264,7 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
     await onUndecodable(undefined, async (undecodable) => {
       const [empty, captioned] = [toRead.filter((index) => visible(pages[index]!) === 0), toRead.filter((index) => visible(pages[index]!) > 0)];
       const roomLeft = async (join: GridJoin) => {
-        let room = MAX_PICTURES_READ;
+        let room = maxPicturesRead;
         for (const index of empty) room -= await pictureCount(undecodable, index + 1, OPS, join);
         return room;
       };
@@ -298,7 +311,7 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
       if (isEmpty && scans.length === 0 && mayLoseImage) {
         throw new UploadFailure("IMAGE_TOO_LARGE");
       }
-      if (typeof scans === "string" || picturesRead + scans.length > MAX_PICTURES_READ) {
+      if (typeof scans === "string" || picturesRead + scans.length > maxPicturesRead) {
         if (isEmpty) throw new UploadFailure(scans === "too large" ? "PAGE_TOO_HEAVY" : "PAGE_UNREADABLE");
         continue;
       }
@@ -403,6 +416,7 @@ export async function extractUploadText(
   fileName: string,
   bytes: Uint8Array,
   ai: WorkersAiRunner | null,
+  limits: ReadLimits = UPLOAD_LIMITS,
 ): Promise<ExtractedUpload> {
   const extension = fileExtension(fileName);
   if (!extension) {
@@ -416,7 +430,7 @@ export async function extractUploadText(
   }
   let raw: string;
   if (extension === "pdf") {
-    raw = await extractPdfText(bytes, ai);
+    raw = await extractPdfText(bytes, ai, limits);
   } else if (extension === "docx") {
     raw = await extractDocxText(bytes);
   } else if (extension === "xlsx") {
@@ -440,7 +454,7 @@ export async function extractUploadText(
   if (!text) {
     throw new UploadFailure(["md", "markdown", "txt", "csv"].includes(extension) ? "EMPTY_FILE" : "NO_TEXT");
   }
-  if (new TextEncoder().encode(text).byteLength > MAX_EXTRACTED_TEXT_BYTES) {
+  if (text.length > limits.textChars || new TextEncoder().encode(text).byteLength > MAX_EXTRACTED_TEXT_BYTES) {
     throw new UploadFailure("TEXT_TOO_LARGE");
   }
   return { text, title: titleFor(fileName, text) };

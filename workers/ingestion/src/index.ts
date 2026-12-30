@@ -9,6 +9,7 @@ import type {
   OuterFoldersAnswer,
   SharedFoldersAnswer,
 } from "../../../src/lib/connectors/drive-access";
+import type { WorkersAiRunner } from "../../../src/lib/embeddings/workers-ai-embed";
 import { outerFolders } from "../../../src/lib/connectors/drive-nesting";
 import { writeOperationalLog } from "../../../src/lib/cf/operational-log";
 import { resolveRequestId, withRequestId } from "../../../src/lib/cf/request-id";
@@ -19,6 +20,8 @@ import {
   parseIngestQueueMessage,
 } from "../../../src/lib/ingest/queue-message";
 import { isWorkflowAlreadyExists, workflowInstanceId } from "../../../src/lib/ingest/workflow-id";
+import type { FileTextAnswer, FileTextPort, FileToRead } from "../../../src/lib/ingest/chat-file";
+import { readFileText } from "./file-text";
 import { IngestionWorkflow } from "./workflow";
 
 export { IngestionWorkflow };
@@ -27,9 +30,13 @@ export { IngestionWorkflow };
  * What Brain may ask of the Drive key, over a private binding: the address to
  * share a folder with, the folders shared with it, whether one folder is and
  * which folder it sits inside. The key and its tokens never leave this Worker,
- * and no public route reaches this.
+ * and no public route reaches this. Brain's only way in here, so the file someone adds to a chat is read through it too.
  */
-export class DriveAccess extends WorkerEntrypoint<Env> implements DriveAccessPort {
+export class DriveAccess extends WorkerEntrypoint<Env> implements DriveAccessPort, FileTextPort {
+  async readFile(file: FileToRead): Promise<FileTextAnswer> {
+    return readFileText(this.env.AI as WorkersAiRunner, file);
+  }
+
   async shareAddress(): Promise<string | null> {
     try {
       return parseServiceAccountKey(this.env.GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY).clientEmail;
