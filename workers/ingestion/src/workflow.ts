@@ -724,6 +724,10 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         // A replaced document stays under the source it came from.
         documentSourceId: synced ? synced.sourceId : replaced ? null : UPLOADS_SOURCE_ID,
       });
+      // Text with nothing but headings gives search nothing to find.
+      if (written.chunkCount === 0) {
+        throw new UploadFailure("NO_TEXT");
+      }
       await finalizeDocument(context, {
         generationId: job.generationId,
         doc,
