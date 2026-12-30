@@ -54,7 +54,7 @@ import {
 } from "../models/workers-ai-citation-repair";
 import { CHAT_MODEL_ID, type ReasoningEffort } from "../models/selection";
 import type { EarlyParagraphsMode } from "../agent/early-paragraphs";
-import type { FirstSearchMode } from "../agent/first-search";
+import { firstSearchVersion, type FirstSearchMode } from "../agent/first-search";
 import type { ChatBackendConfig } from "../models/chat-backend";
 import { TokenMeter, watchedRunner } from "../models/token-usage";
 import { VERTEX_GATEWAY_READING } from "../models/vertex-gateway-chat-model";
@@ -121,6 +121,11 @@ export type ExecuteTurnInput = {
   evalModelOverride?: string;
   /** Loopback-only reasoning effort of the production model for evals. Parsed by the Brain route like the override above. */
   evalReasoningEffort?: ReasoningEffort;
+  /**
+   * Loopback-only: who makes the first search of an unsaved eval turn, which `firstSearch` never changes. Parsed by the
+   * Brain route like the overrides above.
+   */
+  evalFirstSearch?: FirstSearchMode;
   /** Where the answer model runs (Brain's CHAT_BACKEND). Unset is Workers AI. */
   chatBackend?: ChatBackendConfig;
   /**
@@ -302,6 +307,10 @@ async function executeTurnFull(
         }
       }
       let searched = false;
+      // An ephemeral turn (View as, an unsaved eval turn) has no stored
+      // conversation to show it is a first question, so the model searches,
+      // unless a local eval, whose questions all stand alone, says otherwise.
+      const evalFirstSearch = input.evalFirstSearch ?? "model";
       const result = await runKnowledgeAgent({
         question: input.question,
         pipeline,
@@ -315,9 +324,7 @@ async function executeTurnFull(
           searched = true;
         },
         onCheckingCitations: () => events.emit({ kind: "checking" }),
-        // An ephemeral turn (View as, an unsaved eval turn) has no stored
-        // conversation to show it is a first question, so the model searches.
-        firstSearch: "model",
+        firstSearch: evalFirstSearch,
         onParagraph,
       });
       // No caller can cancel an ephemeral turn, so an aborted run is a model
@@ -331,7 +338,12 @@ async function executeTurnFull(
       const shown = result.evidence.map((item) => ({ ...item, inForce: undefined }));
       const evidence = await withDocumentDetails(corpusForTitles, generationIdValue, retrievalPrincipal, shown);
       const response = withTurnDiagnostics(
-        responseFromAgent(input.question, result, evidence, answerConfigVersion(input)),
+        responseFromAgent(
+          input.question,
+          result,
+          evidence,
+          answerConfigVersion(input) + firstSearchVersion(evalFirstSearch),
+        ),
         { ...result, failedModelCalls: tokenMeter.failedCalls },
         input.assumedPrincipal,
       );
@@ -612,7 +624,7 @@ async function executeTurnFull(
             embeddingModel: EMBEDDING_MODEL,
             embeddingDimensions: EMBEDDING_DIMENSIONS,
             promptVersion: result.promptVersion || PROMPT_VERSION,
-            retrievalConfigVersion: answerConfigVersion(input),
+            retrievalConfigVersion: answerConfigVersion(input) + firstSearchVersion(firstSearch),
             corpusGenerationId,
             latencyMs: Date.now() - turnStartedAt,
             passagesRetrieved: firstSearchPassages ?? 0,

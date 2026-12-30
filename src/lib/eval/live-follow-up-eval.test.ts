@@ -83,6 +83,7 @@ describe("follow-up eval arguments and outputs", () => {
   it("refuses the locked file as a tuning set, and flags it doesn't support", () => {
     expect(() => parseFollowUpArgs(["--live", "http://b", "--questions", FOLLOW_UP_LOCKED_FILE])).toThrow(/tuning sets/);
     expect(() => parseFollowUpArgs(["--live", "http://b", "--resume"])).toThrow(/--resume/);
+    expect(() => parseFollowUpArgs(["--live", "http://b", "--first-search", "host"])).toThrow(/--first-search/);
     expect(parseFollowUpArgs(["--live", "http://b", "--questions", FOLLOW_UP_TUNING_FILE]).questionsFile).toBe(FOLLOW_UP_TUNING_FILE);
   });
 

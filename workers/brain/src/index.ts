@@ -44,6 +44,7 @@ import {
   EvalModelOverrideForbidden,
   EvalModelOverrideInvalid,
   parseEvalModelOverride,
+  parseEvalFirstSearch,
   parseEvalReasoningEffort,
 } from "../../../src/lib/models/eval-override";
 import { handlePublicAuthRoute, isPublicAuthPath } from "../../../src/lib/auth/session-routes";
@@ -841,6 +842,7 @@ const brainWorker = {
           persistConversation?: boolean;
           evalModel?: unknown;
           evalReasoningEffort?: unknown;
+          evalFirstSearch?: unknown;
         };
         try {
           body = (await request.json()) as typeof body;
@@ -899,6 +901,7 @@ const brainWorker = {
             saved ||
             body.evalModel !== undefined ||
             body.evalReasoningEffort !== undefined ||
+            body.evalFirstSearch !== undefined ||
             body.persistConversation === true
           ) {
             throw new WorkerValidationError();
@@ -937,13 +940,16 @@ const brainWorker = {
         }
         let evalModelOverride;
         let evalReasoningEffort;
+        let evalFirstSearch;
         try {
           evalModelOverride = parseEvalModelOverride(identityMode, body.evalModel);
+          const answerModelId = evalModelOverride ?? chatModelFor(chatBackend.backend).id;
           evalReasoningEffort = parseEvalReasoningEffort(
             identityMode,
             body.evalReasoningEffort,
-            evalModelOverride ?? chatModelFor(chatBackend.backend).id,
+            answerModelId,
           );
+          evalFirstSearch = parseEvalFirstSearch(identityMode, body.evalFirstSearch, answerModelId);
         } catch (error) {
           if (error instanceof EvalModelOverrideForbidden) {
             throw new WorkerForbiddenError();
@@ -952,6 +958,10 @@ const brainWorker = {
             throw new WorkerValidationError();
           }
           throw error;
+        }
+        // A stored turn follows FIRST_SEARCH; the eval field is for unsaved turns.
+        if (evalFirstSearch && (saved || body.persistConversation !== false)) {
+          throw new WorkerValidationError();
         }
         const turnRequestId = parseBoundedId(body.requestId ?? requestId, "request id");
         const conversationId = saved
@@ -964,6 +974,7 @@ const brainWorker = {
           assumedPrincipal,
           evalModelOverride,
           evalReasoningEffort,
+          evalFirstSearch,
           scopeDocumentId,
           question,
           conversationId,

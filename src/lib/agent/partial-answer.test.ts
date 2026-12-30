@@ -40,7 +40,7 @@ const hits: SearchHit[] = PASSAGES.map((content, index) => ({
   },
 }));
 
-async function ask(draft: string, options: { question?: string; searches?: number; failAt?: number; queries?: string[]; early?: string[]; coverage?: AnswerCoverage; tools?: AgentTool[]; history?: string[] } = {}) {
+async function ask(draft: string, options: { question?: string; searches?: number; failAt?: number; queries?: string[]; early?: string[]; coverage?: AnswerCoverage; tools?: AgentTool[]; history?: string[]; firstSearch?: "host" } = {}) {
   const faux = fauxProvider({ provider: "partial-answer-faux" });
   faux.setResponses([
     ...Array.from({ length: options.searches ?? AGENT_BUDGETS.maxSearchKnowledge + 1 }, (_, index) =>
@@ -66,6 +66,7 @@ async function ask(draft: string, options: { question?: string; searches?: numbe
     principal: { userId: "maya", roles: ["standard"], departments: ["legal"] },
     policyPrincipal: { id: "maya" },
     conversationId: "c-partial",
+    firstSearch: options.firstSearch,
     runtime: {
       model: faux.getModel() as AgentRuntime["model"],
       stream: ((model, context, streamOptions) =>
@@ -91,6 +92,16 @@ describe("a capped turn that found part of the question", () => {
     expect(result.refusalReason).toBeUndefined();
     expect(hostPass).not.toHaveBeenCalled();
     expect(cover).not.toHaveBeenCalled();
+  });
+
+  it("counts the host's own first search toward the cap", async () => {
+    const draft = `${NDA} [1]\n\n${TERM} [2]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`;
+    const capped = await ask(draft, { firstSearch: "host", searches: AGENT_BUDGETS.maxSearchKnowledge });
+    expect(capped.result).toMatchObject({ finalResponse: `${NDA} [1]\n\n${TERM} [2]`, missingPart: true });
+    // The coverage pass runs only on a turn that had all the searches it wanted.
+    expect(capped.cover).not.toHaveBeenCalled();
+    const whole = await ask(draft, { firstSearch: "host", searches: AGENT_BUDGETS.maxSearchKnowledge - 1 });
+    expect(whole.cover).toHaveBeenCalled();
   });
 
   it("leaves out a paragraph that fails grounding when two others hold", async () => {

@@ -13,7 +13,9 @@ import { SEARCH_KNOWLEDGE_TOOL } from "./host-grounding";
  * question (Brain's FIRST_SEARCH var). "model": the model's first call only
  * asks for a search. "host": the host writes that first assistant message
  * itself, a search for the member's own question, so the model's first call
- * writes the answer. Every other turn (a follow-up, View as) keeps "model".
+ * writes the answer. When that search is thin (isThinFirstSearch), the model
+ * writes its own query first, as in "model". Every other turn (a follow-up,
+ * View as) keeps "model".
  */
 export const FIRST_SEARCH_MODES = ["model", "host"] as const;
 export type FirstSearchMode = (typeof FIRST_SEARCH_MODES)[number];
@@ -23,6 +25,39 @@ export const DEFAULT_FIRST_SEARCH: FirstSearchMode = "model";
 
 /** The id of the host's search call; the model reads its result under it. */
 export const HOST_FIRST_SEARCH_CALL_ID = "host-first-search";
+
+/**
+ * Ends the configuration version of a turn whose first search the host made, so a trace or an eval can tell. Nothing
+ * for "model", whose version stays as it was.
+ */
+export function firstSearchVersion(mode: FirstSearchMode): string {
+  return mode === "host" ? "|first-search-host" : "";
+}
+
+/**
+ * The rerank score a document needs to count toward isThinFirstSearch. A constant of its own, not the relevance floor:
+ * a lower floor returns more weak hits, and they don't make a thin search look full. A higher floor returns fewer
+ * documents, so more searches are thin.
+ */
+export const FIRST_SEARCH_MIN_SCORE = 0.05;
+
+/**
+ * Whether the host's search found too little to answer from: no document at FIRST_SEARCH_MIN_SCORE, or only one for a
+ * question that asks for several facts. Checked on the 100 tuning questions
+ * (evals/results/2026-12-29-host-first-rewrite/thin-rule.txt).
+ */
+export function isThinFirstSearch(
+  hits: Iterable<{ documentId: string; score?: number | null }>,
+  asksSeveralFacts: boolean,
+): boolean {
+  const found = new Set<string>();
+  for (const hit of hits) {
+    if ((hit.score ?? 0) >= FIRST_SEARCH_MIN_SCORE) {
+      found.add(hit.documentId);
+    }
+  }
+  return found.size < (asksSeveralFacts ? 2 : 1);
+}
 
 export class FirstSearchConfigError extends StartupConfigError {
   readonly code = "FIRST_SEARCH_MISCONFIGURED";

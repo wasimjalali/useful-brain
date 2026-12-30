@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { Context } from "@earendil-works/pi-ai";
 import {
@@ -12,7 +12,9 @@ import { IdempotentExecutor, MemoryIdempotencyStore } from "./approvals";
 import { AGENT_BUDGETS } from "./budgets";
 import {
   FirstSearchConfigError,
+  FIRST_SEARCH_MIN_SCORE,
   HOST_FIRST_SEARCH_CALL_ID,
+  isThinFirstSearch,
   resolveFirstSearch,
   type FirstSearchMode,
 } from "./first-search";
@@ -25,6 +27,7 @@ import {
 import { runKnowledgeAgent } from "./run";
 import { createCreateTicketTool } from "../connectors/tools";
 import { TICKET_DESK } from "../contracts/approvals";
+import type { KnowledgePipeline } from "../retrieve/pipeline";
 import type { SearchHit, SearchResponse } from "../retrieve/types";
 
 const principal = { userId: "support", roles: ["standard"], departments: ["support"] };
@@ -56,15 +59,20 @@ function hit(topic: Topic, score: number): SearchHit {
 }
 
 /** The question finds leave and carry-over; "refund" finds the refund rule. */
-function recordingPipeline(options: { fail?: boolean } = {}) {
+function recordingPipeline(options: { fail?: boolean; questionFinds?: SearchHit[] } = {}) {
   const queries: string[] = [];
+  const asked: unknown[] = [];
   return {
     queries,
-    search: async (args: { query: string }): Promise<SearchResponse> => {
+    /** Everything each search was asked with, its signal and progress hook aside. */
+    asked,
+    search: async (args: Parameters<KnowledgePipeline["search"]>[0]): Promise<SearchResponse> => {
       queries.push(args.query);
+      asked.push({ ...args, signal: undefined, onStage: undefined });
       if (options.fail) throw new Error("vector index unavailable");
       const topics: Topic[] = args.query === "refund" ? ["refund"] : ["leave", "carry"];
-      const hits = topics.map((topic, index) => hit(topic, 0.9 - index * 0.1));
+      const found = topics.map((topic, index) => hit(topic, 0.9 - index * 0.1));
+      const hits = args.query.endsWith("?") ? (options.questionFinds ?? found) : found;
       return {
         hits,
         trace: {
@@ -89,7 +97,9 @@ const search = (id: string, queries: string[]) =>
 const answer = (text: string) => fauxAssistantMessage([fauxText(text)], { stopReason: "stop" });
 
 async function run(input: {
-  mode: FirstSearchMode;
+  mode?: FirstSearchMode;
+  /** The module's own function unless set. */
+  runAgent?: typeof runKnowledgeAgent;
   /** What the model says, call by call. */
   script: ReturnType<typeof fauxAssistantMessage>[];
   pipeline?: ReturnType<typeof recordingPipeline>;
@@ -98,18 +108,19 @@ async function run(input: {
   extraTools?: Parameters<typeof runKnowledgeAgent>[0]["extraTools"];
   question?: string;
 }) {
-  const faux = fauxProvider({ provider: `first-search-${input.mode}` });
+  const faux = fauxProvider({ api: "first-search", provider: "first-search" });
   faux.setResponses(input.script);
   const pipeline = input.pipeline ?? recordingPipeline();
   const modelSaw: Context["messages"][] = [];
+  const requests: unknown[] = [];
   const modelSignalAborted: boolean[] = [];
   let firstSearchHooks = 0;
-  const result = await runKnowledgeAgent({
+  const result = await (input.runAgent ?? runKnowledgeAgent)({
     question: input.question ?? QUESTION,
     pipeline,
     principal,
     policyPrincipal,
-    conversationId: `c-first-search-${input.mode}`,
+    conversationId: "c-first-search",
     firstSearch: input.mode,
     priorMessages: input.priorMessages,
     abort: input.abort,
@@ -121,6 +132,7 @@ async function run(input: {
       model: { ...faux.getModel(), api: "openai-completions" },
       stream: (model, context, options) => {
         modelSaw.push(structuredClone(context.messages));
+        requests.push(JSON.parse(JSON.stringify({ model, context, options })));
         modelSignalAborted.push(options?.signal?.aborted === true);
         return faux.provider.streamSimple(model, context, options);
       },
@@ -129,12 +141,24 @@ async function run(input: {
   return {
     result,
     modelSaw,
+    requests,
+    asked: pipeline.asked,
     modelSignalAborted,
     queries: pipeline.queries,
     firstSearchHooks,
     unusedScript: faux.getPendingResponseCount(),
   };
 }
+
+const ticketTool = () =>
+  createCreateTicketTool({
+    principal: policyPrincipal,
+    conversationId: "c-first-search-host",
+    executor: new IdempotentExecutor(new MemoryIdempotencyStore()),
+    createTicket: async () => {
+      throw new Error("create_ticket runs only after an approval");
+    },
+  });
 
 const LEAVE_ANSWER = `${SENTENCES.leave}[1]`;
 
@@ -185,7 +209,9 @@ describe("host-first search", () => {
 
     expect(model.modelSaw).toHaveLength(2);
     expect(host.modelSaw).toHaveLength(1);
-    expect(host.queries).toEqual(model.queries);
+    // The same query with the same principal and limits.
+    expect(host.asked).toEqual(model.asked);
+    expect(host.asked).toMatchObject([{ query: QUESTION, principal }]);
     expect(host.result.evidence).toEqual(model.result.evidence);
     expect(host.result.evidence.map((item) => item.citationLabel)).toEqual(["[1]", "[2]"]);
     expect(host.result.toolCalls).toEqual(model.result.toolCalls);
@@ -242,18 +268,10 @@ describe("host-first search", () => {
   });
 
   it("satisfies the ticket barrier: a proposal in the model's first call goes to approval", async () => {
-    const ticket = createCreateTicketTool({
-      principal: policyPrincipal,
-      conversationId: "c-first-search-host",
-      executor: new IdempotentExecutor(new MemoryIdempotencyStore()),
-      createTicket: async () => {
-        throw new Error("create_ticket runs only after an approval");
-      },
-    });
     const host = await run({
       mode: "host",
       question: "Open a P2 ticket for Acme about leave accrual",
-      extraTools: [ticket],
+      extraTools: [ticketTool()],
       script: [
         fauxAssistantMessage(
           [
@@ -306,6 +324,7 @@ describe("host-first search", () => {
     const queries: string[] = [];
     const pipeline = {
       queries,
+      asked: [],
       search: (args: { query: string; signal?: AbortSignal }) =>
         new Promise<SearchResponse>((_resolve, reject) => {
           queries.push(args.query);
@@ -347,5 +366,108 @@ describe("host-first search", () => {
         tools: [],
       }),
     ).rejects.toThrow("firstSearch host needs the search_knowledge tool");
+  });
+});
+
+describe("host-first search switched off", () => {
+  it("sends the model the same requests as a build without it, and runs the same searches", async () => {
+    // A build without it: every function of the module fails if the run calls it.
+    const missing = () => {
+      throw new Error("host-first search isn't in this build");
+    };
+    vi.resetModules();
+    vi.doMock("./first-search", () => ({ hostFirstSearchStream: missing, isThinFirstSearch: missing }));
+    const { runKnowledgeAgent: runWithout } = await import("./run");
+    vi.doUnmock("./first-search");
+    vi.useFakeTimers({ toFake: ["Date"], now: 0 });
+    try {
+      const turn = (mode: FirstSearchMode | undefined, runAgent?: typeof runKnowledgeAgent) =>
+        run({
+          mode,
+          runAgent,
+          // Finds nothing, then the refund rule, then one search over the cap: what the host's search would change.
+          pipeline: recordingPipeline({ questionFinds: [] }),
+          script: [
+            search("m1", [QUESTION]),
+            search("m2", ["refund", "refund", "refund", "refund"]),
+            answer(`${SENTENCES.refund}[1]`),
+          ],
+        });
+      const without = await turn(undefined, runWithout);
+      expect(without.requests).toHaveLength(3);
+      expect(without.queries).toHaveLength(AGENT_BUDGETS.maxSearchKnowledge);
+      for (const mode of [undefined, "model"] as const) {
+        expect(await turn(mode)).toEqual(without);
+      }
+      await expect(turn("host", runWithout)).resolves.toMatchObject({ result: { aborted: true } });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("a thin host search", () => {
+  const weak = hit("carry", FIRST_SEARCH_MIN_SCORE - 0.01);
+
+  it.each([
+    ["nothing", [], QUESTION],
+    ["only hits a lower relevance floor lets through", [weak], QUESTION],
+    ["one document for a question with several asked facts", [hit("leave", 0.9), weak], "How much leave do I accrue and what is the refund window?"],
+  ])("has the model write its own query when it finds %s", async (_name, questionFinds, question) => {
+    const host = await run({
+      mode: "host",
+      question,
+      pipeline: recordingPipeline({ questionFinds }),
+      script: [search("m1", ["refund"]), answer(`${SENTENCES.refund}[${questionFinds.length + 1}]`)],
+    });
+
+    expect(host.queries).toEqual([question, "refund"]);
+    // The model's first call reads the question alone, as in model mode, so it can't refuse on what the host found.
+    expect(host.modelSaw[0]!.map((message) => message.role)).toEqual(["user"]);
+    // Its next call reads both searches, and labels continue after the host's.
+    expect(host.modelSaw[1]!.map((message) => message.role)).toEqual(["user", "assistant", "toolResult", "assistant", "toolResult"]);
+    expect(host.result.finalResponse).toBe(`${SENTENCES.refund}[${questionFinds.length + 1}]`);
+  });
+
+  it("still spends one of the turn's searches", async () => {
+    const host = await run({
+      mode: "host",
+      pipeline: recordingPipeline({ questionFinds: [] }),
+      script: [search("m1", ["refund", "refund", "refund", "refund"]), answer(`${SENTENCES.refund}[1]`)],
+    });
+
+    expect(host.queries).toHaveLength(AGENT_BUDGETS.maxSearchKnowledge);
+    expect(host.result.toolCalls.map((call) => call.status)).toEqual(["ok", "ok", "ok", "ok", "error"]);
+    expect(host.result.finalResponse).toBe(`${SENTENCES.refund}[1]`);
+  });
+
+  it("doesn't open the ticket barrier with hits the model wasn't shown", async () => {
+    const proposal = (id: string) =>
+      fauxAssistantMessage(
+        [fauxToolCall("create_ticket", { desk: TICKET_DESK, priority: "P2", customer: "Acme", subject: "Leave accrual" }, { id })],
+        { stopReason: "toolUse" },
+      );
+    const host = await run({
+      mode: "host",
+      pipeline: recordingPipeline({ questionFinds: [weak] }),
+      extraTools: [ticketTool()],
+      script: [proposal("t-1"), proposal("t-2")],
+    });
+
+    // The model's second call reads the host's hits, so its proposal goes to approval.
+    expect(host.result.toolCalls.map((call) => [call.tool, call.status])).toEqual([
+      [SEARCH_KNOWLEDGE_TOOL, "ok"],
+      ["create_ticket", "error"],
+      ["create_ticket", "pending_approval"],
+    ]);
+  });
+
+  it("counts documents at the minimum score, not hits", () => {
+    const at = (documentId: string, score: number | null) => ({ documentId, score });
+    expect(isThinFirstSearch([], false)).toBe(true);
+    expect(isThinFirstSearch([at("a", FIRST_SEARCH_MIN_SCORE)], false)).toBe(false);
+    expect(isThinFirstSearch([at("a", 0.9), at("a", 0.8)], true)).toBe(true);
+    expect(isThinFirstSearch([at("a", 0.9), at("b", null)], true)).toBe(true);
+    expect(isThinFirstSearch([at("a", 0.9), at("b", 0.06)], true)).toBe(false);
   });
 });

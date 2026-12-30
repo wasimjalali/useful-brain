@@ -54,7 +54,7 @@ import {
 } from "./host-grounding";
 import type { PolicyPrincipal } from "./policy";
 import { createSearchKnowledgeTool, withInForceRule } from "./search-knowledge";
-import { hostFirstSearchStream, type FirstSearchMode } from "./first-search";
+import { hostFirstSearchStream, isThinFirstSearch, type FirstSearchMode } from "./first-search";
 import type { StoredToolCall } from "../store/agent-runs";
 
 export type KnowledgeRunResult = {
@@ -348,7 +348,8 @@ export async function runKnowledgeAgent(input: {
   /**
    * Who makes the first search_knowledge call. "host": the host writes the
    * first assistant message itself, a search for the question as asked, and
-   * the model's first call reads its result. Pass it only for a conversation's
+   * the model's first call reads its result, or writes its own query when
+   * that result is thin. Pass it only for a conversation's
    * first question, which the caller reads from the stored conversation: a
    * follow-up keeps "model", because only the model can turn "and in Dublin?"
    * into a query. Defaults to "model".
@@ -411,14 +412,15 @@ export async function runKnowledgeAgent(input: {
   if (input.firstSearch === "host" && priorMessageCount > 0) {
     throw new Error("firstSearch host is for a conversation's first question, which has no history");
   }
-  // Set until the agent's first stream call, which the host then answers.
-  let hostSearchPending = input.firstSearch === "host";
+  // The host answers the agent's first stream call; the model's first call then reads what that search found, unless
+  // it is thin: then it stays "unread" until the model's next call.
+  let hostSearch: "pending" | "searched" | "unread" | null = input.firstSearch === "host" ? "pending" : null;
   const faux = fauxProvider({ provider: "useful-brain-phase5-faux" });
   const query = input.searchQuery ?? input.question;
   const defaultTool = tools[0]?.name ?? SEARCH_KNOWLEDGE_TOOL;
   if (!input.runtime) {
     faux.setResponses([
-      ...(hostSearchPending
+      ...(hostSearch
         ? []
         : [
             fauxAssistantMessage([fauxText("Searching."), fauxToolCall(defaultTool, { query })], {
@@ -486,8 +488,12 @@ export async function runKnowledgeAgent(input: {
     }
     // A ticket proposal needs evidence from a search that already succeeded
     // in this turn: an invented priority or subject must never reach an
-    // approval. The model may search and propose again.
-    if (SEARCH_FIRST_TOOLS.has(context.toolCall.name) && evidenceLedger.byLabel.size === 0) {
+    // approval. The model may search and propose again. Evidence it wasn't
+    // shown doesn't count.
+    if (
+      SEARCH_FIRST_TOOLS.has(context.toolCall.name) &&
+      (evidenceLedger.byLabel.size === 0 || hostSearch === "unread")
+    ) {
       return {
         block: true,
         reason: `${context.toolCall.name} is blocked until search_knowledge has returned evidence in this turn`,
@@ -571,9 +577,24 @@ export async function runKnowledgeAgent(input: {
         Math.min(AGENT_BUDGETS.modelTimeoutMs, budgets.remainingWallTimeMs()),
         streamOptions?.signal,
       );
-      if (hostSearchPending) {
-        hostSearchPending = false;
+      if (hostSearch === "pending") {
+        hostSearch = "searched";
         return hostFirstSearchStream(nextModel, input.question, signal);
+      }
+      const readsHostSearch = hostSearch === "searched";
+      hostSearch = null;
+      if (readsHostSearch) {
+        // A failed search already decides the turn (searchFailed below); only one that ran can be thin.
+        if (
+          !evidenceLedger.searchError &&
+          isThinFirstSearch(evidenceLedger.byLabel.values(), isMultiPartQuestion(input.question))
+        ) {
+          // The question alone, as in "model": it writes its own query instead of refusing on what the host found.
+          // Its later calls read the host's hits too.
+          hostSearch = "unread";
+          const question = context.messages.filter((message) => message.role === "user");
+          return streamFn(nextModel, { ...context, messages: question }, { ...streamOptions, signal });
+        }
       }
       const stream = streamFn(nextModel, withInForceRule(context, evidenceLedger), { ...streamOptions, signal });
       return early ? early.watch(stream, earlyCheck(context.messages), signal, nextModel) : stream;

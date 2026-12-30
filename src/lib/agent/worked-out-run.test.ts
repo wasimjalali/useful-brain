@@ -32,7 +32,7 @@ const hits = [hit("on-call", `${PRIMARY} ${SECONDARY}`), hit("incidents", "An in
 
 async function ask(
   draft: string,
-  options: { searches?: number; failAt?: number; early?: string[]; coverage?: AnswerCoverage; history?: [string, string] } = {},
+  options: { searches?: number; failAt?: number; early?: string[]; coverage?: AnswerCoverage; history?: [string, string]; firstSearch?: "host" } = {},
 ) {
   const faux = fauxProvider({ provider: "worked-out-faux" });
   faux.setResponses([
@@ -58,6 +58,7 @@ async function ask(
     principal: { userId: "maya", roles: ["standard"], departments: ["engineering"] },
     policyPrincipal: { id: "maya" },
     conversationId: "c-worked-out",
+    firstSearch: options.firstSearch,
     runtime: {
       model: faux.getModel() as AgentRuntime["model"],
       stream: ((model, context, streamOptions) =>
@@ -75,6 +76,11 @@ async function ask(
 }
 
 describe("a turn whose draft proposes a sum", () => {
+  it("works a sum out from figures the host's own first search found", async () => {
+    const { result } = await ask(`${BOTH}\n\n${CALC}`, { firstSearch: "host", searches: 0 });
+    expect(result).toMatchObject({ finalResponse: BOTH, workedOut: WORKED_OUT });
+  });
+
   it("hands over the host's sum beside the draft's own paragraphs, without the line", async () => {
     const { result } = await ask(`${BOTH}\n\n${CALC}`);
     expect(result).toMatchObject({ finalResponse: BOTH, workedOut: WORKED_OUT, missingPart: false });

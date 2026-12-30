@@ -138,6 +138,7 @@ async function turn(
     conversationId: answer.conversationId!,
     modelCalls,
     queries: fake.queries,
+    configVersion: answer.retrievalConfigVersion,
     record: {
       answer: answer.answer,
       structuredAnswer: answer.structuredAnswer,
@@ -165,6 +166,9 @@ describe("FIRST_SEARCH on a stored turn", () => {
     expect(host.modelCalls).toBe(1);
     expect(host.queries).toEqual(model.queries);
     expect(host.record).toEqual(model.record);
+    // Only the configuration version tells them apart.
+    expect(model.configVersion).toMatch(/\|effort-high$/);
+    expect(host.configVersion).toBe(`${model.configVersion}|first-search-host`);
     // And that shared record is a grounded, cited answer with its trace.
     expect(host.record.structuredAnswer.answerType).toBe("grounded");
     expect(host.record.evidence).toMatchObject([{ chunk_id: CHUNK.id, citation_label: "[1]" }]);
@@ -197,6 +201,7 @@ describe("FIRST_SEARCH on a stored turn", () => {
       modelQuery: "parental leave length",
     });
     modelSearchedOnly(followUp);
+    expect(followUp.configVersion).toMatch(/\|effort-high$/);
 
     // Nor does a conversation whose only earlier turn failed.
     const db = env.OPERATIONS_DB as OperationsDatabase;
@@ -223,6 +228,7 @@ describe("FIRST_SEARCH on a stored turn", () => {
 /** Workers AI that reranks and answers, recording the messages of every chat call. */
 function workersAi() {
   const chats: Array<Array<{ role: string }>> = [];
+  const requests: unknown[] = [];
   const run = async (_model: string, input: Record<string, unknown>) => {
     if (typeof input.query === "string" && "contexts" in input) {
       return { response: (input.contexts as unknown[]).map((_, id) => ({ id, score: 0.9 })) };
@@ -230,6 +236,7 @@ function workersAi() {
     if ("messages" in input) {
       const messages = input.messages as Array<{ role: string }>;
       chats.push(messages);
+      requests.push(JSON.parse(JSON.stringify(input)));
       if (chats.length === 1 && !messages.some((message) => message.role === "tool")) {
         return {
           choices: [
@@ -251,6 +258,8 @@ function workersAi() {
   };
   return {
     run,
+    /** Every chat call's whole request. */
+    requests,
     /** Whether the turn's first chat call already held a search result: the host searched. */
     hostSearched: () => {
       expect(chats.length).toBeGreaterThan(0);
@@ -264,6 +273,7 @@ async function ask(
   extraEnv: Record<string, unknown>,
   json: Record<string, unknown>,
   headers: Record<string, string> = {},
+  status = 200,
 ) {
   const ai = workersAi();
   const ctx = createExecutionContext();
@@ -277,9 +287,14 @@ async function ask(
     ctx,
   );
   await waitOnExecutionContext(ctx);
-  expect(response.status).toBe(200);
-  const body = (await response.json()) as { conversationId?: string };
-  return { conversationId: body.conversationId, hostSearched: ai.hostSearched() };
+  expect(response.status).toBe(status);
+  const body = (await response.json()) as { conversationId?: string; retrievalConfigVersion?: string };
+  return {
+    conversationId: body.conversationId,
+    configVersion: body.retrievalConfigVersion,
+    requests: ai.requests,
+    hostSearched: status === 200 && ai.hostSearched(),
+  };
 }
 
 describe("FIRST_SEARCH through Brain", () => {
@@ -316,5 +331,46 @@ describe("FIRST_SEARCH through Brain", () => {
       expect(viewAs.conversationId).toBeUndefined();
       expect(viewAs.hostSearched).toBe(false);
     }
+  });
+});
+
+describe("evalFirstSearch, the local eval's own switch", () => {
+  const loopback = { IDENTITY_MODE: "loopback", LOOPBACK_RUNTIME: "true", LOOPBACK_SUBJECT: "dev@localhost" };
+  const unsaved = (requestId: string, extra: Record<string, unknown> = {}) => ({
+    question: QUESTION,
+    requestId,
+    persistConversation: false,
+    ...extra,
+  });
+
+  it("runs an unsaved loopback turn in host mode and says so in its configuration version", async () => {
+    const host = await ask(loopback, unsaved("fs-eval-host", { evalFirstSearch: "host" }));
+    expect(host.hostSearched).toBe(true);
+    expect(host.configVersion).toMatch(/\|effort-high\|first-search-host$/);
+
+    // Asked for or left out, "model" is today's turn: the same requests and the same version.
+    const left = await ask(loopback, unsaved("fs-eval-left"));
+    const model = await ask(loopback, unsaved("fs-eval-model", { evalFirstSearch: "model" }));
+    expect(left.hostSearched).toBe(false);
+    expect(left.configVersion).toMatch(/\|effort-high$/);
+    expect(model.requests).toEqual(left.requests);
+    expect(model.configVersion).toBe(left.configVersion);
+  });
+
+  it.each(["Host", "", true, ["host"]])("refuses the value %j instead of guessing", async (value) => {
+    await ask(loopback, unsaved("fs-eval-bad", { evalFirstSearch: value }), {}, 400);
+  });
+
+  it("is refused outside loopback identity, which every deployed Brain runs without", async () => {
+    await ask({}, unsaved("fs-eval-session", { evalFirstSearch: "host" }), { cookie: cookies["member-jordan"] }, 403);
+  });
+
+  it("isn't reachable through FIRST_SEARCH: an unsaved turn without the field keeps the model's search", async () => {
+    const turnOnVar = await ask({ ...loopback, FIRST_SEARCH: "host" }, unsaved("fs-eval-var"));
+    expect(turnOnVar.hostSearched).toBe(false);
+  });
+
+  it("is refused on a stored turn, which follows FIRST_SEARCH", async () => {
+    await ask(loopback, { question: QUESTION, requestId: "fs-eval-stored", evalFirstSearch: "host" }, {}, 400);
   });
 });
