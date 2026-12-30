@@ -43,6 +43,13 @@ function base64(bytes: Uint8Array): string {
   return parts.join("");
 }
 
+/** The model's reply ran out before the picture's text did. An upload says its text is too long. */
+export class PictureCutOff extends UploadFailure {
+  constructor() {
+    super("TEXT_TOO_LARGE");
+  }
+}
+
 /** The model's transcription of one image. A malformed reply throws so the step retries. */
 export async function readImageText(ai: WorkersAiRunner, mime: ImageMime, bytes: Uint8Array): Promise<string> {
   const reply = (await ai.run(VISION_MODEL, {
@@ -62,7 +69,7 @@ export async function readImageText(ai: WorkersAiRunner, mime: ImageMime, bytes:
   }
   // A reply that used every token was cut off; indexing half a page would hide that.
   if (typeof reply.usage?.completion_tokens === "number" && reply.usage.completion_tokens >= VISION_MAX_TOKENS) {
-    throw new UploadFailure("TEXT_TOO_LARGE");
+    throw new PictureCutOff();
   }
   const read = reply.response
     .trim()
