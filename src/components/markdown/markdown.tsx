@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 import { Highlight } from "@/ui/highlight";
 
 import { encodeMarks, rehypeMarks, revealPrefix, visibleLength, type TextMark } from "./marks";
-import { numberLike, rehypeLowercaseSchemes, remarkHtmlAsText, remarkTableWidth } from "./plugins";
+import { numberLike, rehypeLowercaseSchemes, remarkHiddenAsText, remarkHtmlAsText, remarkTableWidth } from "./plugins";
 
 export type { TextMark };
 
@@ -43,7 +43,7 @@ const harden = defaultRehypePlugins.harden;
 if (!Array.isArray(harden)) throw new Error("Streamdown changed its harden plugin: update components/markdown/markdown.tsx.");
 const [hardenPlugin] = harden;
 
-const REMARK = [...Object.values(defaultRemarkPlugins), remarkHtmlAsText, remarkBreaks, remarkTableWidth];
+const REMARK = [...Object.values(defaultRemarkPlugins), remarkHtmlAsText, remarkHiddenAsText, remarkBreaks, remarkTableWidth];
 
 type HastNode = NonNullable<ExtraProps["node"]>;
 type Props<K extends keyof HTMLElementTagNameMap> = ComponentProps<K> & ExtraProps;
