@@ -3,6 +3,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
+import { BRIGHTWELL_LOCKED_FILE, loadBrightwellQuestions } from "@/lib/eval/brightwell-questions";
+import { FULL_CHECK } from "@/lib/eval/full-check";
 import {
   OPEN_BOOK_HREF,
   OPEN_BOOK_LABEL,
@@ -47,6 +49,23 @@ describe("OpenLanding", () => {
       `${OPEN_GITHUB_HREF}/blob/main/${source}`,
     );
     expect(readFileSync(source, "utf8")).toContain(`${passed} of ${questions} is the current score`);
+  });
+
+  it("says how many misses it answered when it had to refuse, as the locked run recorded", () => {
+    render(<OpenLanding />);
+    const { passed, questions, answeredMustRefuse } = BRIGHTWELL_SCORE;
+    const misses = loadBrightwellQuestions(BRIGHTWELL_LOCKED_FILE).questions.filter(({ questionId }) =>
+      FULL_CHECK.failedIds.includes(questionId),
+    );
+    expect(misses).toHaveLength(questions - passed);
+    expect(misses.filter(({ category }) => category === "unanswerable" || category === "permission")).toHaveLength(
+      answeredMustRefuse,
+    );
+    expect(
+      screen.getByText(
+        `In ${answeredMustRefuse} of the ${questions - passed} misses, it answered when it should have said it couldn't.`,
+      ),
+    ).toBeInTheDocument();
   });
 
   it("gives every screenshot both themes, a phone crop and its real size, so nothing shifts", () => {

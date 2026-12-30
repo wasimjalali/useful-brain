@@ -5,6 +5,8 @@
 export const BRIGHTWELL_SCORE = {
   passed: 116,
   questions: 120,
+  /** Misses where it answered a question it must refuse: bw117, from documents its asker may read. */
+  answeredMustRefuse: 1,
   /** Words, not ISO: it's printed as it is. */
   measuredOn: "29 December 2026",
   source: "evals/system-evals/2026-12-29-trademark-guide.md",
