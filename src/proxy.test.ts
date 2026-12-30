@@ -67,6 +67,55 @@ describe("framing", () => {
   });
 });
 
+describe("page isolation, for dictation's threads", () => {
+  const headersOf = async (path: string) => {
+    vars = {};
+    const { proxy } = await import("./proxy");
+    const { headers } = await proxy(new NextRequest(`https://brain.brightwell.example${path}`));
+    return [headers.get("document-isolation-policy"), headers.get("permissions-policy")];
+  };
+
+  it.each(["/chat", "/chat/c1?settings=1", "/library", "/tickets/t1", "/admin", "/admin/sources"])(
+    "isolates %s and lets only this site use the microphone there",
+    async (path) => {
+      expect(await headersOf(path)).toEqual(["isolate-and-credentialless", "microphone=(self)"]);
+    },
+  );
+
+  // Turnstile's frame on sign-in and invites, the page apps send people to, the public page and the API.
+  it.each(["/login", "/login?next=/chat", "/invite/t", "/open", "/oauth/authorize?client_id=c", "/api/health", "/mcp", "/chatter", "/"])(
+    "leaves %s as it was",
+    async (path) => {
+      expect(await headersOf(path)).toEqual([null, null]);
+    },
+  );
+});
+
+describe("the speech model's files", () => {
+  it("come straight from Brain, not through a page or a route handler", async () => {
+    const fetch = vi.fn(async () => new Response("bytes", { headers: { etag: '"tag"' } }));
+    vars = { BRAIN: { fetch } } as never;
+    const { proxy } = await import("./proxy");
+    const response = await proxy(new NextRequest("https://brain.brightwell.example/api/dictation/model/encoder.bin"));
+    expect(response.headers.has("x-middleware-next")).toBe(false);
+    expect([response.status, response.headers.get("etag"), await response.text()]).toEqual([200, '"tag"', "bytes"]);
+  });
+
+  // 206 MB through a Worker with 128 MB: a slow browser must hold Brain back, never fill this Worker.
+  it("are read from Brain only as fast as the browser takes them", async () => {
+    let read = 0;
+    const endless = new ReadableStream<Uint8Array>({ pull: (out) => { read += 1; out.enqueue(new Uint8Array(1024)); } });
+    vars = { BRAIN: { fetch: async () => new Response(endless) } } as never;
+    const { proxy } = await import("./proxy");
+    const response = await proxy(new NextRequest("https://brain.brightwell.example/api/dictation/model/encoder.bin"));
+    const reader = response.body!.getReader();
+    await reader.read();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(read).toBeLessThan(5);
+    await reader.cancel();
+  });
+});
+
 describe("the linked document", () => {
   // Next hands the page's request headers over as x-middleware-request-*, and drops any that aren't listed.
   async function forwarded(path: string, headers: Record<string, string> = {}) {
@@ -91,5 +140,12 @@ describe("the linked document", () => {
       expect(document, path).toBeNull();
       expect(listed, path).toEqual(["cookie"]);
     }
+  });
+
+  it("reaches a page that is isolated for dictation too, on one response", async () => {
+    const { document, response } = await forwarded("/chat?doc=doc-1");
+    expect(document).toBe("doc-1");
+    expect(response.headers.get("document-isolation-policy")).toBe("isolate-and-credentialless");
+    expect(response.headers.get("permissions-policy")).toBe("microphone=(self)");
   });
 });

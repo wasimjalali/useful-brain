@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 
 import { ChatWorkspace } from "./chat-workspace";
+// Turns load this on first use. Compiled here, so a busy machine doesn't spend a test's waits on it.
+import "./conversation-turn";
 import { NEW_CHAT, readDraft, writeDraft } from "./drafts";
 import { EMPTY_LIVE_TURN, type LiveTurn } from "./live-turn";
 
@@ -33,10 +35,10 @@ function renderWorkspace(props: { pendingQuestion?: string | null }) {
 describe("ChatWorkspace starter questions", () => {
   it("never shows the starter questions under answers, even when they are loaded", () => {
     const { unmount } = renderWorkspace({});
-    expect(screen.queryByRole("button", { name: /How long are system logs kept\?/ })).toBeNull();
+    expect(screen.queryByText(/How long are system logs kept\?/)).toBeNull();
     unmount();
     renderWorkspace({ pendingQuestion: "Something" });
-    expect(screen.queryByRole("button", { name: /How long are system logs kept\?/ })).toBeNull();
+    expect(screen.queryByText(/How long are system logs kept\?/)).toBeNull();
   });
 });
 
