@@ -58,7 +58,10 @@ export function SettingsRow({
         ) : null}
       </ItemContent>
       {children === undefined ? null : (
-        <ItemActions className="min-w-0 shrink-0 justify-end text-right text-[13px] text-foreground">{children}</ItemActions>
+        // On a phone a text field takes the row under its title.
+        <ItemActions className="min-w-0 shrink-0 justify-end text-right text-[13px] text-foreground max-md:has-[input]:w-full">
+          {children}
+        </ItemActions>
       )}
     </>
   );

@@ -1,7 +1,7 @@
 // Chat, Library, search and Settings on a 390px phone (decision 0027), on the model-free demo stack: the rail opens as
 // a sheet from the bar's menu button, and everything is reached by touch. Pictures in both themes, no baselines.
 // Runs after visual.spec.ts by name and on a visitor of its own, since it adds a chat.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { checkAxe, findStarter, settle, THEMES } from "./support";
 
@@ -68,17 +68,21 @@ test("chat: a question is asked and its source read, and the menu holds every pa
   await reader.getByRole("button", { name: "Close document" }).tap();
   await expect(reader).toHaveCount(0);
 
+  const bigEnough = async (control: Locator) => {
+    const box = (await control.boundingBox())!;
+    expect(Math.min(box.width, box.height), await control.evaluate((el) => el.outerHTML.slice(0, 120))).toBeGreaterThanOrEqual(44);
+  };
+  // Measured first: the open menu hides the page behind it, this button too, from a role locator.
+  await bigEnough(menuButton(page));
   await openMenu(page);
   // The demo visitor is an admin: every page is in the menu, and each control is big enough for a finger.
   for (const name of ["New chat", "Library", "Overview", "To fix", "Sources", "People", "Evals", "Activity"]) {
     await expect(menu(page).getByRole("link", { name, exact: true })).toBeVisible();
   }
   await look(page, "menu");
-  const controls = [menuButton(page), ...(await menu(page).locator("a, button").all())];
-  for (const control of controls) {
-    const box = (await control.boundingBox())!;
-    expect(Math.min(box.width, box.height), await control.evaluate((el) => el.outerHTML.slice(0, 120))).toBeGreaterThanOrEqual(44);
-  }
+  const controls = await menu(page).locator("a, button").all();
+  expect(controls.length).toBeGreaterThan(8);
+  for (const control of controls) await bigEnough(control);
   // Focus stays in the menu, all the way round.
   for (let press = 0; press <= controls.length; press += 1) {
     await page.keyboard.press("Tab");

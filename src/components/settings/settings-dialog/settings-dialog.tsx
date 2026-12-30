@@ -172,7 +172,7 @@ function WorkspaceForm({ onSave }: { onSave: (branding: WorkspaceBranding) => Pr
     <form className="flex flex-col gap-3" noValidate onSubmit={(event) => void onSubmit(event)}>
       <SettingsGroup label="Workspace">
         <SettingsRow description={COMPANY_NAME_NOTE} title="Company name">
-          <div className="w-56">
+          <div className="w-56 max-md:w-full">
             <RowInput
               error={fieldError("companyName")}
               label="Company name"
@@ -183,7 +183,7 @@ function WorkspaceForm({ onSave }: { onSave: (branding: WorkspaceBranding) => Pr
           </div>
         </SettingsRow>
         <SettingsRow description={PRODUCT_NAME_NOTE} title="Product name">
-          <div className="w-56">
+          <div className="w-56 max-md:w-full">
             <RowInput
               error={fieldError("productName")}
               label="Product name"
