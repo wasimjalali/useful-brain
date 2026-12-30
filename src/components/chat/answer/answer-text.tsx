@@ -9,7 +9,7 @@ import { CitedNumber } from "./cited-number";
 
 const MARKER = /\[(\d+)\]/g;
 /** What ends bold or italics. After a space it wouldn't. */
-const CLOSES_EMPHASIS = /^(?:[ \t]*\[\d+\])*(?:\*+|_+|~~)(?=[\s.,;:!?)]|$)/;
+const CLOSES_EMPHASIS = /^(?:[ \t]*\[\d+\])*(?:\*+|_+|~~)(?=[\s.,;:!?)\]'\u2019\u201d\u2013\u2014-]|$)/;
 
 /**
  * A paragraph's words with its [n] markers taken out: a chip where each

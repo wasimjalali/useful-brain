@@ -14,8 +14,8 @@ import { PAGE_MAX_SIDE } from "./vision";
 export const MAX_IMAGE_PIXELS = 12_200_000;
 /** The most a page's images may add up to when they're read. */
 export const MAX_PAGE_PIXELS = 2 * MAX_IMAGE_PIXELS;
-/** What a page's images may take at once: a Worker's 128 MB, less 24 for everything else in it and the file, which is held twice. */
-export const imageBudget = (fileBytes: number) => 104 * 1024 * 1024 - 2 * fileBytes;
+/** What a page's images may take at once: a Worker's 128 MB, less 24 for everything else in it and the file itself. */
+export const imageBudget = (fileBytes: number) => 104 * 1024 * 1024 - fileBytes;
 /** The text of one document is at most 1 MB, so a longer file is pages of next to nothing. */
 export const MAX_PDF_PAGES = 2_000;
 /** One page's drawing or one font, unpacked. pdf.js holds it whole. */
@@ -31,34 +31,52 @@ const IMAGE_SLACK_BYTES = 64 * 1024;
 const MAX_DICTIONARY_BYTES = 64 * 1024;
 
 /** The size an image's dictionary gives: a number, or a reference to one ("9 0 R"). */
-export const WIDTH = /\/Width\s+(\d+\s+\d+\s+R\b|\d+\b)/;
-export const HEIGHT = /\/Height\s+(\d+\s+\d+\s+R\b|\d+\b)/;
+export const WIDTHS = /\/W(?:idth)?\s+(\d+\s+\d+\s+R\b|\d+\b)/g;
+export const HEIGHTS = /\/H(?:eight)?\s+(\d+\s+\d+\s+R\b|\d+\b)/g;
 
 type Dictionary = {
   /** Its object's number. */
-  id: string;
-  /** Its text, one character per byte, and where that starts in the file. */
+  id: number;
+  /** As `plainDictionary` writes it, one character per byte, and where that starts in the file. */
   text: string;
   from: number;
 };
 /** `dictionary` is null when it can't be found. `data` is empty for a stream that starts inside another one's data. */
 type PdfStream = { dictionary: Dictionary | null; data: Buffer };
 
-/** Where the dictionary at the start of `text` ends, or -1. Strings, which may hold any byte, and comments are skipped. */
-function dictionaryEnd(text: string): number {
-  let depth = 0;
-  let parens = 0;
+/**
+ * The dictionary at the start of `raw` as pdf.js reads it, each character still in its place: strings, which may hold any
+ * byte, and comments are blank, and no letter of a name is written as its number. Null when it doesn't end, or when more
+ * than spaces and comments follow it.
+ */
+function plainDictionary(raw: string): string | null {
+  let [depth, parens, end, from] = [0, 0, -1, 0];
   let isComment = false;
-  for (const { 0: token, index } of text.matchAll(/\\[^]|[()%\r\n]|<<|>>|<[\da-fA-F\s]*>?/g)) {
+  let text = "";
+  const isBlank = () => isComment || parens > 0;
+  const copyTo = (index: number, blank: boolean) => {
+    text += blank ? " ".repeat(index - from) : raw.slice(from, index);
+    from = index;
+  };
+  for (const { 0: token, index } of raw.matchAll(/\\[^]|[()%\r\n]|<<|>>|<[\da-fA-F\s]*>?/g)) {
+    const wasBlank = isBlank();
     if (isComment) isComment = !/[\r\n]/.test(token);
     else if (token === "(") parens += 1;
-    else if (token === ")") parens -= 1;
+    else if (token === ")") parens = Math.max(0, parens - 1);
     else if (parens > 0) continue;
     else if (token === "%") isComment = true;
     else if (token === "<<") depth += 1;
-    else if (token === ">>" && --depth === 0) return index + 2;
+    else if (token === ">>" && --depth === 0) end = index + 2;
+    if (wasBlank !== isBlank()) copyTo(index, wasBlank);
   }
-  return -1;
+  copyTo(raw.length, isBlank());
+  if (end < 0 || /[^\s\0]/.test(text.slice(end))) return null;
+  return text
+    .slice(0, end)
+    .replace(/\/[^\s\0()<>[\]{}/%]*#[^\s\0()<>[\]{}/%]*/g, (name) =>
+      name.replace(/#([\da-fA-F]{2})/g, (_, code: string) => String.fromCharCode(parseInt(code, 16)).replace(/\W/, "_")).padEnd(name.length),
+    )
+    .replace(/\0/g, " ");
 }
 
 /** The dictionary that ends at `end`, read forward from the start of its object, which is after `after`. */
@@ -66,17 +84,23 @@ function dictionaryBefore(file: Buffer, end: number, after: number): Dictionary 
   const start = Math.max(after, end - MAX_DICTIONARY_BYTES);
   const before = file.toString("latin1", start, end);
   // The nearest "1 0 obj" is almost always the one. A string that holds such text doesn't read as a whole dictionary.
-  const objects = [...before.matchAll(/(\d{1,10})\s{1,9}\d{1,5}\s{1,9}obj(?:\s|%[^\r\n]*[\r\n])*(?=<<)/g)].slice(-4).reverse();
+  const objects = [...before.matchAll(/(\d{1,10})[\s\0]{1,9}\d{1,5}[\s\0]{1,9}obj(?:[\s\0]|%[^\r\n]*[\r\n])*(?=<<)/g)].slice(-4).reverse();
   for (const { 0: head, 1: id, index } of objects) {
-    const text = before.slice(index + head.length);
-    if (dictionaryEnd(text) === text.length) {
-      return { id: id!, text, from: start + index + head.length };
-    }
+    const text = plainDictionary(before.slice(index + head.length));
+    if (text !== null) return { id: Number(id), text, from: start + index + head.length };
   }
   return null;
 }
 
 const isSpace = (byte: number | undefined) => byte === 0x20 || (byte !== undefined && byte >= 0x09 && byte <= 0x0d) || byte === 0;
+
+/** Whether the line that ends at `end` holds a comment, as one between a dictionary and its data does. */
+function endsInComment(file: Buffer, end: number): boolean {
+  for (let at = end - 1; at >= Math.max(0, end - 1_024) && file[at] !== 0x0a && file[at] !== 0x0d; at -= 1) {
+    if (file[at] === 0x25) return true;
+  }
+  return false;
+}
 
 /** Every stream in the file, found by its keyword: nothing is decoded. No byte is searched or handed out more than a few times. */
 function* pdfStreams(file: Buffer): Generator<PdfStream> {
@@ -86,10 +110,13 @@ function* pdfStreams(file: Buffer): Generator<PdfStream> {
     let before = at;
     while (before > after && isSpace(file[before - 1])) before -= 1;
     // Anywhere else it's a word, or the end of "endstream".
-    if (before < after + 2 || file[before - 1] !== 0x3e || file[before - 2] !== 0x3e) {
+    const isAfterBrackets = file[before - 1] === 0x3e && file[before - 2] === 0x3e;
+    const isAfterComment = !isAfterBrackets && (file[at - 1] === 0x0a || file[at - 1] === 0x0d) && endsInComment(file, before);
+    if (before < after + 2 || !(isAfterBrackets || isAfterComment)) {
       continue;
     }
-    const dictionary = dictionaryBefore(file, before, after);
+    const dictionary = dictionaryBefore(file, at, after);
+    if (isAfterComment && !dictionary) continue;
     let start = at + 6;
     while (file[start] === 0x20) start += 1;
     if (file[start] === 0x0d) start += 1;
@@ -106,73 +133,65 @@ function* pdfStreams(file: Buffer): Generator<PdfStream> {
 }
 
 /** One that can't be identified counts as an image, of unknown size, so a page never loses one without a word. */
-const isImage = ({ dictionary }: PdfStream) => dictionary === null || /\/Subtype(?:\s|%[^\r\n]*[\r\n])*(?:\/Image(?!\w)|\d)/.test(plainNames(dictionary.text));
-/** Names as pdf.js reads them: any letter may be written as its number. */
-const plainNames = (text: string) => text.replace(/#([\da-fA-F]{2})/g, (_, code: string) => String.fromCharCode(parseInt(code, 16)));
+const isImage = ({ dictionary }: PdfStream) => dictionary === null || /\/Subtype\s*(?:\/Image(?!\w)|\d)/.test(dictionary.text);
 
-/**
- * `width` and `height` are 0 when they aren't in the file's plain bytes. `matte` is the image's mask when that one's kept:
- * the image was blended with a colour, and its mask takes that out again. It has the image's own size, as the PDF standard says.
- */
-export type PdfImage = PdfStream & { width: number; height: number; matte?: PdfStream };
+/** The key of an image's mask, with the object that is one. */
+const MASK = /\/S?Mask(?!\w)(?:\s*(\d+)\s+\d+\s+R\b)?/g;
+
+/** `width` and `height` are the largest it gives, and 0 when they aren't in the file's plain bytes. `isSure` when it gives each once. */
+type Sized = PdfStream & { width: number; height: number; isSure: boolean };
+export type PdfImage = Sized & {
+  /**
+   * Its mask, or each that its number stands for, when the image was blended with a colour: only the mask takes that out
+   * again, so without it what's see-through would be as dark as the colour.
+   */
+  mattes: Sized[];
+  /** Where in the file the keys of its other masks are. */
+  masksAt: number[];
+};
 
 /** Every image in the file. An image is a stream, and a stream never sits inside another object, so all are in the plain bytes. */
 export function* pdfImages(bytes: Uint8Array): Generator<PdfImage> {
   const file = bufferOf(bytes);
-  let numbers: Map<string, number> | null = null;
-  const sizeOf = (stated = "0") => {
+  let numbers: Map<number, number> | null = null;
+  const sizeOf = (stated: string) => {
     if (!stated.endsWith("R")) return Number(stated);
     numbers ??= numberObjects(file);
-    return numbers.get(stated.split(/\s/)[0]!) ?? 0;
+    return numbers.get(parseInt(stated, 10)) ?? 0;
   };
-  const sized = (stream: PdfStream): PdfImage => {
-    const text = stream.dictionary?.text ?? "";
-    return { ...stream, width: sizeOf(WIDTH.exec(text)?.[1]), height: sizeOf(HEIGHT.exec(text)?.[1]) };
+  const sized = (stream: PdfStream): Sized => {
+    const [widths, heights] = [WIDTHS, HEIGHTS].map((pattern) => [...(stream.dictionary?.text ?? "").matchAll(pattern)].map(([, stated]) => sizeOf(stated!))) as [number[], number[]];
+    return { ...stream, width: Math.max(0, ...widths), height: Math.max(0, ...heights), isSure: widths.length === 1 && heights.length === 1 };
   };
   // By object number. A file that was edited may use one twice.
-  const mattes = new Map<string, PdfStream[]>();
+  const mattes = new Map<number, PdfStream[]>();
   for (const { dictionary } of pdfStreams(file)) {
-    if (/\/Matte\s*\[/.test(dictionary?.text ?? "")) mattes.set(dictionary!.id, []);
+    if (dictionary && /\/Matte(?!\w)/.test(dictionary.text)) mattes.set(dictionary.id, []);
   }
-  for (const stream of mattes.size > 0 ? pdfStreams(file) : []) mattes.get(stream.dictionary?.id ?? "")?.push(stream);
-  /** Only a mask that's surely of the image's size: one stream, with each size given once and by its plain name. */
-  const matteOf = ({ dictionary, width, height }: PdfImage): PdfStream | undefined => {
-    const [mask, ...others] = mattes.get(/\/SMask\s+(\d+)\s+\d+\s+R\b/.exec(dictionary?.text ?? "")?.[1] ?? "") ?? [];
-    if (!mask || others.length > 0 || dictionary!.text.match(MASK_KEY)!.length > 1) return undefined;
-    const isPlain = !/#|JPXDecode/.test(mask.dictionary!.text) && mask.dictionary!.text.match(/\/(?:W|H|Width|Height)(?!\w)/g)?.length === 2;
-    const own = sized(mask);
-    return isPlain && width * height > 0 && own.width === width && own.height === height ? mask : undefined;
-  };
+  for (const stream of mattes.size > 0 ? pdfStreams(file) : []) mattes.get(stream.dictionary?.id ?? -1)?.push(stream);
   for (const stream of pdfStreams(file)) {
     if (!isImage(stream)) continue;
-    const image = sized(stream);
-    yield { ...image, matte: matteOf(image) };
+    const { text = "", from = 0 } = stream.dictionary ?? {};
+    const masks = [...text.matchAll(MASK)].map(({ 1: id, index }) => ({ at: from + index, mattes: mattes.get(Number(id ?? -1)) }));
+    yield { ...sized(stream), mattes: masks.flatMap((mask) => mask.mattes ?? []).map(sized), masksAt: masks.flatMap((mask) => (mask.mattes ? [] : [mask.at])) };
   }
 }
-
-/** The key of an image's mask, however its letters are written. */
-const MASK_KEY = /\/(?:S|#53)?(?:M|#4[Dd])(?:a|#61)(?:s|#73)(?:k|#6[Bb])(?=[\s\0()<>[\]{}/%])/g;
 
 /**
- * A copy of the file whose images have no masks, but for a matte (one letter of the key changes, so no offset moves). The
- * model is never sent what's see-through, but pdf.js would draw a small image at the size of its mask, 4 bytes a pixel.
+ * Takes the masks off the file's images, but for a matte (one letter of the key changes, so no offset moves). The model is
+ * never sent what's see-through, but pdf.js would draw a small image at the size of its mask, 4 bytes a pixel.
  */
-export function withoutMasks(bytes: Uint8Array): Uint8Array {
-  const copy = new Uint8Array(bytes);
-  for (const { dictionary, matte } of pdfImages(bytes)) {
-    for (const key of matte ? [] : (dictionary?.text.matchAll(MASK_KEY) ?? [])) {
-      copy[dictionary!.from + key.index + 1] = 0x58;
-    }
-  }
-  return copy;
+export function dropMasks(bytes: Uint8Array): void {
+  const found = [...pdfImages(bytes)].flatMap(({ masksAt }) => masksAt);
+  for (const at of found) bytes[at + 1] = 0x58;
 }
 
-/** The file's objects that are only a number, by object number. The last one counts, as in a file that was edited. */
-function numberObjects(file: Buffer): Map<string, number> {
-  const numbers = new Map<string, number>();
+/** The file's objects that are only a number, by object number. The largest counts when a file that was edited has two. */
+function numberObjects(file: Buffer): Map<number, number> {
+  const numbers = new Map<number, number>();
   for (let at = file.indexOf("endobj"); at >= 0; at = file.indexOf("endobj", at + 6)) {
     const [, id, value] = /(\d+)\s+\d+\s+obj\s*(\d+)\s*$/.exec(file.toString("latin1", Math.max(0, at - 48), at)) ?? [];
-    if (id) numbers.set(id, Number(value));
+    if (id) numbers.set(Number(id), Math.max(Number(value), numbers.get(Number(id)) ?? 0));
   }
   return numbers;
 }
@@ -290,26 +309,8 @@ function ownSize(picture: Buffer): OwnSize | null {
   return { pixels, channels: 4, samples: 4 * pixels };
 }
 
-/** What a JBIG2 image takes by the sizes its own segments give: its page at 8 pixels a byte, and its largest region at 1. */
-function jbig2Bytes(data: Buffer): number {
-  let [page, region] = [0, 0];
-  for (let at = 0; at + 11 <= data.length; ) {
-    const [number, flags] = [data.readUInt32BE(at), data[at + 4]!];
-    const isMany = data[at + 5]! >> 5 === 7;
-    const references = isMany ? data.readUInt32BE(at + 5) & 0x1fffffff : data[at + 5]! >> 5;
-    const start = at + 5 + (isMany ? 4 + Math.ceil((references + 1) / 8) : 1) + references * (number <= 256 ? 1 : number <= 65_536 ? 2 : 4) + (flags & 0x40 ? 4 : 1);
-    if (start + 12 > data.length) break;
-    const type = flags & 63;
-    const [width, height] = [data.readUInt32BE(start + 4), data.readUInt32BE(start + 8)];
-    if (type === 48 && height !== 0xffffffff) page += (width * height) / 8;
-    if (type >= 4 && type < 48 && type !== 16) region = Math.max(region, width * height);
-    at = start + 4 + data.readUInt32BE(start);
-  }
-  return page + region;
-}
-
-/** What an image takes to decode: `kept` until its page's other images are decoded too, and `most` at its worst moment. */
-export type ImageBytes = { kept: number; most: number };
+/** What an image takes to decode: `most` at its worst moment, `kept` while its page's other images are decoded, and `left` once they all are. */
+export type ImageBytes = { kept: number; most: number; left: number };
 /** `unpacked` is what its samples take before they're made into pixels, and `unpacking` the most while they're unpacked. */
 type Samples = { unpacked: number; unpacking: number };
 
@@ -328,40 +329,38 @@ function imageBytes(text: string, pixels: number, size: number, head: Buffer): I
   const buffer = isGrown ? 2 ** Math.ceil(Math.log2(raw)) : raw;
   const held = isGrown ? 2 * buffer : raw;
   const rows = 32 * Math.max(0, ...[...text.matchAll(/\/Columns\s+(\d+)/g)].map(([, columns]) => Number(columns)));
-  const jbig2 = /\/JBIG2Decode/.test(text) ? jbig2Bytes(head) : 0;
-  const unpacking = rows + jbig2 + (isGrown ? 2.5 * buffer : raw + (own ? 2 * own.samples : raw));
+  const unpacking = rows + (isGrown ? 2.5 * buffer : raw + (own ? 2 * own.samples : raw));
   // Black and white is handed over packed, and spread out when it's read, maybe while another is still being decoded.
   if (bits === 1 && channels === 1 && !/\/(?:ColorSpace|CS)\s*(?:\[|\d)/.test(text)) {
-    return { kept: buffer + pixels, most: Math.max(unpacking, held + pixels), unpacked: held + pixels, unpacking };
+    return { kept: buffer + pixels, left: buffer + pixels, most: Math.max(unpacking, held + pixels), unpacked: held + pixels, unpacking };
   }
   // Samples that aren't bytes are spread out first. Only plain colours are handed over as they are, the rest as 3 bytes a pixel.
   const unpacked = held + (bits === 8 ? 0 : pixels * channels * (bits < 8 ? 1 : 2));
   const made = bits === 8 && channels === 3 && !/\/Decode\s*\[/.test(text) ? 0 : 3 * pixels;
   // A grey JPEG is made colour while it's still being decoded.
   const making = unpacked + made + (own?.channels === 1 ? 2 * own.samples : 0);
-  return { kept: Math.max(buffer, 3 * pixels), most: Math.max(unpacking, making), unpacked, unpacking };
+  const kept = Math.max(buffer, 3 * pixels);
+  return { kept, left: kept, most: Math.max(unpacking, making), unpacked, unpacking };
 }
 
-/**
- * What a page's images take at once. First while they're decoded, or made smaller to send, beside each other. Then, once
- * the page is dropped, at 3 bytes a pixel each, with one more copy of a picture and its packed form.
- */
+/** How many pixels an image is sent at. */
+const sentPixels = (width: number, height: number) => (width * height) / Math.ceil(Math.max(width, height, 1) / PAGE_MAX_SIDE) ** 2;
+/** Made ready to send, a pixel takes 3 bytes, once as pixels, once as a copy of them and once packed. */
+const SENDING_BYTES = 9;
+
+/** What a page's images take at once: while they're decoded, beside the one that takes most, or while they're made ready to send. */
 export function pageBytes(images: (ImageBytes & { width: number; height: number })[]): number {
-  let [kept, extra, smaller, sent] = [0, 0, 0, 0];
+  let [kept, extra, left, sent] = [0, 0, 0, 0];
   for (const { width, height, ...image } of images) {
-    const step = Math.ceil(Math.max(width, height, 1) / PAGE_MAX_SIDE);
-    const pixels = (width * height) / step ** 2;
     kept += image.kept;
     extra = Math.max(extra, image.most - image.kept);
-    smaller += step > 1 ? 3 * pixels : 0;
-    sent += pixels;
+    left += image.left;
+    sent += sentPixels(width, height);
   }
-  return Math.max(kept + Math.max(extra, smaller), 3 * sent + 6 * Math.min(sent, PAGE_MAX_SIDE ** 2));
+  return Math.max(kept + extra, left + SENDING_BYTES * Math.min(sent, PAGE_MAX_SIDE ** 2));
 }
 
-const INLINE_IMAGE = /\bBI\s([^]{0,400}?)\bID\s/;
-const INLINE_WIDTH = /\/W(?:idth)?\s+(\d+)/;
-const INLINE_HEIGHT = /\/H(?:eight)?\s+(\d+)/;
+const INLINE_IMAGE = /\bBI(?=[\s\0/%])([^]{0,400}?)\bID[\s\0]/;
 /** Longer than an inline image's dictionary, so one cut between two pieces is still seen whole. */
 const OVERLAP = 512;
 
@@ -397,15 +396,16 @@ export async function checkDecodedSize(bytes: Uint8Array): Promise<InlineImages>
     await unpackedSize(stream, limit, (piece) => pieces.push(piece));
     const content = Buffer.concat(pieces);
     const images: (ImageBytes & { width: number; height: number })[] = [];
-    for (const { 0: head, 1: text, index } of content.toString("latin1").matchAll(new RegExp(INLINE_IMAGE, "g"))) {
-      const [width, height] = [INLINE_WIDTH, INLINE_HEIGHT].map((size) => Number(size.exec(text!)?.[1] ?? 0)) as [number, number];
+    for (const { 0: head, 1: raw, index } of content.toString("latin1").matchAll(new RegExp(INLINE_IMAGE, "g"))) {
+      const text = plainDictionary(`<<${raw}\n>>`) ?? raw!;
+      const [width, height] = [WIDTHS, HEIGHTS].map((pattern) => Math.max(0, ...[...text.matchAll(pattern)].map(([, stated]) => Number(stated) || 0))) as [number, number];
       const pixels = width * height;
       inline.hasOversize ||= pixels > MAX_IMAGE_PIXELS;
       if (pixels === 0 || pixels > MAX_IMAGE_PIXELS) continue;
-      const image: PdfStream = { dictionary: { id: "", text: `<<${text}>>`, from: 0 }, data: content.subarray(index + head.length) };
-      const { kept, most } = await measured(image, pixels);
+      const image: PdfStream = { dictionary: { id: -1, text, from: 0 }, data: content.subarray(index + head.length) };
+      const { kept, most, left } = await measured(image, pixels);
       // pdf.js hands a small one over at 4 bytes a pixel. One can't have a mask of its own.
-      images.push({ width, height, kept: kept + pixels, most: /\/S?Mask\s+\d/.test(text!) ? Infinity : most + pixels });
+      images.push({ width, height, kept: kept + pixels, left: left + pixels, most: /\/S?Mask\s+\d/.test(text) ? Infinity : most + pixels });
     }
     inline.mostBytes = Math.max(inline.mostBytes, pageBytes(images));
   }
@@ -416,7 +416,7 @@ export async function checkDecodedSize(bytes: Uint8Array): Promise<InlineImages>
 async function measured(image: PdfStream, pixels: number, onSize?: (size: number) => void): Promise<ImageBytes & Samples> {
   const text = image.dictionary?.text ?? "";
   // Only deflated data can be measured, so what's around another filter can't be known.
-  if (/\/BrotliDecode|\/(?:LZW|RL|LZWDecode|RunLengthDecode)\s*\/(?:\w+Decode|Fl|DCT|CCF)(?!\w)/.test(text)) return { kept: 0, most: Infinity, unpacked: 0, unpacking: Infinity };
+  if (/\/BrotliDecode|\/(?:LZW|RL|LZWDecode|RunLengthDecode)\s*\/(?:\w+Decode|Fl|DCT|CCF)(?!\w)/.test(text)) return { kept: 0, left: 0, most: Infinity, unpacked: 0, unpacking: Infinity };
   // The first piece is where a picture says its own size, also when it's packed.
   let head: Buffer = Buffer.alloc(0);
   const size = await unpackedSize(image, (pixels || MAX_IMAGE_PIXELS) * MAX_PIXEL_BYTES + IMAGE_SLACK_BYTES, (piece) => {
@@ -439,22 +439,35 @@ async function measured(image: PdfStream, pixels: number, onSize?: (size: number
 export async function checkImageSizes(bytes: Uint8Array): Promise<Map<string, ImageBytes>> {
   const sizes = new Map<string, ImageBytes>();
   let total = 0;
-  for (const { width, height, matte, ...image } of pdfImages(bytes)) {
-    const pixels = width * height;
+  const take = async (stream: PdfStream, pixels: number) =>
+    total > MAX_MEASURED_IMAGE_BYTES ? imageBytes(stream.dictionary?.text ?? "", pixels, 0, Buffer.alloc(0)) : measured(stream, pixels, (size) => (total += size));
+  for (const { width, height, isSure, mattes, ...image } of pdfImages(bytes)) {
+    // One that gives two sizes may be decoded at the smaller.
+    const pixels = isSure ? width * height : Math.min(width * height, MAX_IMAGE_PIXELS);
     if (pixels > MAX_IMAGE_PIXELS) continue;
-    const take = async (stream: PdfStream) =>
-      total > MAX_MEASURED_IMAGE_BYTES ? imageBytes(stream.dictionary?.text ?? "", pixels, 0, Buffer.alloc(0)) : measured(stream, pixels, (size) => (total += size));
-    let own: ImageBytes & Samples = await take(image);
-    if (matte) {
-      // Decoded beside the image, which then is made at 4 bytes a pixel.
-      const mask = await take(matte);
-      const beside = own.unpacked + 4 * pixels;
-      own = { ...own, kept: beside + mask.unpacked, most: Math.max(own.unpacking, beside + Math.max(mask.unpacked, mask.unpacking)) };
-    }
+    const alone = await take(image, pixels);
     if (pixels === 0) continue;
     const key = `${width} ${height}`;
-    const other = sizes.get(key) ?? own;
-    sizes.set(key, { kept: Math.max(own.kept, other.kept), most: Math.max(own.most, other.most) });
+    const count = ({ kept, most, left }: ImageBytes) => {
+      const other = sizes.get(key) ?? { kept: 0, most: 0, left: 0 };
+      sizes.set(key, { kept: Math.max(kept, other.kept), most: Math.max(most, other.most), left: Math.max(left, other.left) });
+    };
+    count(alone);
+    for (const matte of mattes) {
+      const own = matte.width * matte.height;
+      if (!matte.isSure || own === 0 || own > MAX_IMAGE_PIXELS) {
+        count({ kept: 0, left: 0, most: Infinity });
+        continue;
+      }
+      // Decoded beside the image, which is then made at the larger size of the two and 4 bytes a pixel, and sent like that.
+      const mask = await take(matte, own);
+      const [across, down] = [Math.max(width, matte.width), Math.max(height, matte.height)];
+      const left = 4 * across * down;
+      const beside = alone.unpacked + left;
+      const resized = across * down > pixels ? 3 * pixels : 0;
+      const sending = left + SENDING_BYTES * sentPixels(across, down);
+      count({ kept: beside + mask.unpacked, left, most: Math.max(alone.unpacking, beside + mask.unpacking, beside + mask.unpacked + resized, sending) });
+    }
   }
   return sizes;
 }

@@ -5,18 +5,18 @@ import { csvRecords, extractXlsxText } from "./tabular";
 import {
   checkDecodedSize,
   checkImageSizes,
-  HEIGHT,
+  dropMasks,
+  HEIGHTS,
   imageBudget,
   pageBytes,
   pdfImages,
   MAX_IMAGE_PIXELS,
   MAX_PDF_PAGES,
-  WIDTH,
-  withoutMasks,
+  WIDTHS,
 } from "./pdf-limits";
 import { decodedImages, pageScans, paintsImage, pictureCount, type GridJoin, type PageOps, type PdfDocument } from "./pdf-pages";
 import { fileExtension, MAX_UPLOAD_BYTES } from "./upload-validation";
-import { encodePng, readImageText, sniffImage, type Picture, type Pixels } from "./vision";
+import { encodePng, readImageText, sniffImage } from "./vision";
 
 export type ExtractedUpload = { text: string; title: string };
 
@@ -38,9 +38,6 @@ type Unpdf = {
   getResolvedPDFJS(): Promise<{ OPS: PageOps }>;
 };
 
-/** What pictures take as pixels. A grid's blanks share their bytes. */
-const heldBytes = (pictures: Picture<Pixels>[]) => [...new Set(pictures.flat(2).map(({ data }) => data.buffer))].reduce((total, { byteLength }) => total + byteLength, 0);
-
 const MARK_WIDTH = 101;
 type Size = { width: number; height: number };
 /**
@@ -52,9 +49,9 @@ function measureImages(bytes: Uint8Array): { hasOversize: boolean; hasUnsized: b
   let hasUnsized = false;
   const sizes: Size[] = [];
   const freeHeights = new Set(Array.from({ length: 898 }, (_, index) => 997 - index));
-  for (const { width, height } of pdfImages(bytes)) {
+  for (const { width, height, isSure } of pdfImages(bytes)) {
     hasOversize ||= width * height > MAX_IMAGE_PIXELS;
-    hasUnsized ||= width * height === 0;
+    hasUnsized ||= width * height === 0 || !isSure;
     if (width * height <= MAX_IMAGE_PIXELS) sizes.push({ width, height });
     if (width === MARK_WIDTH) freeHeights.delete(height);
   }
@@ -67,16 +64,16 @@ function measureImages(bytes: Uint8Array): { hasOversize: boolean; hasUnsized: b
  * the mark as its size, because pdf.js leaves an image over the cap out of the page without a word.
  */
 function undecodableCopy(bytes: Uint8Array, markHeight: number | undefined): Uint8Array {
-  const copy = withoutMasks(bytes);
-  for (const { dictionary, width, height } of pdfImages(bytes)) {
+  const copy = new Uint8Array(bytes);
+  for (const { dictionary, width, height, isSure } of pdfImages(bytes)) {
     if (!dictionary) continue;
     const { from, text } = dictionary;
     for (const key of text.matchAll(/\/(?:Filter|F|Decode|D|BitsPerComponent|BPC)\b/g)) {
       copy[from + key.index + 1] = 0x58;
     }
-    if (markHeight && width * height > MAX_IMAGE_PIXELS && width >= 100 && height >= 100) {
-      for (const [pattern, size] of [[WIDTH, MARK_WIDTH], [HEIGHT, markHeight]] as const) {
-        const { index, 0: match, 1: stated } = pattern.exec(text)!;
+    if (markHeight && isSure && width * height > MAX_IMAGE_PIXELS && width >= 100 && height >= 100) {
+      for (const [pattern, size] of [[WIDTHS, MARK_WIDTH], [HEIGHTS, markHeight]] as const) {
+        const [{ index, 0: match, 1: stated }] = [...text.matchAll(pattern)] as [RegExpExecArray];
         copy.set(new TextEncoder().encode(String(size).padStart(stated!.length, "0")), from + index + match.length - stated!.length);
       }
     }
@@ -119,10 +116,11 @@ async function pageImageLimit(
  * The file's size once unpacked, its page count and its images' sizes are checked before anything is decoded
  * (pdf-limits.ts). pdf.js decodes no image over MAX_IMAGE_PIXELS (it drops it without a word), and a page whose images
  * take more memory than there is isn't decoded. A page with no text that loses its image
- * this way fails the file as IMAGE_TOO_LARGE before any model call. A page with a few characters (a captioned photo
+ * this way fails the file as IMAGE_TOO_LARGE, or PAGE_TOO_HEAVY when they're too much together, before any model call. A page with a few characters (a captioned photo
  * slide) keeps them instead, and a file left with no text at all that holds an oversize image fails the same way.
  * A page with no text whose scan can't be decoded fails the file as PAGE_UNREADABLE: text from the other pages alone
  * would pass for the whole document.
+ * The file is held once while its images are decoded, so `bytes` is handed over and empty afterwards.
  */
 async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Promise<string> {
   const mod = (await import("unpdf")) as unknown as Partial<Unpdf>;
@@ -135,20 +133,24 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
   }
   const { getDocumentProxy, extractText, getResolvedPDFJS } = mod as Unpdf;
   const inline = await checkDecodedSize(bytes);
-  let pdf: PdfDocument;
+  const open = async (file: Uint8Array): Promise<PdfDocument> => {
+    try {
+      return await getDocumentProxy(file, { maxImageSize: MAX_IMAGE_PIXELS });
+    } catch {
+      throw new UploadFailure("CORRUPT_FILE");
+    }
+  };
   let pages: string[];
+  const typed = await open(new Uint8Array(bytes));
   try {
-    pdf = await getDocumentProxy(withoutMasks(bytes), { maxImageSize: MAX_IMAGE_PIXELS });
-  } catch {
-    throw new UploadFailure("CORRUPT_FILE");
-  }
-  if (pdf.numPages > MAX_PDF_PAGES) {
-    throw new UploadFailure("TEXT_TOO_LARGE");
-  }
-  try {
-    pages = (await extractText(pdf, { mergePages: false })).text;
-  } catch {
-    throw new UploadFailure("CORRUPT_FILE");
+    if (typed.numPages > MAX_PDF_PAGES) {
+      throw new UploadFailure("TEXT_TOO_LARGE");
+    }
+    pages = (await extractText(typed, { mergePages: false })).text;
+  } catch (error) {
+    throw error instanceof UploadFailure ? error : new UploadFailure("CORRUPT_FILE");
+  } finally {
+    await typed.destroy();
   }
   const visible = (text: string) => text.replace(/\s/g, "").length;
   const blank = pages.flatMap((text, index) => (visible(text) < MIN_PAGE_CHARS ? [index] : []));
@@ -156,9 +158,9 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
     return pages.join("\n\n");
   }
   const { OPS } = await getResolvedPDFJS();
-  const onPage = async <T,>(read: (doc: PdfDocument) => Promise<T>): Promise<T> => {
+  const onPage = async <T,>(read: () => Promise<T>): Promise<T> => {
     try {
-      return await read(pdf);
+      return await read();
     } catch (error) {
       throw error instanceof UploadFailure ? error : new UploadFailure("CORRUPT_FILE");
     }
@@ -169,7 +171,7 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
    */
   const onUndecodable = <T,>(mark: number | undefined, read: (doc: PdfDocument) => Promise<T>): Promise<T> =>
     onPage(async () => {
-      const undecodable = await getDocumentProxy(undecodableCopy(bytes, mark), { maxImageSize: MAX_IMAGE_PIXELS });
+      const undecodable = await open(undecodableCopy(bytes, mark));
       try {
         return await read(undecodable);
       } finally {
@@ -179,12 +181,13 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
   // Which page draws an inline image isn't known here, so a page's worth of them past the budget fails the file.
   const budget = imageBudget(bytes.byteLength);
   if (inline.mostBytes > budget) {
-    throw new UploadFailure("IMAGE_TOO_LARGE");
+    throw new UploadFailure("PAGE_TOO_HEAVY");
   }
+  dropMasks(bytes);
   const takes = await checkImageSizes(bytes);
   // One whose size isn't in the file's plain bytes counts as an 8-bit image in four colours.
   const bytesOf = (sizes: Size[]) =>
-    pageBytes(sizes.map((size) => ({ ...size, ...(takes.get(`${size.width} ${size.height}`) ?? { kept: 4 * size.width * size.height, most: 8 * size.width * size.height }) })));
+    pageBytes(sizes.map((size) => ({ ...size, ...(takes.get(`${size.width} ${size.height}`) ?? { kept: 4 * size.width * size.height, most: 8 * size.width * size.height, left: 4 * size.width * size.height }) })));
   const { hasOversize, hasUnsized, sizes, markHeight } = measureImages(bytes);
   // pdf.js leaves an oversize image out of its page without a word. One drawn inline, or whose size isn't in
   // the file's plain bytes, can't be placed, so a page with nothing on it may have lost it.
@@ -200,7 +203,7 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
       for (const index of blank) {
         const limit = await pageImageLimit(undecodable, index + 1, OPS, markHeight, bytesOf, budget);
         if (typeof limit === "string" && visible(pages[index]!) === 0) {
-          throw new UploadFailure("IMAGE_TOO_LARGE");
+          throw new UploadFailure(limit === "over budget" ? "PAGE_TOO_HEAVY" : "IMAGE_TOO_LARGE");
         }
         if (limit === "over budget") continue;
         kept.push(index);
@@ -269,16 +272,17 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
   const roomFor = async (needed: number) => {
     while (calls.size > 0 && (calls.size >= MAX_VISION_CALLS || sending + needed > budget)) await Promise.race(calls);
   };
+  const pdf = toRead.length > 0 ? await open(bytes) : null;
   try {
     for (const index of toRead) {
       await roomFor(needs.get(index) ?? all);
       if (failures.length > 0) throw failures[0];
-      const scans = await onPage(async (doc) => {
+      const scans = await onPage(async () => {
         try {
-          return await pageScans(doc, index + 1, OPS, gridJoin());
+          return await pageScans(pdf!, index + 1, OPS, gridJoin());
         } finally {
           // pdf.js keeps a picture that more than one page draws for as long as the file is open.
-          await doc.cleanup();
+          await pdf!.cleanup();
         }
       });
       const isEmpty = visible(pages[index]!) === 0;
@@ -286,14 +290,14 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
         throw new UploadFailure("IMAGE_TOO_LARGE");
       }
       if (typeof scans === "string" || picturesRead + scans.length > MAX_PICTURES_READ) {
-        if (isEmpty) throw new UploadFailure(scans === "too large" ? "IMAGE_TOO_LARGE" : "PAGE_UNREADABLE");
+        if (isEmpty) throw new UploadFailure(scans === "too large" ? "PAGE_TOO_HEAVY" : "PAGE_UNREADABLE");
         continue;
       }
       picturesRead += scans.length;
       const read: string[] = [];
       transcribed.set(index, read);
       for (let at = 0; scans.length > 0; at += 1) {
-        await roomFor(heldBytes(scans));
+        await roomFor(pageBytes(scans.flat(2).map(({ data, width, height }) => ({ width, height, kept: data.byteLength, most: data.byteLength, left: data.byteLength }))));
         // Taken off the page, so its pixels are freed once it's encoded, not once the page is read.
         const png = await encodePng(scans.shift()!);
         if (failures.length > 0) throw failures[0];
@@ -311,6 +315,7 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
   } finally {
     // A file that fails still waits for the call beside the one that did: none goes on after the step ended.
     await Promise.all(calls);
+    await pdf?.destroy();
   }
   if (failures.length > 0) throw failures[0];
   for (const [index, read] of transcribed) {

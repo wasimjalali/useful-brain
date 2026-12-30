@@ -46,6 +46,8 @@ describe("AnswerText", () => {
   it.each([
     ["**word [1]** and", "strong", "word", "word1 and"],
     ["**word [1] [2]**, and", "strong", "word", "word12, and"],
+    ["**word [1]**\u2014and", "strong", "word", "word1\u2014and"],
+    ["[the **word [1]**]", "strong", "word", "[the word1]"],
     ["_word [1]_.", "em", "word", "word1."],
     ["word [1] **next** one", "strong", "next", "word 1 next one"],
   ])("keeps the bold or italics a marker stands in: %s", (text, tag, emphasized, shown) => {

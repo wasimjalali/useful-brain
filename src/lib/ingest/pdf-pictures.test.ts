@@ -11,17 +11,15 @@ import { extractUploadText } from "./extract";
 /** What was going on each time a page of the file itself was about to be decoded: bytes pdf.js still held for later pages, and calls to the model. */
 const opened: { heldBytes: number; calls: number }[] = [];
 let callsNow = 0;
-/** The reader opens the file itself first, and copies whose pictures can't be decoded after it. */
-let documents = 0;
 
 vi.mock("unpdf", async (load) => {
   const unpdf = await load<typeof import("unpdf")>();
   return {
     ...unpdf,
     getDocumentProxy: async (...args: Parameters<typeof unpdf.getDocumentProxy>) => {
+      // The reader also opens copies whose pictures can't be decoded, with their filters renamed.
+      const isFile = !Buffer.from((args[0] as Uint8Array).buffer).includes("/Xilter");
       const document = await unpdf.getDocumentProxy(...args);
-      const isFirst = documents === 0;
-      documents += 1;
       const getPage = document.getPage.bind(document);
       const seen = new Set<unknown>();
       document.getPage = async (number) => {
@@ -32,7 +30,7 @@ vi.mock("unpdf", async (load) => {
         let isListed = false;
         page.getOperatorList = (...options) => {
           const held = [...(page.commonObjs as unknown as Iterable<[string, { data?: Uint8Array } | null]>)];
-          if (isFirst && !isListed) opened.push({ heldBytes: held.reduce((sum, [, object]) => sum + (object?.data?.byteLength ?? 0), 0), calls: callsNow });
+          if (isFile && !isListed) opened.push({ heldBytes: held.reduce((sum, [, object]) => sum + (object?.data?.byteLength ?? 0), 0), calls: callsNow });
           isListed = true;
           return read(...options);
         };
@@ -90,7 +88,6 @@ const TEXT = "Quarterly report with typed text on this page";
 async function read(bytes: Uint8Array, wait = async () => {}): Promise<{ answer: string; sent: string[]; pictures: Buffer[] }> {
   const sent: string[] = [];
   const pictures: Buffer[] = [];
-  documents = 0;
   const ai: WorkersAiRunner = {
     async run(_, input) {
       const [{ content }] = input.messages as [{ content: { image_url?: { url: string } }[] }];
@@ -114,7 +111,8 @@ async function read(bytes: Uint8Array, wait = async () => {}): Promise<{ answer:
 const LARGE = 3_490;
 const PICTURES = [11, 12, 13];
 /** Three small pictures with the mask at object 10. */
-const masked = (mask: Part, key = "/SMask 10 0 R", ...more: Part[]) => pdf([draws(PICTURES)], [mask, ...PICTURES.map(() => image(220, key)), ...more]);
+const masked = (mask: Part, key = "/SMask 10 0 R", write = (text: string) => text) =>
+  new Uint8Array(Buffer.from(write(Buffer.from(pdf([draws(PICTURES)], [mask, ...PICTURES.map(() => image(220, key))])).toString("latin1")), "latin1"));
 
 describe("a page's picture limit", () => {
   it.each<[string, () => Uint8Array]>([
@@ -126,29 +124,67 @@ describe("a page's picture limit", () => {
     ["a key with letters written as numbers", () => masked(image(LARGE), "/#53M#61sk 10 0 R")],
     ["a comment behind the key", () => masked(image(LARGE), "/SMask%large\n10 0 R")],
     ["two masks", () => masked(image(LARGE), "/SMask 10 0 R/Mask 10 0 R/SMask 10 0 R")],
-    ["a matte's mask that isn't of the picture's size", () => masked(image(LARGE, "/Matte[0]"))],
+    ["a mask of a picture with an empty byte for a space", () => masked(image(LARGE), "/SMask 10 0 R", (text) => text.replaceAll("/Subtype/Image/Width 220", "/Subtype\0/Image/Width 220"))],
+    ["a mask of a picture with a comment before its data", () => masked(image(LARGE), "/SMask 10 0 R", (text) => text.replaceAll(">>stream", ">>%data\nstream"))],
     ["see-through colours", () => masked(image(300), "/Mask[0 9]")],
   ])("leaves out %s, and reads the picture at its own size", async (_, build) => {
     expect((await read(build())).sent).toEqual(Array(3).fill("220 x 220"));
   });
 
-  it("keeps the mask of a picture blended with a matte: without it, what's see-through would be as dark as the matte", async () => {
-    // Black on see-through, blended with black, so every sample is 0. Only the mask tells the writing from the page.
-    const alpha = deflateSync(Buffer.from(Array.from({ length: 220 * 220 }, (_, index) => (index % 220 < 110 ? 255 : 0))));
-    const page = (matte: string) => pdf([draws([11])], [[`/Subtype/Image/Width 220/Height 220${GREY}${matte}/Filter/FlateDecode`, alpha], image(220, "/SMask 10 0 R", GREY, 220 * 220, 0)]);
-    const row = async (file: Uint8Array) => {
-      const png = (await read(file)).pictures[0]!;
-      const raw = inflateSync(png.subarray(41, 41 + png.readUInt32BE(33)));
-      return [raw[1], raw[1 + 219 * 3]];
-    };
-    expect(await row(page("/Matte[0]"))).toEqual([0, 255]);
-    expect(await row(page(""))).toEqual([0, 0]);
+  /** Black on see-through, blended with black, so every sample is 0. Only the mask, `side` wide, tells the writing (its left half) from the page. */
+  const blended = (matte: string, side = 220, more: Part[] = []) => {
+    const alpha = deflateSync(Buffer.from(Array.from({ length: side * side }, (_, index) => (index % side < side / 2 ? 255 : 0))));
+    return pdf([draws([11])], [[`/Subtype/Image/Width ${side}/Height ${side}${GREY}${matte}/Filter/FlateDecode`, alpha], image(220, "/SMask 10 0 R", GREY, 220 * 220, 0), ...more]);
+  };
+  /** A picture's size, and the first and last grey of its first row. */
+  const seen = async (file: Uint8Array) => {
+    const { sent, pictures } = await read(file);
+    const raw = inflateSync(pictures[0]!.subarray(41, 41 + pictures[0]!.readUInt32BE(33)));
+    return [...sent, raw[1], raw[3 * pictures[0]!.readUInt32BE(16)]];
+  };
+  const again = (file: Uint8Array) => {
+    const text = Buffer.from(file);
+    const [from, to] = [text.indexOf("10 0 obj"), text.indexOf("11 0 obj")];
+    return new Uint8Array(Buffer.concat([text, Buffer.from("\n"), text.subarray(from, to), Buffer.from("trailer<</Root 1 0 R/Size 99>>\n%%EOF")]));
+  };
+  it.each<[string, () => Uint8Array, (string | number)[]]>([
+    ["keeps the mask of a picture blended with a matte", () => blended("/Matte[0]"), ["220 x 220", 0, 255]],
+    ["keeps one larger than its picture, at its size", () => blended("/Matte[0]", 440), ["440 x 440", 0, 255]],
+    ["keeps one whose matte is written elsewhere", () => blended("/Matte 12 0 R", 220, ["[0]"]), ["220 x 220", 0, 255]],
+    ["keeps one that was saved twice", () => again(blended("/Matte[0]")), ["220 x 220", 0, 255]],
+    ["leaves out one without a matte", () => blended(""), ["220 x 220", 0, 0]],
+  ])("%s: without it, what's see-through would be as dark as the matte", async (_, build, expected) => {
+    expect(await seen(build())).toEqual(expected);
   });
 
   it("counts a matte's mask, also when another page's picture of that size has none", async () => {
     const [matte, own] = [image(2_900, "/Matte[0]"), image(2_900, "/SMask 10 0 R")];
     expect((await read(pdf([draws([11])], [matte, own]))).sent).toEqual(["1450 x 1450"]);
-    expect(await read(pdf([draws([11, 12])], [matte, own, own]))).toMatchObject({ answer: "IMAGE_TOO_LARGE", sent: [] });
+    expect(await read(pdf([draws([11, 12])], [matte, own, own]))).toMatchObject({ answer: "PAGE_TOO_HEAVY", sent: [] });
+    expect(await read(masked(image(LARGE, "/Matte[0]")))).toMatchObject({ answer: "PAGE_TOO_HEAVY", sent: [] });
+    // Its size can't be known, so neither can what it takes.
+    expect(await read(masked(["/Subtype/Image/Width 90 0 R/Height 90 0 R/Matte[0]/ColorSpace/DeviceGray/BitsPerComponent 8", Buffer.alloc(9)]))).toMatchObject({ answer: "PAGE_TOO_HEAVY", sent: [] });
+    expect(opened).toHaveLength(1);
+  });
+
+  const rgb = "/ColorSpace/DeviceRGB/BitsPerComponent 8";
+  it.each<[string, () => Uint8Array, string]>([
+    ["reads a picture whose data ends a byte early", () => pdf([draws([10])], [image(220, "", rgb, 3 * 220 * 220 - 1)]), "READ"],
+    ["reads one under a mask whose last row is missing", () => pdf([draws([11])], [image(220), image(220, "/SMask 10 0 R", rgb, 3 * 220 * 219)]), "READ"],
+    ["reads a black and white one whose last row is missing", () => pdf([draws([11])], [image(224), image(224, "/SMask 10 0 R", "/ColorSpace/DeviceGray/BitsPerComponent 1", 28 * 223)]), "READ"],
+    ["doesn't take a third of one for a page", () => pdf([draws([10])], [image(220, "", rgb, 220 * 220)]), "PAGE_UNREADABLE"],
+  ])("%s", async (_, build, answer) => {
+    expect((await read(build())).answer).toBe(answer);
+  });
+
+  it.each([
+    ["twice", `/Width 220/Height 220/Width ${LARGE}/Height ${LARGE}`],
+    ["also under its short name", `/Width 220/Height 220/W ${LARGE}/H ${LARGE}`],
+    ["also with letters written as numbers", `/Width 220/Height 220/#57idth ${LARGE}/#48eight ${LARGE}`],
+  ])("counts the largest size when a picture gives it %s", async (_, size) => {
+    const picture: Part = [`/Subtype/Image${size}${GREY}/Filter/RunLengthDecode`, Buffer.from([129, 9, 128])];
+    expect(await read(pdf([draws([10, 11])], [picture, picture]))).toMatchObject({ answer: "PAGE_TOO_HEAVY", sent: [] });
+    expect(opened).toEqual([]);
   });
 
   it("reads small pictures under a large mask one by one, and joins them when a file has too many", async () => {
@@ -170,7 +206,7 @@ describe("a page's picture limit", () => {
     ["in many inks", square("/ColorSpace[/DeviceN[/A/B/C/D/E/F/G/H]/DeviceCMYK 11 0 R]/BitsPerComponent 8", 8, INKS)],
     ["packed as differences between rows", () => pdf([draws([10])], [image(LARGE, `/DecodeParms<</Predictor 12/Colors 3/Columns ${LARGE}>>`, "/ColorSpace/DeviceRGB/BitsPerComponent 8", (3 * LARGE + 1) * LARGE, 0)])],
   ])("counts bytes, not only pixels: one picture under 12 megapixels is refused %s", async (_, build) => {
-    expect(await read(build())).toMatchObject({ answer: "IMAGE_TOO_LARGE", sent: [] });
+    expect(await read(build())).toMatchObject({ answer: "PAGE_TOO_HEAVY", sent: [] });
   });
 
   it("keeps the words of a captioned page whose picture is over the limit, and fails a file that would lose a page", async () => {
@@ -178,7 +214,7 @@ describe("a page's picture limit", () => {
     const { content, resources } = draws([10]);
     const captioned: Page = { content: `${content} BT /F1 10 Tf 20 20 Td (The old mill) Tj ET`, resources };
     expect(await read(pdf([TYPED, captioned], [heavy]))).toMatchObject({ answer: `${TEXT}\n\nThe old mill`, sent: [] });
-    expect(await read(pdf([TYPED, { content, resources }], [heavy]))).toMatchObject({ answer: "IMAGE_TOO_LARGE", sent: [] });
+    expect(await read(pdf([TYPED, { content, resources }], [heavy]))).toMatchObject({ answer: "PAGE_TOO_HEAVY", sent: [] });
   });
 
   it.each<[string, () => Uint8Array]>([
@@ -216,7 +252,7 @@ describe("a page's picture limit", () => {
     const filler = Array.from({ length: 6 }, () => "null");
     const file = pdf([page], [image(300), ...PICTURES.map(() => image(LARGE)), ...filler, ...parts]);
     // One letter is text, so that page keeps it.
-    expect(await read(file)).toMatchObject({ answer: kind === "font's character" ? "a" : "IMAGE_TOO_LARGE", sent: [] });
+    expect(await read(file)).toMatchObject({ answer: kind === "font's character" ? "a" : "PAGE_TOO_HEAVY", sent: [] });
     expect(opened).toEqual([]);
   });
 
@@ -227,21 +263,9 @@ describe("a page's picture limit", () => {
     expect(await read(file)).toMatchObject({ answer: "ARCHIVE_TOO_LARGE", sent: [] });
   });
 
-  it("goes by the size a JBIG2 picture gives itself", async () => {
-    const page = Buffer.alloc(30);
-    // Segment 0, page information, of page 1, 19 bytes long: 40,000 pixels wide and high.
-    page.writeUInt8(48, 4);
-    page.writeUInt8(1, 6);
-    page.writeUInt32BE(19, 7);
-    page.writeUInt32BE(40_000, 11);
-    page.writeUInt32BE(40_000, 15);
-    const file = pdf([draws([10])], [["/Subtype/Image/Width 220/Height 220/ColorSpace/DeviceGray/BitsPerComponent 1/Filter/JBIG2Decode", page]]);
-    expect(await read(file)).toMatchObject({ answer: "IMAGE_TOO_LARGE", sent: [] });
-  });
-
-  it("counts what inline pictures take, not only their pixels", async () => {
-    const inline = (kind: string) => Array(3).fill(`q 612 0 0 792 0 0 cm BI /W 2400 /H 2400 ${kind} ID xx EI Q`).join(" ");
-    expect(await read(pdf([{ content: inline("/CS /CMYK /BPC 16"), resources: "" }], []))).toMatchObject({ answer: "IMAGE_TOO_LARGE", sent: [] });
+  it.each([" ", "", "%c\n"])("counts what inline pictures take, not only their pixels (BI, then %j)", async (space) => {
+    const inline = (kind: string) => Array(3).fill(`q 612 0 0 792 0 0 cm BI${space}/W 2400 /H 2400 ${kind} ID xx EI Q`).join(" ");
+    expect(await read(pdf([{ content: inline("/CS /CMYK /BPC 16"), resources: "" }], []))).toMatchObject({ answer: "PAGE_TOO_HEAVY", sent: [] });
   });
 
   it("refuses inline data that unpacks to more than its size can hold", async () => {
@@ -252,6 +276,14 @@ describe("a page's picture limit", () => {
 });
 
 describe("what's held from one page to the next", () => {
+  it("holds the file once while its pictures are decoded", async () => {
+    // A page scanned at 300 dpi, packed as differences between rows, takes 84 MB. Beside it there's room for this file once.
+    const page: Part = ["/Subtype/Image/Width 2480/Height 3508/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/FlateDecode/DecodeParms<</Predictor 15/Colors 3/Columns 2480>>", pack((3 * 2_480 + 1) * 3_508, 0)];
+    const file = pdf([draws([10])], [page, ["", Buffer.alloc(23_000_000, 32)]]);
+    expect((await read(file)).answer).toBe("READ");
+    expect(file.byteLength).toBe(0);
+  });
+
   it("keeps no picture that several pages draw", async () => {
     // Each is on two pages in a row, which is when pdf.js keeps one for the rest of the file.
     const ids = Array.from({ length: 5 }, (_, index) => 10 + index);

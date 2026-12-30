@@ -1,6 +1,6 @@
 import { gridOf, gridPicture, type Grid } from "./pdf-grid";
 import { MAX_PAGE_PIXELS } from "./pdf-limits";
-import { PAGE_MAX_SIDE, type Picture, type Pixels } from "./vision";
+import { isNearlyWhole, PAGE_MAX_SIDE, type Picture, type Pixels } from "./vision";
 
 /** What a PDF page paints, as the pictures worth reading: strips and tiles joined, layers and repeats left out. */
 
@@ -15,7 +15,7 @@ const MAX_SLICE_SHAPE = 0.4;
 /** The part of both that two pictures share when they're layers of one. */
 const MIN_LAYER_OVERLAP = 0.75;
 
-type PdfImage = { data?: Uint8Array | Uint8ClampedArray; width?: number; height?: number };
+type PdfImage = { data?: Uint8Array | Uint8ClampedArray; width?: number; height?: number; kind?: number };
 type PdfPage = {
   getOperatorList(): Promise<{ fnArray: number[]; argsArray: unknown[][] }>;
   objs: { get(key: string, callback: (image: PdfImage | null) => void): void };
@@ -386,18 +386,19 @@ const objectOf = (page: PdfPage, key: string) =>
  * pdf.js hands 1-bit scans (an office scanner's black-and-white mode) over bit-packed, so those are unpacked to one grey
  * channel. An ImageMask is packed the same way, with its `/Decode` applied: 0 is painted and 1 is left bare, so it
  * unpacks to black ink on white paper whatever colour the page paints it in.
+ * `kind` says which it is: 1 for bits, 2 for RGB and 3 for RGBA. Data that's a little short is black where it ends.
  */
 async function decodedImage(page: PdfPage, key: string): Promise<Pixels | null> {
   const image = await objectOf(page, key);
-  const { data, width = 0, height = 0 } = image ?? {};
+  const { data, width = 0, height = 0, kind } = image ?? {};
   if (!data) {
     return null;
   }
-  const channels = data.length / (width * height);
-  if ([1, 3, 4].includes(channels)) {
-    return { data, width, height, channels };
+  const channels = kind === 2 || kind === 3 ? kind + 1 : data.length / (width * height);
+  if (kind !== 1 && [1, 3, 4].includes(channels)) {
+    return isNearlyWhole(data, width * height * channels) ? { data, width, height, channels } : null;
   }
-  return data.length === Math.ceil(width / 8) * height ? { data: unpackBits(data, width, height), width, height, channels: 1 } : null;
+  return isNearlyWhole(data, Math.ceil(width / 8) * height) ? { data: unpackBits(data, width, height), width, height, channels: 1 } : null;
 }
 
 function unpackBits(packed: Uint8Array | Uint8ClampedArray, width: number, height: number): Uint8Array {
