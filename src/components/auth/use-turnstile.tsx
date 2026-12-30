@@ -4,6 +4,7 @@ import Script from "next/script";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { SignInAction } from "@/lib/auth/sign-in-guard";
+import { fullLoad } from "@/lib/full-load";
 
 type TurnstileApi = {
   render: (container: HTMLElement, options: Record<string, unknown>) => string;
@@ -62,6 +63,14 @@ export function useTurnstile(siteKey: string | null, action: SignInAction): {
       },
     });
   }, [siteKey, action]);
+
+  // A session that ended while someone moved around the app lands here inside the app's page, which is isolated
+  // (src/proxy.ts). Turnstile gets a page of its own, loaded without that.
+  useEffect(() => {
+    if (siteKey && window.crossOriginIsolated) {
+      fullLoad(`${window.location.pathname}${window.location.search}`);
+    }
+  }, [siteKey]);
 
   useEffect(() => {
     render();

@@ -19,6 +19,8 @@ npm-debug.log*
 /verify-*.png
 
 .open-next/
+# Copied from node_modules by the build (scripts/copy-dictation-runtime.mjs).
+/public/dictation/
 .wrangler/
 .dev.vars*
 workers/**/worker-configuration.d.ts

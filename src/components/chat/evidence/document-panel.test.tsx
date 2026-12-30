@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DocumentResponse } from "@/lib/contracts/library";
@@ -39,7 +39,7 @@ const handbook: DocumentResponse = {
   sections: [{ heading: "Working hours", text: "Core hours run from ten to four." }],
 };
 
-function renderPanel(identity = member, onClose = vi.fn()) {
+function renderPanel(identity = member, onClose = vi.fn(), readDraft?: ComponentProps<typeof DocumentPanel>["readDraft"]) {
   render(
     <AppShell
       deleteConversation={async () => actionSuccess(null)}
@@ -50,7 +50,7 @@ function renderPanel(identity = member, onClose = vi.fn()) {
       retrievalReady
       workspace={DEFAULT_WORKSPACE_BRANDING}
     >
-      <DocumentPanel documentId="d1" onClose={onClose} title="Employee Handbook" />
+      <DocumentPanel documentId="d1" onClose={onClose} readDraft={readDraft} title="Employee Handbook" />
     </AppShell>,
   );
   return { onClose, reader: () => screen.getByRole("complementary", { name: "Document" }) };
@@ -137,6 +137,27 @@ describe("DocumentPanel", () => {
     expect(nav.push).toHaveBeenCalledWith("/chat?scope=d1");
     fireEvent.click(within(reader()).getByRole("button", { name: "Close document" }));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("shows a draft's copy, with the text as text, and offers no chat about it", async () => {
+    const text = "Read from a scan <img src=x onerror=alert(1)>";
+    const readDraft = vi.fn(async () =>
+      actionSuccess({ readable: true as const, document: { ...handbook, sections: [{ heading: "Page 1", text }, { heading: "Fire exits", text: "" }] } }),
+    );
+    const { reader } = renderPanel(admin, vi.fn(), readDraft);
+    expect(await within(reader()).findByText(/Read from a scan/)).toBeInTheDocument();
+    expect(reader().querySelector("img")).toBeNull();
+    // Only the heading with nothing under it says so.
+    expect(within(reader()).getByText("Not searched").closest("section")).toHaveTextContent("Fire exits");
+    expect(readDraft).toHaveBeenCalledOnce();
+    expect(loadDocumentAction).not.toHaveBeenCalled();
+    fireEvent.click(within(reader()).getByRole("button", { name: "Expand" }));
+    expect(within(reader()).queryByRole("button", { name: "Ask about this" })).toBeNull();
+  });
+
+  it("says a draft's text is only for the file's readers", async () => {
+    const { reader } = renderPanel(admin, vi.fn(), async () => actionSuccess({ readable: false as const }));
+    expect(await within(reader()).findByText("The text is only shown to this file's readers")).toBeInTheDocument();
   });
 
   it("gives an admin the Index", async () => {

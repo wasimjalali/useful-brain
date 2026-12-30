@@ -15,7 +15,7 @@ Storage and services:
 - **Corpus D1**: documents, chunks, ACL metadata, FTS5 keyword index, generations, admin changes queued on the draft and the audit of Sources changes (kept here so each audit row commits in the same batch as its change). Authoritative.
 - **Operations D1**: principals, sessions, invites, conversations with evidence snapshots, agent runs, approvals, tickets, evals, audit.
 - **Vectorize**: a rebuildable projection of corpus chunks, filtered by generation and `acl_group`.
-- **R2**: uploaded source files. **Queues and Workflows**: ingestion and approval resume.
+- **R2**: uploaded source files and, under `dictation-model/`, the speech model the browser downloads for dictation (decision 0025). **Queues and Workflows**: ingestion and approval resume.
 - **Workers AI**: chat (DeepSeek V4.1 Flash), embeddings (BGE-M3) and reranking (BGE reranker base). Choices and evidence: [model-selection-report.md](model-selection-report.md) and `evals/`.
 - **KV** (`OAUTH_KV`, bound on staging only): sign-in codes, hashed tokens and app registrations for connected apps. It never decides access: D1 does, on every request.
 - **Pi Agent Core** (`@earendil-works/pi-agent-core`): owns the model and tool loop. Cloudflare services give it durability.
@@ -57,6 +57,7 @@ Pre-approved for this repo. Anything else is a dependency change (Lane 4, `REVIE
 - Connectors: `@modelcontextprotocol/sdk@1.32.2`.
 - Connected apps (decision 0023): `@cloudflare/workers-oauth-provider@1.5.0`.
 - Markdown (decision 0011): `streamdown@2.8.2` and `remark-breaks@4.0.0`, set up as the in-house agent runs them.
+- Dictation (decision 0025): `onnxruntime-web@1.31.1`, the CPU WebAssembly build only. The build copies its two files to `/dictation/<version>/`; the WebGPU ones are over the 25 MiB a static asset may be.
 - Corpus build, dev only (Python, never shipped): `reportlab`, `python-docx`, `openpyxl` and `Pillow`, pinned in `scripts/corpus/requirements.txt`. To rebuild the Brightwell renders, run `python3 scripts/corpus/build_brightwell.py` on macOS (its fonts make the output byte-stable).
 - Patched transitive `overrides` are allowed after full verification. Never run `npm audit fix --force`.
 

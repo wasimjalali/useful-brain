@@ -214,6 +214,14 @@ describe("GET /documents/:id/original", () => {
     expect(await hasOriginal("doc-public-handbook")).toBe(false);
   });
 
+  it("never takes a file kept beside the documents, like the speech model's, for an original", async () => {
+    const model = "dictation-model/v1/LICENSE";
+    await env.SOURCES.put(model, "not a document");
+    await setKey("doc-public-handbook", model);
+    expect(await hasOriginal("doc-public-handbook")).toBe(false);
+    expect((await call("/documents/doc-public-handbook/original", cookies["member-maya"])).status).toBe(404);
+  });
+
   it("offers and serves nothing where no file store is bound, as in the demo", async () => {
     const unbound = { ...sessionEnv, SOURCES: undefined };
     const open = (path: string) =>

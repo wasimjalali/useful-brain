@@ -130,6 +130,7 @@ function mapRow(document: SourcesDocument): SourceRowView {
     chunks: document.status === "failed" ? null : document.chunks,
     updatedLabel: utcDayLabel(document.updatedAt),
     status: document.status,
+    draftReady: document.draftReady === true && !isPrivate,
     changeableReaders: document.changeable && !document.pendingChange ? pickableReaders(document.readers) : null,
     dates: { effectiveDate: document.effectiveDate, reviewBy: document.reviewBy },
     reviewOverdue: isReviewOverdue(document.reviewBy),

@@ -6,6 +6,18 @@ import type { SourcesResponse, UploadRequest, UploadResponse, UploadStatus } fro
 import type { DraftCheckResponse, StartCheckResponse } from "@/lib/contracts/to-fix";
 import type { ActionResult } from "@/lib/rag/app-errors";
 
+// The panel has its own tests; here it only runs the read it was given.
+vi.mock("@/components/chat/evidence/document-panel", () => ({
+  DocumentPanel: ({ title, readDraft }: { title: string; readDraft?: () => Promise<unknown> }) => (
+    <aside aria-label="Document">
+      {title}
+      <button onClick={() => void readDraft?.()} type="button">
+        {readDraft ? "Read the draft" : "Read the live one"}
+      </button>
+    </aside>
+  ),
+}));
+
 import { SourcesWorkspace, SOURCES_MAX_POLLS, SOURCES_POLL_MS, type SourcesActions } from "./sources-workspace";
 import { UPLOAD_MAX_POLLS } from "./upload-flow";
 
@@ -61,6 +73,7 @@ function actions(over: Partial<SourcesActions> = {}): SourcesActions {
     promoteDraft: vi.fn(async (id: string) => ok({ ok: true as const, generationId: id })),
     discardDraft: vi.fn(async (id: string) => ok({ ok: true as const, generationId: id })),
     rerunChecks: vi.fn(async (id: string) => ok({ ok: true as const, generationId: id })),
+    readDraftDocument: vi.fn(async () => fail("not used here")),
     removeDocument: vi.fn(async () => ok({ ok: true as const, generationId: "g-open", actionId: "da-1" })),
     setDocumentReaders: vi.fn(async () => ok({ ok: true as const, generationId: "g-open", actionId: "da-2" })),
     rollback: vi.fn(async (id: string) => ok({ ok: true as const, generationId: id })),
@@ -432,6 +445,40 @@ describe("SourcesWorkspace promote and discard", () => {
       expect(a.promoteDraft).toHaveBeenLastCalledWith("g-7d19a4e0", revision);
       expect(screen.getByRole("alert")).toHaveTextContent("The draft changed since you opened this page.");
     }
+  });
+
+  it("opens a draft file as the draft holds it, and closes it when the draft is gone", async () => {
+    const ready = passed();
+    const a = actions();
+    mount(
+      { ...ready, documents: [...ready.documents, { ...ready.documents[0]!, id: "d-new", title: "Site scan", fileName: "site-scan.pdf", status: "draft", draftReady: true }] },
+      a,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Leave Policy" }));
+    expect(screen.getByRole("complementary", { name: "Document" })).toHaveTextContent("Read the live one");
+    fireEvent.click(screen.getByRole("button", { name: "Site scan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Read the draft" }));
+    expect(a.readDraftDocument).toHaveBeenCalledExactlyOnceWith("g-7d19a4e0", "d-new");
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Discard" }));
+    await tick(0);
+    expect(screen.queryByRole("complementary", { name: "Document" })).toBeNull();
+  });
+
+  it.each([
+    ["isn't ready any more", { draftReady: undefined }],
+    ["was read again", { updatedAt: NOW + 1 }],
+  ])("closes an open draft file once it %s", async (_, change) => {
+    const scan = { ...sources().documents[0]!, id: "d-new", title: "Site scan", status: "draft" as const, draftReady: true };
+    const draft = building().draft;
+    const loadSources = vi.fn(async () => ok(sources({ draft, documents: [scan] })));
+    mount(sources({ draft, documents: [scan] }), actions({ loadSources }));
+    fireEvent.click(screen.getByRole("button", { name: "Site scan" }));
+    await tick(SOURCES_POLL_MS);
+    expect(screen.getByRole("complementary", { name: "Document" })).toBeInTheDocument();
+    loadSources.mockResolvedValue(ok(sources({ draft, documents: [{ ...scan, ...change }] })));
+    await tick(SOURCES_POLL_MS);
+    expect(screen.queryByRole("complementary", { name: "Document" })).toBeNull();
   });
 
   it("asks before discarding and discards only after confirming", async () => {

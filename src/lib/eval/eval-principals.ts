@@ -1,7 +1,7 @@
 // Named eval principals for loopback-only ACL demos. Mirrors the
 // `principals` block in content/brightwell/questions.json (the frozen
-// Northwind set uses the same fifteen); a test keeps them in sync because this
-// module must stay importable in the browser, where the questions file cannot be read.
+// Northwind set uses the same fifteen); a test keeps them in sync because Brain
+// imports this module and cannot read the questions file.
 export type EvalPrincipal = {
   key: string;
   userId: string;
