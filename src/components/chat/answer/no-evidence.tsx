@@ -25,9 +25,9 @@ const PILL = "inline-flex h-8 items-center gap-1.5 rounded-lg bg-fill px-3 text-
 /** The documents the search came closest to. The line above them never says one has the answer: none was found in them. */
 function ClosestDocuments({ documents, onOpen }: { documents: ClosestDocument[]; onOpen: (document: ClosestDocument) => void }) {
   return (
-    <div className="flex max-w-lg flex-col gap-1.5">
+    <div className="flex max-w-lg flex-col gap-2">
       <p className="m-0 text-[13px] leading-5 text-foreground-3">These documents came closest. They may not have your answer.</p>
-      <ul aria-label="Closest documents" className="m-0 -mx-2 flex list-none flex-col p-0">
+      <ul aria-label="Closest documents" className="m-0 flex list-none flex-col rounded-xl p-1 shadow-edge">
         {documents.map((document) => (
           <li key={document.documentId}>
             <button
@@ -116,7 +116,8 @@ export function NoEvidence({
           </span>
         ) : onRequest ? (
           <Button icon={<FilePlusIcon className="size-4" />} onClick={onRequest} size={32} variant={steps}>
-            {request ? "Request again" : "Request this document"}
+            {/* Under a list, "this document" would read as one of the listed. */}
+            {request ? "Request again" : closest.length > 0 ? "Request a missing document" : "Request this document"}
           </Button>
         ) : null}
       </div>

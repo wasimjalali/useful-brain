@@ -233,7 +233,7 @@ describe("chat states copy", () => {
       "Office Floor Plan",
       "Edit question",
       "Search documents",
-      "Request this document",
+      "Request a missing document",
     ]);
     expect(within(screen.getByRole("list", { name: "Closest documents" })).getAllByRole("button")).toHaveLength(2);
     fireEvent.click(screen.getByRole("button", { name: /Hybrid and Remote Work Policy/ }));
