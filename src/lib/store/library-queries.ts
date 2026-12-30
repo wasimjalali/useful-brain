@@ -10,6 +10,7 @@ import type {
   DocumentSection,
   DocumentSpan,
   LibraryDocument,
+  LibraryMatch,
 } from "../contracts/library";
 import { findMatches, ftsAnyPrefixQuery, matchedTerms, snippetAround, termCounts, withoutMarks } from "../search/match";
 import type { SuspectWord } from "../search/typos";
@@ -638,6 +639,90 @@ export async function searchDocuments(
     };
   });
   return { documents, unmatched: unmatchedWords([...candidates.values()], suspects) };
+}
+
+/** `column` holds `json_each` value `w` as plain text: how a heading is checked for a word without another match. */
+const holdsWord = (column: string) => `SELECT COUNT(*) FROM json_each(?) w WHERE instr(lower(${column}), w.value) > 0`;
+
+/**
+ * For the Library's own list: every readable document whose title, headings or body hold all the words, each matched
+ * as a word prefix by the same indexes Cmd+K reads. Unlike `searchDocuments` there is no result cap, so the
+ * department filter and counts see every match.
+ *
+ * One statement, because the index also holds every stored generation: each word is matched once per index and joined
+ * to the active generation's rows by id (CROSS JOIN keeps that order), the ACL predicate runs once per document, and
+ * one passage comes back for each listed document, the one with the most words, then the most in its heading.
+ * Nothing of an unreadable document leaves the database.
+ */
+export async function findDocumentsByContent(
+  db: SqlExecutor,
+  generationId: string,
+  principal: Principal,
+  terms: string[],
+): Promise<LibraryMatch[]> {
+  if (terms.length === 0) {
+    return [];
+  }
+  const readable = readableDocumentPredicate(generationId, principal);
+  const matches = JSON.stringify(terms.map((term) => ftsAnyPrefixQuery([term])));
+  const words = JSON.stringify(terms);
+  const { results } = await db
+    .prepare(
+      `WITH readable AS MATERIALIZED (
+         SELECT c.id, c.document_id, c.title, c.department, c.headings_json FROM document_catalog c WHERE ${readable.sql}
+       ),
+       hits AS MATERIALIZED (
+         SELECT t.key AS term, kc.document_id, kc.id AS chunk
+         FROM json_each(?) t
+         CROSS JOIN chunks_fts f
+         CROSS JOIN chunks kc ON kc.id = f.rowid
+         WHERE chunks_fts MATCH t.value AND kc.generation_id = ?
+         UNION ALL
+         SELECT t.key, r.document_id, NULL
+         FROM json_each(?) t
+         CROSS JOIN document_catalog_fts d
+         CROSS JOIN readable r ON r.id = d.rowid
+         WHERE document_catalog_fts MATCH t.value
+       ),
+       held AS MATERIALIZED (
+         SELECT r.document_id, r.title, r.department, r.headings_json FROM readable r
+         JOIN hits h ON h.document_id = r.document_id
+         GROUP BY r.document_id HAVING COUNT(DISTINCT h.term) = ?
+       ),
+       best AS (
+         SELECT kc.document_id, kc.heading, kc.content,
+                ROW_NUMBER() OVER (
+                  PARTITION BY kc.document_id
+                  ORDER BY COUNT(*) DESC, (${holdsWord("kc.heading")}) DESC, kc.id
+                ) AS place
+         FROM hits h
+         JOIN chunks kc ON kc.id = h.chunk
+         WHERE kc.document_id IN (SELECT document_id FROM held)
+         GROUP BY kc.id
+       )
+       SELECT held.document_id, held.title, held.department, held.headings_json, best.heading, best.content
+       FROM held LEFT JOIN best ON best.document_id = held.document_id AND best.place = 1`,
+    )
+    .bind(...readable.params, matches, generationId, matches, terms.length, words)
+    .all<CatalogMatchRow & { heading: string | null; content: string | null }>();
+  const candidates = results.map((row) => ({
+    documentId: row.document_id,
+    title: row.title,
+    department: row.department,
+    headings: parseList(row.headings_json),
+    passages: row.content === null ? [] : [{ heading: row.heading ?? "", content: row.content }],
+  }));
+  // Cmd+K's ordering, over the passage each document is listed with.
+  return rankDocuments(candidates, terms).map(({ candidate, passage }) => {
+    // Words only in the title or headings: no passage to quote, so the heading that holds one says where.
+    const heading =
+      passage?.heading ?? candidate.headings.find((each) => matchedTerms(each, terms, "prefix").size > 0) ?? "";
+    return {
+      id: candidate.documentId,
+      section: sectionOf(heading, candidate.title),
+      snippet: passage ? snippetAround(withoutMarks(passage.content, { citations: false }), terms, "stem") : null,
+    };
+  });
 }
 
 function escapeLike(value: string): string {

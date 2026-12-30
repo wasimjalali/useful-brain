@@ -126,7 +126,18 @@ test("Library: the menu goes there and closes, the list filters, and a row opens
   await expect(page.getByRole("heading", { name: "Library", exact: true })).toBeVisible();
   await look(page, "library");
 
-  await page.getByRole("searchbox", { name: "Search titles and sections" }).fill("parental");
+  // A row found by what's inside its document says why on one line, cut to the screen's width.
+  const search = page.getByRole("searchbox", { name: "Search documents" });
+  await search.fill("work from home");
+  const found = page.getByRole("button", { name: "Hybrid and Remote Work Policy", exact: true });
+  await expect(found).toHaveAccessibleDescription(/home/i);
+  const why = page.locator(`[id="${await found.getAttribute("aria-describedby")}"]`);
+  const box = (await why.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  expect(box.height).toBeLessThanOrEqual(20);
+  await look(page, "library-search");
+
+  await search.fill("parental");
   await page.getByRole("button", { name: "Parental Leave Policy", exact: true }).tap();
   const reader = page.getByRole("dialog", { name: "Document" });
   await expect(reader.getByRole("heading", { level: 2, name: "Parental Leave Policy" })).toBeVisible();

@@ -8,6 +8,8 @@ export type LibraryRowView = {
   readers: string;
   /** Already formatted, e.g. "9 Jan 2026" or "Not set". */
   effective: string;
+  /** Set on a row found only by what's inside the document: the section or passage that says why. */
+  why?: string;
 };
 
 export type LibraryChipView = { label: string; count: number };
