@@ -185,6 +185,10 @@ export function OpenLanding() {
                 We put the same {BRIGHTWELL_SCORE.questions} questions about Brightwell to the full product, with its AI
                 model. Some have no answer in the documents, and there the only right answer is to say so.
               </p>
+              <p className={LEAD}>
+                In {BRIGHTWELL_SCORE.answeredMustRefuse} of the {BRIGHTWELL_SCORE.questions - BRIGHTWELL_SCORE.passed}{" "}
+                misses, it answered when it should have said it couldn&apos;t.
+              </p>
               <p className="text-base text-foreground-3">
                 Measured on {BRIGHTWELL_SCORE.measuredOn}, with a corrected answer key, so earlier scores don&apos;t compare.{" "}
                 <a className={`text-foreground ${LINK}`} href={`${OPEN_GITHUB_HREF}/blob/main/${BRIGHTWELL_SCORE.source}`}>
