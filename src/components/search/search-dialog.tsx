@@ -8,6 +8,7 @@ import {
   MessageSquareIcon,
 } from "@/components/icons";
 import { Markdown, type MarkRenderers } from "@/components/markdown/markdown";
+import { SIGN_IN } from "@/components/auth/sign-in-again";
 import { SEARCH_WINDOW } from "@/components/shell/overlay-windows";
 import { ariaShortcut, shortcutKeys, useIsMac } from "@/components/shell/platform";
 import { isShortcut } from "@/components/shell/shortcuts";
@@ -21,6 +22,7 @@ import {
 } from "@/components/ui/command";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
+import { InlineAlert } from "@/ui/inline-alert";
 import { EmptyState } from "@/ui/empty-state";
 import { Kbd, KeyCombo } from "@/ui/kbd";
 import { SEARCH_QUERY_MAX, type MarkedText, type MatchRange, type SearchSnippet } from "@/lib/contracts/library";
@@ -28,6 +30,8 @@ import type { SearchChatRowView, SearchDocumentRowView } from "@/lib/contracts/l
 import { cn } from "@/lib/utils";
 
 import { emptyText, paletteGroups, stepTab, TAB_LABEL, TABS, type GroupKind, type PaletteTab } from "./palette-view";
+
+import { SEARCH_SIGNED_OUT } from "./search-client";
 
 import "./search.css";
 
@@ -62,6 +66,9 @@ export type SearchChatRow = SearchChatRowView & { count?: number };
 /** `shortcut` is the letter held with ⌘ (Ctrl off the Mac), as in "N". */
 export type PaletteActionRow = { id: string; label: string; description: string; icon: Icon; shortcut?: string };
 export type PalettePageRow = { id: string; label: string; description: string; href: string; icon: Icon };
+
+/** The keys cmdk moves the active row with. */
+const LIST_KEYS = new Set(["ArrowDown", "ArrowUp", "Home", "End"]);
 
 const ROW =
   "app-search-row group w-full gap-2.5 px-2.5 py-0 text-left text-[13px] data-[selected=true]:bg-fill data-[selected=true]:text-foreground";
@@ -125,6 +132,15 @@ export function SearchTypoLine({ typo }: { typo?: TypoNotice }) {
   );
 }
 
+function SearchError({ action, children }: { action: { label: string; onClick: () => void }; children: string }) {
+  return (
+    // The button is the field's neighbour, so pressing it must not take focus, and its own Enter isn't the row's.
+    <div onKeyDown={(event) => event.key === "Enter" && event.stopPropagation()} onMouseDown={(event) => event.preventDefault()}>
+      <InlineAlert action={action}>{children}</InlineAlert>
+    </div>
+  );
+}
+
 /**
  * Names the active row on the field (`aria-activedescendant`), which is how a screen reader hears it. cmdk 1.1.1 does so
  * only after an arrow key: not for the preselected first row, nor for the one that takes over when new results drop the
@@ -156,6 +172,7 @@ export function SearchDialog({
   documents,
   loading,
   error = null,
+  onRetry,
   typo,
   onQueryChange,
   onTabChange,
@@ -176,6 +193,8 @@ export function SearchDialog({
   loading: boolean;
   /** Set when the search itself failed. */
   error?: string | null;
+  /** Runs the failed search again. */
+  onRetry: () => void;
   /** Set when a typed word looks like a typo. */
   typo?: TypoNotice;
   onQueryChange: (value: string) => void;
@@ -191,6 +210,10 @@ export function SearchDialog({
   // The row cmdk last made active; cleared on a new tab, so it starts on its first row.
   const isMac = useIsMac();
   const [selected, setSelected] = useState("");
+  // The tab and words the person last moved through the list on. Until they move, the first row is the active one, so
+  // documents that arrive above a chat title take over.
+  const [movedOn, setMovedOn] = useState<string | null>(null);
+  const listKey = `${tab}\n${query}`;
   const groups = paletteGroups(tab, query);
   const valuesOf: Record<GroupKind, string[]> = {
     actions: actions.map((row) => `action:${row.id}`),
@@ -204,13 +227,16 @@ export function SearchDialog({
   const results = values.length;
   // The active row, or the first one when it left the list: cmdk reselects only when the last row it drops was the
   // active one, so new results would otherwise leave no row active, no preview and Enter doing nothing.
-  const active = values.includes(selected) ? selected : (values[0] ?? "");
+  const active = movedOn === listKey && values.includes(selected) ? selected : (values[0] ?? "");
   // The fallback is remembered, so a row that left the list doesn't become active again when later results bring it
   // back: the first row took over.
   if (active !== selected) setSelected(active);
 
-  // Pages are matched here, on the words as typed.
-  const typoShown = tab === "pages" ? undefined : typo;
+  // Pages are matched here, on the words as typed. After a failed search Shift+Enter belongs to the error's button.
+  const typoShown = tab === "pages" || error ? undefined : typo;
+
+  // What a failed search offers: Sign in when the session ended, else Retry.
+  const fix = error === SEARCH_SIGNED_OUT ? SIGN_IN : { label: "Retry", onClick: onRetry };
 
   function showTab(next: PaletteTab) {
     if (next === tab) return;
@@ -226,6 +252,7 @@ export function SearchDialog({
       if (!event.repeat) onClose();
       return;
     }
+    if (LIST_KEYS.has(event.key)) setMovedOn(listKey);
     if (event.key === "Tab" && !event.altKey && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
       event.stopPropagation();
@@ -235,6 +262,13 @@ export function SearchDialog({
     if (event.key === "Enter" && event.shiftKey && event.repeat) {
       // The held key already took the typo line's choice, and that line may be gone: a repeat must not open a row.
       event.preventDefault();
+      return;
+    }
+    // Tab moves the tabs, so the error's button answers to Shift+Enter, and to Enter when no row would take it.
+    // A focused button's own Enter stops before it gets here.
+    if (error && event.key === "Enter" && (event.shiftKey || !shown) && !event.metaKey && !event.ctrlKey) {
+      event.preventDefault();
+      fix.onClick();
       return;
     }
     if (typoShown && event.key === "Enter" && event.shiftKey && !event.metaKey && !event.ctrlKey) {
@@ -395,17 +429,15 @@ export function SearchDialog({
         <span className="sr-only" role="status">{`${TAB_LABEL[tab]} tab`}</span>
         <div aria-labelledby={`search-tab-${tab}`} id="search-panel" role="tabpanel">
           {error && shown ? (
-            <p className="px-5 pt-3 text-[13px] text-destructive" role="alert">
-              {error}
-            </p>
+            <div className="px-5 pt-3">
+              <SearchError action={fix}>{error}</SearchError>
+            </div>
           ) : null}
           <SearchTypoLine typo={typoShown} />
           {!shown ? (
             <CommandEmpty className="px-5 py-8 text-[13px]">
               {error ? (
-                <p className="text-destructive" role="alert">
-                  {error}
-                </p>
+                <SearchError action={fix}>{error}</SearchError>
               ) : loading ? (
                 <p className="text-foreground-3" role="status">
                   Searching
@@ -416,7 +448,14 @@ export function SearchDialog({
             </CommandEmpty>
           ) : null}
           <div className="app-search-body" hidden={!shown}>
-            <CommandList className="app-search-list" label="Results">
+            <CommandList
+              className="app-search-list"
+              label="Results"
+              onPointerMove={(event) => {
+                // Over a row only: a heading or a gap picks nothing.
+                if ((event.target as Element).closest("[cmdk-item]")) setMovedOn(listKey);
+              }}
+            >
               {/* Keyed by the tab, so a new tab mounts its rows afresh and its first row is picked. */}
               <Fragment key={tab}>{groups.map((group) => draw(group.kind, group.heading))}</Fragment>
             </CommandList>

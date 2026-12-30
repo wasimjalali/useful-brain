@@ -24,6 +24,7 @@ import {
 import { Button, IconButton } from "@/ui/button";
 import { CitationChip } from "@/ui/citation-chip";
 import { Highlight } from "@/ui/highlight";
+import { InlineAlert } from "@/ui/inline-alert";
 import { ScrollPane } from "@/ui/scroll-pane";
 import { Skeleton } from "@/ui/skeleton";
 import { Tip } from "@/ui/tip";
@@ -291,6 +292,8 @@ export type DocumentReaderProps = {
   loading?: boolean;
   /** Quiet message shown instead of the body when the document can't be shown. */
   unavailable?: string;
+  /** The way on from `unavailable`: Retry or Sign in. Omit for a document that isn't there to read. */
+  unavailableAction?: { label: string; onClick: () => void };
   /** Expanded, the reader takes the stage's place and shows the details column. Omit to offer no expand. */
   expanded?: boolean;
   onExpandedChange?: (expanded: boolean) => void;
@@ -317,6 +320,7 @@ export function DocumentReader({
   section = null,
   loading = false,
   unavailable,
+  unavailableAction,
   expanded = false,
   onExpandedChange,
   onAsk,
@@ -495,7 +499,22 @@ export function DocumentReader({
                   {/* Expanded, the details column says it beside the date. */}
                   {ready && !expanded && doc.reviewOverdue ? <ReviewOverdue /> : null}
                 </div>
-                {unavailable ? (
+                {unavailable && unavailableAction ? (
+                  <div className="self-stretch">
+                    <InlineAlert
+                      action={{
+                        ...unavailableAction,
+                        // Retry takes its button away: focus moves to the text first, not to the page body.
+                        onClick: () => {
+                          article.current?.focus({ preventScroll: true });
+                          unavailableAction.onClick();
+                        },
+                      }}
+                    >
+                      {unavailable}
+                    </InlineAlert>
+                  </div>
+                ) : unavailable ? (
                   <p className="m-0 text-[13px] leading-5 text-foreground-3" role="status">
                     {unavailable}
                   </p>

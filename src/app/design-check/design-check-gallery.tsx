@@ -34,6 +34,7 @@ import { UploadDialog } from "@/components/admin/sources/upload-dialog";
 import { ProofStage } from "@/components/auth/proof-stage";
 import { LibraryBody } from "@/components/library/library-body";
 import type { PaletteTab } from "@/components/search/palette-view";
+import { PageProblem } from "@/components/auth/page-problem";
 import { SearchDialog, SearchTypoLine } from "@/components/search/search-dialog";
 import { SETTINGS_WINDOW, SettingsDialog, SettingsPanel } from "@/components/settings/settings-dialog";
 import type { CitedPassageView, ReaderDocumentView, RetrievedPassageView } from "@/lib/contracts/chat-view";
@@ -447,6 +448,7 @@ function ShellDialogs() {
           loading={false}
           onAskDocument={noop}
           onClose={() => setSearch(false)}
+          onRetry={noop}
           onOpenChat={noop}
           onOpenDocument={noop}
           onOpenPage={noop}
@@ -525,6 +527,10 @@ export function DesignCheckGallery() {
         </CitationLinkProvider>
       </Group>
 
+      <Group title="A page that couldn't load">
+        <PageProblem message="Couldn't load the Library." signedOut />
+        <PageProblem message="Couldn't load the Library." signedOut={false} />
+      </Group>
       <Group title="Search, a typo">
         <Sample name="corrected">
           <SearchTypoLine typo={{ kind: "corrected", query: "expense", onChoose: noop }} />

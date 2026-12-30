@@ -30,14 +30,20 @@ Search: open, browse and filter
 Search: find chats and documents
   Path:     Cmd+K, type
   Selector: dialog "Search", role "option"
-  Expected: documents match on their body text as well as title and headings, any word counting, each matched as
+  Expected: once typed, All lists Documents, then Chats, Pages and Actions, so Enter opens the best document.
+            Until the person moves through the list, the first row stays the active one as results arrive.
+            Everyday question words ("can", "has", "each", "how many", "who") are ignored unless the query is only
+            those, and so are contraction endings ("what's"), so a whole question ranks like its few real words.
+            Documents match on their body text as well as title and headings, any word counting, each matched as
             a prefix; more of the words ranks higher, then a title hit, then headings, then BM25 over the matching
             passages. One row per document, with the section and a snippet of its best passage, the words marked; a
             snippet starts on a word boundary at most 40 characters before the match (inside a longer unspaced run, 40 before) and
             reads a Markdown table as plain text: each body cell as `Header: value`, cells joined by commas and rows by
             semicolons, empty cells skipped and the delimiter row dropped; an escaped `\|` shows as a pipe, and rows whose
-            header is outside the passage read as bare cells.
-            Chats need every word, in any order, across the title and the messages, and show the matching message.
+            header is outside the passage read as bare cells. It shows no bold, code, heading, list or link marks, and list items are kept apart with " · ". What's inside code shows as written.
+            Chats need every word, in any order, across the title and the messages, and show the matching message
+            without citation numbers, bold, code, heading, list or link marks (documents keep their bracket numbers). A chat whose newest answer was a
+            refusal ranks under the chats that got one, and never stands for an answered chat with the same title.
             Up to 8 of each; identical chat titles collapse. Chat titles match on the first keystroke from the rail's
             list, then the server's hits merge in. The last results stay on screen while the next query loads
             ("Searching" only when nothing has loaded yet), and a newer keystroke cancels the older request. A

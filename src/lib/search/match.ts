@@ -6,10 +6,16 @@ export const MAX_SEARCH_TERMS = 8;
 
 const WORD = /[\p{L}\p{N}_]+/gu;
 
-/** Common words dropped from a search that has other words. */
+/**
+ * Common and everyday question words ("how many", "can I", "who has to"), dropped from a search that has other words:
+ * nearly every document holds them, so they would decide the ranking.
+ */
 const STOPWORDS = new Set([
-  "a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "how", "i", "in", "is", "it", "of", "on", "or",
-  "the", "to", "was", "what", "when", "where", "which", "who", "why", "with",
+  "a", "am", "an", "and", "any", "are", "as", "at", "be", "been", "by", "can", "could", "did", "do", "does", "each",
+  "every", "for", "from", "get", "had", "has", "have", "how", "i", "if", "in", "is", "it", "many", "may", "me",
+  "much", "must", "my", "of", "on", "or", "our", "should", "that", "the", "their", "there", "these", "they", "this",
+  "those", "to", "was", "we", "were", "what", "when", "where", "which", "who", "why", "will", "with", "would", "you",
+  "your",
 ]);
 
 /**
@@ -17,7 +23,9 @@ const STOPWORDS = new Set([
  * person's text never reaches FTS5 or a LIKE pattern. Stopwords drop out unless they are all there is.
  */
 export function searchTerms(query: string): string[] {
-  const words = [...new Set(query.toLowerCase().match(WORD) ?? [])];
+  // "what's" and "I've" would leave "s" and "ve", which start a word in nearly every document.
+  const text = query.replace(/(?<=\p{L})['\u2019](?:s|t|m|d|re|ve|ll)(?![\p{L}\p{N}_])/giu, "");
+  const words = [...new Set(text.toLowerCase().match(WORD) ?? [])];
   const content = words.filter((word) => !STOPWORDS.has(word));
   return (content.length > 0 ? content : words).slice(0, MAX_SEARCH_TERMS);
 }
@@ -162,6 +170,47 @@ export function plainText(text: string): string {
   return out.join("\n");
 }
 
+/** A bulleted or numbered list item's marker. */
+const LIST_MARKER = /^\s*(?:[-*+]|\d{1,3}[.)])(?:\s+|$)/;
+
+/** Items of one list separated by " · ": their markers go, and a line that isn't indented ends the list. */
+function joinListItems(text: string): string {
+  let inList = false;
+  return text
+    .split("\n")
+    .map((line) => {
+      const marker = LIST_MARKER.exec(line)?.[0];
+      if (marker !== undefined) {
+        const item = `${inList ? "· " : ""}${line.slice(marker.length)}`;
+        inList = true;
+        return item;
+      }
+      if (/^\S/.test(line)) inList = false;
+      return line;
+    })
+    .join("\n");
+}
+
+/** A fenced block or an inline code span, holding what's inside it. A passage may stop before a fence closes. */
+const CODE = /```[^\n`]*\n([\s\S]*?)(?:\n[ \t]*```|$)|`([^`\n]+)`/g;
+/** Stands in for code while the marks around it are removed: a private-use character no document means anything by. */
+const HELD = /\uE000(\d+)\uE000/g;
+
+/**
+ * A chat message or a passage as plain words: no heading, list, bold or code marks, and a link as its label. List items
+ * are kept apart with " · ". What's inside code stays as written. `citations` also drops an answer's citation numbers:
+ * only a chat message has them, so a document keeps its brackets. A bracket number stuck to a word stays ("items[0]").
+ */
+export function withoutMarks(text: string, { citations }: { citations: boolean }): string {
+  const code: string[] = [];
+  let plain = text
+    .replace(CODE, (_, fenced: string | undefined, span: string | undefined) => `\uE000${code.push(fenced ?? span!) - 1}\uE000`)
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
+  if (citations) plain = plain.replace(/(?: |(?<![\p{L}\p{N}_\uE000]))\[\d+(?:\s*,\s*\d+)*\]/gu, "");
+  plain = plain.replace(/^\s*#{1,6}\s+/gm, "").replace(/\*\*|`/g, "");
+  return joinListItems(plain).replace(HELD, (_, at) => code[Number(at)]);
+}
+
 export const SNIPPET_LENGTH = 160;
 const SNIPPET_LEAD = 40;
 
@@ -178,7 +227,8 @@ function wordStart(text: string, at: number, limit: number): number {
  * matches.
  */
 export function snippetAround(text: string, terms: string[], mode: MatchMode, length = SNIPPET_LENGTH): SearchSnippet {
-  const flat = plainText(text).replace(/\s+/g, " ").trim();
+  // An item left empty by the cleaning would double its separator.
+  const flat = plainText(text).replace(/\s+/g, " ").replace(/·(?: ·)+/g, "·").trim();
   const first = findMatches(flat, terms, mode)[0];
   let from = 0;
   if (first && first[0] > SNIPPET_LEAD) {
@@ -192,6 +242,8 @@ export function snippetAround(text: string, terms: string[], mode: MatchMode, le
     const space = flat.lastIndexOf(" ", to);
     if (space > from) to = space;
   }
-  const excerpt = `${from > 0 ? "…" : ""}${flat.slice(from, to).trim()}${to < flat.length ? "…" : ""}`;
+  // A cut can land beside a list separator, which must not open or close the excerpt.
+  const body = flat.slice(from, to).replace(/^[\s·]+|[\s·]+$/g, "");
+  const excerpt = `${from > 0 ? "…" : ""}${body}${to < flat.length ? "…" : ""}`;
   return { text: excerpt, matches: findMatches(excerpt, terms, mode) };
 }

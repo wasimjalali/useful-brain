@@ -41,7 +41,7 @@ async function ask(
     ),
     fauxAssistantMessage([fauxText(draft)], { stopReason: "stop" }),
   ]);
-  const cover = vi.fn().mockResolvedValue(options.coverage ?? { additions: null, missing: false });
+  const cover = vi.fn().mockResolvedValue(options.coverage ?? { additions: null, missing: false, unsure: false, unanswered: 0 });
   let searched = 0;
   const result = await runKnowledgeAgent({
     question: QUESTION,
@@ -136,9 +136,25 @@ describe("a turn whose draft proposes a sum", () => {
     const told = await ask(`${BOTH}\n\n${CALC}`);
     expect(told.cover.mock.calls[0][0].draft).toBe(`${BOTH}\n\n${SUM} [1]`);
 
-    const added = await ask(`${PRIMARY} [1]\n\n${CALC}`, { coverage: { additions: `${SECONDARY} [1]`, missing: false } });
+    const added = await ask(`${PRIMARY} [1]\n\n${CALC}`, { coverage: { additions: `${SECONDARY} [1]`, missing: false, unsure: false, unanswered: 0 } });
     expect(added.cover.mock.calls[0][0].draft).toBe(`${PRIMARY} [1]`);
     expect(added.result).toMatchObject({ finalResponse: BOTH, workedOut: WORKED_OUT });
+  });
+
+  it.each([
+    [false, "only the total", 1],
+    [true, "the total and another part", 2],
+  ])("says a part is missing %s when the coverage pass listed %s before its own quote gave the sum", async (missingPart, _label, unanswered) => {
+    const coverage = { additions: `${SECONDARY} [1]`, missing: true, unsure: false, unanswered };
+    // The same when the draft itself says a part is missing.
+    for (const end of ["", `\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`]) {
+      expect((await ask(`${PRIMARY} [1]\n\n${CALC}${end}`, { coverage })).result).toMatchObject({ workedOut: WORKED_OUT, missingPart });
+    }
+  });
+
+  it("says a part is missing when the coverage pass read the sum and still listed one", async () => {
+    const coverage = { additions: null, missing: true, unsure: false, unanswered: 1 };
+    expect((await ask(`${BOTH}\n\n${CALC}`, { coverage })).result).toMatchObject({ workedOut: WORKED_OUT, missingPart: true });
   });
 
   it("works after the search cap, also beside a part that's missing", async () => {

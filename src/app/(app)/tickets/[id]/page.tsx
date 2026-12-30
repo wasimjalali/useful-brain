@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 
 import { redirectToSignIn } from "@/app/shell-data";
+import { PageProblem } from "@/components/auth/page-problem";
 import { PageBody } from "@/components/shell/page-body";
 import { PageHeader } from "@/ui/page-header";
 import { brainJson } from "@/lib/cf/brain-client";
@@ -25,7 +26,6 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
     notFound();
   }
   let ticket: TicketView | null = null;
-  let error: string | null = null;
   try {
     ticket = await brainJson<TicketView>(`/tickets/${id}`);
   } catch (cause) {
@@ -36,7 +36,6 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
     if (failure.code === "NOT_FOUND") {
       notFound();
     }
-    error = failure.message;
   }
   const rows: Array<[string, string]> = ticket
     ? [
@@ -61,9 +60,7 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
             ))}
           </dl>
         ) : (
-          <p className="m-0 text-[13px] text-foreground-3" role="alert">
-            {error}
-          </p>
+          <PageProblem message="Couldn't load this ticket." signedOut={false} />
         )}
       </PageBody>
     </div>

@@ -121,10 +121,14 @@ export function mapKpis(o: OverviewResponse): KpiView[] {
   ];
 }
 
-/** Sources with the upload dialog open, carrying the question the document should answer. */
+/**
+ * Sources with the upload dialog open, carrying the question the document should answer: on one line and no longer than
+ * the dialog shows, which is also what sign-in can bring back (return-path.ts).
+ */
 export function uploadHref(question?: string): string {
   const query = new URLSearchParams({ upload: "1" });
-  if (question) query.set("question", question);
+  const line = question?.replace(/[\s\p{Cc}]+/gu, " ").trim().slice(0, 300).replace(/[\uD800-\uDBFF]$/, "").trim();
+  if (line) query.set("question", line);
   return `/admin/sources?${query.toString()}`;
 }
 

@@ -20,7 +20,7 @@ export type PaletteGroup = { kind: GroupKind; heading?: string };
 
 /**
  * The groups to draw, in order. All, before any typing: Actions, Pages, then the newest chats. Once the person types,
- * what they're looking for comes first: Chats, Documents, Pages, then Actions. Any other tab is its one group, with no
+ * what they're looking for comes first: Documents (so Enter opens one), Chats, Pages, then Actions. Any other tab is its one group, with no
  * heading (the tab names it).
  */
 export function paletteGroups(tab: PaletteTab, query: string): PaletteGroup[] {
@@ -33,8 +33,8 @@ export function paletteGroups(tab: PaletteTab, query: string): PaletteGroup[] {
     ];
   }
   return [
-    { kind: "chats", heading: "Chats" },
     { kind: "documents", heading: "Documents" },
+    { kind: "chats", heading: "Chats" },
     { kind: "pages", heading: "Pages" },
     { kind: "actions", heading: "Actions" },
   ];

@@ -736,7 +736,8 @@ test("Cmd+K finds a chat by its question, and Enter opens it", async ({ page }) 
   await page.keyboard.press(SEARCH_SHORTCUT);
   const search = page.getByRole("dialog", { name: "Search" });
   await search.getByRole("combobox").fill("bike storage");
-  // Chats come first, and the first result is picked.
+  // Documents come first under All, so go to Chats (the next tab), where the first result is picked.
+  await page.keyboard.press("Tab");
   const option = search.getByRole("option", { name: new RegExp(`^${escape(question)}`) });
   await expect(option).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Enter");
