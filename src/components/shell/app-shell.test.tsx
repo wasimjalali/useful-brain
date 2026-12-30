@@ -37,6 +37,10 @@ vi.mock("@/app/settings-actions", async (original) => ({
 vi.mock("@/app/actions", async (original) => ({ ...(await original<object>()), signOutAction }));
 
 import { ChatComposer } from "@/components/chat/chat-composer";
+// The shell loads these on first use. Compiled here, so a busy machine doesn't spend a test's waits on it.
+import "@/components/search/search-host";
+import "./chat-menu";
+import "./settings-host";
 
 import { AppShell, type AppShellProps } from "./app-shell";
 import { deleteChat } from "./chat-requests";

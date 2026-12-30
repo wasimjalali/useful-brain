@@ -13,13 +13,16 @@ import {
   DOCUMENT_REQUEST_MAX_CHARS,
   DOCUMENT_REQUEST_MIN_CHARS,
   REQUEST_WORDING_MAX_CHARS,
+  type DocumentRequestBody,
   type DocumentRequestResponse,
+  type OutcomesSeenBody,
   type OwnRequestsResponse,
 } from "../../../../src/lib/contracts/document-requests";
 import {
   FEEDBACK_REASONS,
   FEEDBACK_VALUES,
   type ConversationTitle,
+  type FeedbackBody,
   type FeedbackReason,
   type FeedbackValue,
   type RequestDocumentResponse,
@@ -264,10 +267,13 @@ function jsonResponse(body: unknown, requestId: string): Response {
   return response;
 }
 
+/** A body off the wire: the contract's field names, with nothing about their values taken on trust. */
+type Unchecked<Body> = { [Field in Body extends unknown ? keyof Body : never]?: unknown };
+
 function parseFeedback(body: unknown): { value: FeedbackValue; reason: FeedbackReason | null } {
   const { value, reason = null } =
     body && typeof body === "object" && !Array.isArray(body)
-      ? (body as { value?: unknown; reason?: unknown })
+      ? (body as Unchecked<FeedbackBody>)
       : {};
   if (typeof value !== "string" || !(FEEDBACK_VALUES as readonly string[]).includes(value)) {
     throw new WorkerValidationError();
@@ -286,7 +292,7 @@ const MAX_FREE_TEXT_DOCUMENT_REQUESTS = 50;
 function parseDocumentRequestQuestion(body: unknown): string {
   const question =
     body && typeof body === "object" && !Array.isArray(body)
-      ? (body as { question?: unknown }).question
+      ? (body as Unchecked<DocumentRequestBody>).question
       : undefined;
   if (typeof question !== "string" || question.length > REQUEST_WORDING_MAX_CHARS) {
     throw new WorkerValidationError();
@@ -391,7 +397,7 @@ export async function handleChatRoute(context: ChatRouteContext): Promise<Respon
     } catch {
       throw new WorkerValidationError();
     }
-    const through = (body as { through?: unknown } | null)?.through;
+    const through = (body as Unchecked<OutcomesSeenBody> | null)?.through;
     if (typeof through !== "number" || !Number.isSafeInteger(through) || through < 0) {
       throw new WorkerValidationError();
     }

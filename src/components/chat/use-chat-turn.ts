@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { isTerminalTurnEvent } from "@/lib/cf/turn-events";
-import type { AskInput, AssumedPrincipalTuple, ConversationView, RunningTurnView } from "@/lib/contracts/chat";
+import type { AskInput, ConversationView, RunningTurnView } from "@/lib/contracts/chat";
 import type { ActionResult } from "@/lib/rag/app-errors";
 import { createId } from "@/lib/rag/chat-history";
 import type { GroundedAnswerResponse } from "@/lib/rag/grounded-answer";
@@ -36,8 +36,6 @@ export type UseChatTurnOptions = {
   initialConversationId?: string | null;
   /** Document to scope the first turn to (Library "Ask about this"). */
   scopeDocumentId?: string | null;
-  /** Read at submit time so a View as change applies to the next question. */
-  getAssumedPrincipal?: () => AssumedPrincipalTuple | null;
   /** Admin View as: a principals.id. View-as turns stream live steps but have no polled fallback. */
   assumePrincipalId?: string | null;
   /** The conversation's turn still running when the page loaded: followed and shown when it ends. */
@@ -139,7 +137,6 @@ export function useChatTurn({
   initialTurns = [],
   initialConversationId = null,
   scopeDocumentId = null,
-  getAssumedPrincipal,
   assumePrincipalId = null,
   initialRunning = null,
   onConversationChange,
@@ -185,9 +182,9 @@ export function useChatTurn({
   }, []);
   /** The running turn's chat in the rail's answering set, while this session follows it. */
   const answeringRef = useRef<{ conversationId: string; requestId: string } | null>(null);
-  const latest = useRef({ turns, conversationId, onConversationChange, onConversationStarted, onOtherChat, onNavigate, getAssumedPrincipal, loadConversation });
+  const latest = useRef({ turns, conversationId, onConversationChange, onConversationStarted, onOtherChat, onNavigate, loadConversation });
   useEffect(() => {
-    latest.current = { turns, conversationId, onConversationChange, onConversationStarted, onOtherChat, onNavigate, getAssumedPrincipal, loadConversation };
+    latest.current = { turns, conversationId, onConversationChange, onConversationStarted, onOtherChat, onNavigate, loadConversation };
   });
 
   const markTurnAnswering = useCallback((id: string, requestId: string) => {
@@ -423,7 +420,6 @@ export function useChatTurn({
           question,
           conversationId: chat,
           requestId,
-          assumePrincipal: latest.current.getAssumedPrincipal?.() ?? null,
           ...(assumePrincipalId ? { assumePrincipalId } : {}),
           ...(options.retryOfMessageId ? { retryOfMessageId: options.retryOfMessageId } : {}),
           repeatOfMessageId: options.repeatOf,
