@@ -12,7 +12,7 @@ import { runViewAsTurn } from "../../../src/lib/brain/view-as-turn";
 import { EarlyParagraphsConfigError, resolveEarlyParagraphs } from "../../../src/lib/agent/early-paragraphs";
 import { FirstSearchConfigError, resolveFirstSearch } from "../../../src/lib/agent/first-search";
 import { parseBoundedId } from "../../../src/lib/cf/bounded-id";
-import { writeOperationalLog } from "../../../src/lib/cf/operational-log";
+import { writeOperationalLog, errorCause } from "../../../src/lib/cf/operational-log";
 import { resolveRequestId, withRequestId } from "../../../src/lib/cf/request-id";
 import { turnFailureCode, type TurnProgress, type TurnProgressReply } from "../../../src/lib/cf/turn-progress";
 import { turnChannelName } from "../../../src/lib/cf/turn-events";
@@ -1331,6 +1331,7 @@ const brainWorker = {
         status: "error",
         durationMs: Date.now() - started,
         errorCode: publicError.code,
+        ...(publicError.code === "INTERNAL_ERROR" ? { cause: errorCause(error) } : {}),
       });
       return workerErrorResponse(mapped, requestId);
     }

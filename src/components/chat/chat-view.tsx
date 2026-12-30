@@ -6,17 +6,16 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType }
 import { conversationIdFromPath } from "@/components/shell/nav";
 import { PageSkeleton } from "@/components/shell/page-skeleton";
 import { ShellPanel, useAddressWrite, useShell } from "@/components/shell/shell-context";
+import { SESSION_ENDED, SIGN_IN } from "@/components/auth/sign-in-again";
 import { WorkspaceLoadError } from "@/components/shell/workspace-load-error";
 import { MessageScrollerItem } from "@/components/ui/message-scroller";
 import type { ApprovalBinding } from "@/lib/agent/policy";
-import { signInPathTo } from "@/lib/auth/return-path";
 import { viewedPerson } from "@/lib/chat/viewed-person";
 import type { ConversationView, FeedbackReason, FeedbackValue, RequestDocumentResponse } from "@/lib/contracts/chat";
 import type { ReaderDocumentView, RetrievedPassageView, SuggestionView } from "@/lib/contracts/chat-view";
 import type { DocumentResponse } from "@/lib/contracts/library";
 import { markPagesChanged } from "@/components/shell/page-freshness";
 import { knownTitles, loadTitles } from "@/lib/dictation/title-list";
-import { fullLoad } from "@/lib/full-load";
 import { CHAT_UNAVAILABLE_MESSAGE, type ActionResult } from "@/lib/rag/app-errors";
 import { deriveConversationTitle } from "@/lib/rag/chat-history";
 
@@ -198,7 +197,7 @@ type ReaderState = {
   n: number | null;
   turnId: string | null;
   title: string;
-  status: "loading" | "ready" | "missing" | "failed";
+  status: "loading" | "ready" | "missing" | "failed" | "signed_out";
   view: ReaderDocumentView | null;
   activeN: number | null;
   /** Counts the moves within the open document, so picking the same citation again goes back to it. */
@@ -465,7 +464,8 @@ function ChatView({
       if (seq !== readerSeq.current) return;
       const [result, reading] = loaded ?? [failed, null];
       if (!result.ok || !reading) {
-        const status = !result.ok && result.error.code === "NOT_FOUND" ? "missing" : "failed";
+        const code = result.ok ? null : result.error.code;
+        const status = code === "NOT_FOUND" ? "missing" : code === "AUTH_REQUIRED" ? "signed_out" : "failed";
         setReader((current) => (current ? { ...current, status } : current));
         return;
       }
@@ -991,7 +991,7 @@ function ChatView({
                 onDeny={() => void decide(turn, "reject")}
                 onFeedback={(value, reason) => void sendFeedback(turn, value, reason)}
                 onOpenTicket={(ticketId) => shell.navigate(`/tickets/${encodeURIComponent(ticketId)}`)}
-                onSignIn={() => fullLoad(signInPathTo(`${window.location.pathname}${window.location.search}`))}
+                onSignIn={SIGN_IN.onClick}
                 // It names the answer it repeats: sent unchanged, the question keeps its place, as in Retry. It keeps its
                 // document too, unless its request was answered: Brain searches everything then.
                 onEditQuestion={() => editQuestion(turn.question, messageIdOf(turn) ?? undefined)}
@@ -1053,6 +1053,19 @@ function ChatView({
                   ? "This document isn't available"
                   : reader.status === "failed"
                     ? "The document could not be loaded"
+                    : reader.status === "signed_out"
+                      ? SESSION_ENDED
+                      : undefined
+              }
+              unavailableAction={
+                reader.status === "signed_out"
+                  ? SIGN_IN
+                  : reader.status === "failed"
+                    ? {
+                        label: "Retry",
+                        onClick: () =>
+                          openDocument(reader.documentId, reader.n, turns.find((turn) => turn.id === reader.turnId) ?? null, reader.title, reader.section),
+                      }
                     : undefined
               }
             />

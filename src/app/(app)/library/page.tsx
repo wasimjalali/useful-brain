@@ -1,15 +1,16 @@
+import { PageProblem } from "@/components/auth/page-problem";
 import { LibraryClient } from "@/components/library/library-client";
 import { PageHeader } from "@/ui/page-header";
 import { brainJson } from "@/lib/cf/brain-client";
 import type { OwnRequestsResponse } from "@/lib/contracts/document-requests";
 import type { LibraryResponse } from "@/lib/contracts/library";
-import { toPublicAppError } from "@/lib/rag/app-errors";
+import { toPublicAppError, type PublicAppError } from "@/lib/rag/app-errors";
 
 export const dynamic = "force-dynamic";
 
 export default async function LibraryPage() {
   let documents: LibraryResponse["documents"] | null = null;
-  let error: string | null = null;
+  let failure: PublicAppError | null = null;
   // Your requests fails on its own, in its own tab: the documents don't need it.
   const requestsRead = brainJson<OwnRequestsResponse>("/document-requests").then(
     ({ requests }) => requests,
@@ -21,7 +22,7 @@ export default async function LibraryPage() {
   try {
     documents = (await brainJson<LibraryResponse>("/library")).documents;
   } catch (cause) {
-    error = toPublicAppError(cause).message;
+    failure = toPublicAppError(cause);
   }
   const requests = await requestsRead;
   return (
@@ -33,9 +34,9 @@ export default async function LibraryPage() {
       {documents ? (
         <LibraryClient documents={documents} requests={requests} />
       ) : (
-        <p className="px-12 py-8 text-[13px] text-foreground-3" role="alert">
-          {error}
-        </p>
+        <div className="px-12 pt-6">
+          <PageProblem message="Couldn't load the Library." signedOut={failure?.code === "AUTH_REQUIRED"} />
+        </div>
       )}
     </div>
   );

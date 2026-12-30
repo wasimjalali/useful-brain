@@ -22,11 +22,12 @@ import { loadApprovalViewForMessage, recordPendingApproval } from "../store/appr
 import { loadClosestDocuments } from "../store/closest-documents";
 import { evidenceDatesKey, loadEvidenceDates, resolveScopedDocument } from "../store/library-queries";
 import { recordTurnSteps } from "../store/turn-steps";
+import type { TurnReason } from "../turn-reasons";
 import { loadCatalogTitles } from "../store/document-catalog";
 import { withMemberEvidenceView } from "./member-view";
-import { buildTurnSteps, type SearchRecord } from "./turn-trace";
+import { buildTurnSteps, resultStep, type SearchRecord } from "./turn-trace";
 import { structuredJsonFromGroundedProse } from "../answer/prose-to-structured";
-import { BRAIN_KNOWLEDGE_UNAVAILABLE } from "../agent/host-grounding";
+import { BRAIN_KNOWLEDGE_UNAVAILABLE, BRAIN_MUST_RETRIEVE, BRAIN_NOT_ENOUGH_EVIDENCE, SEARCH_KNOWLEDGE_TOOL } from "../agent/host-grounding";
 import {
   LIVE_KNOWLEDGE_SYSTEM_PROMPT,
   runKnowledgeAgent,
@@ -356,20 +357,27 @@ async function executeTurnFull(
       // error or an exhausted wall-time budget. Like a failed search, it is
       // unavailable, never an insufficient-evidence answer.
       if (result.aborted || result.finalResponse === BRAIN_KNOWLEDGE_UNAVAILABLE) {
+        // Nothing is stored, so the log is the only record of why.
+        console.warn(`turn_unavailable:${failureReason(result)}`);
         throw unavailable(result, tokenMeter);
       }
       // Nothing is stored, so no later read of the conversation can name the documents: the response does.
       // `inForce` was for the model: like a stored answer, this one doesn't carry it.
       const shown = result.evidence.map((item) => ({ ...item, inForce: undefined }));
       const evidence = (await documentNamer(corpusForTitles, generationIdValue, retrievalPrincipal, shown))(shown);
+      const answered = responseFromAgent(
+        input.question,
+        result,
+        evidence,
+        answerConfigVersion(input) + firstSearchVersion(evalFirstSearch),
+      );
       const response = withTurnDiagnostics(
-        responseFromAgent(
-          input.question,
-          result,
-          evidence,
-          answerConfigVersion(input) + firstSearchVersion(evalFirstSearch),
-        ),
-        { ...result, failedModelCalls: tokenMeter.failedCalls },
+        answered,
+        {
+          ...result,
+          failedModelCalls: tokenMeter.failedCalls,
+          turnReason: answerReason(answered.structuredAnswer.answerType, result),
+        },
         input.assumedPrincipal,
       );
       events.emit({ kind: "done" });
@@ -446,6 +454,7 @@ async function executeTurnFull(
       errorCode: "RATE_LIMITED",
       now,
     }).catch(() => undefined);
+    await recordFailedTurnStep(input.operations, pending.assistantMessageId, "busy");
     throw storedTurnFailure(new WorkerBusyError());
   }
 
@@ -483,6 +492,7 @@ async function executeTurnFull(
   );
   if (!claimedTurn || claimedTurn.status !== "pending") {
     await lock.release(pending.assistantMessageId).catch(() => undefined);
+    await recordFailedTurnStep(input.operations, pending.assistantMessageId, "stopped");
     throw storedTurnFailure(new WorkerCancelledError());
   }
 
@@ -550,6 +560,9 @@ async function executeTurnFull(
   );
   events.emit({ kind: "started", conversationId: pending.conversationId });
 
+  // Why the turn below failed, for its trace; anything not named here is the app's own error.
+  let failedBecause: TurnReason | undefined;
+  let searchCapped = false;
   try {
     const generateStartedAt = Date.now();
     const readableDocuments = await readableDocumentsRead;
@@ -590,6 +603,7 @@ async function executeTurnFull(
       firstSearch,
       onParagraph,
     });
+    searchCapped = result.searchCapped;
     if (cancellationWatchError) {
       throw cancellationWatchError;
     }
@@ -602,6 +616,7 @@ async function executeTurnFull(
     // unavailable, so the member sees a retryable failure instead of a
     // quiet "stopped" turn or an insufficient-evidence answer.
     if (result.aborted || result.finalResponse === BRAIN_KNOWLEDGE_UNAVAILABLE) {
+      failedBecause = failureReason(result);
       throw unavailable(result, tokenMeter);
     }
     markStage("writing");
@@ -609,6 +624,7 @@ async function executeTurnFull(
     let storedEvidence = result.evidence;
     let approvalRecorded = false;
     let actionNote = false;
+    let approvalFailed = false;
     if (result.pendingApproval) {
       // Second guard behind the run's policy barrier: a proposal is recorded
       // only when this turn's search produced evidence.
@@ -624,9 +640,11 @@ async function executeTurnFull(
       actionNote = approvalRecorded;
       if (!approvalRecorded && result.earlyParagraphs > 0) {
         // The refusal below would take back paragraphs the asker has read. The turn fails instead, and can be retried.
+        failedBecause = "approval_not_recorded";
         throw new WorkerUnavailableError();
       }
       if (!approvalRecorded) {
+        approvalFailed = true;
         // A proposal that could not be recorded is a refusal: no card, no
         // half-recorded run, and no cited text the model wrote around it.
         rawModelJson = JSON.stringify(buildInsufficientEvidenceAnswer());
@@ -685,6 +703,7 @@ async function executeTurnFull(
           citationCount: new Set(stored.structuredAnswer.paragraphs.flatMap((p) => p.citations)).size,
           approvalRecorded,
           answerType: stored.structuredAnswer.answerType,
+          reason: answerReason(stored.structuredAnswer.answerType, result, approvalFailed),
           generateMs: Date.now() - generateStartedAt,
         }),
     });
@@ -732,6 +751,12 @@ async function executeTurnFull(
           modelRun,
         }).catch(() => console.error("stopped_turn_usage_write_failed"));
       }),
+      recordFailedTurnStep(
+        input.operations,
+        pending.assistantMessageId,
+        failure instanceof WorkerCancelledError ? "stopped" : (failedBecause ?? "internal_error"),
+        searchCapped,
+      ),
       stageWrites,
     ]);
     await lock.release(pending.assistantMessageId).catch(() => undefined);
@@ -740,6 +765,45 @@ async function executeTurnFull(
   } finally {
     cancellationWatchStop.abort();
     await cancellationWatch;
+  }
+}
+
+/** Why a run with no answer to store failed. */
+function failureReason(result: RunForSideData): TurnReason {
+  if (result.budgetStop) return result.budgetStop;
+  if (result.aborted) return "model_error";
+  // Only a search that ran and threw sets `searchFailed`; otherwise the model's call never reached one.
+  return result.searchFailed ? "search_failed" : "invalid_search_call";
+}
+
+/** Why a stored or returned answer is a refusal. Another answer has a reason only when a budget cut the run short. */
+function answerReason(answerType: string, result: RunForSideData, approvalFailed = false): TurnReason | undefined {
+  if (answerType === "grounded") return undefined;
+  if (answerType !== "insufficient_evidence") return result.budgetStop;
+  if (approvalFailed) return "approval_not_recorded";
+  if (result.budgetStop) return result.budgetStop;
+  if (result.ticketDetails) return "ticket_details_missing";
+  // Before `refusalReason`: a model that refuses without searching reads as a search that found nothing.
+  if (!result.toolCalls.some((call) => call.tool === SEARCH_KNOWLEDGE_TOOL)) return "no_search";
+  if (result.refusalReason) return result.refusalReason;
+  // The host's own rejections are stored as refusals too, and aren't the model saying it found nothing.
+  const final = result.finalResponse.trim();
+  if (final === BRAIN_MUST_RETRIEVE) return "no_search";
+  if (final !== BRAIN_NOT_ENOUGH_EVIDENCE) return "invalid_draft";
+  return result.evidence.length > 0 ? "model_abstained_with_evidence" : "model_abstained";
+}
+
+/** The one-step trace of a turn that failed. Best-effort, like every trace write. */
+async function recordFailedTurnStep(
+  db: OperationsDatabase,
+  assistantMessageId: string,
+  reason: TurnReason,
+  capped = false,
+): Promise<void> {
+  try {
+    await recordTurnSteps(db, assistantMessageId, [resultStep("unavailable", reason, capped)]);
+  } catch {
+    console.error("turn_steps_write_failed");
   }
 }
 
@@ -991,7 +1055,15 @@ function historyToAgentMessages(history: StoredHistoryTurn[], modelId: string): 
 
 function withTurnDiagnostics(
   response: GroundedAnswerResponse,
-  result: { vectorDegradedCount: number; extractionTruncatedCount?: number; failedModelCalls: number; searchFailed: boolean; refusalReason?: string },
+  result: {
+    vectorDegradedCount: number;
+    extractionTruncatedCount?: number;
+    failedModelCalls: number;
+    searchFailed: boolean;
+    refusalReason?: string;
+    turnReason?: TurnReason;
+    searchCapped: boolean;
+  },
   assumedPrincipal: Principal | undefined,
 ): GroundedAnswerResponse {
   return {
@@ -1005,6 +1077,8 @@ function withTurnDiagnostics(
     ...(result.failedModelCalls > 0 ? { failedModelCalls: result.failedModelCalls } : {}),
     ...(result.searchFailed ? { searchFailed: true as const } : {}),
     ...(result.refusalReason ? { refusalReason: result.refusalReason } : {}),
+    ...(result.turnReason ? { turnReason: result.turnReason } : {}),
+    ...(result.searchCapped ? { searchCapped: true as const } : {}),
     ...(assumedPrincipal
       ? {
           assumedPrincipal: {
@@ -1143,6 +1217,7 @@ async function recordTurnSideData(
     citationCount: number;
     approvalRecorded: boolean;
     answerType: string;
+    reason?: TurnReason;
     generateMs: number;
   },
 ): Promise<void> {
@@ -1164,6 +1239,8 @@ async function recordTurnSideData(
         question: input.question,
         approvalState: turn.approvalRecorded ? "pending" : null,
         answerType: turn.answerType,
+        reason: turn.reason,
+        capped: turn.result.searchCapped,
         generateMs: turn.generateMs,
       }),
     );

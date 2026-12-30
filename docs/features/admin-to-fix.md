@@ -22,6 +22,12 @@ To fix: an overdue document is still correct
   Expected: the title opens the document in the reader beside the list, to check it first. Still correct needs no window: it moves Review by to a year from today in the draft and keeps the document's readers and Effective date. The row goes, focus moves to the line that says the new date, and readers see it once the draft is promoted. Brain refuses a document that isn't overdue and answers "not found" for one the admin can't read. A refusal shows above the list and the row stays. A document from a connected source has no button: its row says to change it at its source, then sync.
   Covered:  src/components/admin/to-fix/to-fix-workspace.test.tsx, workers/brain/test/admin-sources.test.ts
 
+To fix: add a document for a question
+  Path:     /admin/to-fix, then /admin/sources?upload=1&question=<the question>
+  Selector: link "Add document"
+  Expected: Sources opens its upload dialog showing the question, on one line and cut to 300 characters. The link keeps it through sign-in when the session has ended.
+  Covered:  src/app/links-survive-sign-in.test.tsx, src/app/(app)/admin/overview/mappers.test.ts
+
 To fix: write the answer to a question
   Path:     /admin/to-fix, a question row
   Selector: button "Write the answer: <question>", dialog "Write the answer" (textboxes "Title" and "Answer", list "Blanks", region "Drafted from", radio group "Who can read it", "Effective" and "Review by", buttons "Cancel" and "Add to draft"); "Add document" is in the row's menu
