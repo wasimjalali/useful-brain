@@ -51,6 +51,10 @@ export type GroundedAnswerResponse = {
   searchFailed?: true;
   /** Why an insufficient-evidence answer was kept despite retrieved evidence. */
   refusalReason?: string;
+  /** Unsaved turns only: why this answer is a refusal (`turn-reasons.ts`), for an eval. A stored turn keeps it in D1. */
+  turnReason?: string;
+  /** The search limit blocked at least one search. */
+  searchCapped?: true;
   /** Unsaved turns only: the paragraphs shown before the answer was finished, and how long after the turn began. */
   earlyParagraphs?: Array<{ text: string; citations: string[]; afterMs: number }>;
   /** Loopback-only retrieval principal this turn was scoped to, when assumed. */
