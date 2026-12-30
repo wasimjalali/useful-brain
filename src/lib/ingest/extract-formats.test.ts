@@ -8,7 +8,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { WorkersAiRunner } from "../embeddings/workers-ai-embed";
 import { UploadFailure } from "./error-codes";
 import { extractUploadText, MAX_IMAGE_BYTES, MAX_SCANNED_PAGES } from "./extract";
-import { checkDecodedSize, checkImageSizes, MAX_PDF_PAGES } from "./pdf-limits";
+import { checkDecodedSize, MAX_PDF_PAGES } from "./pdf-limits";
+import { pdfPictures } from "./pdf-pictures";
 import { csvRecords, parseCsv } from "./tabular";
 import { encodePng, VISION_MODEL } from "./vision";
 import { imagePdf } from "../../test/pdf-fixtures";
@@ -972,7 +973,7 @@ describe("images and scanned pages go through the vision model", () => {
     const read = vi.spyOn(Buffer.prototype, "toString");
     try {
       await checkDecodedSize(file);
-      await checkImageSizes(file);
+      pdfPictures(file);
       expect(find.mock.calls.filter(([text]) => text === "endstream").length).toBeLessThan(10);
       const bytes = (read.mock.calls as [string?, number?, number?][])
         .reduce((sum, [, start = 0, end], call) => sum + (end ?? (read.mock.contexts[call] as Buffer).length) - start, 0);
@@ -1007,19 +1008,20 @@ describe("images and scanned pages go through the vision model", () => {
     expect(await failureOf(() => extractUploadText("report.pdf", pdf, fakeVision().ai))).toBe("IMAGE_TOO_LARGE");
   });
 
-  it.each<[string, number, number]>([
-    ["400 dpi A4", 3_307, 4_677],
-    ["600 dpi A4", 4_960, 7_016],
-    ["600 dpi Letter", 5_100, 6_600],
-    ["600 dpi Legal", 5_100, 8_400],
-  ])("reads a compact scan: a colour page at 150 dpi under a %s 1-bit mask", async (_, width, height) => {
+  it.each<[string, string, number, number]>([
+    ["reads", "400 dpi A4", 3_307, 4_677],
+    // pdf.js draws the page at its mask's size: 139 to 171 MB.
+    ["refuses", "600 dpi A4", 4_960, 7_016],
+    ["refuses", "600 dpi Letter", 5_100, 6_600],
+    ["refuses", "600 dpi Legal", 5_100, 8_400],
+  ])("%s a compact scan: a colour page at 150 dpi under a %s 1-bit mask", async (outcome, _, width, height) => {
     const { ai, calls } = fakeVision();
     const mask = deflateSync(Buffer.alloc(Math.ceil(width / 8) * height));
     const pdf = imageFile("/Width 1240/Height 1754/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/FlateDecode/Mask 6 0 R", deflateSync(Buffer.alloc(1_240 * 1_754 * 3, 0xee)), [
       [`<</Subtype/Image/Width ${width}/Height ${height}/ImageMask true/BitsPerComponent 1/Filter/FlateDecode`, mask],
     ]);
-    expect((await extractUploadText("scan.pdf", pdf, ai)).text).toBe("TRANSCRIBED");
-    expect(calls).toHaveLength(1);
+    const answer = await failureOf(async () => expect((await extractUploadText("scan.pdf", pdf, ai)).text).toBe("TRANSCRIBED"));
+    expect([answer, calls.length]).toEqual(outcome === "reads" ? ["none", 1] : ["IMAGE_TOO_LARGE", 0]);
   });
 
   it("keeps the text of a page with an oversize transparent picture when another page is blank", async () => {

@@ -1,5 +1,5 @@
 import { gridOf, gridPicture, type Grid } from "./pdf-grid";
-import { MAX_PAGE_PIXELS } from "./pdf-limits";
+import { MAX_PAGE_PIXELS } from "./pdf-pictures";
 import { PAGE_MAX_SIDE, type Picture, type Pixels } from "./vision";
 
 /** What a PDF page paints, as the pictures worth reading: strips and tiles joined, layers and repeats left out. */
@@ -22,9 +22,9 @@ type PdfPage = {
   commonObjs: { get(key: string, callback: (image: PdfImage | null) => void): void };
   cleanup(): boolean;
 };
-export type PdfDocument = { numPages: number; getPage(number: number): Promise<PdfPage>; destroy(): Promise<void> };
+export type PdfDocument = { numPages: number; getPage(number: number): Promise<PdfPage>; cleanup(): Promise<void>; destroy(): Promise<void> };
 export type PageOps = Record<
-  "save" | "restore" | "transform" | "paintFormXObjectBegin" | "paintFormXObjectEnd" | "paintImageXObject" | "paintImageMaskXObject" | "paintInlineImageXObject",
+  "save" | "restore" | "transform" | "setFont" | "paintFormXObjectBegin" | "paintFormXObjectEnd" | "paintImageXObject" | "paintImageMaskXObject" | "paintInlineImageXObject",
   number
 >;
 type Matrix = [number, number, number, number, number, number];
@@ -93,13 +93,49 @@ export async function paintedImages(page: PdfPage, ops: PageOps): Promise<Painte
   return images;
 }
 
+type Sized = { width: number; height: number };
+type Operators = { fnArray: number[]; argsArray: unknown[][] };
+const isOperators = (value: unknown): value is Operators => typeof value === "object" && value !== null && "fnArray" in value;
+
+/** Each image pdf.js decodes for a page, once, by its key: also those a pattern or a font's characters draw, which aren't pictures on it. A small inline one is its own key. */
+export async function decodedImages(page: PdfPage, ops: PageOps): Promise<Map<unknown, Sized>> {
+  const images = new Map<unknown, Sized>();
+  const fonts = new Set<unknown>();
+  const unread: Operators[] = [await page.getOperatorList()];
+  for (let list = unread.pop(); list; list = unread.pop()) {
+    for (const [index, fn] of list.fnArray.entries()) {
+      const args = list.argsArray[index] ?? [];
+      if (fn === ops.paintImageXObject) {
+        const [key, width, height] = args as [string, number, number];
+        images.set(key, { width, height });
+      } else if (fn === ops.paintImageMaskXObject || fn === ops.paintInlineImageXObject) {
+        const [image] = args as [{ data?: unknown; width: number; height: number }];
+        images.set(typeof image.data === "string" ? image.data : image, image);
+      } else if (fn === ops.setFont && !fonts.has(args[0])) {
+        fonts.add(args[0]);
+        const font = await new Promise<{ charProcOperatorList?: Record<string, unknown> } | null>((resolve) => page.commonObjs.get(args[0] as string, resolve as (image: PdfImage | null) => void));
+        unread.push(...Object.values(font?.charProcOperatorList ?? {}).filter(isOperators));
+      } else if (Array.isArray(args)) {
+        unread.push(...args.filter(isOperators));
+      }
+    }
+  }
+  return images;
+}
+
+/** pdf.js decodes on after it has handed over what a page draws, also what isn't read. Resolves once nothing of the page is. */
+async function decodingEnds(page: PdfPage, ops: PageOps): Promise<void> {
+  for (const key of (await decodedImages(page, ops)).keys()) {
+    if (typeof key === "string") await objectOf(page, key);
+  }
+}
+
 /** Each image once, however often the page paints it. */
 export function distinctImages(painted: PaintedImage[]): PaintedImage[] {
   const seen = new Set<string>();
   return painted.filter(({ key }) => key === null || (!seen.has(key) && seen.add(key)));
 }
 
-type Sized = { width: number; height: number };
 const area = ({ width, height }: Sized) => width * height;
 const totalArea = (images: Sized[]) => images.reduce((total, image) => total + area(image), 0);
 const isTiled = (painted: PaintedImage[]) => totalArea(distinctImages(painted)) >= MIN_TILED_PIXELS;
@@ -289,8 +325,10 @@ export async function pictureCount(pdf: PdfDocument, number: number, ops: PageOp
  */
 export async function pageScans(pdf: PdfDocument, number: number, ops: PageOps, join: GridJoin): Promise<Picture<Pixels>[] | "unreadable" | "too large"> {
   const page = await pdf.getPage(number);
+  let ending: Promise<void> | undefined;
   try {
     const painted = await paintedImages(page, ops);
+    ending = decodingEnds(page, ops);
     const pictures = picturesToRead(painted);
     if (pictures === null) {
       return "too large";
@@ -334,9 +372,14 @@ export async function pageScans(pdf: PdfDocument, number: number, ops: PageOps, 
     }
     return read;
   } finally {
+    // The next page needs the room.
+    await ending;
     page.cleanup();
   }
 }
+
+const objectOf = (page: PdfPage, key: string) =>
+  new Promise<PdfImage | null>((resolve) => (key.startsWith("g_") ? page.commonObjs : page.objs).get(key, resolve));
 
 /**
  * An image of the page as pixels, or null when pdf.js couldn't decode it.
@@ -345,7 +388,7 @@ export async function pageScans(pdf: PdfDocument, number: number, ops: PageOps, 
  * unpacks to black ink on white paper whatever colour the page paints it in.
  */
 async function decodedImage(page: PdfPage, key: string): Promise<Pixels | null> {
-  const image = await new Promise<PdfImage | null>((resolve) => (key.startsWith("g_") ? page.commonObjs : page.objs).get(key, resolve));
+  const image = await objectOf(page, key);
   const { data, width = 0, height = 0 } = image ?? {};
   if (!data) {
     return null;
@@ -369,12 +412,5 @@ function unpackBits(packed: Uint8Array | Uint8ClampedArray, width: number, heigh
 }
 
 /** Whether a page paints an image, or a mask or a mosaic large enough to be a scan (small ones are icons and bullets). */
-export async function paintsImage(pdf: PdfDocument, number: number, ops: PageOps): Promise<boolean> {
-  const page = await pdf.getPage(number);
-  try {
-    const painted = await paintedImages(page, ops);
-    return isTiled(painted) || painted.some((image) => image.key !== null && (!image.mask || area(image) >= MIN_SCAN_PIXELS));
-  } finally {
-    page.cleanup();
-  }
-}
+export const paintsImage = (painted: PaintedImage[]) =>
+  isTiled(painted) || painted.some((image) => image.key !== null && (!image.mask || area(image) >= MIN_SCAN_PIXELS));
