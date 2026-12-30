@@ -216,7 +216,7 @@ test("an off-script question gets the not-enough-evidence answer, with no citati
   const mine = page.getByRole("list", { name: "Your requests" }).getByRole("listitem").filter({ hasText: question });
   await expect(mine.getByText("Open", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Overview", exact: true }).click();
-  await page.getByRole("region", { name: "To fix" }).getByRole("link", { name: "See all" }).click();
+  await page.getByRole("link", { name: /^\d+ things? to fix$/ }).click();
   await expect(page).toHaveURL(/\/admin\/to-fix$/);
   const problem = page.getByRole("list", { name: "To fix" }).getByRole("listitem").filter({ hasText: question });
   await expect(problem).toContainText("No answer · 1 person · 1 request · today");
