@@ -24,8 +24,10 @@ Search: open, browse and filter
             A row is always active while the list shows any: when new results drop the active row, the first row takes
             over, with its preview, and Enter opens it. The field names the active row to a screen reader at once, the
             preselected first row included.
+            Under 768px it opens from the menu. The list has the whole window, with no preview or key hints: a tap opens
+            a result (Ask about this is in the reader's header). A Close button takes the place of the esc hint.
   Covered:  src/components/search/search-dialog.test.tsx, src/components/search/search-host.test.tsx,
-            src/components/search/palette-view.test.ts, src/components/chat/chat-view.test.tsx, e2e/visual.spec.ts
+            src/components/search/palette-view.test.ts, src/components/chat/chat-view.test.tsx, e2e/workspace-phone.spec.ts, e2e/visual.spec.ts
 
 Search: find chats and documents
   Path:     Cmd+K, type

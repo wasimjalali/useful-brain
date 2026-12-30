@@ -4,6 +4,7 @@ import { BoundedIdError, parseBoundedId } from "../../../../src/lib/cf/bounded-i
 import { writeOperationalLog } from "../../../../src/lib/cf/operational-log";
 import { withRequestId } from "../../../../src/lib/cf/request-id";
 import { WorkerNotFoundError, WorkerValidationError } from "../../../../src/lib/cf/worker-errors";
+import { CHAT_FILES_ID } from "../../../../src/lib/contracts/chat-files";
 import { CONNECTED_APPS_ID } from "../../../../src/lib/contracts/connected-apps";
 import { setConnectorState } from "../../../../src/lib/store/connector-states";
 import type { OperationsDatabase } from "../../../../src/lib/store/conversations";
@@ -49,6 +50,10 @@ export async function handleAdminConnectorsRoute(input: {
       throw new WorkerValidationError();
     }
     throw error;
+  }
+  // Files in chats have no switch yet: they stay off until their own eval passes (decision 0028).
+  if (connectorId === CHAT_FILES_ID) {
+    throw new WorkerNotFoundError();
   }
   // Turned on where it can't run, it would start by itself the day that environment gets its token store.
   if (connectorId === CONNECTED_APPS_ID && status === "active" && !connectedAppsRuntime(env)) {

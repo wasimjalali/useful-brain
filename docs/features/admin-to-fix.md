@@ -11,7 +11,7 @@ To fix: everything wrong with the knowledge, one row per problem
             Questions with no answer and down votes count for 30 days, an open request until it's resolved. A question goes once its asker got an answer to the same words, whatever the case or spacing, and didn't vote that down. An answer that only found a part clears nothing, asked again or retried. "Marked ..." follows the reason most voters gave; "Voted down" is a vote with no reason.
             A bad answer's row names the document it cited most, unless every vote said the source is missing. The admin role gives no read rights: a document this admin can't read is neither named nor listed nor counted. A private document never is.
             Once a problem's fix is in the open draft, its row moves under "Waiting in the draft", offers no step and isn't counted. At most 100 rows show.
-            In a window under 768px a row's step and the header's button sit under the text instead of beside it.
+            In a window under 768px a row's step sits under the text instead of beside it, and so does the header's button where it doesn't fit.
             With none left it says "Nothing to fix". A list that can't load shows its error with Retry. In the demo each visitor sees their own questions, with no steps.
   Covered:  src/components/admin/to-fix/to-fix-workspace.test.tsx, src/app/(app)/admin/to-fix/mappers.test.ts,
             workers/brain/test/admin-to-fix.test.ts, workers/brain/test/document-request-outcomes.test.ts,

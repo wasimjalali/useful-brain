@@ -78,6 +78,7 @@ import {
 } from "../../../src/lib/store/uploads";
 import { getConflictScan, type ConflictScan } from "../../../src/lib/store/conflicts";
 import { runConflictJob, type ConflictHost } from "./conflict-job";
+import { holdForUpload } from "./memory";
 import { runDriveSyncJob, type DriveSyncHost } from "./drive-sync-job";
 import { runSyncJob, type SyncHost } from "./sync-job";
 
@@ -669,12 +670,15 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
     return { ...(await extractUploadText(fileName, bytes, this.context().ai)), contentSha };
   }
 
-  /** Like `readFile`, but an error nobody planned for says that it was reading that failed. */
+  /** Like `readFile`, but an error nobody planned for says that it was reading that failed. Never beside a chat's file. */
   private async readUpload(r2Key: string, fileName: string) {
+    const release = await holdForUpload();
     try {
       return await this.readFile(r2Key, fileName);
     } catch (error) {
       throw error instanceof UploadFailure ? error : new ReadFailure(error);
+    } finally {
+      release();
     }
   }
 

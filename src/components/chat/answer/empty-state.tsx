@@ -40,7 +40,7 @@ export function EmptyState({
   const { companyName } = useWorkspaceBranding();
   return (
     <div className="pt-44">
-      <h1 className="m-0 text-3xl leading-10 font-semibold tracking-[-0.02em] text-foreground max-sm:text-lg max-sm:leading-6 max-sm:wrap-anywhere">Ask about {companyName}</h1>
+      <h1 className="m-0 text-3xl leading-10 font-semibold tracking-[-0.02em] text-foreground max-sm:wrap-anywhere">Ask about {companyName}</h1>
       <p className="m-0 mt-1 text-[15px] leading-6 text-foreground-3">
         Answers come from the{" "}
         {documents > 0 ? (
