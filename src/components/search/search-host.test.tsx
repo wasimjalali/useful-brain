@@ -206,10 +206,10 @@ describe("SearchHost searching", () => {
     await settle();
     expect(options().filter((text) => text.startsWith("Leave carryover"))).toHaveLength(1);
     expect(options().map((text) => text.split(/\d|Today|When/)[0])).toEqual([
+      "Leave PolicyEligibility · Leave starts after six months.HR",
       "Leave carryover",
       "Leave question",
       "Leave",
-      "Leave PolicyEligibility · Leave starts after six months.HR",
     ]);
   });
 
@@ -300,24 +300,37 @@ describe("SearchHost searching", () => {
     expect(fetchMock.mock.calls.at(-1)![0]).toBe("/api/search?q=settings&exact=1");
   });
 
-  it("Enter opens a chat, then a document in the reader; Cmd+Enter asks about a document", async () => {
+  it("Enter opens a document in the reader, then a chat; Cmd+Enter asks about a document", async () => {
     const onClose = vi.fn();
     render(<SearchHost onClose={onClose} />);
     const input = type("question");
     await settle();
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(navigate).toHaveBeenLastCalledWith("/chat/c9");
+    // The reader opens at the section the match is in.
+    expect(navigate).toHaveBeenLastCalledWith("/chat?doc=d1&section=Eligibility");
     expect(onClose).toHaveBeenCalled();
     expect(newChat).not.toHaveBeenCalled();
     fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "Enter" });
-    // The reader opens at the section the match is in.
-    expect(navigate).toHaveBeenLastCalledWith("/chat?doc=d1&section=Eligibility");
+    expect(navigate).toHaveBeenLastCalledWith("/chat/c9");
+    fireEvent.keyDown(input, { key: "ArrowUp" });
     fireEvent.keyDown(input, { key: "Enter", metaKey: true });
     expect(navigate).toHaveBeenLastCalledWith("/chat?scope=d1");
     // A fresh chat, so the scope applies to the first turn, and navigate follows, so no extra /chat history entry.
     expect(newChat).toHaveBeenCalledWith({ pushUrl: false });
     expect(newChat.mock.invocationCallOrder[0]).toBeLessThan(navigate.mock.invocationCallOrder.at(-1)!);
+  });
+
+  it("lets documents that arrive after a local chat title match take the highlight, so Enter opens the first one", async () => {
+    render(<SearchHost onClose={vi.fn()} />);
+    const input = type("leave");
+    // The chat titles match on the first keystroke, before the server has answered.
+    expect(options()[0]).toContain("Leave");
+    await settle();
+    expect(screen.getAllByRole("option")[0]).toHaveTextContent("Leave Policy");
+    expect(screen.getAllByRole("option")[0]).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(navigate).toHaveBeenLastCalledWith("/chat?doc=d1&section=Eligibility");
   });
 
   it("shows a failed search as an alert, not as no results", async () => {
@@ -390,6 +403,15 @@ describe("groupChatsByTitle", () => {
     const rows = groupChatsByTitle([hit("a", "One"), hit("b", "Two")], new Map(), now);
     expect(rows.map((r) => r.id)).toEqual(["a", "b"]);
     expect(rows.every((r) => r.count === undefined)).toBe(true);
+  });
+
+  it("opens a chat that got its answer over a newer refused one with the same title", () => {
+    const rows = groupChatsByTitle(
+      [hit("answered", "Same"), { ...hit("refused", "same"), refused: true }],
+      new Map([["answered", 1], ["refused", 2]]),
+      now,
+    );
+    expect(rows.map((row) => row.id)).toEqual(["answered"]);
   });
 
   it("keeps the server's first hit when its timestamp is missing from a stale cache", () => {

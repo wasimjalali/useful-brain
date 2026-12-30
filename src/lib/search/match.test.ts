@@ -42,6 +42,18 @@ describe("searchTerms", () => {
   });
 });
 
+describe("searchTerms on everyday words", () => {
+  it("drops them from a question, so they don't decide the ranking", () => {
+    expect(searchTerms("How many days can I work from home each week, and who has to approve it?")).toEqual([
+      "days", "work", "home", "week", "approve",
+    ]);
+  });
+
+  it("keeps them when they are all there is", () => {
+    expect(searchTerms("How many can each have")).toEqual(["how", "many", "can", "each", "have"]);
+  });
+});
+
 describe("findMatches", () => {
   it("matches a word prefix in prefix mode and anywhere in substring mode, case-insensitively", () => {
     expect(findMatches("Leave policy, parental LEAVE", ["leave"], "prefix")).toEqual([[0, 5], [23, 28]]);

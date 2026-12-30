@@ -6,10 +6,16 @@ export const MAX_SEARCH_TERMS = 8;
 
 const WORD = /[\p{L}\p{N}_]+/gu;
 
-/** Common words dropped from a search that has other words. */
+/**
+ * Common and everyday question words ("how many", "can I", "who has to"), dropped from a search that has other words:
+ * nearly every document holds them, so they would decide the ranking.
+ */
 const STOPWORDS = new Set([
-  "a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "how", "i", "in", "is", "it", "of", "on", "or",
-  "the", "to", "was", "what", "when", "where", "which", "who", "why", "with",
+  "a", "am", "an", "and", "any", "are", "as", "at", "be", "been", "by", "can", "could", "did", "do", "does", "each",
+  "every", "for", "from", "get", "had", "has", "have", "how", "i", "if", "in", "is", "it", "many", "may", "me",
+  "much", "must", "my", "of", "on", "or", "our", "should", "that", "the", "their", "there", "these", "they", "this",
+  "those", "to", "was", "we", "were", "what", "when", "where", "which", "who", "why", "will", "with", "would", "you",
+  "your",
 ]);
 
 /**
@@ -160,6 +166,15 @@ export function plainText(text: string): string {
     if (rows.length > 0) out.push(rows.join("; "));
   }
   return out.join("\n");
+}
+
+/** A chat message as plain words: no citation numbers, heading, list, bold or code marks, and a link as its label. */
+export function withoutMarks(text: string): string {
+  return text
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/ ?\[\d+(?:\s*,\s*\d+)*\]/g, "")
+    .replace(/^\s*(?:#{1,6}|[-*+])\s+/gm, "")
+    .replace(/\*\*|`/g, "");
 }
 
 export const SNIPPET_LENGTH = 160;

@@ -63,6 +63,9 @@ export type SearchChatRow = SearchChatRowView & { count?: number };
 export type PaletteActionRow = { id: string; label: string; description: string; icon: Icon; shortcut?: string };
 export type PalettePageRow = { id: string; label: string; description: string; href: string; icon: Icon };
 
+/** The keys cmdk moves the active row with. */
+const LIST_KEYS = new Set(["ArrowDown", "ArrowUp", "Home", "End"]);
+
 const ROW =
   "app-search-row group w-full gap-2.5 px-2.5 py-0 text-left text-[13px] data-[selected=true]:bg-fill data-[selected=true]:text-foreground";
 
@@ -191,6 +194,10 @@ export function SearchDialog({
   // The row cmdk last made active; cleared on a new tab, so it starts on its first row.
   const isMac = useIsMac();
   const [selected, setSelected] = useState("");
+  // The tab and words the person last moved through the list on. Until they move, the first row is the active one, so
+  // documents that arrive above a chat title take over.
+  const [movedOn, setMovedOn] = useState<string | null>(null);
+  const listKey = `${tab}\n${query}`;
   const groups = paletteGroups(tab, query);
   const valuesOf: Record<GroupKind, string[]> = {
     actions: actions.map((row) => `action:${row.id}`),
@@ -204,7 +211,7 @@ export function SearchDialog({
   const results = values.length;
   // The active row, or the first one when it left the list: cmdk reselects only when the last row it drops was the
   // active one, so new results would otherwise leave no row active, no preview and Enter doing nothing.
-  const active = values.includes(selected) ? selected : (values[0] ?? "");
+  const active = movedOn === listKey && values.includes(selected) ? selected : (values[0] ?? "");
   // The fallback is remembered, so a row that left the list doesn't become active again when later results bring it
   // back: the first row took over.
   if (active !== selected) setSelected(active);
@@ -226,6 +233,7 @@ export function SearchDialog({
       if (!event.repeat) onClose();
       return;
     }
+    if (LIST_KEYS.has(event.key)) setMovedOn(listKey);
     if (event.key === "Tab" && !event.altKey && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
       event.stopPropagation();
@@ -416,7 +424,7 @@ export function SearchDialog({
             </CommandEmpty>
           ) : null}
           <div className="app-search-body" hidden={!shown}>
-            <CommandList className="app-search-list" label="Results">
+            <CommandList className="app-search-list" label="Results" onPointerMove={() => setMovedOn(listKey)}>
               {/* Keyed by the tab, so a new tab mounts its rows afresh and its first row is picked. */}
               <Fragment key={tab}>{groups.map((group) => draw(group.kind, group.heading))}</Fragment>
             </CommandList>

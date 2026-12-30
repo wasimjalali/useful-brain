@@ -53,8 +53,10 @@ export function groupChatsByTitle(
   }
   return [...groups.values()].map((group) => {
     // Server order is by relevance then updated_at, so the first hit wins unless both timestamps are known
-    // and a later one is strictly newer. A missing timestamp (stale sidebar cache) never loses.
-    const best = group.reduce((a, b) => {
+    // and a later one is strictly newer. A missing timestamp (stale sidebar cache) never loses. A refused chat
+    // never stands for one that got an answer.
+    const answered = group.filter((hit) => !hit.refused);
+    const best = (answered.length > 0 ? answered : group).reduce((a, b) => {
       const ta = updatedAt.get(a.id);
       const tb = updatedAt.get(b.id);
       return ta !== undefined && tb !== undefined && tb > ta ? b : a;
