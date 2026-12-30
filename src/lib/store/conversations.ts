@@ -1,7 +1,10 @@
 import { BoundedIdError, parseBoundedId } from "../cf/bounded-id";
 import { RUNNING_TURN_MAX_AGE_MS } from "../cf/turn-events";
+import { besideFileQuotes } from "../answer/file-quotes";
+import type { ChatFileAnswer } from "../contracts/chat-files";
 import { sha256Hex } from "../ingest/digests";
 import type { TokenUsage } from "../models/token-usage";
+import { fileAnswersOf, fileAnswersStatement, loadFileAnswers, usableChatFile } from "./chat-files";
 import {
   type CitedRetrievalResult,
   type StructuredGroundedAnswer,
@@ -103,6 +106,8 @@ export type CompleteTurnInput = {
   missingPart?: boolean;
   /** Host-set when a ticket was asked for and these details are missing. */
   ticketDetails?: TicketDetail[];
+  /** The person's own file this was asked with, and its words the answer shows. */
+  file?: { id: string; quotes: string[] };
   ownerPrincipalId: string;
   requestId: string;
   rawModelJson: string;
@@ -144,6 +149,8 @@ export type ReplayedTurn = {
   promptVersion: string | null;
   retrievalConfigVersion: string | null;
   corpusGenerationId: string | null;
+  /** What the person's own file said. Absent for a question without one. */
+  file?: ChatFileAnswer;
 };
 
 export class ConversationStoreError extends Error {
@@ -366,19 +373,22 @@ type RequestIdClaim = {
  * place in the chat: replaying a request id with a different scope must not
  * return the stored answer produced under the first one. An unscoped request
  * keeps the plain question digest, which is also what claims written before
- * scoping existed hold.
+ * scoping existed hold. A question with the person's own file is bound to that
+ * file in the same way.
  */
 async function requestPayloadDigest(
   question: string,
   scopeDocumentId?: string,
   repeatOfUserMessageId?: string,
+  chatFileId?: string,
 ): Promise<string> {
   // Length-prefixed fields behind a leading NUL, which /turns rejects in a
   // question, so no plain question can produce the same preimage.
-  const asked =
+  const scoped =
     scopeDocumentId === undefined
       ? question
       : `\u0000scope1\u0000${question.length}:${question}\u0000${scopeDocumentId.length}:${scopeDocumentId}`;
+  const asked = chatFileId === undefined ? scoped : `\u0000file1\u0000${chatFileId.length}:${chatFileId}\u0000${scoped}`;
   return sha256Hex(
     repeatOfUserMessageId === undefined
       ? asked
@@ -529,15 +539,33 @@ export async function createPendingTurn(
      * parent_user_message_id, so a retry or a further repeat is read in the same place of the chat.
      */
     repeatOfUserMessageId?: string;
+    /**
+     * The person's own file this is asked with (decision 0028); part of the replay binding too. Stored on the user
+     * message, and tied to the chat when this is its first question, all in the transaction that saves the question.
+     * One that can't be used throws FILE_GONE, with nothing stored.
+     */
+    chatFileId?: string;
     now: number;
   },
 ): Promise<{ conversationId: string; assistantMessageId: string; duplicate: boolean }> {
   const ownerPrincipalId = parseBoundedId(input.ownerPrincipalId, "principal id");
   const requestId = parseBoundedId(input.requestId, "request id");
-  const payloadDigest = await requestPayloadDigest(input.question, input.scopeDocumentId, input.repeatOfUserMessageId);
+  const payloadDigest = await requestPayloadDigest(
+    input.question,
+    input.scopeDocumentId,
+    input.repeatOfUserMessageId,
+    input.chatFileId,
+  );
   const fresh = await tryCreateFreshTurn(db, { ...input, ownerPrincipalId, requestId, payloadDigest });
   if (fresh) {
     return { ...fresh, duplicate: false };
+  }
+  // The step-by-step path only replays a question with a file: a new one is saved with its file in one transaction, or not at all.
+  if (input.chatFileId !== undefined && !(await loadRequestIdClaim(db, requestId))) {
+    if (input.conversationId !== undefined) {
+      await assertConversationOwner(db, input.conversationId, ownerPrincipalId);
+    }
+    throw new ConversationStoreError("FILE_GONE");
   }
   return createPendingTurnByClaim(db, { ...input, ownerPrincipalId, requestId, payloadDigest });
 }
@@ -584,6 +612,7 @@ async function tryCreateFreshTurn(
     scopeDocumentId?: string;
     reuseUserMessageId?: string;
     repeatOfUserMessageId?: string;
+    chatFileId?: string;
     payloadDigest: string;
     now: number;
   },
@@ -604,6 +633,16 @@ async function tryCreateFreshTurn(
   const claimIsOurs = `EXISTS (
     SELECT 1 FROM request_id_claims WHERE request_id = ? AND assistant_message_id = ?
   )`;
+  const file =
+    input.chatFileId === undefined
+      ? null
+      : usableChatFile({
+          id: input.chatFileId,
+          ownerId: input.ownerPrincipalId,
+          conversationId,
+          isNewChat: !existingConversationId,
+          now: input.now,
+        });
   let results: unknown;
   try {
     results = await db.batch([
@@ -619,7 +658,7 @@ async function tryCreateFreshTurn(
              ))
              AND (? = 0 OR EXISTS (
                SELECT 1 FROM messages WHERE id = ? AND role = 'user' AND conversation_id = ?
-             ))
+             ))${file ? ` AND ${file.sql}` : ""}
            ON CONFLICT(request_id) DO NOTHING`,
         )
         .bind(
@@ -637,6 +676,7 @@ async function tryCreateFreshTurn(
           reuseUserMessageId ? 1 : 0,
           userId,
           conversationId,
+          ...(file ? file.values : []),
         ),
       db
         .prepare(
@@ -697,6 +737,16 @@ async function tryCreateFreshTurn(
            WHERE m.request_id = ? AND m.role = 'assistant'`,
         )
         .bind(input.requestId),
+      ...(file
+        ? [
+            db
+              .prepare(`UPDATE messages SET chat_file_id = ? WHERE id = ? AND ${claimIsOurs}`)
+              .bind(input.chatFileId, userId, input.requestId, assistantMessageId),
+            db
+              .prepare(`UPDATE chat_files SET conversation_id = ? WHERE id = ? AND conversation_id IS NULL AND ${claimIsOurs}`)
+              .bind(conversationId, input.chatFileId, input.requestId, assistantMessageId),
+          ]
+        : []),
     ]);
   } catch (error) {
     if (isUniqueConstraintError(error)) {
@@ -880,12 +930,16 @@ export async function completeTurn(
   const assistantMessageId = parseBoundedId(input.assistantMessageId, "message id");
   const ownerPrincipalId = parseBoundedId(input.ownerPrincipalId, "principal id");
 
-  const structured = answerFromEvidence(input.rawModelJson, input.evidence, {
+  const company = answerFromEvidence(input.rawModelJson, input.evidence, {
     workedOut: input.workedOut,
     actionNote: input.actionNote,
     missingPart: input.missingPart,
     ticketDetails: input.ticketDetails,
   });
+  const quotes = input.file?.quotes ?? [];
+  const structured = besideFileQuotes(company, quotes);
+  // Only the file answered: the passages the search came close to are no sources of that answer.
+  const evidence = structured === company ? input.evidence : [];
   const content = structuredAnswerToText(structured);
   const completionDigest = await sha256Hex(
     JSON.stringify({
@@ -900,6 +954,7 @@ export async function completeTurn(
       promptVersion: input.promptVersion,
       retrievalConfigVersion: input.retrievalConfigVersion,
       corpusGenerationId: input.corpusGenerationId,
+      ...(input.file ? { file: input.file } : {}),
     }),
   );
   const completionToken = parseBoundedId(
@@ -934,7 +989,7 @@ export async function completeTurn(
       )
       .bind(input.now, assistantMessageId, ...ours),
   ];
-  for (const item of input.evidence) {
+  for (const item of evidence) {
     statements.push(
       db
         .prepare(
@@ -966,6 +1021,18 @@ export async function completeTurn(
         ),
     );
   }
+  // In a table of their own (decision 0028). None are kept of a file that was removed while this was written.
+  quotes.forEach((text, position) => {
+    statements.push(
+      db
+        .prepare(
+          `INSERT INTO chat_file_quotes (message_id, position, chat_file_id, text)
+           SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM chat_files WHERE id = ?) AND ${completionIsOurs}
+           ON CONFLICT(message_id, position) DO NOTHING`,
+        )
+        .bind(assistantMessageId, position, input.file!.id, text, input.file!.id, ...ours),
+    );
+  });
   statements.push(
     db
       .prepare(
@@ -1009,7 +1076,10 @@ export async function completeTurn(
         completionToken,
       ),
   );
-  const reads = replayStatements(db, assistantMessageId, ownerPrincipalId);
+  const reads = [
+    ...replayStatements(db, assistantMessageId, ownerPrincipalId),
+    ...(input.file ? [fileAnswersStatement(db, { messageIds: [assistantMessageId], ownerId: ownerPrincipalId, now: input.now })] : []),
+  ];
   const results = await db.batch([...statements, ...reads]);
   const [message] = batchRows<MessageRow>(results, statements.length);
   if (message?.role === "assistant" && message.status === "completed") {
@@ -1021,11 +1091,14 @@ export async function completeTurn(
       }
       return legacy;
     }
-    return buildReplay(
-      message,
-      batchRows<{ role: string; content: string }>(results, statements.length + 1)[0],
-      batchRows<EvidenceRow>(results, statements.length + 2),
-    );
+    return {
+      ...buildReplay(
+        message,
+        batchRows<{ role: string; content: string }>(results, statements.length + 1)[0],
+        batchRows<EvidenceRow>(results, statements.length + 2),
+      ),
+      ...(input.file ? { file: fileAnswersOf(batchRows(results, statements.length + 3)).get(assistantMessageId) } : {}),
+    };
   }
   if (message?.role === "assistant" && message.status === "pending") {
     throw new ConversationStoreError("assistant completion is owned by another writer");
@@ -1160,11 +1233,11 @@ export async function loadReplay(
   const prior = message.parent_user_message_id
     ? await db
         .prepare(
-          `SELECT role, content FROM messages
+          `SELECT role, content, chat_file_id FROM messages
            WHERE id = ? AND conversation_id = ? AND role = 'user'`,
         )
         .bind(message.parent_user_message_id, message.conversation_id)
-        .first<{ role: string; content: string }>()
+        .first<{ role: string; content: string; chat_file_id?: string | null }>()
     : await db
         .prepare(
           `SELECT role, content FROM messages
@@ -1172,10 +1245,13 @@ export async function loadReplay(
            ORDER BY created_at DESC, id DESC LIMIT 1`,
         )
         .bind(message.conversation_id, message.created_at)
-        .first<{ role: string; content: string }>();
+        .first<{ role: string; content: string; chat_file_id?: string | null }>();
 
   const evidence = await db.prepare(REPLAY_EVIDENCE_SQL).bind(message.id).all<EvidenceRow>();
-  return buildReplay(message, prior ?? undefined, evidence.results);
+  const file = prior?.chat_file_id
+    ? (await loadFileAnswers(db, { messageIds: [message.id], ownerId: ownerPrincipalId, now: Date.now() })).get(message.id)
+    : undefined;
+  return { ...buildReplay(message, prior ?? undefined, evidence.results), ...(file ? { file } : {}) };
 }
 
 function buildReplay(

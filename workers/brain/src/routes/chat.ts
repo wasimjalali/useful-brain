@@ -126,7 +126,8 @@ export async function pendingTurnProgress(
  * question is the saved user message; the conversation is the original one.
  * `repeatOfUserMessageId` is set when the failed turn was itself a question
  * asked again. `scopeDocumentId` is the document the question was asked about;
- * the caller checks it can still be read.
+ * the caller checks it can still be read. `chatFileId` is the person's own file
+ * it was asked with, which saving the question checks.
  */
 export async function resolveTurnRetry(
   env: ChatRouteEnv,
@@ -140,6 +141,7 @@ export async function resolveTurnRetry(
   userMessageId: string;
   repeatOfUserMessageId?: string;
   scopeDocumentId?: string;
+  chatFileId?: string;
 }> {
   if (typeof retryOfMessageId !== "string") {
     throw new WorkerValidationError();
@@ -149,7 +151,7 @@ export async function resolveTurnRetry(
     .prepare(
       `SELECT a.status, a.id = ${runningMessageSql("id", "a.conversation_id")} AS running,
               a.conversation_id, a.parent_user_message_id, u.content, u.parent_user_message_id AS repeat_of,
-              u.scope_document_id,
+              u.scope_document_id, u.chat_file_id,
               EXISTS (
                 SELECT 1 FROM messages n
                 WHERE n.parent_user_message_id = a.parent_user_message_id AND n.role = 'assistant'
@@ -173,6 +175,7 @@ export async function resolveTurnRetry(
       content: string | null;
       repeat_of: string | null;
       scope_document_id: string | null;
+      chat_file_id: string | null;
       superseded: number;
     }>();
   if (!row) {
@@ -189,6 +192,7 @@ export async function resolveTurnRetry(
     userMessageId: row.parent_user_message_id,
     repeatOfUserMessageId: row.repeat_of ?? undefined,
     scopeDocumentId: row.scope_document_id ?? undefined,
+    chatFileId: row.chat_file_id ?? undefined,
   };
 }
 
@@ -198,7 +202,8 @@ export async function resolveTurnRetry(
  * for one that isn't completed. The question is the saved one. `repeatOfUserMessageId` is the user message whose place
  * in the chat the question is read in: the first one, when the named turn was itself asked again. `scopeDocumentId` is
  * the document the question was asked about; the caller checks it can still be read. Once an admin answered the
- * person's request for it, there's none: the answer may be in another document.
+ * person's request for it, there's none: the answer may be in another document. `chatFileId` is the person's own file it
+ * was asked with, as in a retry.
  */
 export async function resolveTurnRepeat(
   env: ChatRouteEnv,
@@ -207,7 +212,7 @@ export async function resolveTurnRepeat(
   conversationIdInput: unknown,
   /** This turn's own request id: a replay keeps the documents it was first sent with. */
   requestId?: unknown,
-): Promise<{ question: string; conversationId: string; repeatOfUserMessageId: string; scopeDocumentId?: string }> {
+): Promise<{ question: string; conversationId: string; repeatOfUserMessageId: string; scopeDocumentId?: string; chatFileId?: string }> {
   if (typeof repeatOfMessageId !== "string" || typeof conversationIdInput !== "string") {
     throw new WorkerValidationError();
   }
@@ -216,7 +221,7 @@ export async function resolveTurnRepeat(
   const row = await operations(env)
     .prepare(
       `SELECT a.status, a.answer_type, a.created_at, u.content, COALESCE(u.parent_user_message_id, u.id) AS repeat_of,
-              u.scope_document_id, sent.id AS sent_id, sent.scope_document_id AS sent_scope
+              u.scope_document_id, u.chat_file_id, sent.id AS sent_id, sent.scope_document_id AS sent_scope
        FROM messages a
        JOIN conversations c ON c.id = a.conversation_id AND c.owner_principal_id = ?
        JOIN messages u
@@ -233,6 +238,7 @@ export async function resolveTurnRepeat(
       content: string;
       repeat_of: string;
       scope_document_id: string | null;
+      chat_file_id: string | null;
       sent_id: string | null;
       sent_scope: string | null;
     }>();
@@ -254,6 +260,7 @@ export async function resolveTurnRepeat(
     conversationId,
     repeatOfUserMessageId: row.repeat_of,
     scopeDocumentId: scope ?? undefined,
+    chatFileId: row.chat_file_id ?? undefined,
   };
 }
 

@@ -315,6 +315,8 @@ export function currentRunAssistantTokens(
 
 export async function runKnowledgeAgent(input: {
   question: string;
+  /** What the model reads in place of the bare question, when it needs more than that (beside-file.ts). Every check still uses `question`. */
+  userMessage?: string;
   pipeline: Pick<KnowledgePipeline, "search">;
   principal: Principal;
   policyPrincipal: PolicyPrincipal;
@@ -653,7 +655,7 @@ export async function runKnowledgeAgent(input: {
     },
   });
 
-  const pending = agent.prompt(input.question);
+  const pending = agent.prompt(input.userMessage ?? input.question);
   const abortNow = () => agent.abort();
   const wall = AbortSignal.timeout(AGENT_BUDGETS.wallTimeMs);
   wall.addEventListener("abort", abortNow);

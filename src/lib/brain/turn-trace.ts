@@ -24,6 +24,8 @@ export type TurnTraceInput = {
   model: string;
   citationCount: number;
   toolProposals: string[];
+  /** The question came with a file of the person's own. All an admin learns of it. */
+  usedFile?: boolean;
   /** The asker's question, used only to decide whether a search query was rewritten. */
   question: string;
   approvalState: "pending" | null;
@@ -116,6 +118,7 @@ export function buildTurnSteps(input: TurnTraceInput): TurnStepInput[] {
       model: input.model,
       citations: input.citationCount,
       toolProposals: input.toolProposals.length,
+      ...(input.usedFile ? { ownFile: true } : {}),
     }),
     durationMs: Math.max(0, Math.round(input.generateMs)),
   });

@@ -61,7 +61,7 @@ export function extractionDecoding(modelId: string, maxTokens = EXTRACTION_MAX_T
  * (`choices` or `result.choices`). The one-line warning carries no
  * question, evidence or reasoning text.
  */
-function assertNotTruncated(
+export function assertNotTruncated(
   response: unknown,
   modelId: string,
   pass: ExtractionTruncatedError["pass"],
@@ -277,7 +277,7 @@ function parseExactQuotes(raw: string, evidence: CitedRetrievalResult[]): string
   return accepted.length > 0 ? accepted.join("\n\n") : null;
 }
 
-function parseQuotesObject(raw: string): { quotes: unknown[]; unanswered?: unknown } | null {
+export function parseQuotesObject(raw: string): { quotes: unknown[]; unanswered?: unknown } | null {
   for (const candidate of quotesJsonCandidates(raw)) {
     try {
       const value: unknown = JSON.parse(candidate);

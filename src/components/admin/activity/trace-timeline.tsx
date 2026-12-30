@@ -134,6 +134,8 @@ function detailText(step: string, key: string, value: string): string {
       return `Floor ${value}`;
     case "generate.citations":
       return plural(value, "citation", "citations");
+    case "generate.ownFile":
+      return "Also read a file of the person's own";
     case "generate.toolProposals":
       return plural(value, "ticket proposal", "ticket proposals");
     case "approval.state":

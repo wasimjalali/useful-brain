@@ -881,6 +881,11 @@ const brainWorker = {
         if (!saved && body.scopeDocumentId !== undefined && body.scopeDocumentId !== null) {
           scopeDocumentId = parseBoundedId(body.scopeDocumentId, "document id");
         }
+        // The person's own file belongs to the question in the same way.
+        let chatFileId = saved?.chatFileId;
+        if (!saved && body.chatFileId !== undefined && body.chatFileId !== null) {
+          chatFileId = parseBoundedId(body.chatFileId, "file id");
+        }
         let assumePrincipalId: string | undefined;
         try {
           assumePrincipalId = parseAssumePrincipalId(identityMode, body.assumePrincipalId);
@@ -901,6 +906,7 @@ const brainWorker = {
           requireAdmin(principal);
           if (
             saved ||
+            chatFileId !== undefined ||
             body.evalModel !== undefined ||
             body.evalReasoningEffort !== undefined ||
             body.evalFirstSearch !== undefined ||
@@ -978,6 +984,7 @@ const brainWorker = {
           evalReasoningEffort,
           evalFirstSearch,
           scopeDocumentId,
+          chatFileId,
           question,
           conversationId,
           reuseUserMessageId: retry?.userMessageId,

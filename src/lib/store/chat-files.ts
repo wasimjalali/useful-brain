@@ -3,6 +3,7 @@ import {
   CHAT_FILES_ID,
   CHAT_FILES_PER_DAY,
   type ChatFile,
+  type ChatFileAnswer,
   type ChatFileReason,
   type ChatFileRequest,
 } from "../contracts/chat-files";
@@ -259,7 +260,71 @@ export async function storeChatFileText(
   return row && toFile(row);
 }
 
-/** Deletes the owner's file and its text. False when they have no such file. */
+/**
+ * Whether a question may use this file: ready, theirs, not run out, switched on, and in this chat or in none yet. Only a
+ * new chat takes one that has none. An SQL condition with its values, for the statement that claims the question.
+ */
+export function usableChatFile(input: { id: string; ownerId: string; conversationId: string; isNewChat: boolean; now: number }) {
+  return {
+    sql: `EXISTS (SELECT 1 FROM chat_files WHERE id = ? AND owner_principal_id = ? AND state = 'ready' AND expires_at > ?
+            AND (conversation_id = ? OR (? = 1 AND conversation_id IS NULL)) AND ${CONNECTOR_ACTIVE})`,
+    values: [input.id, input.ownerId, input.now, input.conversationId, input.isNewChat ? 1 : 0, CHAT_FILES_ID],
+  };
+}
+
+/** The words of a file of this chat. Null once it was removed or ran out, or files were turned off. */
+export async function loadChatFileText(
+  db: OperationsDatabase,
+  { id, ownerId, conversationId, now }: { id: string; ownerId: string; conversationId: string; now: number },
+): Promise<string | null> {
+  const row = await db
+    .prepare(
+      `SELECT text FROM chat_files WHERE id = ? AND owner_principal_id = ? AND conversation_id = ? AND state = 'ready' AND expires_at > ?
+         AND ${CONNECTOR_ACTIVE}`,
+    )
+    .bind(id, ownerId, conversationId, now, CHAT_FILES_ID)
+    .first<{ text: string }>();
+  return row && row.text;
+}
+
+type FileAnswerRow = { message_id: string; file_name: string | null; quotes: string };
+
+/** What the person's own file said for these of their answers. An answer to a question without a file has no row. */
+export function fileAnswersStatement(
+  db: OperationsDatabase,
+  { messageIds, ownerId, now }: { messageIds: string[]; ownerId: string; now: number },
+) {
+  return db
+    .prepare(
+      `SELECT a.id AS message_id, f.file_name,
+              (SELECT json_group_array(text) FROM (SELECT text FROM chat_file_quotes WHERE message_id = a.id AND chat_file_id = f.id ORDER BY position)) AS quotes
+       FROM messages a
+       JOIN messages u ON u.id = a.parent_user_message_id AND u.chat_file_id IS NOT NULL
+       JOIN conversations c ON c.id = a.conversation_id AND c.owner_principal_id = ?1
+       LEFT JOIN chat_files f ON f.id = u.chat_file_id AND f.owner_principal_id = ?1 AND f.expires_at > ?2
+       WHERE a.id IN (SELECT value FROM json_each(?3))`,
+    )
+    .bind(ownerId, now, JSON.stringify(messageIds));
+}
+
+export function fileAnswersOf(rows: FileAnswerRow[]): Map<string, ChatFileAnswer> {
+  return new Map(
+    rows.map(({ message_id: id, file_name: name, quotes: json }): [string, ChatFileAnswer] => {
+      if (name === null) return [id, { state: "deleted" }];
+      const quotes = JSON.parse(json) as string[];
+      return [id, quotes.length > 0 ? { state: "quoted", name, quotes } : { state: "nothing", name }];
+    }),
+  );
+}
+
+export async function loadFileAnswers(
+  db: OperationsDatabase,
+  input: { messageIds: string[]; ownerId: string; now: number },
+): Promise<Map<string, ChatFileAnswer>> {
+  return fileAnswersOf((await fileAnswersStatement(db, input).all<FileAnswerRow>()).results);
+}
+
+/** Deletes the owner's file, its text and what answers quoted from it. False when they have no such file. */
 export async function deleteChatFile(db: OperationsDatabase, { id, ownerId }: { id: string; ownerId: string }): Promise<boolean> {
   const row = await db
     .prepare(`DELETE FROM chat_files WHERE id = ? AND owner_principal_id = ? RETURNING id`)

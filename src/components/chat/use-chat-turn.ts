@@ -77,6 +77,7 @@ function mergeStoredTurn(local: ChatTurnState, stored: ChatTurnState): ChatTurnS
     documentRequested: local.documentRequested || stored.documentRequested || false,
     requestOutcome: stored.requestOutcome ?? local.requestOutcome,
     closestDocuments: stored.closestDocuments,
+    file: stored.file,
     answer:
       local.answer && stored.answer
         ? {
@@ -605,11 +606,12 @@ export function useChatTurn({
       }
 
       const data = result.data as GroundedAnswerResponse &
-        Pick<ChatTurnState, "approval" | "closestDocuments" | "assumedPerson" | "adminDiagnostic">;
+        Pick<ChatTurnState, "approval" | "closestDocuments" | "file" | "assumedPerson" | "adminDiagnostic">;
       const newTurn = cardOf(turn, {
         answer: result.data,
         ...(data.approval ? { approval: data.approval } : {}),
         ...(data.closestDocuments ? { closestDocuments: data.closestDocuments } : {}),
+        ...(data.file ? { file: data.file } : {}),
         ...(data.assumedPerson ? { assumedPerson: data.assumedPerson } : {}),
         ...(data.adminDiagnostic ? { adminDiagnostic: data.adminDiagnostic } : {}),
       });

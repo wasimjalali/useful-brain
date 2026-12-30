@@ -71,6 +71,15 @@ function sourceLines(sources: SourceRefView[]): string[] {
   return [...lines.values()].map(({ numbers, name }) => `${numbers} ${name}`);
 }
 
+/** The words of the person's own file, which a paste has to tell from the company's as the screen does. */
+function fileLines(shown: Element): string[] {
+  const file = shown.querySelector("[data-file-words]");
+  if (!file) return [];
+  const quotes = [...file.querySelectorAll("q")].map((quote) => `"${quote.textContent}"`);
+  const says = quotes.length > 0 ? quotes : ["Nothing in it to quote for this question."];
+  return [[`Your file (${file.getAttribute("data-file-words")})`, ...says].join("\n"), "Company documents"];
+}
+
 /**
  * What Copy puts on the clipboard: the answer as plain text, then its sources under the same numbers. The words are read
  * from the answer as it's drawn in `shown`, not from the stored Markdown, so a paste holds only what the person saw: no
@@ -79,5 +88,5 @@ function sourceLines(sources: SourceRefView[]): string[] {
 export function answerCopy(shown: Element, sources: SourceRefView[]): string {
   const paragraphs = [...shown.querySelectorAll("[data-look=answer]")].map((root) => blocksOf(root, "\n\n"));
   const lines = sourceLines(sources);
-  return [...paragraphs, ...(lines.length > 0 ? [["Sources", ...lines].join("\n")] : [])].join("\n\n");
+  return [...fileLines(shown), ...paragraphs, ...(lines.length > 0 ? [["Sources", ...lines].join("\n")] : [])].join("\n\n");
 }

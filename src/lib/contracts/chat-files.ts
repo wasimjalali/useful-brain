@@ -44,3 +44,17 @@ export type ChatFileReason =
 
 /** Why a file wasn't added, in words the screen shows as they are. */
 export type ChatFileRefusal = { code: "FILE_REFUSED"; reason: ChatFileReason; message: string };
+
+/**
+ * What a person's own file said about one of their questions. Shown to them alone, beside the company's answer and marked
+ * as their file's words. It's plain text, never Markdown. `quoted`: the file's exact words, in its order. `nothing`: no
+ * words in it could be quoted for this. `deleted`: the file was removed or its 24 hours are over, and its words with it.
+ */
+export type ChatFileAnswer =
+  | { state: "quoted"; name: string; quotes: string[] }
+  | { state: "nothing"; name: string }
+  | { state: "deleted" };
+
+/** Why a question with a file isn't asked: the same words whether it was removed, ran out, isn't read yet or was never theirs. */
+export const CHAT_FILE_GONE_MESSAGE =
+  "The file for this question can't be used any more. Files are deleted after 24 hours. Add it again, or ask without it.";

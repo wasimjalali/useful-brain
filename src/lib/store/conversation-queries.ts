@@ -16,6 +16,7 @@ import type { GroundedAnswerResponse } from "../rag/grounded-answer";
 import type { SqlExecutor } from "./corpus-d1";
 import { loadApprovalViewForMessage } from "./approval-view";
 import { loadChangedSources } from "./changed-sources";
+import { loadFileAnswers } from "./chat-files";
 import { loadClosestDocuments } from "./closest-documents";
 import { normalizeRequestQuestion } from "./document-requests";
 import { evidenceDatesKey, loadEvidenceDates, readableTitles } from "./library-queries";
@@ -236,11 +237,11 @@ export async function loadConversationForUi(
       .first<ConversationRow>(),
     db
       .prepare(
-        `SELECT id, role, content, status, parent_user_message_id, scope_document_id, created_at
+        `SELECT id, role, content, status, parent_user_message_id, scope_document_id, chat_file_id, created_at
          FROM messages WHERE conversation_id = ? ORDER BY created_at ASC, id ASC`,
       )
       .bind(conversationId)
-      .all<HistoryMessageRow & { scope_document_id: string | null; created_at: number }>(),
+      .all<HistoryMessageRow & { scope_document_id: string | null; chat_file_id: string | null; created_at: number }>(),
     db
       .prepare(
         `SELECT id, content, status, answer_type, answer_model, embedding_model, embedding_dimensions,
@@ -354,9 +355,10 @@ export async function loadConversationForUi(
   const refusedScopes = completed.flatMap((assistant) =>
     assistant.answer_type === "insufficient_evidence" ? (scopeOf(assistant) ?? []) : [],
   );
+  const askedWithFile = completedIds.filter((_, at) => byId.get(completed[at].parent_user_message_id ?? "")?.chat_file_id);
   // Third wave: cited documents' titles, dates and changes, each refusal's own and closest documents, and the owner-only view
   // of each proposed action.
-  const [documentTitles, documentDates, changedSources, closestDocuments, scopeTitles, approvals] = await Promise.all([
+  const [documentTitles, documentDates, changedSources, closestDocuments, scopeTitles, approvals, fileAnswers] = await Promise.all([
     loadDocumentTitles(corpus, evidenceRows),
     corpus && options.reader
       ? loadEvidenceDates(
@@ -396,6 +398,9 @@ export async function loadConversationForUi(
     Promise.all(
       runRows.map(async (row) => [row.id, await loadApprovalViewForMessage(db, row.id, { id: ownerPrincipalId })] as const),
     ),
+    askedWithFile.length > 0
+      ? loadFileAnswers(db, { messageIds: askedWithFile, ownerId: ownerPrincipalId, now: options.now ?? Date.now() })
+      : null,
   ]);
   const approvalByMessage = new Map<string, ApprovalView>();
   for (const [messageId, view] of approvals) {
@@ -551,6 +556,10 @@ export async function loadConversationForUi(
     const scopeTitle = answerType === "insufficient_evidence" ? scopeTitles?.get(completedTurn.scopeDocumentId ?? "") : undefined;
     if (scopeTitle) {
       completedTurn.scopeTitle = scopeTitle;
+    }
+    const file = fileAnswers?.get(assistant.id);
+    if (file) {
+      completedTurn.file = file;
     }
     const steps = stepsByMessage.get(assistant.id);
     if (steps) {
