@@ -39,11 +39,7 @@ const SCREENS: Screen[] = [
   {
     name: "design-check",
     path: "/design-check",
-    ready: async (page) => {
-      await heading(page, "Design check, light");
-      // The spreadsheet rows reformat once their code is in.
-      await expect(page.getByText("Open roles: 5").first()).toBeVisible();
-    },
+    ready: (page) => heading(page, "Design check, light"),
     showsSkeletons: true,
   },
   { name: "open", path: "/open", ready: (page) => expect(page.getByRole("banner")).toBeVisible() },

@@ -35,12 +35,13 @@ Chat: ask a question and get a cited answer
 Chat: spreadsheet rows in an answer
   Path:     /chat, ask for something a CSV or XLSX document holds (headcount, prices, on-call, budget)
   Selector: in role "log", "Department: engineering" lines, or a region "Table"
-  Expected: a paragraph that is a whole row of a cited passage reads as labels and values, one a line ("Department: engineering", "Open roles: 5");
-            neighbouring rows with the same labels are one table, each row keeping its citation. Copy gives the same form.
-            A line counts as a row only when another line of the cited passage has the same labels, so a sentence, part of a row
-            and a row whose cell holds "; " or ": " stay as written. The evidence, quote card, reader and highlight show the stored text.
-            The formatter loads after the page, so a saved chat may show the stored row for a moment first.
-  Covered:  src/components/chat/record-rows.test.tsx
+  Expected: a paragraph that is a row of a cited passage, or neighbouring cells of one, reads as labels and values, one a line ("Department:
+            engineering", "Open roles: 5"); neighbouring rows with the same labels are one table, each row keeping its citation. Values show
+            and copy exactly as stored, addresses too. Words count as a row only when another line of the cited passage has the same
+            labels, so a sentence and made-up pairs stay as written. A cell holding "; " or ": " usually leaves its row as written; if
+            several rows hold the same one (say "call; ext: 4"), it reads as an extra label, with the words unchanged. The evidence,
+            quote card, reader and highlight show the stored text. An early paragraph shaped like a row waits for the whole answer.
+  Covered:  src/components/chat/record-rows.test.tsx, src/components/chat/live-turn.test.ts
 
 Chat: a source changed since the answer
   Path:     a stored answer, opened after a document it cites got new text

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor } from "@testing-library/react";
+import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { answerCopy } from "./answer-copy";
@@ -52,7 +52,10 @@ describe("formatRecordRows", () => {
   it.each([
     ["a sentence", "Dublin has 70 people; 5 roles are open: all in engineering. [1]"],
     ["a row the passage doesn't hold", "department: sales; office: Dublin; headcount: 1; open_roles: 1 [1]"],
-    ["part of a row", "department: engineering; office: Dublin [1]"],
+    ["cells out of order", "office: Dublin; department: engineering [1]"],
+    ["cells with a gap between them", "department: engineering; headcount: 70 [1]"],
+    ["cells of two rows", "office: Denver; headcount: 70 [1]"],
+    ["part of a cell", "department: engineering; office: Dub [1]"],
   ])("leaves %s as written", (_, text) => {
     expect(format(text)).toBe(text);
   });
@@ -65,13 +68,66 @@ describe("formatRecordRows", () => {
   ])("leaves %s as written", (_, row, other) => {
     expect(format(`${row} [1]`, `${row}\n${other}`)).toBe(`${row} [1]`);
   });
+
+  it("gives a row with no marker the citations whose passage holds it", () => {
+    const dublin = "office: Dublin; headcount: 70";
+    const toronto = "office: Toronto; headcount: 28";
+    const two = passages(`${dublin}\noffice: Cork; headcount: 1`, `${toronto}\noffice: Galway; headcount: 2`);
+    const text = (words: string) => formatRecordRows([{ text: words, citations: [1, 2] }], two, 0).paragraphs[0].text;
+    expect(text(`${dublin}\n${toronto}`)).toContain("| Dublin | 70 [1] |\n| Toronto | 28 [2] |");
+    expect(text(`${dublin}\n${toronto} [2]`)).toContain("| Dublin | 70 [1] |\n| Toronto | 28 [2] |");
+  });
+
+  it.each([
+    ["the first cells of a row", "department: engineering; office: Dublin [1]", "Department: engineering\nOffice: Dublin [1]"],
+    ["cells from the middle", "office: Dublin; headcount: 70.", "Office: Dublin\nHeadcount: 70 [1]"],
+    ["one cell", "open_roles: 5 [1]", "Open roles: 5 [1]"],
+  ])("reshapes %s", (_, text, shown) => {
+    expect(format(text)).toBe(shown);
+  });
+
+  it("reshapes a row a chunk starts inside", () => {
+    const passage = [
+      "Product: Lantern Plus; Unit: per month; Price: 1350",
+      "SKU: A; Product: B; Unit: per user; Price: 1",
+      "SKU: C; Product: D; Unit: per user; Price: 2",
+    ].join("\n");
+    expect(format("Product: Lantern Plus; Unit: per month; Price: 1350 [1]", passage)).toBe(
+      "Product: Lantern Plus\nUnit: per month\nPrice: 1350 [1]",
+    );
+  });
+
+  it("keeps cells on lines when each row is one cell", () => {
+    expect(format("open_roles: 5 [1]\nopen_roles: 6 [1]")).toBe("Open roles: 5 [1]\nOpen roles: 6 [1]");
+  });
 });
 
 describe("RecordAnswerText", () => {
-  it("draws the pairs once its code is in, and Copy gives them too", async () => {
-    const answer = { retrieval: { results: [{ citationLabel: "[1]", text: headcount }] } };
-    const { container } = render(<RecordAnswerText answer={answer} paragraphs={[paragraph(`${DUBLIN} [1]`)]} />);
-    await waitFor(() => expect(screen.getByText(/Department: engineering/)).toBeTruthy());
-    expect(answerCopy(container, [])).toBe("Department: engineering\nOffice: Dublin\nHeadcount: 70\nOpen roles: 5 [1]");
+  const draw = (rows: string[], passage: string) =>
+    render(
+      <RecordAnswerText
+        answer={{ retrieval: { results: [{ citationLabel: "[1]", text: passage }] } }}
+        paragraphs={rows.map((row) => paragraph(`${row} [1]`))}
+      />,
+    ).container;
+
+  it("draws the pairs at once, and Copy gives them too", () => {
+    expect(answerCopy(draw([DUBLIN], headcount), [])).toBe("Department: engineering\nOffice: Dublin\nHeadcount: 70\nOpen roles: 5 [1]");
+  });
+
+  const CELLS = [
+    "https://intra.example.com/on_call/run_book",
+    "https://example.com/a?b=1&c=~d#e_f",
+    "www.example.com/x_y&z",
+    "jo_doe+hr@example.co.uk",
+    "R&D #4 ~5 *new* [draft] <b> a|b `x` c_d",
+    "Acme Inc.",
+  ];
+
+  it.each(CELLS)("shows and copies %s exactly", (cell) => {
+    const row = (name: string) => `name: ${name}; note: ${cell}`;
+    const passage = `${row("a")}\n${row("b")}`;
+    expect(answerCopy(draw([row("a")], passage), [])).toBe(`Name: a\nNote: ${cell} [1]`);
+    expect(answerCopy(draw([row("a"), row("b")], passage), [])).toBe(`Name | Note\na | ${cell} [1]\nb | ${cell} [1]`);
   });
 });

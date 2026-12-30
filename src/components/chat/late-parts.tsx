@@ -5,7 +5,6 @@ import { lazy, Suspense, useState, type ComponentProps, type ComponentType } fro
 import { fetchRemend } from "../markdown/streamdown-remend";
 import { fetchApprovalCard } from "./answer/late-approval-card";
 import { loadQuoteCard } from "./answer/late-quote-card";
-import { loadRecordRows } from "./late-record-rows";
 import type { AssistantTurn as AssistantTurnType, LiveAnswer as LiveAnswerType } from "./conversation-turn";
 import type { AnswerEvidence as AnswerEvidenceType } from "./evidence/answer-evidence";
 import type { DocumentReader as DocumentReaderType } from "./evidence/document-reader";
@@ -88,7 +87,6 @@ export async function warmLateParts(): Promise<void> {
       import("./answer-copy"),
       fetchApprovalCard(),
       loadQuoteCard(),
-      loadRecordRows(),
       // Finishes the Markdown of an answer still revealing.
       fetchRemend(),
     ]);
