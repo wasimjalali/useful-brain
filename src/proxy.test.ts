@@ -100,4 +100,52 @@ describe("the speech model's files", () => {
     expect(response.headers.has("x-middleware-next")).toBe(false);
     expect([response.status, response.headers.get("etag"), await response.text()]).toEqual([200, '"tag"', "bytes"]);
   });
+
+  // 206 MB through a Worker with 128 MB: a slow browser must hold Brain back, never fill this Worker.
+  it("are read from Brain only as fast as the browser takes them", async () => {
+    let read = 0;
+    const endless = new ReadableStream<Uint8Array>({ pull: (out) => { read += 1; out.enqueue(new Uint8Array(1024)); } });
+    vars = { BRAIN: { fetch: async () => new Response(endless) } } as never;
+    const { proxy } = await import("./proxy");
+    const response = await proxy(new NextRequest("https://brain.brightwell.example/api/dictation/model/encoder.bin"));
+    const reader = response.body!.getReader();
+    await reader.read();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(read).toBeLessThan(5);
+    await reader.cancel();
+  });
+});
+
+describe("the linked document", () => {
+  // Next hands the page's request headers over as x-middleware-request-*, and drops any that aren't listed.
+  async function forwarded(path: string, headers: Record<string, string> = {}) {
+    vars = {};
+    const { proxy } = await import("./proxy");
+    const response = await proxy(new NextRequest(`https://brain.brightwell.example${path}`, { headers }));
+    const listed = response.headers.get("x-middleware-override-headers")?.split(",") ?? null;
+    return { listed, document: response.headers.get("x-middleware-request-x-linked-document"), response };
+  }
+
+  it("reaches the page, with the request's own headers kept", async () => {
+    const { document, response } = await forwarded("/chat?doc=doc-1", { cookie: "a=b" });
+    expect(document).toBe("doc-1");
+    expect(response.headers.get("x-middleware-request-cookie")).toBe("a=b");
+  });
+
+  it("comes only from the address, never from the caller's header", async () => {
+    const spoofed = { "x-linked-document": "doc-2", cookie: "a=b" };
+    expect((await forwarded("/chat?doc=doc-1", spoofed)).document).toBe("doc-1");
+    for (const path of ["/chat", "/chat?doc=%2F%2Fevil.example", "/admin/people?doc=doc-1"]) {
+      const { listed, document } = await forwarded(path, spoofed);
+      expect(document, path).toBeNull();
+      expect(listed, path).toEqual(["cookie"]);
+    }
+  });
+
+  it("reaches a page that is isolated for dictation too, on one response", async () => {
+    const { document, response } = await forwarded("/chat?doc=doc-1");
+    expect(document).toBe("doc-1");
+    expect(response.headers.get("document-isolation-policy")).toBe("isolate-and-credentialless");
+    expect(response.headers.get("permissions-policy")).toBe("microphone=(self)");
+  });
 });

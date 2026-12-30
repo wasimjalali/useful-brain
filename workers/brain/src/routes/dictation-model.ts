@@ -1,6 +1,7 @@
 import { parseRange } from "../../../../src/lib/dictation/byte-range";
-import { DICTATION_MODEL_FILES, DICTATION_MODEL_VERSION, isModelFile } from "../../../../src/lib/dictation/model";
+import { DICTATION_MODEL_VERSION } from "../../../../src/lib/dictation/model";
 import { dictationModelKey } from "../../../../src/lib/dictation/r2-key";
+import { servedFile } from "../../../../src/lib/dictation/served-files";
 import { isDemoMode } from "../../../../src/lib/demo/demo-mode";
 import { writeOperationalLog } from "../../../../src/lib/cf/operational-log";
 import { withRequestId } from "../../../../src/lib/cf/request-id";
@@ -20,8 +21,8 @@ type DictationModelEnv = {
 const PREFIX = "/dictation/model/";
 
 /**
- * GET /dictation/model/:file: one file of the speech model dictation runs in the browser, whole or one byte range of
- * it, so a download that broke off carries on where it stopped. Our own server and not the publisher's, so nobody else
+ * GET /dictation/model/:file: one file of the speech model dictation runs in the browser, or its licence or notice,
+ * whole or one byte range of it, so a download that broke off carries on where it stopped. Our own server and not the publisher's, so nobody else
  * learns who sets up dictation. The caller is already signed in (index.ts). Returns null for paths it does not own.
  */
 export async function handleDictationModelRoute(input: {
@@ -37,11 +38,12 @@ export async function handleDictationModelRoute(input: {
     return null;
   }
   const name = path.slice(PREFIX.length);
+  const file = servedFile(name);
   // The demo has no mic, and no files.
-  if (!isModelFile(name) || isDemoMode(env) || !env.SOURCES) {
+  if (!file || isDemoMode(env) || !env.SOURCES) {
     throw new WorkerNotFoundError();
   }
-  const { bytes, sha256 } = DICTATION_MODEL_FILES[name];
+  const { bytes, sha256 } = file;
   const log = (errorCode?: string) =>
     writeOperationalLog({
       requestId,
@@ -79,8 +81,8 @@ export async function handleDictationModelRoute(input: {
       { status: 503, headers: withRequestId(new Headers({ "cache-control": "no-store" }), requestId) },
     );
   }
-  headers.set("content-type", "application/octet-stream");
-  headers.set("content-disposition", `attachment; filename="${name}"`);
+  headers.set("content-type", file.contentType);
+  headers.set("content-disposition", `${file.disposition}; filename="${name}"`);
   headers.set("content-length", String(length));
   if (ask.kind === "part") {
     headers.set("content-range", `bytes ${ask.start}-${ask.end}/${bytes}`);

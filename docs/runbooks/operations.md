@@ -108,7 +108,7 @@ Behavior to know:
 
 ## Claude and ChatGPT access (Brain)
 
-Decision 0023. Staging has its token store (steps 1 to 3, done 2026-12-29), so an admin can turn access on in Settings. Without a store, `/mcp` and the sign-in paths answer 404, Settings has no Claude and ChatGPT row, and Brain refuses to turn it on. To set up another environment, each a Lane 4 step for Wasim:
+Decision 0023. Staging has its token store (steps 1 to 3, done 2026-12-29), so an admin can turn access on in Settings. Without a store, `/mcp` and the sign-in paths answer 404, Settings has no Claude and ChatGPT row, and Brain refuses to turn it on. The steps below are how staging was set up, each a Lane 4 step for Wasim. They're for staging only: `src/lib/cf/wrangler-config.test.ts` refuses the store and `PUBLIC_ORIGIN` in any other environment, so adding one means changing that test in the same PR.
 
 1. Create the store: `npx wrangler kv namespace create useful-brain-connected-apps-staging`. It prints an id. Don't let Wrangler add it to a config.
 2. Give the `staging` Environment's Cloudflare token the account permission **Workers KV Storage: Read**, which the preflight needs to find the store. The plan the token was made from (`docs/plans/2026-12-10-e2e-and-ship.md` §2) has no KV permission, so CI can't create or see a namespace.
@@ -156,15 +156,15 @@ Behavior to know:
 
 Decision 0025. The browser downloads the model from `/api/dictation/model/<file>`. The files are in the documents bucket under `dictation-model/<version>/`, with the model's `LICENSE` and `NOTICE.md`. No other code reads that folder.
 
-- **Copying is part of every deploy** except the demo's (`scripts/dictation-model.mjs`, before the migrations). It skips a file R2 already holds with the right length and hash, so it usually takes one listing. The first deploy, or a new version, downloads 284 MB from Hugging Face.
-- **The step failed:** nothing was deployed and the live version is untouched. "the publisher answered" or a timeout means Hugging Face: re-run the job. "R2 answered 403" means the Environment's Cloudflare token lost **Workers R2 Storage: Edit**. A hash that doesn't match means the file isn't the one we pinned: don't change the hash, find out why.
+- **Copying is part of every deploy** except the demo's (`scripts/dictation-model.mjs`, before the migrations). Each file's SHA-256 is checked before it's stored. When all are there, it writes `manifest.json` beside them, with each file's length and hash. A file is skipped when R2 lists it with the right length and the manifest doesn't say otherwise, so a run usually takes a listing and one small read. The first deploy, or a new version, downloads 284 MB from Hugging Face.
+- **The step failed:** nothing was deployed and the live version is untouched. A network error, a 429 or a 5xx is tried 3 times first. "the publisher" means Hugging Face, "R2" means Cloudflare: re-run the job, and it carries on with the files still missing. "R2 answered 403" means the Environment's Cloudflare token lost **Workers R2 Storage: Edit**. A hash that doesn't match means the file isn't the one we pinned: don't change the hash, find out why.
 - **"Dictation isn't ready here yet"** with `DICTATION_MODEL_MISSING` in Brain's log: a file is gone from R2 or has another length. Re-run the latest `main` deploy, which puts it back.
-- **A new model or a changed file:** change `src/lib/dictation/model.ts` with a new `DICTATION_MODEL_VERSION`, and the MD5s in the script. The next deploy copies it beside the old one.
+- **A new model or a changed file:** change `src/lib/dictation/model.ts` with a new `DICTATION_MODEL_VERSION`, and `papers.ts` if the licence or notice changed. The next deploy copies it beside the old one.
 - **Removing a version** (an old one, or all of it once no live app offers dictation; the next deploy copies the current one again). Look first at which version `model.ts` on `main` names. Deleting it can't be undone, but a deploy can copy it again:
 
   ```bash
   version=<the version to remove>
-  for file in encoder.onnx encoder.bin bridge.onnx bridge.bin decoder.onnx decoder.bin frontend.f32 tokenizer.json LICENSE NOTICE.md; do
+  for file in encoder.onnx encoder.bin bridge.onnx bridge.bin decoder.onnx decoder.bin frontend.f32 tokenizer.json LICENSE NOTICE.md manifest.json; do
     npx wrangler r2 object delete "useful-brain-sources-staging/dictation-model/$version/$file" --remote --jurisdiction eu
   done
   ```

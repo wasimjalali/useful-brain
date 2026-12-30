@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 
+import { DICTATION_LICENSE_PATH, DICTATION_NOTICE_PATH } from "./papers";
 import { modelFileResponse } from "./serve-model";
 
 const URL_OF = (name: string) => `https://brain.brightwell.example/api/dictation/model/${name}`;
@@ -60,19 +61,13 @@ describe("the speech model's files, through the web Worker", () => {
     expect(await response.text()).toBe("part");
   });
 
-  // 206 MB through a Worker with 128 MB: a slow browser must hold Brain back, never fill this Worker.
-  it("reads from Brain only as fast as the browser does", async () => {
-    let read = 0;
-    const endless = new ReadableStream<Uint8Array>({ pull: (out) => { read += 1; out.enqueue(new Uint8Array(1024)); } });
-    const response = (await modelFileResponse(new Request(URL_OF("encoder.bin")), brainAnswering(new Response(endless))))!;
-    const reader = response.body!.getReader();
-    await reader.read();
-    await new Promise((resolve) => setImmediate(resolve));
-    expect(read).toBeLessThan(5);
-    await reader.cancel();
+  it.each([DICTATION_LICENSE_PATH, DICTATION_NOTICE_PATH])("gets %s from Brain too", async (path) => {
+    const env = brainAnswering(new Response("x"));
+    expect((await modelFileResponse(new Request(`https://brain.brightwell.example${path}`), env))!.status).toBe(200);
+    expect(env.sent().url).toBe(`https://brain.internal${path.replace("/api", "")}`);
   });
 
-  it.each(["LICENSE", "encoder.bin/x", "../../documents/d/original", "%65ncoder.bin", ""])("asks Brain for no file %j", async (name) => {
+  it.each(["manifest.json", "encoder.bin/x", "../../documents/d/original", "%65ncoder.bin", ""])("asks Brain for no file %j", async (name) => {
     const env = brainAnswering(new Response("x"));
     const response = await modelFileResponse(new Request(URL_OF(name)), env);
     // A path that climbs out of the folder isn't this route's at all.

@@ -3,9 +3,10 @@
 // deploy while the live version is untouched. Never for the demo, which has no bucket and no dictation.
 //   CLOUDFLARE_ACCOUNT_ID=<account> CLOUDFLARE_API_TOKEN=<token with R2 edit> node scripts/dictation-model.mjs <target>
 //
-// Every file is checked against the SHA-256 in src/lib/dictation/model.ts before it's stored. The model's licence and
-// notice go beside it (Apache 2.0, section 4). A repeat run costs one listing: a file is skipped when R2 holds it with
-// the right length and the right ETag, which is the MD5 of anything uploaded in one request.
+// Every file is checked against the SHA-256 in src/lib/dictation/ before it's stored, the model's licence and notice
+// included (Apache 2.0, section 4). When all are there, a manifest of what was checked goes beside them. A later run
+// skips a file R2 lists with the right length, unless the manifest says it was another file. So a repeat run costs a
+// listing and one small read, and a copy that broke off carries on where it stopped.
 //
 // The REST API takes up to 300 MB in one request, and the largest file is 206 MB:
 // https://developers.cloudflare.com/api/resources/r2/subresources/buckets/subresources/objects/ (read 2026-12-30)
@@ -13,34 +14,44 @@ import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 import { DICTATION_MODEL_FILES, DICTATION_MODEL_SOURCE, DICTATION_MODEL_VERSION } from "../src/lib/dictation/model.ts";
+import { DICTATION_MODEL_PAPERS } from "../src/lib/dictation/papers.ts";
 import { dictationModelKey } from "../src/lib/dictation/r2-key.ts";
 import { targetResources } from "./deploy-preflight.mjs";
 
-const PAPERS = {
-  LICENSE: { source: "LICENSE", bytes: 11_358, sha256: "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30" },
-  "NOTICE.md": { source: "NOTICE.md", bytes: 1_047, sha256: "04a97d8d67c65624225f57f43a505157ec20eb997070364bc628c118c76ce374" },
-};
-/** R2 lists no SHA-256, so what's already stored is known by its MD5. */
-const MD5 = {
-  "encoder.onnx": "376865f5b2c2666526f5dcb47c3aa985",
-  "encoder.bin": "24b4224f588ff2922070ec991efa602a",
-  "bridge.onnx": "4d681369054fa9cd30c274f56a9fa521",
-  "bridge.bin": "0df2f6103be22629e1c282b302ea86a6",
-  "decoder.onnx": "567bdcf8919b56eda403dfca40297946",
-  "decoder.bin": "55a7861840f1da164bb547d144e719ec",
-  "frontend.f32": "c5478b43f467092a16264db5d7bfedfb",
-  "tokenizer.json": "230f4c0bc982fb33a6dcf294287e9bca",
-  LICENSE: "3b83ef96387f14655fc854ddc3c6bd57",
-  "NOTICE.md": "544ba98f2d3ac78fbbe588e70c04ca63",
-};
-/** Everything a bucket has to hold. */
-export const FILES = Object.fromEntries(
-  Object.entries({ ...DICTATION_MODEL_FILES, ...PAPERS }).map(([name, file]) => [name, { ...file, md5: MD5[name] }]),
-);
+/**
+ * Everything a bucket has to hold.
+ * @type {Record<string, { source: string, bytes: number, sha256: string }>}
+ */
+export const FILES = { ...DICTATION_MODEL_FILES, ...DICTATION_MODEL_PAPERS };
+const MANIFEST = "manifest.json";
 
-/** For one file, either way. */
-const TIMEOUT_MS = 10 * 60_000;
-const digest = (algorithm, bytes) => createHash(algorithm).update(bytes).digest("hex");
+/** For one try. */
+const TIMEOUT_MS = 5 * 60_000;
+const WAITS_MS = [2_000, 10_000];
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * One request with its whole answer read, tried up to 3 times when the network drops it or the other side says 429 or
+ * 5xx. Any other answer goes back as it is, and what's in the bytes is the caller's to judge, so a refusal or a file
+ * that doesn't match its hash is never tried again.
+ */
+export async function request(what, call, url, init = {}, wait = pause) {
+  for (let tried = 0; ; tried += 1) {
+    let trouble;
+    try {
+      const response = await call(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      const passing = response.status === 429 || response.status >= 500;
+      if (!passing || tried === WAITS_MS.length) return { ok: response.ok, status: response.status, bytes };
+      trouble = `answered ${response.status}`;
+    } catch (error) {
+      trouble = `didn't answer (${error.cause?.code ?? error.message})`;
+      if (tried === WAITS_MS.length) throw new Error(`${what} ${trouble}, ${tried + 1} times`, { cause: error });
+    }
+    console.log(`${what} ${trouble}: trying again in ${WAITS_MS[tried] / 1000} s`);
+    await wait(WAITS_MS[tried]);
+  }
+}
 
 /** The documents bucket a target binds. The demo binds none, so it's refused here too. */
 export function modelBucket(target) {
@@ -49,21 +60,24 @@ export function modelBucket(target) {
   return buckets[0];
 }
 
-/** Copies what `bucket` lacks and answers the keys it copied. `bucket.list` gives each key's size and etag. */
-export async function copyModel(bucket, { files = FILES, download = fetch, log = console.log } = {}) {
-  const have = await bucket.list(dictationModelKey(DICTATION_MODEL_VERSION, ""));
+/** Copies what `bucket` lacks and answers the keys it copied. `bucket.sizes` gives each key's length. */
+export async function copyModel(bucket, { files = FILES, download = fetch, log = console.log, wait = pause } = {}) {
+  const keyOf = (name) => dictationModelKey(DICTATION_MODEL_VERSION, name);
+  const have = await bucket.sizes(keyOf(""));
+  const wanted = Object.fromEntries(Object.entries(files).map(([name, { bytes, sha256 }]) => [name, { bytes, sha256 }]));
+  const manifest = have.has(keyOf(MANIFEST)) ? JSON.parse(new TextDecoder().decode(await bucket.get(keyOf(MANIFEST)))) : {};
   const copied = [];
   for (const [name, file] of Object.entries(files)) {
-    const key = dictationModelKey(DICTATION_MODEL_VERSION, name);
-    const held = have.get(key);
-    if (held?.size === file.bytes && held.etag === file.md5) {
+    const key = keyOf(name);
+    // The version is in the key and only checked bytes are ever stored, so the right length is the right file, unless
+    // the manifest shows a hash was changed without a new version.
+    if (have.get(key) === file.bytes && (manifest[name]?.sha256 ?? file.sha256) === file.sha256) {
       log(`${key}: already there`);
       continue;
     }
-    const response = await download(new URL(file.source, DICTATION_MODEL_SOURCE), { signal: AbortSignal.timeout(TIMEOUT_MS) });
-    if (!response.ok) throw new Error(`${file.source}: the publisher answered ${response.status}`);
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    const sha256 = digest("sha256", bytes);
+    const { ok, status, bytes } = await request(`The publisher's ${file.source}`, download, new URL(file.source, DICTATION_MODEL_SOURCE), {}, wait);
+    if (!ok) throw new Error(`${file.source}: the publisher answered ${status}`);
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
     if (bytes.length !== file.bytes || sha256 !== file.sha256) {
       throw new Error(`${file.source}: got ${bytes.length} bytes with hash ${sha256}, expected ${file.bytes} with ${file.sha256}`);
     }
@@ -71,53 +85,63 @@ export async function copyModel(bucket, { files = FILES, download = fetch, log =
     log(`${key}: copied ${bytes.length} bytes`);
     copied.push(key);
   }
-  // Read back, so the deploy goes on only when R2 itself says it holds every file.
-  if (copied.length > 0) {
-    const now = await bucket.list(dictationModelKey(DICTATION_MODEL_VERSION, ""));
-    for (const [name, file] of Object.entries(files)) {
-      const held = now.get(dictationModelKey(DICTATION_MODEL_VERSION, name));
-      if (held?.size !== file.bytes || held.etag !== file.md5) {
-        throw new Error(`${name}: R2 holds ${held ? `${held.size} bytes with ETag ${held.etag}` : "nothing"}, expected ${file.bytes} with ${file.md5}`);
-      }
+  if (JSON.stringify(manifest) !== JSON.stringify(wanted)) {
+    // Read back first, so the manifest never names a file R2 doesn't hold whole.
+    const now = await bucket.sizes(keyOf(""));
+    for (const [name, { bytes }] of Object.entries(wanted)) {
+      const size = now.get(keyOf(name));
+      if (size !== bytes) throw new Error(`${name}: R2 holds ${size === undefined ? "nothing" : `${size} bytes`}, expected ${bytes}`);
     }
+    await bucket.put(keyOf(MANIFEST), new TextEncoder().encode(JSON.stringify(wanted)));
   }
   return copied;
 }
 
 /** A bucket over Cloudflare's REST API. `jurisdiction` is part of its address: without it an EU bucket isn't found. */
-export function r2Bucket({ accountId, token, name, jurisdiction, call = fetch }) {
+export function r2Bucket({ accountId, token, name, jurisdiction, call = fetch, wait = pause }) {
   const root = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/r2/buckets/${encodeURIComponent(name)}/objects`;
+  const address = (key) => `${root}/${key.split("/").map(encodeURIComponent).join("/")}`;
   const headers = { authorization: `Bearer ${token}`, ...(jurisdiction ? { "cf-r2-jurisdiction": jurisdiction } : {}) };
-  const request = async (url, init) => {
-    const response = await call(url, { ...init, headers: { ...headers, ...init?.headers }, signal: AbortSignal.timeout(TIMEOUT_MS) });
-    const text = await response.text();
-    let json = null;
+  const send = (url, init) => request("R2", call, url, { ...init, headers: { ...headers, ...init?.headers } }, wait);
+  /** The API's envelope, or null for a body that isn't one (a gateway's error page). */
+  const envelope = (bytes) => {
     try {
-      json = JSON.parse(text);
+      return JSON.parse(new TextDecoder().decode(bytes));
     } catch {
-      // Not JSON (a gateway's error page): the status below says what there is to say.
+      return null;
     }
-    if (!response.ok || json?.success !== true) {
-      const why = (json?.errors ?? []).map((error) => error.message).join("; ");
-      throw new Error(`R2 answered ${response.status} for ${name}${why ? `: ${why}` : ""}. The token needs Workers R2 Storage Edit.`);
-    }
+  };
+  const refused = ({ status, bytes }) => {
+    const why = (envelope(bytes)?.errors ?? []).map((error) => error.message).join("; ");
+    const hint = status === 401 || status === 403 ? ". The token needs Workers R2 Storage Edit" : "";
+    return new Error(`R2 answered ${status} for ${name}${why ? `: ${why}` : ""}${hint}`);
+  };
+  const ask = async (url, init) => {
+    const answer = await send(url, init);
+    const json = envelope(answer.bytes);
+    if (!answer.ok || json?.success !== true) throw refused(answer);
     return json;
   };
   return {
-    async list(prefix) {
-      const objects = new Map();
+    async sizes(prefix) {
+      const sizes = new Map();
       let cursor = "";
       do {
         const query = new URLSearchParams({ prefix, per_page: "100", ...(cursor ? { cursor } : {}) });
-        const { result, result_info: page } = await request(`${root}?${query}`);
-        for (const object of result) objects.set(object.key, { size: Number(object.size), etag: object.etag });
+        const { result, result_info: page } = await ask(`${root}?${query}`);
+        for (const object of result) sizes.set(object.key, Number(object.size));
         cursor = page?.is_truncated ? page.cursor : "";
       } while (cursor);
-      return objects;
+      return sizes;
+    },
+    /** The object's own bytes, not an envelope. */
+    async get(key) {
+      const answer = await send(address(key));
+      if (!answer.ok) throw refused(answer);
+      return answer.bytes;
     },
     async put(key, bytes) {
-      const path = key.split("/").map(encodeURIComponent).join("/");
-      await request(`${root}/${path}`, { method: "PUT", headers: { "content-type": "application/octet-stream" }, body: bytes });
+      await ask(address(key), { method: "PUT", headers: { "content-type": "application/octet-stream" }, body: bytes });
     },
   };
 }
