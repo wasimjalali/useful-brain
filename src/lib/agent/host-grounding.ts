@@ -1,6 +1,8 @@
 import {
   INSUFFICIENT_EVIDENCE_ANSWER,
   claimChecker,
+  flatTableLines,
+  hasMarkdownTable,
   hasShortSentence,
   normalizeSupportText,
   paragraphClaims,
@@ -276,6 +278,30 @@ export function completeProseCitations(text: string, ledger: TurnEvidenceLedger)
     .join("\n\n");
 }
 
+/**
+ * The draft with each table that was copied from a flat one (a PDF's bare lines) written as the document's own lines,
+ * since no check can say which column a bare line's words belong to. Any other table stays as the model drew it and is
+ * checked as one. Its labels are its own, or those of the paragraph of labels right under it.
+ */
+export function withFlatTablesAsLines(text: string, ledger: TurnEvidenceLedger): string {
+  if (!hasMarkdownTable(text)) return text;
+  const parts = text.split(/(\n\s*\n)/u);
+  return parts
+    .map((paragraph, at) => {
+      if (!hasMarkdownTable(paragraph)) return paragraph;
+      const own = citedMarkerIndexes(paragraph);
+      const below = parts[at + 2] ?? "";
+      const labels = [...new Set(own.length > 0 || withoutMarkers(below).trim() !== "" ? own : citedMarkerIndexes(below))];
+      const items = labels.flatMap((label) => ledger.byLabel.get(label) ?? []);
+      const drawn = withoutMarkers(paragraph).trim();
+      const context = previousChunkPassages(items, ledger.identities);
+      if (textSupportedByPassages(drawn, items.map((item) => item.text), context)) return paragraph;
+      const lines = flatTableLines(paragraph, items.map((item) => item.text));
+      return lines === null ? paragraph : `${lines}${[...new Set(own)].map((label) => `[${label}]`).join("")}`;
+    })
+    .join("");
+}
+
 const SALVAGE_MAX_PARAGRAPHS = 6;
 
 /**
@@ -307,7 +333,7 @@ export function salvageVerbatimQuotes(
       continue;
     }
     // A whole "Label: value" line stays whole, under the labels it was written with: cut into sentences, "Impact:
-    // Critical." would be dropped as too short.
+    // Critical." would be dropped as too short. So do a flat table's lines, or rows would lose their header.
     const factLabels = [...new Set(citedMarkerIndexes(paragraph))].filter((label) => {
       const identity = ledger.byLabel.get(label);
       return (

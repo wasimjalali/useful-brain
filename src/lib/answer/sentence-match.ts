@@ -3,7 +3,7 @@
  * highlight them server-side.
  */
 
-import { cellKey, DELIMITER_CELL, factLineRanges, tableRanges, tableRowCells, withoutMarkers } from "./contract";
+import { cellKey, DELIMITER_CELL, factLineRanges, flatTableRanges, tableRanges, tableRowCells, withoutMarkers } from "./contract";
 
 export function normalizeForEvidenceMatch(value: string) {
   return value.toLowerCase().replace(/\s+/g, " ").trim();
@@ -252,6 +252,10 @@ export function findRelianceSentences(chunkText: string, paragraphText: string):
   const factLines = factLineRanges(paragraphText, chunkText, true);
   if (factLines.length === 1) {
     return factLines;
+  }
+  const flatRows = flatTableRanges(paragraphText, chunkText);
+  if (flatRows.length > 0) {
+    return flatRows;
   }
   const tables = chunkTables(chunkText);
   if (tables.lines.length === 0) {

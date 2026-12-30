@@ -84,3 +84,36 @@ it.each([
   const reader = { userId: "u", roles: [], departments: [] };
   expect((await loadChangedSources(corpusOf("d", cited(now), quote), reader, [answer])).size).toBe(changed);
 });
+
+const FLAT_TABLES = [
+  "Hotels are capped.",
+  "Location Nightly cap",
+  "United States $260",
+  "Dublin and Ireland €320",
+  "Toronto and Canada CA$330",
+  "",
+  "Some trips have no cap.",
+  "Location Conference cap",
+  "United States $280",
+  "The end.",
+].join("\n");
+
+it.each([
+  ["stays quiet when another row changed", "€320", "€340", 0],
+  ["stays quiet when a row is added between them", "Dublin and Ireland €320", "Dublin and Ireland €320\nLondon £250", 0],
+  ["names the document when a used row changed", "CA$330", "CA$350", 1],
+  ["names it when a used row moved under another header", "Toronto and Canada CA$330\n\nSome trips have no cap.\nLocation Conference cap", "\nSome trips have no cap.\nLocation Conference cap\nToronto and Canada CA$330", 1],
+  ["names it when only the currency changed", "$260", "€260", 1],
+  ["names it when the header changed", "Nightly cap", "Cap per stay", 1],
+])("an answer with a flat table's lines %s", async (_, from, to, changed) => {
+  const answer: StoredAnswer = {
+    id: "a",
+    paragraphs: [{ text: "Location Nightly cap\nUnited States $260\nToronto and Canada CA$330", citations: ["[1]"] }],
+    evidence: [
+      { chunk_id: "c", section: "Body", text: FLAT_TABLES, citation_label: "[1]", document_id: "d", generation_id: "g-cited" },
+    ],
+  };
+  const reader = { userId: "u", roles: [], departments: [] };
+  const live = FLAT_TABLES.replace(from, to);
+  expect((await loadChangedSources(corpusOf("d", live, FLAT_TABLES), reader, [answer])).size).toBe(changed);
+});

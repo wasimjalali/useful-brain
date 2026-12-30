@@ -10,6 +10,7 @@ import {
   addSupportedCitations,
   asMarkdownTable,
   buildInsufficientEvidenceAnswer,
+  copiesSourceLines,
   hasMarkdownTable,
   previousChunkPassages,
   tableRanges,
@@ -77,7 +78,8 @@ function citedSources(citations: string[], evidence: CitedRetrievalResult[]) {
 
 /**
  * A table keeps its rows on their own lines, and so do lines copied from a cited table without its header or
- * delimiter row: they become that table (`asMarkdownTable`). Any other paragraph is one line.
+ * delimiter row: they become that table (`asMarkdownTable`). Lines copied from a list or from a table a PDF wrote as bare
+ * lines stay lines (`copiesSourceLines`). Any other paragraph is one line.
  */
 function cleanParagraph(text: string, citations: string[], evidence: CitedRetrievalResult[]): string {
   // A label on its own line under a table belongs to the paragraph, not to the table as one more row.
@@ -92,10 +94,11 @@ function cleanParagraph(text: string, citations: string[], evidence: CitedRetrie
       .filter(Boolean)
       .join("\n");
   if (hasMarkdownTable(paragraph)) return lines(withoutEmptyTableColumns(paragraph));
+  const { passages, context } = citedSources(citations, evidence);
   if (paragraph.split("\n").every((line) => line.trim() === "" || line.includes("|"))) {
-    const { passages, context } = citedSources(citations, evidence);
     return asMarkdownTable(paragraph, passages, context) ?? lines(paragraph);
   }
+  if (copiesSourceLines(paragraph, passages)) return lines(paragraph);
   return withoutMarkers(paragraph).replace(/\s+/g, " ").trim();
 }
 
