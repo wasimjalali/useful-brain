@@ -44,6 +44,11 @@ describe("formatRecordRows", () => {
     expect(format("name: a|b; note: *new* [1]", passage)).toBe("Name: a\\|b\nNote: \\*new\\* [1]");
   });
 
+  it("leaves a PDF table shown as the document's own lines as it is", () => {
+    const text = "Location Nightly cap\nUnited States $260 [1]";
+    expect(format(text, "Location Nightly cap\nUnited States $260\nEurope $240")).toBe(text);
+  });
+
   it.each([
     ["a sentence", "Dublin has 70 people; 5 roles are open: all in engineering. [1]"],
     ["a row the passage doesn't hold", "department: sales; office: Dublin; headcount: 1; open_roles: 1 [1]"],

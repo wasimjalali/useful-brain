@@ -34,7 +34,37 @@ const CALENDAR = [
 const table = (header: string[], ...rows: string[][]) =>
   [header, header.map(() => "---"), ...rows].map((cells) => `| ${cells.join(" | ")} |`).join("\n");
 
+/** Two tables as a PDF's text layer writes them: bare lines under almost the same header. */
+const TRAVEL = [
+  "The cap is for the room, not the trip.",
+  "Location Nightly cap",
+  "United States $260",
+  "  Dublin and Ireland €320",
+  "Toronto and Canada CA$330",
+  "",
+  "Meals are paid as a fixed daily amount.",
+  "Location Daily per-diem",
+  "United States $70",
+  "",
+  "The per-diem covers meals for a full travel day.",
+].join("\n");
+
 describe("findRelianceSentences on tables", () => {
+  it("lands on the rows of a flat table's lines, never on its header or the table below", () => {
+    expect(picked(TRAVEL, "Location Nightly cap\nUnited States $260\nToronto and Canada CA$330[1]")).toEqual([
+      "United States $260",
+      "Toronto and Canada CA$330",
+    ]);
+    expect(picked(TRAVEL, "Location Nightly cap\nDublin and Ireland €320[1]")).toEqual(["Dublin and Ireland €320"]);
+    expect(picked(TRAVEL, "Location Daily per-diem\nUnited States $70[1]")).toEqual(["United States $70"]);
+  });
+
+  it("draws a flat table's lines one under the other", () => {
+    const { container } = render(<Markdown text={"Location Nightly cap\nUnited States $260\nToronto and Canada CA$330"} look="answer" />);
+    expect(container.querySelectorAll("br")).toHaveLength(2);
+    expect(container.textContent).toContain("United States $260");
+  });
+
   it("lands on the one row a table answer used, with only some columns", () => {
     expect(picked(POLICY, `${table(["Priority", "Resolution"], ["P2", "1 day"])}[1]`)).toEqual(["| P2 | 4 hours | 1 day |"]);
   });

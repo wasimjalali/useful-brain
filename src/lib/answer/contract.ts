@@ -313,12 +313,196 @@ export function factLineRanges(paragraph: string, passage: string, startsWhole: 
 }
 
 /**
- * Whether a paragraph is one whole "Label: value" line of a cited passage's text. It lets through the facts too short
- * for `claimChecker` ("Impact: Critical."). Give it the passages the paragraph cites and nothing else: many passages
- * can hold the same short line, so it must never choose a citation. A section's heading states no fact, so it isn't one.
+ * Whether a paragraph is one whole "Label: value" line of a cited passage's text, or a flat table's header line and
+ * rows (`quotesFlatTable`). It lets through the facts too short for `claimChecker` ("Impact: Critical.") and the rows
+ * that don't follow each other. Give it the passages the paragraph cites and nothing else: many passages can hold the
+ * same short line, so it must never choose a citation. A section's heading states no fact, so it isn't one.
  */
 export function quotesFactLine(paragraph: string, texts: string[], context: PreviousPassages): boolean {
-  return texts.some((text) => factLineRanges(paragraph, text, context.get(text)?.[0] === "").length > 0);
+  return (
+    texts.some((text) => factLineRanges(paragraph, text, context.get(text)?.[0] === "").length > 0) ||
+    quotesFlatTable(paragraph, texts)
+  );
+}
+
+// A PDF's text layer writes a table as bare lines ("Location Nightly cap", "United States $260"): nothing says where a
+// column starts or the table stops. So an answer shows such a table as the document's own lines, never as columns, and
+// a line counts as its row only when all of the rules below hold. When unsure, it doesn't (decision 0026).
+
+/** More words than this is a wrapped sentence, not a table's line. */
+const FLAT_LINE_WORDS = 12;
+/** How a cell starts. A small letter is the rest of something. */
+const CELL_START = /^[\p{Lu}\p{N}\p{Sc}<≤≥]/u;
+/** A long line that still carries on the row above it. */
+const CARRIES_ON = /^[\p{Ll}\p{Sc}(]/u;
+/** A section's number and name: "3.2 Hotels". */
+const NUMBERED_HEADING = /^\d+(?:\.\d+)*\s+\p{Lu}\D*$/u;
+const SENTENCE_MARK = /[.!?:;]["'”’)]*(?:\s|$)/u;
+/** Markdown would draw these instead of showing them, and "[5]" would read as a citation. */
+const MARKDOWN_SIGN = /[*_~`|\\[\]]/u;
+/** A year is no figure: a header can hold one ("Region 2027"). */
+const YEAR = /^\(?(?:FY|CY)?(?:19|20)\d\d\)?$/u;
+
+const words = (line: string) => line.split(/\s+/u);
+const hasFigure = (line: string) => words(line).some((word) => /\d/u.test(word) && !YEAR.test(word));
+
+/** A short line that stands by itself: no sentence, no list item, and nothing Markdown would change. */
+function isFlatLine(line: string): boolean {
+  return (
+    CELL_START.test(line) &&
+    !LIST_MARKER.test(line) &&
+    !SENTENCE_MARK.test(line) &&
+    !MARKDOWN_SIGN.test(line) &&
+    words(line).length <= FLAT_LINE_WORDS
+  );
+}
+
+/** What a line ends in. The rows of one table all end in the same kind of thing. */
+function endKind(line: string): "money" | "percent" | "number" | "word" {
+  const last = words(line).at(-1) ?? "";
+  if (/\p{Sc}/u.test(last)) return "money";
+  if (last.includes("%")) return "percent";
+  return /\d/u.test(last) ? "number" : "word";
+}
+
+/**
+ * Whether the line at `at` may be a row of a table above it, so the line below may be the rest of that row and no
+ * header. A numbered heading after a blank line or a finished sentence isn't one.
+ */
+function mayBeRow(lines: string[], at: number): boolean {
+  const line = lines[at] ?? "";
+  if (!isFlatLine(line) || !hasFigure(line)) return false;
+  const above = lines[at - 1];
+  return !(NUMBERED_HEADING.test(line) && above !== undefined && (above === "" || ENDS_SENTENCE.test(above)));
+}
+
+/**
+ * The lines that are for certain rows under the header line at `at`: right below it, each with a figure (the header has
+ * none), each ending in the same kind of thing. So a blank line, a sentence, a title or the next table's header ends
+ * them. The last of them counts only above a blank line or a long one, the text that follows the table: a short line
+ * may be the rest of its row ("United States $260", "Manager approval only"). Unless `whole` (a document's full text),
+ * the last line never counts, since a chunk can stop inside a row.
+ */
+function flatRows(lines: string[], at: number, whole: boolean): number[] {
+  const header = lines[at];
+  if (!isFlatLine(header) || words(header).length < 2 || hasFigure(header)) return [];
+  if (mayBeRow(lines, at - 1)) return [];
+  const rows: number[] = [];
+  let next = at + 1;
+  for (; next < lines.length - (whole ? 0 : 1); next += 1) {
+    const line = lines[next];
+    if (
+      !isFlatLine(line) || words(line).length < 2 || !hasFigure(line) || endKind(line) !== endKind(lines[at + 1]) ||
+      words(line)[0].toLowerCase() === words(header)[0].toLowerCase()
+    ) break;
+    rows.push(next);
+  }
+  const below = lines[next] ?? "";
+  if (below !== "" && (words(below).length <= FLAT_LINE_WORDS || CARRIES_ON.test(below))) rows.pop();
+  return rows;
+}
+
+/** `lines`: a passage's lines, trimmed. `rows`: where the wanted rows stand, or null when this table lacks one of them. */
+type FlatTable = { lines: string[]; header: number; rows: number[] | null };
+
+/** Every place a passage holds the header line, with the wanted rows below it, in the document's order. */
+function flatTables([header, ...wanted]: string[], passage: string, whole = false): FlatTable[] {
+  const lines = passage.split("\n").map((line) => line.trim());
+  return lines.flatMap((line, at): FlatTable[] => {
+    if (cellKey(line) !== header) return [];
+    const below = flatRows(lines, at, whole);
+    const rows: number[] = [];
+    for (const row of wanted) {
+      const found = below.find((index) => index > (rows.at(-1) ?? at) && cellKey(lines[index]) === row);
+      if (found === undefined) return [{ lines, header: at, rows: null }];
+      rows.push(found);
+    }
+    return [{ lines, header: at, rows }];
+  });
+}
+
+/**
+ * The one flat table in the cited passages that holds these lines (a header's key, then its rows' keys), or null. When
+ * the header stands in more than one place, each must hold all the rows, or it isn't known which table was meant. A
+ * header that opens its passage may be the end of a longer line, so it can't be the only one.
+ */
+function flatTableOf(keys: string[], texts: string[]): { lines: string[]; header: number; rows: number[] } | null {
+  if (keys.length < 2) return null;
+  const tables = texts.flatMap((text) => flatTables(keys, text));
+  if (tables.some((table) => table.rows === null)) return null;
+  const sure = tables.find((table) => table.header > 0);
+  return sure?.rows ? { ...sure, rows: sure.rows } : null;
+}
+
+function lineKeys(paragraph: string): string[] {
+  return paragraph.split("\n").map(cellKey).filter(Boolean);
+}
+
+/** Whether a paragraph is a flat table's header line and some of its rows, each on its own line. */
+export function quotesFlatTable(paragraph: string, texts: string[]): boolean {
+  return flatTableOf(lineKeys(paragraph), texts) !== null;
+}
+
+/** Whether a document's full text still holds such a paragraph under one of the headers that read the same. */
+export function stillHoldsFlatTable(paragraph: string, text: string): boolean {
+  return flatTables(lineKeys(paragraph), text, true).some((table) => table.rows !== null);
+}
+
+/** Where `passage` holds the rows of such a paragraph. The header states no fact, so it's left out. */
+export function flatTableRanges(paragraph: string, passage: string): Array<{ start: number; end: number }> {
+  const table = flatTableOf(lineKeys(paragraph), [passage]);
+  if (!table) return [];
+  const raw = passage.split("\n");
+  return table.rows.map((row) => {
+    const start = raw.slice(0, row).join("\n").length + 1 + raw[row].length - raw[row].trimStart().length;
+    return { start, end: start + table.lines[row].length };
+  });
+}
+
+/**
+ * A paragraph that is one Markdown table, as the lines of the flat table it was copied from: the header line, then the
+ * copied rows. Null unless every row is a whole line there, cell after cell, and each cell starts the way a cell does.
+ */
+export function flatTableLines(paragraph: string, texts: string[]): string | null {
+  const drawn = withoutEmptyTableColumns(withoutMarkers(withoutTableQuote(paragraph)))
+    .split("\n")
+    .filter((line) => line.trim() !== "");
+  const [range] = tableRanges(drawn);
+  if (!range || range[0] !== 0 || range[1] !== drawn.length) return null;
+  const cells = drawn.filter((_, at) => at !== 1).map((line) => tableRowCells(line).map(cellKey));
+  if (cells[0].length < 2 || cells.some((row) => row.length !== cells[0].length || row.includes(""))) return null;
+  const table = flatTableOf(cells.map((row) => row.join(" ")), texts);
+  if (!table) return null;
+  const lines = [table.header, ...table.rows].map((at) => table.lines[at]);
+  const startsWell = lines.every((line, at) => {
+    let word = 0;
+    return cells[at].every((cell) => {
+      const starts = CELL_START.test(words(line)[word]);
+      word += words(cell).length;
+      return starts;
+    });
+  });
+  return startsWell ? lines.join("\n") : null;
+}
+
+const BULLET = /^[-*+•]\s+/u;
+
+/**
+ * Whether a paragraph's lines are the source's own, so they're shown as lines: each is a whole line of one passage and
+ * either a bullet, a short line that stands by itself, or the line that leads into the bullets. Wrapped sentences aren't.
+ * A flat table's lines always are, in bold too, or they'd pass the first check and be dropped once joined.
+ */
+export function copiesSourceLines(paragraph: string, texts: string[]): boolean {
+  const lines = paragraph.split("\n").map((line) => withoutMarkers(line).trim()).filter(Boolean);
+  if (lines.length < 2) return false;
+  if (quotesFlatTable(paragraph, texts)) return true;
+  if (!lines.every((line, at) => BULLET.test(line) || isFlatLine(line) || (at === 0 && BULLET.test(lines[1])))) return false;
+  return texts.some((text) => {
+    const source = text.split("\n").map((line) => line.trim());
+    const plain = new Set(source.filter((line) => !BULLET.test(line)).map(cellKey));
+    const bullets = new Set(source.filter((line) => BULLET.test(line)).map(factLineKey));
+    return lines.every((line) => (BULLET.test(line) ? bullets.has(factLineKey(line)) : plain.has(cellKey(line))));
+  });
 }
 
 /**
