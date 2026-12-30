@@ -1,5 +1,6 @@
+import { gridOf, gridPicture, type Grid } from "./pdf-grid";
 import { MAX_PAGE_PIXELS } from "./pdf-limits";
-import type { Picture, Pixels } from "./vision";
+import { PAGE_MAX_SIDE, type Picture, type Pixels } from "./vision";
 
 /** What a PDF page paints, as the pictures worth reading: strips and tiles joined, layers and repeats left out. */
 
@@ -32,21 +33,22 @@ type Box = [number, number, number, number];
 /**
  * One paint of an image. `key` is null for a small inline image, which is only ever part of something: it's counted, not
  * read. `left`, `right`, `bottom` and `top` are measured along the image's own rows and columns, so a page scanned
- * sideways, or drawn from the top, has its strips in order too.
+ * sideways, or drawn from the top, has its strips in order too. `direction` is which way those run on the page.
  */
-export type PaintedImage = { key: string | null; width: number; height: number; mask: boolean; box: Box; left: number; right: number; bottom: number; top: number };
+export type PaintedImage = { key: string | null; width: number; height: number; mask: boolean; box: Box; direction: string; left: number; right: number; bottom: number; top: number };
 
 const multiply = ([a, b, c, d, e, f]: Matrix, [g, h, i, j, k, l]: Matrix): Matrix => [
   a * g + c * h, b * g + d * h, a * i + c * j, b * i + d * j, a * k + c * l + e, b * k + d * l + f,
 ];
 
-function placeOf([a, b, c, d, e, f]: Matrix): Pick<PaintedImage, "box" | "left" | "right" | "bottom" | "top"> {
+function placeOf([a, b, c, d, e, f]: Matrix): Pick<PaintedImage, "box" | "direction" | "left" | "right" | "bottom" | "top"> {
   const [across, up] = [Math.hypot(a, b) || 1, Math.hypot(c, d) || 1];
   const left = (e * a + f * b) / across;
   const bottom = (e * c + f * d) / up;
   const [xs, ys] = [[e, e + a, e + c, e + a + c], [f, f + b, f + d, f + b + d]];
   return {
     box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
+    direction: [a / across, b / across, c / up, d / up].map((part) => Math.round(part * 100)).join(" "),
     left,
     right: left + across,
     bottom,
@@ -248,11 +250,32 @@ function picturesToRead(painted: PaintedImage[]): Columns<PaintedImage>[] | null
   return pictures.filter((picture) => !copies.has(picture) || isDrawnElsewhere(picture));
 }
 
+/** When a page's tiles, drawn with gaps between them, are joined: never, if a tile would be left out otherwise, or also whenever that saves a picture. */
+export type GridJoin = "never" | "if incomplete" | "always";
+
+/** The page as one grid of tiles, when it's to be read that way. `pictures` is what's read of it otherwise. */
+function gridToRead(painted: PaintedImage[], pictures: Columns<PaintedImage>[], join: GridJoin): Grid | null {
+  // Small images that don't add up to a scan are icons, and a page of nothing else has nothing to read.
+  if (join === "never" || (pictures.length === 0 && !isTiled(painted))) return null;
+  const images = topLayer(painted);
+  const read = new Set(pictures.flat(2).map(({ key }) => key));
+  const isRefused = pictures.length === 0 || (join === "always" && pictures.length > 1);
+  if (!isRefused && images.every(({ key }) => read.has(key))) return null;
+  const grid = gridOf(images);
+  // What's read already may be a picture with a small one beside it, so there only a grid without empty places counts, and
+  // only one that's sent at full size, as its tiles are.
+  const isAsGood = ({ cells, width, height }: Grid) => Math.max(width, height) <= PAGE_MAX_SIDE && cells.every((row) => row.every(Boolean));
+  return grid && (isRefused || isAsGood(grid)) ? grid : null;
+}
+
 /** How many pictures a page has to read, from what it paints alone. 0 for a page that's more than it may decode. */
-export async function pictureCount(pdf: PdfDocument, number: number, ops: PageOps): Promise<number> {
+export async function pictureCount(pdf: PdfDocument, number: number, ops: PageOps, join: GridJoin): Promise<number> {
   const page = await pdf.getPage(number);
   try {
-    return picturesToRead(await paintedImages(page, ops))?.length ?? 0;
+    const painted = await paintedImages(page, ops);
+    const pictures = picturesToRead(painted);
+    if (pictures === null) return 0;
+    return gridToRead(painted, pictures, join) ? 1 : pictures.length;
   } finally {
     page.cleanup();
   }
@@ -260,11 +283,11 @@ export async function pictureCount(pdf: PdfDocument, number: number, ops: PageOp
 
 /**
  * A page's pictures as pixels, each as its strips. "unreadable" when one can't be decoded, its pieces don't fit together
- * and are too small to read alone, or the page is a mosaic of images too small to read; "too large" when together
- * they're more than a page may decode. Empty for a page that paints nothing to read.
+ * and are too small to read alone, or the page is a mosaic of images too small to read that isn't
+ * one regular grid; "too large" when together they're more than a page may decode. Empty for a page that paints nothing to read.
  * The page's other images are freed before returning: a 300 dpi page is about 26 MB.
  */
-export async function pageScans(pdf: PdfDocument, number: number, ops: PageOps): Promise<Picture<Pixels>[] | "unreadable" | "too large"> {
+export async function pageScans(pdf: PdfDocument, number: number, ops: PageOps, join: GridJoin): Promise<Picture<Pixels>[] | "unreadable" | "too large"> {
   const page = await pdf.getPage(number);
   try {
     const painted = await paintedImages(page, ops);
@@ -272,18 +295,27 @@ export async function pageScans(pdf: PdfDocument, number: number, ops: PageOps):
     if (pictures === null) {
       return "too large";
     }
+    const decoded = new Map<string, Pixels | null>();
+    const decode = async (key: string) => {
+      if (!decoded.has(key)) decoded.set(key, await decodedImage(page, key));
+      return decoded.get(key)!;
+    };
+    const grid = gridToRead(painted, pictures, join);
+    if (grid) {
+      const whole = await gridPicture(grid, decode);
+      if (whole) return [whole];
+      // A tile that can't be decoded, or not at its stated size, has no place in the grid. The page is then read one by one.
+    }
     if (pictures.length === 0) {
       return isTiled(painted) ? "unreadable" : [];
     }
-    const decoded = new Map<string, Pixels | null>();
     const read: Picture<Pixels>[] = [];
     for (const picture of pictures) {
       const columns: Columns<Pixels> = [];
       for (const images of picture) {
         const column: Pixels[] = [];
         for (const { key } of images) {
-          if (!decoded.has(key!)) decoded.set(key!, await decodedImage(page, key!));
-          const image = decoded.get(key!);
+          const image = await decode(key!);
           if (!image) return "unreadable";
           column.push(image);
         }
