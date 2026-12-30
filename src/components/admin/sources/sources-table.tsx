@@ -48,32 +48,38 @@ function DocumentCell({ row, open, onOpen }: { row: SourceRowView; open: boolean
       : open
         ? "font-mono text-foreground-3"
         : "font-mono text-muted-foreground";
+  // An active document, or a draft file once it's read, opens in the reader with the admin's own rights (admin grants
+  // none). The hint sits on the text inside the button: arming it remounts its child, which would drop the button's focus.
+  const name =
+    !isPrivate && (row.status === "active" || row.draftReady) ? (
+      <button
+        aria-current={open ? "true" : undefined}
+        className="ub-ring block max-w-full min-w-0 rounded-sm text-left text-[13px] leading-[18px] font-medium text-foreground hover:underline"
+        onClick={onOpen}
+        type="button"
+      >
+        <TextTip text={title}>
+          <span className="block truncate">{title}</span>
+        </TextTip>
+      </button>
+    ) : (
+      <TextTip text={isPrivate ? undefined : title}>
+        <span className={`truncate text-[13px] leading-[18px] font-medium ${isPrivate ? "text-foreground-3" : ""}`}>
+          {title}
+        </span>
+      </TextTip>
+    );
   return (
     <PlainTableCell className="flex min-w-0 flex-col gap-0.5 py-1.5">
-      {/* An active document, or a draft file once it's read, opens in the reader with the admin's own rights (admin
-          grants none). The hint sits on the text inside the button: arming it remounts its child, which would drop the
-          button's focus. */}
-      <span className="flex min-w-0 items-center gap-2">
-        {!isPrivate && (row.status === "active" || row.draftReady) ? (
-          <button
-            aria-current={open ? "true" : undefined}
-            className="ub-ring block min-w-0 rounded-sm text-left text-[13px] leading-[18px] font-medium text-foreground hover:underline"
-            onClick={onOpen}
-            type="button"
-          >
-            <TextTip text={title}>
-              <span className="block truncate">{title}</span>
-            </TextTip>
-          </button>
-        ) : (
-          <TextTip text={isPrivate ? undefined : title}>
-            <span className={`truncate text-[13px] leading-[18px] font-medium ${isPrivate ? "text-foreground-3" : ""}`}>
-              {title}
-            </span>
-          </TextTip>
-        )}
-        {row.status === "active" ? null : <StatusPill tone={row.status}>{STATUS_LABEL[row.status]}</StatusPill>}
-      </span>
+      {/* A live title is the cell's own child, so its button is as wide as the column. */}
+      {row.status === "active" ? (
+        name
+      ) : (
+        <span className="flex min-w-0 items-center gap-2">
+          {name}
+          <StatusPill tone={row.status}>{STATUS_LABEL[row.status]}</StatusPill>
+        </span>
+      )}
       {/* On the second line, so an overdue document's title keeps all its room beside the docked reader. */}
       {sub || row.reviewOverdue || row.originalUrl ? (
         <span className="flex min-w-0 items-center text-[11px] leading-4">

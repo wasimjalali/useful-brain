@@ -130,6 +130,8 @@ describe("SourcesTable", () => {
     render(<SourcesTable actions={{ ...rowActions, onOpen, openId: "a" }} rows={rows} />);
     const open = screen.getByRole("button", { name: "Anti-Harassment Policy" });
     expect(open).toHaveAttribute("aria-current", "true");
+    // The cell's own child, so the column stretches it: in a row of its own it would shrink to its words.
+    expect(open.parentElement).toBe(open.closest("td"));
     fireEvent.click(open);
     expect(onOpen).toHaveBeenCalledWith(rows[0]);
     for (const name of ["Private document", "Holiday Calendar 2027", rows[1].title!]) {
