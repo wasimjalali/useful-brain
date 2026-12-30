@@ -268,7 +268,6 @@ export function ChatComposer({
           expanded ? "w-full justify-end pt-1.5" : "shrink-0",
         )}
         data-composer-end=""
-        data-dictation-moves=""
       >
         {ui && expanded ? <ui.Foot hint={view.foot} /> : null}
         {showCount ? (
@@ -284,7 +283,7 @@ export function ChatComposer({
         <span className="sr-only" role="status">
           {showCutNote ? CUT_NOTE : view.said}
         </span>
-        <div className="relative flex shrink-0 gap-1" ref={buttonsRef}>
+        <div className="relative flex shrink-0 gap-1" data-dictation-moves="" ref={buttonsRef}>
           {ui && control ? <ui.Running control={control} view={view} /> : null}
           {offered ? (
             // A computer's: on a phone the keyboard has its own.

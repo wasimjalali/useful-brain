@@ -9,11 +9,16 @@ import { IDLE_VIEW, type DictationHost } from "./view";
 
 type Parts = typeof import("./ui");
 
+// `typeof window` is a constant in each build, so the server's bundle leaves out the imports behind it (late-parts.tsx).
+function browserOnly(): never {
+  throw new Error("Dictation was loaded on the server.");
+}
+
 let parts: Parts | null = null;
 let loading: Promise<Parts> | null = null;
 /** A failed load is asked for again by the next press. */
 function loadParts(): Promise<Parts> {
-  loading ??= import("./ui").then(
+  loading ??= (typeof window === "undefined" ? browserOnly() : import("./ui")).then(
     (mod) => (parts = mod),
     (error: unknown) => {
       loading = null;
@@ -24,7 +29,7 @@ function loadParts(): Promise<Parts> {
 }
 
 /** The speech model on this computer. One function for the page, so it's one engine for the page. */
-const onDevice = (): Promise<DictationEngine> => import("./device-engine").then((mod) => mod.makeDeviceEngine());
+const onDevice = (): Promise<DictationEngine> => (typeof window === "undefined" ? browserOnly() : import("./device-engine")).then((mod) => mod.makeDeviceEngine());
 
 const nothing = () => () => {};
 const idle = () => IDLE_VIEW;
