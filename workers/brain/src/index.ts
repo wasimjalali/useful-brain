@@ -861,7 +861,7 @@ const brainWorker = {
         const repeat =
           body.repeatOfMessageId === undefined
             ? null
-            : await resolveTurnRepeat(env, principal, body.repeatOfMessageId, body.conversationId);
+            : await resolveTurnRepeat(env, principal, body.repeatOfMessageId, body.conversationId, body.requestId);
         const saved = retry ?? repeat;
         const question = saved
           ? saved.question

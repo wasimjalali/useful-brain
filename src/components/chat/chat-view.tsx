@@ -9,7 +9,6 @@ import { ShellPanel, useAddressWrite, useShell } from "@/components/shell/shell-
 import { WorkspaceLoadError } from "@/components/shell/workspace-load-error";
 import { MessageScrollerItem } from "@/components/ui/message-scroller";
 import type { ApprovalBinding } from "@/lib/agent/policy";
-import { assumedPrincipalFor, loadAssumedPrincipalKey } from "@/lib/chat/assumed-principal";
 import { viewedPerson } from "@/lib/chat/viewed-person";
 import type { ConversationView, FeedbackReason, FeedbackValue, RequestDocumentResponse } from "@/lib/contracts/chat";
 import type { ReaderDocumentView, RetrievedPassageView, SuggestionView } from "@/lib/contracts/chat-view";
@@ -349,7 +348,6 @@ function ChatView({
     scopeDocumentId: scoped,
     initialRunning: viewAsId ? null : (initialConversation?.running ?? null),
     assumePrincipalId: viewAsId,
-    getAssumedPrincipal: () => (viewAsId ? null : assumedPrincipalFor(loadAssumedPrincipalKey())),
     onConversationChange: (id, turns) =>
       shell.upsertConversation(id, savedTitle ?? deriveConversationTitle(turns[0]?.question ?? "")),
     // The run's first step names a new chat's id: the rail lists it (with its answering dot) and the URL moves
@@ -970,11 +968,9 @@ function ChatView({
                 onFeedback={(value, reason) => void sendFeedback(turn, value, reason)}
                 onOpenTicket={(ticketId) => shell.navigate(`/tickets/${encodeURIComponent(ticketId)}`)}
                 onSignIn={() => fullLoad("/login")}
-                // It names the answer it repeats: sent unchanged, the question keeps its document and its place, as in
-                // Retry. Once its request was answered it's a new question: the answer may be in another document.
-                onEditQuestion={() =>
-                  editQuestion(turn.question, turn.requestOutcome?.outcome === "answered" ? undefined : (messageIdOf(turn) ?? undefined))
-                }
+                // It names the answer it repeats: sent unchanged, the question keeps its place, as in Retry. It keeps its
+                // document too, unless its request was answered: Brain searches everything then.
+                onEditQuestion={() => editQuestion(turn.question, messageIdOf(turn) ?? undefined)}
                 onRequestDocument={() => void requestDocument(turn)}
                 onRetry={() => void chat.retryTurn(turn.id)}
                 retryDisabled={chat.pendingQuestion !== null}

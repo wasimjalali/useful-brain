@@ -1,6 +1,6 @@
 /** Wire contracts for Sources, uploads and the draft pipeline (admin only). */
 
-import type { DocumentDates, DocumentReaders } from "./library";
+import type { DocumentDates, DocumentReaders, DocumentResponse } from "./library";
 
 export type UploadReaders =
   | { kind: "everyone" }
@@ -124,6 +124,8 @@ export type SourcesDocument = {
   sourceUrl?: string;
   /** An active document an admin can remove or give new readers through the draft: not private, not synced. */
   changeable?: boolean;
+  /** A file of the open draft whose text has been read and holds something to search, so it can be opened before the draft goes live. */
+  draftReady?: boolean;
   /** What the open draft does to this active document. `readers` covers its dates too. */
   pendingChange?: "remove" | "readers";
 } & DocumentDates;
@@ -182,6 +184,9 @@ export type SourcesResponse = {
 
 /** `GET /admin/sources/summary` (admin only): the active generation alone, for pages that list nothing. */
 export type SourcesSummaryResponse = Pick<SourcesResponse, "active">;
+
+/** `GET /admin/drafts/:id/documents/:documentId`. An admin who isn't among the file's readers learns only that. */
+export type DraftDocumentResponse = { readable: true; document: DocumentResponse } | { readable: false };
 
 export type DraftActionResponse = { ok: true; generationId: string };
 export type ReindexResponse = { ok: true; generationId: string };

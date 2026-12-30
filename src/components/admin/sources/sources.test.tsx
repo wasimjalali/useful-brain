@@ -125,16 +125,27 @@ describe("SourcesTable", () => {
     expect(screen.getAllByRole("link")).toHaveLength(1);
   });
 
-  it("opens an active document's title in the reader; a private, failed or draft one has no button", () => {
+  it("opens an active document's title in the reader; a private, failed or unread draft one has no button", () => {
     const onOpen = vi.fn();
     render(<SourcesTable actions={{ ...rowActions, onOpen, openId: "a" }} rows={rows} />);
     const open = screen.getByRole("button", { name: "Anti-Harassment Policy" });
     expect(open).toHaveAttribute("aria-current", "true");
+    // The cell's own child, so the column stretches it: in a row of its own it would shrink to its words.
+    expect(open.parentElement).toBe(open.closest("td"));
     fireEvent.click(open);
     expect(onOpen).toHaveBeenCalledWith(rows[0]);
     for (const name of ["Private document", "Holiday Calendar 2027", rows[1].title!]) {
       expect(screen.queryByRole("button", { name })).toBeNull();
     }
+  });
+
+  it("opens a draft file's title once it's been read, with its status beside it", () => {
+    const onOpen = vi.fn();
+    const draft = { ...rows[3], draftReady: true };
+    render(<SourcesTable actions={{ ...rowActions, onOpen }} rows={[draft]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Holiday Calendar 2027" }));
+    expect(onOpen).toHaveBeenCalledWith(draft);
+    expect(screen.getByText("Draft")).toBeInTheDocument();
   });
 
   it("keeps focus on a title button while the pointer arms its hint", () => {

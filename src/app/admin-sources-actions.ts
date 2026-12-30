@@ -5,6 +5,7 @@ import type {
   DocumentChangeResponse,
   DocumentReadersRequest,
   DraftActionResponse,
+  DraftDocumentResponse,
   ReindexResponse,
   RollbackResponse,
   SourcesResponse,
@@ -50,6 +51,15 @@ export async function promoteDraftAction(generationId: string, revision: number)
 export async function discardDraftAction(generationId: string, revision: number): Promise<ActionResult<DraftActionResponse>> {
   return run("Couldn't discard the draft.", () =>
     brainJson<DraftActionResponse>(`/admin/drafts/${pathId(generationId)}/discard`, { method: "POST", json: { revision } }),
+  );
+}
+
+export async function readDraftDocumentAction(
+  generationId: string,
+  documentId: string,
+): Promise<ActionResult<DraftDocumentResponse>> {
+  return run("Couldn't load the document.", () =>
+    brainJson<DraftDocumentResponse>(`/admin/drafts/${pathId(generationId)}/documents/${pathId(documentId)}`),
   );
 }
 

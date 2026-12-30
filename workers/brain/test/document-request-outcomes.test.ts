@@ -150,7 +150,7 @@ describe("open requests", () => {
     expect((await own(maya))[0].messageId).toBeNull();
   });
 
-  it("names the one document a question was asked about, to its asker alone, until the chat is deleted", async () => {
+  it("names the one document a question was asked about, to its asker alone, also after the chat is deleted", async () => {
     const id = await refuse("member-maya", "Is there a gym?");
     await env.OPERATIONS_DB.prepare(`UPDATE messages SET scope_document_id = 'doc-1' WHERE id = ?`).bind(`${id}-q`).run();
     await askFrom(maya, id);
@@ -158,7 +158,12 @@ describe("open requests", () => {
     expect((await own(maya))[0].scopeDocumentId).toBe("doc-1");
     expect((await own(priya))[0].scopeDocumentId).toBeNull();
     expect((await call(`/conversations/conv-${id}`, maya, { method: "DELETE" })).status).toBe(200);
-    expect((await own(maya))[0].scopeDocumentId).toBeNull();
+    expect((await own(maya))[0]).toMatchObject({ scopeDocumentId: "doc-1", followUpIn: null, messageId: null });
+
+    // Asked again of every document after it was declined, then opened again: it's about them all now.
+    await resolve((await open()).groups[0].ids, "declined");
+    await askLibrary(maya, "Is there a gym?");
+    expect((await own(maya))[0]).toMatchObject({ status: "open", scopeDocumentId: null });
   });
 
   it("shows what the original was asked after when a question was asked again later in the chat", async () => {

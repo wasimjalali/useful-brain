@@ -26,7 +26,10 @@ export type OwnRequest = {
   followUpIn: string | null;
   /** The answer it was made from, for asking again in `followUpIn`. Null for a Library request and a deleted chat. */
   messageId: string | null;
-  /** The one document the question was asked about (it may not be readable any more). Null when it was asked of all. */
+  /**
+   * The one document the question was asked about, also after its chat is deleted (it may not be readable any more).
+   * Null when it was asked of all.
+   */
   scopeDocumentId: string | null;
 };
 
