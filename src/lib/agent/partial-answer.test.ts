@@ -197,6 +197,10 @@ describe("a capped turn that found one paragraph", () => {
     ["a part with a word the passage doesn't have", `${PRESS} Who signs the NDA, and how quickly does Legal archive the press release?`],
     ["a part that asks for another kind of figure", `${PRESS} Who signs the NDA, and how much does Legal need for the press release?`],
     ["a part that points at something else", `${PRESS} Who signs the NDA, and how quickly does Legal answer on that press release?`],
+    ["a part about what happened", `${PRESS} Who signs the NDA, and how quickly did Legal answer on the press release?`],
+    ["a part about what has happened", `${PRESS} Who signs the NDA, and how long has Legal taken on the press release?`],
+    ["a part about one time only", `${PRESS} Who signs the NDA, and how quickly does Legal answer on the press release today?`],
+    ["a part about right now", `${PRESS} Who signs the NDA, and how quickly does Legal answer on the press release now?`],
     ["a part too short to say what it's about", `We asked Legal about a press release. Who signs the NDA, and how quickly does Legal answer?`],
     ["a part that asks for no figure", `${PRESS} How long does the NDA run, and who in Legal answers on the press release?`],
   ])("refuses beside %s", (_label, question) => {
@@ -217,6 +221,16 @@ describe("a capped turn that found one paragraph", () => {
   ])("still refuses %s beside a related fact, whatever the asker's situation names", (id, situation, documentId, quote) => {
     expect(keeps(questions.get(id)!, documentId, quote)).toBeNull();
     expect(keeps(`${situation} ${questions.get(id)}`, documentId, quote)).toBeNull();
+  });
+
+  // No document says what happened. The rule that shares the question's words answers nothing.
+  it.each([
+    ["I'm an on-call engineer. How many overnight pages did engineers get last week, and who reviews them?", "bw_engineering_on_call_rotation", "An engineer who has more than **3 overnight pages** in one on-call week gets **1 day off in lieu**."],
+    ["I'm an on-call engineer. How many overnight pages do engineers get in a week, and who reviews them?", "bw_engineering_on_call_rotation", "An engineer who has more than **3 overnight pages** in one on-call week gets **1 day off in lieu**."],
+    ["I refer customers in the referral program. How many referral payouts did I earn last year, and who approved them?", "bw_sales_customer_referral_program", "You can earn at most 5 referral payouts in a calendar year."],
+    ["I refer customers in the referral program. How many referral payouts can I still earn, and who approves them?", "bw_sales_customer_referral_program", "You can earn at most 5 referral payouts in a calendar year."],
+  ])("refuses %s", (question, documentId, quote) => {
+    expect(keeps(question, documentId, quote)).toBeNull();
   });
 
   it("shows it with the missing-part line, though the turn may make no host pass", async () => {

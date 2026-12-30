@@ -60,18 +60,25 @@ export function askedFactCount(question: string): number {
   return words + (asking.some((sentence) => YES_NO_RE.test(sentence)) ? 1 : 0);
 }
 
-/** A part that asks for an amount or a length of time, and what a sentence that answers it holds. */
-const FIGURE = String.raw`(?:\d[\d.,]*|one|two|three|four|five|six|seven|eight|nine|ten|twelve)`;
-const TIME = new RegExp(String.raw`\b${FIGURE}[\s-]+(?:(?:business|calendar|working)[\s-]+)?(?:second|minute|hour|day|week|month|year)s?\b`, "iu");
+const TIME_UNIT = String.raw`(?:(?:business|calendar|working)[\s-]+)?(?:second|minute|hour|day|week|month|year)s?\b`;
+const NUMBER = String.raw`(?:\d[\d.,]*|one|two|three|four|five|six|seven|eight|nine|ten|twelve)`;
+/** A part that asks for a length of time or an amount of money, and what a sentence that answers it holds. */
 const ASKS_FIGURE: Array<{ asks: RegExp; answers: RegExp }> = [
-  { asks: /^how\s+(?:quickly|fast|long|soon|far\s+(?:ahead|in\s+advance))\b/iu, answers: TIME },
-  { asks: /^how\s+many\b/iu, answers: new RegExp(String.raw`\b${FIGURE}\b`, "iu") },
+  {
+    asks: new RegExp(String.raw`^how\s+(?:quickly|fast|long|soon|far\s+(?:ahead|in\s+advance)|many\s+${TIME_UNIT})\b`, "iu"),
+    answers: new RegExp(String.raw`\b${NUMBER}[\s-]+${TIME_UNIT}`, "iu"),
+  },
   { asks: /^how\s+much\b/iu, answers: /[$€£]\s?\d|\d\s?%/u },
 ];
+/** "How quickly does Legal answer" asks for the rule. "How quickly did it", "has it" or "so far" ask what happened. */
+const FIRST_VERB_RE = /\b(?:do|does|did|is|are|was|were|has|have|had|can|could|may|might|must|should|will|would)\b/iu;
+const RULE_VERB_RE = /^(?:do|does|is|are|can|may|must|should|will)$/iu;
+/** Words `askedTerms` leaves out. "Today" and the like it keeps, and no rule holds them. */
+const WHEN_RE = /\b(?:last|now)\b/iu;
 /** "How long does it run" is about another part, so what answers it can't be told without that part. */
 const POINTS_BACK_RE = /\b(?:it|its|they|them|their|theirs|this|that|these|those|there|ones?)\b/iu;
 /** Verbs a source words its own way ("Legal aims to respond" for "does Legal answer"). They aren't what a part is about. */
-const VERBS_ASIDE = askedTerms("answer cost last reply respond run take");
+const VERBS_ASIDE = askedTerms("answer cost reply respond run take");
 const MIN_SHARED_TERMS = 3;
 
 /** The question's parts, each from its question word on, and the rest: the situation the asker describes. */
@@ -94,7 +101,8 @@ function questionParts(question: string): { parts: string[]; situation: string }
  * what it means. A related fact beside a refusal ("Send receipts to Finance" for a gym allowance that doesn't exist)
  * must not pass, so every doubt is a no:
  *
- * - The part asks how long, how many or how much, and the paragraph holds such a figure.
+ * - The part asks how long or how much, and the paragraph holds such a figure. Any other count could be of anything.
+ * - It asks for the rule, not for what happened: no document here says how many pages came in last week.
  * - It points back at nothing ("how long does it run").
  * - The asker's situation already names what it's about. Else only another part, maybe a missing one, does.
  * - All its words (`VERBS_ASIDE` aside), at least three, stand in the quoted sentence or the one right before it.
@@ -106,7 +114,8 @@ function answersOwnPart(question: string, paragraph: string, evidence: CitedRetr
   const beside = quotedWithSentenceBefore(paragraph, evidence).map(askedTerms);
   return parts.some((part) => {
     const kind = ASKS_FIGURE.find(({ asks }) => asks.test(part));
-    if (!kind || !kind.answers.test(text) || POINTS_BACK_RE.test(part)) return false;
+    if (!kind || !kind.answers.test(text) || POINTS_BACK_RE.test(part) || WHEN_RE.test(part)) return false;
+    if (!RULE_VERB_RE.test(FIRST_VERB_RE.exec(part)?.[0] ?? "")) return false;
     const asked = [...askedTerms(part.replace(kind.asks, ""))].filter((term) => !VERBS_ASIDE.has(term));
     return (
       asked.length >= MIN_SHARED_TERMS &&

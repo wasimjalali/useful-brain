@@ -34,9 +34,10 @@ After the search cap, one found paragraph was always refused, also when it answe
 
 A found paragraph now counts alone, and for a question with two asked facts, when all of these hold:
 
-- The part it answers asks how long, how many or how much, and the paragraph holds such a figure.
+- The part it answers asks how long (also "how many days") or how much, and the paragraph holds such a figure.
+- It asks for the rule, not for what happened. "How quickly did it" and "last month" are refused, since no document says.
 - That part points back at nothing: "how long does it run" is about another part.
 - The asker's situation names what it's about ("A company wants to announce a joint press release with us").
 - All the part's words stand in the quoted sentence or the one right before it. There are at least three, not counting common words and verbs like "answer" or "take".
 
-Anything else is refused as before. Played without a model, each of 7,401 corpus sentences as the one found paragraph, no must-refuse question of the tuning sets kept a wrong one. That includes 15 versions with a situation added to make it harder. The price: a part that asks who, which or where still gets the whole refusal, and so does a question that describes no situation.
+Anything else is refused as before. Played without a model, each of 7,401 corpus sentences as the one found paragraph, no must-refuse question kept one: the 18 of the tuning sets, 15 of them again with a situation added to make it harder, and 8 new ones about past events and counts. The price: a part that asks who, which, where or for any other count still gets the whole refusal, and so does a question that describes no situation. A model that refuses by itself, before or after the cap, is unchanged.

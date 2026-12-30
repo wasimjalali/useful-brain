@@ -8,32 +8,47 @@ Date: 2026-12-30. Status: accepted. Wasim said yes on 2026-12-29 (#442) and to t
 
 ## Decision
 
-- **The model points, the host calculates.** The draft may hold one line: `CALC: 10 minutes [2] + 10 minutes [2]`. It has two figures, each with its label, and `+`, `-` or `x`. A line with a result, or anything else in it, is dropped. The reader never sees the line.
-- **The host writes the sentence:** "Worked out from the figures above: 10 minutes + 10 minutes = 20 minutes." It cites both passages, stands under the quoted paragraphs and has its own type, `worked_out`. The model can't make one: a type it writes is ignored, and its sentence stands in no passage.
-- **Only add, subtract and multiply,** in exact decimals. No percentages, averages, dates, ranges or mixed units. Business, calendar, working and plain days are four units.
-- **In doubt, no sum.** A line that fails a check goes silently, and the rest of the answer stands as it was.
+- **The model points, the host calculates.** The draft may hold one line: `CALC: 10 minutes [2] + 10 minutes [2]`. It has two figures, each with its label, and `+`, `-` or `x`. A line with a result or other words in it gives no sum. The reader never sees the line, however it's marked up, and a bad one never costs the quotes beside it.
+- **The host writes the sentence:** "Worked out from the figures above: 10 minutes + 10 minutes = 20 minutes." It cites the passages, stands under the quoted paragraphs and has its own type, `worked_out`. The model can't make one: a type it writes is ignored, and its sentence stands in no passage.
+- **A sum needs proof in the quoted sentences** that the two figures belong together. Without it there's no sum, and the rest of the answer stands as it was. A wrong total in a cited answer is far worse than no total. An earlier draft of this rule listed wordings that forbid a sum instead, and review found wrong sums it let through.
+- **Exact decimals, one unit.** No percentages, averages, dates, ranges or mixed units. Business, calendar, working and plain days are four units.
 
-## What stops a wrong sum
+## The proof
 
-Combining figures of different rules is the main danger.
-
-| Danger | What the host checks |
+| | What the second sentence, or the rate, has to say |
 |---|---|
-| A figure nobody wrote | It stands word for word in the passage it cites, as a whole figure, in a sentence the answer quotes under that label |
-| An old and a new policy, or two similar processes | Both figures come from one document |
-| Two alternatives | No figures from a table, none from two bullets, and none from a sentence with "or" before a figure, "either", "instead", "unless", "previously" and the like |
-| Two places, plans or priorities | Refused when each sentence names something the other doesn't ("Dublin" and "Denver", "P1" and "P2") |
-| One rule said twice | Two equal figures only add up when one is "a further", "another", "an additional" or "an extra" one |
-| A rate times the wrong count | The rate's sentence has to name the thing counted ("$2,500 for each new customer", "a flat payout of"), with the same kind of day |
-| A limit read as exact | "At most" and "at least" carry over to the result. Two opposite limits, or a limit in a subtraction, are refused |
-| A figure nobody asked for | The question asks for an amount or a time, in that unit when it names one |
-| A search that failed | No sum, since it may have held the rule that applies. None beside a ticket either |
+| Add | Its figure comes on top: "a further", "an additional", "another" or "an extra", right before it |
+| Subtract | Its figure is a part: "20 days of that period". The question also has to ask what's left |
+| Multiply | The rate names the thing counted: "$40 a day" and 3 days, "a flat payout of $2,500" and 5 payouts |
 
-**Only the prompt prevents these:** two rules in one document, in plain sentences that name nothing ("New staff get 20 days. Managers get 25 days."), alternatives in a numbered list, steps that overlap instead of following each other, and a sum that is right but isn't what was asked. The reader sees both quoted sentences above it.
+For adding and subtracting, both sentences stand in one paragraph or list, in that order. Each figure is the only time, or the only amount of money, in its sentence. Nothing else that is timed or on top stands between them.
+
+"A further" is the only one of the four that joins two figures in the Brightwell documents. "An extra $12,000 a year" is the other one that's used, for a separate payment, and gets no sum.
+
+**These checks stay, because the proof doesn't cover them:**
+
+- Each figure stands word for word in its passage, in a sentence the answer quotes under that label.
+- Both come from one document, so never from an old and a new policy.
+- The first figure follows a plain word such as "after", "for" or "takes". So "about 5 days", "every 5 days" and "3 to 5 days" don't count.
+- Neither figure repeats ("$50 monthly") or is an average, and neither sentence has "or", "either", "unless", "instead" or "except".
+- Both sentences name the same places, plans and codes.
+- "At most" carries over to a multiplied result. No other limit is used.
+- The question asks for an amount or a time, in that unit when it names one.
+- No sum when the question is about another step of the same paragraph or list: "until it reaches the VP Engineering", when the two figures only reach the manager.
+- None after a failed search or beside a ticket.
+
+**Only the prompt prevents these:** a step the question needs that stands outside the paragraph, or that it names in other words than the document. A multiplied count that doesn't apply to the asker, and a sum that is right but isn't what was asked. The reader sees both quoted sentences above it.
+
+## What it gives
+
+Every pair of figures in the 91 documents was tried without a model: 4,166 additions, 7,473 subtractions and 16,542 multiplications, with plain questions. The host accepts three, and all three are right: 4 hours for a canary rollout, 20 minutes until a page reaches the engineering manager, and at most $12,500 of referral payouts a year.
+
+Three of the five tuning questions that need a sum get it: bs011, bs012 and bs013. Two right sums are lost, because their sentences don't say that one figure follows the other: 22 weeks (bs014, 18 weeks of leave and "the first 4 weeks back") and 45 days (bs015, 30 days and "a 15-day grace period").
 
 ## What follows
 
-- It's lost when a figure is written as a word ("three years"), stands in a table or comes from another document. Three figures don't add up either.
+- It's also lost when a figure is written as a word ("three years"), stands in a table or comes from another document. Three figures don't add up either.
+- The prompt says to treat a figure without that proof as missing, so the answer should then say that a part wasn't found.
 - The sum is stored, copied, searched and sent to the next turn like any paragraph. It marks nothing in the documents, and only a change to a quoted sentence makes the answer old.
 - The coverage pass reads the sum with the draft, so it doesn't look for that figure.
 - Prompt `grounded-answer.v19`. **No eval has run:** Wasim deferred evals for this loop on 2026-12-30, and the combined eval measures it.

@@ -88,6 +88,29 @@ describe("a turn whose draft proposes a sum", () => {
     }
   });
 
+  it.each([
+    ["bold", `**${CALC}**`],
+    ["with a full stop", `${CALC}.`],
+    ["as a numbered item", `3. ${CALC}`],
+    ["in a code fence", `\`\`\`\n${CALC}\n\`\`\``],
+    ["on two lines", CALC.replace(": ", ":\n")],
+  ])("reads the line written %s, also after the search cap", async (_label, line) => {
+    for (const searches of [1, AGENT_BUDGETS.maxSearchKnowledge + 1]) {
+      const { result } = await ask(`${BOTH}\n\n${line}`, { searches });
+      expect(result).toMatchObject({ finalResponse: BOTH, workedOut: WORKED_OUT });
+    }
+  });
+
+  it("keeps good quotes beside a line it can't read, also after the search cap", async () => {
+    for (const searches of [1, AGENT_BUDGETS.maxSearchKnowledge + 1]) {
+      for (const draft of [`${BOTH}\n\nCALC: add the two times`, `${BOTH} CALC 10 + 10`, `${BOTH}\n\n**CALC**\n10 minutes [1] + 10`]) {
+        const { result } = await ask(draft, { searches });
+        expect(result.finalResponse).toBe(BOTH);
+        expect(result.workedOut).toBeUndefined();
+      }
+    }
+  });
+
   it("drops a result the model wrote as its own paragraph", async () => {
     const { result } = await ask(`${BOTH}\n\n${SUM} [1]`);
     expect(result.finalResponse).not.toContain("20 minutes");
