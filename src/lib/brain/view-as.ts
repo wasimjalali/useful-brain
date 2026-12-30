@@ -1,5 +1,4 @@
-import { countReadableDocuments } from "../acl/access";
-import type { DirectoryRecord } from "../auth/principal";
+import { countReadableDocuments, withoutPrivate, type Principal } from "../acl/access";
 import { parseBoundedId } from "../cf/bounded-id";
 import { WorkerNotFoundError, WorkerValidationError } from "../cf/worker-errors";
 import type { AdminDiagnosticMatch, AssumedPersonEcho } from "../contracts/turn";
@@ -19,7 +18,12 @@ const STOPWORDS = new Set([
 ]);
 
 export type AssumedPerson = {
-  record: DirectoryRecord;
+  id: string;
+  /**
+   * The only read rights View as has: the person's grants, without their private documents. Every View as read uses
+   * it, never `id`.
+   */
+  reader: Principal;
   displayName: string;
   department: string | null;
 };
@@ -53,17 +57,15 @@ export async function loadAssumedPerson(
     .prepare(`SELECT department FROM departments WHERE principal_id = ? ORDER BY department`)
     .bind(id)
     .all<{ department: string }>();
-  const record: DirectoryRecord = {
-    id: principal.id,
-    subject: principal.subject,
-    kind: "user",
+  const reader = withoutPrivate({
     roles: roles.results.map((row) => row.role),
     departments: departments.results.map((row) => row.department),
-  };
+  });
   return {
-    record,
+    id: principal.id,
+    reader,
     displayName: principal.name?.trim() || principal.subject.split("@")[0],
-    department: record.departments[0] ?? null,
+    department: reader.departments[0] ?? null,
   };
 }
 
@@ -78,16 +80,12 @@ export async function echoAssumedPerson(
       readableDocuments = await countReadableDocuments(
         corpus as unknown as SqlExecutor,
         generationId,
-        {
-          userId: person.record.id,
-          roles: person.record.roles,
-          departments: person.record.departments,
-        },
+        person.reader,
       );
     }
   }
   return {
-    id: person.record.id,
+    id: person.id,
     displayName: person.displayName,
     department: person.department,
     readableDocuments,
