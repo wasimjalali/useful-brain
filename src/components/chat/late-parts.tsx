@@ -74,7 +74,7 @@ export const [ReaderIndex, fetchReaderIndex] = latePart<ComponentProps<typeof Re
   (typeof window === "undefined" ? browserOnly() : import("./evidence/reader-index")).then((mod) => mod.ReaderIndex),
 );
 
-/** Fetches every late part. A head start only: if it fails, the part loads again when it's first shown. */
+/** Fetches every late part. A head start only: if it fails, the part loads again when it's first shown (remend: at the next chat or Library mount). */
 export async function warmLateParts(): Promise<void> {
   try {
     await Promise.all([
