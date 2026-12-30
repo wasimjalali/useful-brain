@@ -19,6 +19,7 @@ import type { AdminRange } from "@/lib/contracts/admin-metrics";
 import { rejectedAction } from "@/lib/rag/app-errors";
 import { cn } from "@/lib/utils";
 import { HEADLINE } from "@/ui/panel";
+import { RetryAlert } from "@/ui/retry-alert";
 
 import { ActivityEmpty } from "./activity-empty";
 import { ActivityError } from "./activity-error";
@@ -159,14 +160,23 @@ export function ActivityView({
     });
   }
 
+  const unread = toFix === null ? <RetryAlert>{"Couldn't load what there is to fix."}</RetryAlert> : null;
   const error = failed ? <ActivityError onRetry={() => pick(failed)} retrying={picked !== null} /> : null;
-  if (!page) return error;
+  if (!page) {
+    return (
+      <>
+        {unread}
+        {error}
+      </>
+    );
+  }
 
   const { outcome, feedback } = picked ?? shown;
   const unfiltered = shown.outcome === "all" && shown.feedback === "any";
   if (page.rows.length === 0 && unfiltered && !picked) {
     return (
       <>
+        {unread}
         {error}
         {toFix ? (
           <h2 className={HEADLINE}>
@@ -179,6 +189,7 @@ export function ActivityView({
   }
   return (
     <div className="flex flex-col gap-4">
+      {unread}
       <ActivitySummary feedback={shown.feedback} filters={page.filters} range={shownRange} toFix={toFix} value={outcome} />
       <ActivityFilters
         feedback={feedback}

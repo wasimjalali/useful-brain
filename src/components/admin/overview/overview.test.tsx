@@ -32,7 +32,7 @@ const kpi = (id: string, over: Partial<KpiView> = {}): KpiView => ({
   ...over,
 });
 
-const healthy: StatusView = { headline: "Everything is healthy", href: null, note: "No question left failed in the last 7 days", problems: [] };
+const healthy: StatusView = { headline: "Everything is healthy", href: null, note: "No failed questions in the last 7 days", problems: [] };
 
 describe("KpiStrip", () => {
   it("shows each number with how it moved, what explains it and every day in words", () => {

@@ -10,7 +10,7 @@ import type {
 import { thumbsPhrase } from "@/app/(app)/admin/activity/mappers";
 import { ADMIN_RANGE_DAYS, type AdminRange } from "@/lib/contracts/admin-metrics";
 import { cn } from "@/lib/utils";
-import { HEADLINE } from "@/ui/panel";
+import { HEADLINE, HEADLINE_LINK } from "@/ui/panel";
 import type { StatusTone } from "@/ui/status";
 
 import { OUTCOME_TONE, wentWrong } from "./outcome-tone";
@@ -38,7 +38,7 @@ const place = (outcome: OutcomeCount) => BAR_ORDER.indexOf(OUTCOME_TONE[outcome.
 
 export function ToFixLink({ total }: { total: number }) {
   return (
-    <Link className="ub-ring rounded-sm hover:underline" href="/admin/to-fix">
+    <Link className={HEADLINE_LINK} href="/admin/to-fix">
       {toFixHeadline(total)}
     </Link>
   );
@@ -76,16 +76,19 @@ export function ActivitySummary({
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
         <h2 className={HEADLINE}>
-          {leads ? <ToFixLink total={toFix} /> : unknown ? "Couldn't load what there is to fix" : headline(total, wrong, feedback)}
+          {/* With To fix unread, a clean week can't be called "Nothing needs a look": the count leads instead. */}
+          {leads ? <ToFixLink total={toFix} /> : unknown ? count : headline(total, wrong, feedback)}
         </h2>
-        <p className="m-0 text-sm leading-5 text-foreground-3">
-          {/* The headline already says how many questions there were, unless it says something else. */}
-          {leads && wrong > 0
-            ? `${headline(total, wrong, feedback)} ${period}`
-            : leads || unknown || (feedback === "any" && wrong === 0)
-              ? count
-              : `I${period.slice(1)}`}
-        </p>
+        {unknown ? null : (
+          <p className="m-0 text-sm leading-5 text-foreground-3">
+            {/* The headline already says how many questions there were, unless it says something else. */}
+            {leads && wrong > 0
+              ? `${headline(total, wrong, feedback)} ${period}`
+              : leads || (feedback === "any" && wrong === 0)
+                ? count
+                : `I${period.slice(1)}`}
+          </p>
+        )}
       </div>
       <div aria-hidden="true" className="flex h-2 gap-0.5" data-slot="outcome-bar">
         {outcomes.map((outcome) => (

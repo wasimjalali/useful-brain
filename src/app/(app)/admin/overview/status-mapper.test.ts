@@ -45,7 +45,7 @@ describe("mapStatus", () => {
     expect(mapStatus(ok(healthy), answers(), evals(0), toFix())).toEqual({
       headline: "Everything is healthy",
       href: null,
-      note: "No question left failed in the last 7 days",
+      note: "No failed questions in the last 7 days",
       problems: [],
     });
     expect(mapStatus(ok(healthy), answers({ questions: 0 }), evals(1), toFix()).note).toBe("No questions in the last 7 days");

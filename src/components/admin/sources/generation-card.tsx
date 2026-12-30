@@ -43,7 +43,7 @@ function leadFor(active: ActiveGenerationView, draft: DraftGenerationView | null
         headline: draft.label === "Re-index draft" ? "Building a re-index draft" : "Building a draft",
         icon: <Spinner className="text-foreground-3" label="Building draft" />,
         detail: draft.summary,
-        next: "Readers keep the active generation until you promote the draft.",
+        next: "Readers keep the live documents until you promote the draft.",
       };
     case "checking":
       return {
@@ -65,15 +65,15 @@ function leadFor(active: ActiveGenerationView, draft: DraftGenerationView | null
         icon: <CircleXIcon className="size-4 text-destructive" />,
         detail: draft.summary,
         next: draft.canRerun
-          ? "Readers still see the active generation."
-          : "Readers still see the active generation. Discard the draft, or change it and the checks run again.",
+          ? "Readers still see the live documents."
+          : "Readers still see the live documents. Discard the draft, or change it and the checks run again.",
       };
     case "paused":
       return {
         headline: "The draft's checks are paused",
         icon: <ClockIcon className="size-4 text-warning-text" />,
         detail: draft.summary,
-        next: "Readers still see the active generation.",
+        next: "Readers still see the live documents.",
       };
   }
 }

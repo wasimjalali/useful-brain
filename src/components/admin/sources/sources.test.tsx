@@ -89,7 +89,7 @@ describe("GenerationCard", () => {
     card({ state: "checks_failed", id: "g-2", summary: "ACL leaks 1", canRerun: false });
     expect(screen.getByRole("heading", { name: "The draft can't go live" })).toBeInTheDocument();
     expect(screen.getByText("ACL leaks 1")).toBeInTheDocument();
-    expect(screen.getByText("Readers still see the active generation. Discard the draft, or change it and the checks run again.")).toBeInTheDocument();
+    expect(screen.getByText("Readers still see the live documents. Discard the draft, or change it and the checks run again.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Promote draft" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Discard" })).toBeEnabled();
   });
@@ -296,5 +296,12 @@ describe("SourcesView", () => {
     const p = view();
     fireEvent.change(screen.getByRole("searchbox", { name: "Search documents and file names" }), { target: { value: "leave" } });
     expect(p.onQueryChange).toHaveBeenCalledWith("leave");
+  });
+});
+
+describe("GenerationCard with a draft", () => {
+  it.each(["building", "checking", "paused"] as const)("says readers keep the live documents while %s", (state) => {
+    card({ state, id: "g-1", label: "Draft", embeddedChunks: 0, totalChunks: 0, summary: "s" } as DraftGenerationView);
+    expect(document.body.textContent).not.toMatch(/active generation/i);
   });
 });

@@ -1,4 +1,4 @@
-import { act, fireEvent, render as renderAlone, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render as renderAlone, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ActivityPage } from "@/app/admin-insights-actions";
@@ -48,6 +48,19 @@ beforeEach(() => {
 });
 
 describe("ActivityView", () => {
+  it.each([
+    ["with questions", page()],
+    ["with a failed one", page({ filters: [{ value: "all", label: "All", count: 3 }, { value: "error", label: "Error", count: 1 }] })],
+    ["with no activity", page({ rows: [], filters: [{ value: "all", label: "All", count: 0 }] })],
+    ["when the list couldn't load", null],
+  ])("says To fix couldn't load and offers Retry %s", (_, initial) => {
+    render(<ActivityView initial={initial} toFix={null} />);
+    const alert = screen.getByText("Couldn't load what there is to fix.").closest('[role="alert"]') as HTMLElement;
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+    expect(refresh).toHaveBeenCalled();
+    expect(screen.queryByText("Nothing needs a look")).not.toBeInTheDocument();
+  });
+
   it("shows the error alert when the first load failed and retries", async () => {
     loadActivity.mockResolvedValue({ ok: true, data: page() });
     render(<ActivityView toFix={0} initial={null} />);

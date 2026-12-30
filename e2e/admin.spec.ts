@@ -80,11 +80,11 @@ test.describe("on the shared demo visitor", () => {
 
     // The demo runs only the corpus database and its index: no model or vector index to report, and no row that is
     // always healthy.
-    await expect(page.getByRole("listitem").filter({ hasText: "Corpus database" })).toContainText("Healthy");
+    await expect(page.getByRole("listitem").filter({ hasText: "Document storage" })).toContainText("Healthy");
     await expect(
-      page.getByRole("listitem").filter({ has: page.getByText("Active generation", { exact: true }) }).filter({ hasText: "Updated" }),
+      page.getByRole("listitem").filter({ has: page.getByText("Live documents", { exact: true }) }).filter({ hasText: "Updated" }),
     ).toContainText(/Updated (just now|.+ ago)/);
-    for (const absent of ["Workers AI", "AI Gateway", "Vector index", "Brain worker"]) {
+    for (const absent of ["Workers AI", "AI Gateway", "Search index", "Brain worker"]) {
       await expect(page.getByText(absent, { exact: true })).toHaveCount(0);
     }
 

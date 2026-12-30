@@ -99,7 +99,7 @@ export function mapStatus(
     note:
       answers.data.questions === 0
         ? `No questions in the last ${RECENT_DAYS} days`
-        : `No question left failed in the last ${RECENT_DAYS} days`,
+        : `No failed questions in the last ${RECENT_DAYS} days`,
     problems,
   };
 }

@@ -148,9 +148,9 @@ export function mapToFixSummary({ questions, documents, conflicts }: ToFixSummar
 }
 
 const SERVICE_NAME: Record<HealthService, string> = {
-  corpus_db: "Corpus database",
-  vector_index: "Vector index",
-  index: "Active generation",
+  corpus_db: "Document storage",
+  vector_index: "Search index",
+  index: "Live documents",
   connector_sync: "Connector sync",
   workers_ai: "Workers AI",
   ai_gateway: "AI Gateway (Gemini)",
@@ -167,7 +167,7 @@ const DETAIL_COPY: Record<HealthDetailCode, string> = {
   ok: "Healthy",
   unreachable: "Unreachable",
   synced: "Synced",
-  no_active_generation: "No active generation",
+  no_active_generation: "Nothing live yet",
   no_audit: "Not audited yet",
   audit_partial: "Audit incomplete",
   audit_unsupported: "Audit unavailable",

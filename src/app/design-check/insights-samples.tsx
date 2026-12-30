@@ -158,6 +158,10 @@ const TO_FIX: ToFixItem[] = [
     document: { id: "d-2", title: "Vendor Security Checklist", fileName: "vendor.md", synced: false, inDraft: false },
   },
   {
+    kind: "question", id: "q-4", wordings: ["Can I keep my laptop when I leave?"], askedAfter: [], people: 1, noAnswer: 1,
+    requestIds: ["dr-3"], votes: [], lastAt: NOW - 3 * DAY, document: null, rewritten: false, waiting: false, answeredSince: true,
+  },
+  {
     kind: "question", id: "q-3", wordings: ["Can contractors join the wellbeing programme?"], askedAfter: [], people: 2, noAnswer: 2,
     requestIds: [], votes: [], lastAt: NOW - 2 * DAY, document: null, rewritten: false, waiting: true, answeredSince: false,
   },

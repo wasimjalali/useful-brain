@@ -119,6 +119,11 @@ describe("mapToFixSummary", () => {
 });
 
 describe("mapHealth", () => {
+  it("warns when nothing is live", () => {
+    const rows = mapHealth({ services: [{ service: "vector_index", status: "warning", detail: "no_active_generation" }], checkedAt: 0 });
+    expect(rows).toMatchObject([{ name: "Search index", status: "warning", detail: "Nothing live yet" }]);
+  });
+
   const now = Date.UTC(2026, 9, 8, 12);
   const row = (over: Partial<HealthRow>): HealthRow => ({ service: "corpus_db", status: "ok", detail: "ok", ...over });
   const health = (services: HealthRow[]) => mapHealth({ services, checkedAt: now });
@@ -133,14 +138,14 @@ describe("mapHealth", () => {
       row({ service: "index", detail: "draft_in_progress" }),
       row({ service: "connector_sync", detail: "sync_running" }),
     ]);
-    expect(rows[0]).toMatchObject({ name: "Vector index", detail: "Synced to g-c305cf57", mono: true });
+    expect(rows[0]).toMatchObject({ name: "Search index", detail: "Synced to g-c305cf57", mono: true });
     expect(rows[1].detail).toBe("No calls yet");
-    expect(rows[2]).toMatchObject({ name: "Corpus database", status: "error", detail: "Last call failed" });
-    expect(rows[3]).toMatchObject({ name: "Corpus database", detail: "Healthy" });
+    expect(rows[2]).toMatchObject({ name: "Document storage", status: "error", detail: "Last call failed" });
+    expect(rows[3]).toMatchObject({ name: "Document storage", detail: "Healthy" });
     expect(rows[4].detail).toBe("Out of sync");
     expect(rows[4].mono).toBeFalsy();
     expect(rows[5].detail).toBe("Last audit over 14 days ago");
-    expect(rows[6]).toMatchObject({ name: "Active generation", detail: "Building a draft", href: "/admin/sources" });
+    expect(rows[6]).toMatchObject({ name: "Live documents", detail: "Building a draft", href: "/admin/sources" });
     expect(rows[7]).toMatchObject({ name: "Connector sync", detail: "Syncing" });
   });
   it("says how long ago the index went live and the last sync ran or failed", () => {

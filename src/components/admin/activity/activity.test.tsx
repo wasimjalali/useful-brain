@@ -350,7 +350,10 @@ describe("ActivitySummary with something to fix", () => {
 
   it("leads with what there is to fix, and never says nothing needs a look", () => {
     render(<ActivitySummary feedback="any" filters={filters} toFix={7} value="all" />);
-    expect(screen.getByRole("link", { name: "7 things to fix" })).toHaveAttribute("href", "/admin/to-fix");
+    const link = screen.getByRole("link", { name: "7 things to fix" });
+    expect(link).toHaveAttribute("href", "/admin/to-fix");
+    // It reads as a link before anyone hovers it.
+    expect(link).toHaveClass("underline");
     expect(screen.queryByText("Nothing needs a look")).not.toBeInTheDocument();
     expect(screen.getByText("3 questions in the last 7 days")).toBeInTheDocument();
   });
@@ -358,6 +361,6 @@ describe("ActivitySummary with something to fix", () => {
   it("doesn't say nothing needs a look when To fix couldn't load", () => {
     render(<ActivitySummary feedback="any" filters={filters} toFix={null} value="all" />);
     expect(screen.queryByText("Nothing needs a look")).not.toBeInTheDocument();
-    expect(screen.getByText("Couldn't load what there is to fix")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "3 questions in the last 7 days" })).toBeInTheDocument();
   });
 });
