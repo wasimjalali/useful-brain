@@ -5,13 +5,16 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { INSUFFICIENT_EVIDENCE_ANSWER, PROMPT_VERSION } from "../../../src/lib/answer/contract";
 import { NO_COMPANY_DOCUMENT_TEXT } from "../../../src/lib/answer/file-quotes";
 import { LIVE_KNOWLEDGE_SYSTEM_PROMPT } from "../../../src/lib/agent/run";
+import { executeTurn, liveRuntime } from "../../../src/lib/brain/execute-turn";
+import { turnChannelName } from "../../../src/lib/cf/turn-events";
 import { CHAT_FILE_GONE_MESSAGE, CHAT_FILE_LIFETIME_MS, type ChatFileAnswer } from "../../../src/lib/contracts/chat-files";
 import type { ConversationView } from "../../../src/lib/contracts/chat";
 import type { GroundedAnswerResponse } from "../../../src/lib/rag/grounded-answer";
 import { RERANKER_MODEL } from "../../../src/lib/retrieve/rerank";
-import { promoteGeneration } from "../../../src/lib/store/corpus-d1";
+import { promoteGeneration, rollbackGeneration } from "../../../src/lib/store/corpus-d1";
 import { seedCorpusDocuments } from "../../../src/lib/store/corpus-seed";
 import worker from "../src";
+import { MAYA } from "./chat-helpers";
 import { seedPersonas, seedPrincipals, type PersonaId } from "./seed";
 
 const GIFT_RULE = "Employees must not accept gifts worth more than $75 from a supplier.";
@@ -311,6 +314,61 @@ describe("a question with a file", () => {
     quotes = [FILE_TERM];
     script = [{ search: "gift policy limit" }, `${GIFT_RULE} [1]`];
     expect((await ask({ retryOfMessageId })).answer.file).toMatchObject({ state: "quoted" });
+  });
+});
+
+describe("what stays off beside a file", () => {
+  const events = async (requestId: string) =>
+    (await env.CONVERSATION.getByName(turnChannelName("member-maya", requestId)).turnEvents(0)).map(({ kind }) => kind);
+
+  it("shows no paragraph early and lets the model word the first search, whatever Brain is set to", async () => {
+    const requestId = crypto.randomUUID();
+    const set = { ...sessionEnv, EARLY_PARAGRAPHS: "on", FIRST_SEARCH: "host" } as typeof env;
+    const sent = await send("/turns", { question: QUESTION, requestId, chatFileId: await addFile() }, "member-maya", "POST", set);
+    expect(sent.json<Answer>().structuredAnswer.paragraphs).toEqual([{ text: GIFT_RULE, citations: ["[1]"] }]);
+    expect([...filePass, ...company].map((payload) => (payload as { stream?: boolean }).stream)).toEqual([false, false, false]);
+    expect(await events(requestId)).toContain("done");
+    expect(await events(requestId)).not.toContain("paragraph");
+    // Nothing was searched before the model's first call.
+    expect(company[0].messages.map(({ role }) => role)).toEqual(["system", "user"]);
+  });
+
+  it("makes no second pass over the draft, neither to repair nor to complete it", async () => {
+    const pass = { repairGroundedAnswer: vi.fn(async () => null), coverAnswerParts: vi.fn(async () => ({ additions: null, unanswered: 0, missing: false, unsure: false })) };
+    const live = liveRuntime(AI as never)!;
+    const active = (await env.CORPUS_DB.prepare("SELECT active_generation_id AS id FROM corpus_state").first<string>("id"))!;
+    const rule = (documentId: string, title: string, text: string) => ({
+      documentId, title, sourceName: title, sourcePath: `brightwell/legal/${documentId}.md`, accessScope: "public" as const,
+      allowedRoles: [], allowedDepartments: [], body: `# ${title}\n\n## Rules\n\n${text}`, metadata: {},
+    });
+    const two = await seedCorpusDocuments({ db: env.CORPUS_DB, documents: [rule("bw_legal_gifts", "Gift Policy", GIFT_RULE), rule("bw_legal_meals", "Supplier Meals", "A manager must approve each gift of a meal in writing.")] });
+    await promoteGeneration(env.CORPUS_DB, two.generationId);
+    try {
+      const turn = async (draft: string, chatFileId?: string) => {
+        script = [{ search: "gift policy limit" }, draft, draft];
+        await executeTurn({
+          operations: env.OPERATIONS_DB as never,
+          corpus: env.CORPUS_DB as never,
+          ai: AI as never,
+          runtime: { ...live, ...pass } as never,
+          lockFor: (id: string) => env.CONVERSATION.getByName(id),
+          principal: MAYA,
+          question: "What is the gift limit, and who must approve a meal?",
+          requestId: crypto.randomUUID(),
+          chatFileId,
+        });
+        const made = [pass.repairGroundedAnswer.mock.calls.length > 0, pass.coverAnswerParts.mock.calls.length > 0];
+        pass.repairGroundedAnswer.mockClear();
+        pass.coverAnswerParts.mockClear();
+        return made;
+      };
+      // Each draft calls for one of the passes, as it does without a file.
+      const [uncited, half] = ["Staff may take small presents from anyone they like.", `${GIFT_RULE} [1]`];
+      expect([await turn(uncited), await turn(half)]).toEqual([[true, false], [false, true]]);
+      expect([await turn(uncited, await addFile()), await turn(half, await addFile())]).toEqual([[false, false], [false, false]]);
+    } finally {
+      await rollbackGeneration(env.CORPUS_DB, active, Date.now(), { adminPrincipalId: "test", requestId: "test" });
+    }
   });
 });
 

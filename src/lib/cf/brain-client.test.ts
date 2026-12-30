@@ -27,6 +27,12 @@ describe("brainJson error mapping", () => {
     });
   });
 
+  it("tells the page that a question's file is gone, in Brain's own words", async () => {
+    brainFetch.mockResolvedValue(Response.json({ code: "FILE_GONE", message: "The file is gone.", retryable: false }, { status: 404 }));
+    const { brainJson } = await import("./brain-client");
+    await expect(brainJson("/turns")).rejects.toMatchObject({ code: "FILE_GONE", message: "The file is gone.", retryable: false });
+  });
+
   it("carries the stored turn of a failed persisted turn into the action result", async () => {
     brainFetch.mockResolvedValue(
       Response.json(

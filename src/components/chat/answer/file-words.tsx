@@ -3,7 +3,7 @@ import type { ChatFileAnswer } from "@/lib/contracts/chat-files";
 
 /** The label over each side of an answer to a question with the person's own file. */
 export function SideLabel({ children }: { children: string }) {
-  return <p className="m-0 text-[13px] leading-5 font-medium text-foreground">{children}</p>;
+  return <p className="m-0 shrink-0 text-[13px] leading-5 font-medium whitespace-nowrap text-foreground">{children}</p>;
 }
 
 /**
@@ -24,7 +24,7 @@ export function FileWords({ file }: { file: ChatFileAnswer }) {
       <div className="flex min-w-0 items-center gap-1.5">
         <FileUpIcon className="size-4 shrink-0 text-muted-foreground" />
         <SideLabel>Your file</SideLabel>
-        <span className="truncate text-[13px] leading-5 text-muted-foreground">{file.name}</span>
+        <span className="min-w-0 truncate text-[13px] leading-5 text-muted-foreground">{file.name}</span>
       </div>
       {file.state === "quoted" ? (
         <ul className="m-0 flex list-none flex-col gap-2 p-0">
