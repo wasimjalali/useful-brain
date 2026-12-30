@@ -43,6 +43,19 @@ describe("AnswerText", () => {
     expect(container.querySelector("p")?.textContent).toBe("You get sixteen weeks 1. Apply early2.");
   });
 
+  it.each([
+    ["**word [1]** and", "strong", "word", "word1 and"],
+    ["**word [1] [2]**, and", "strong", "word", "word12, and"],
+    ["_word [1]_.", "em", "word", "word1."],
+    ["word [1] **next** one", "strong", "next", "word 1 next one"],
+  ])("keeps the bold or italics a marker stands in: %s", (text, tag, emphasized, shown) => {
+    const { container } = render(<AnswerText paragraphs={[{ text, citations: [1, 2] }]} />);
+    const own = container.querySelector(tag)!.cloneNode(true) as HTMLElement;
+    for (const chip of own.querySelectorAll(".ub-cite, .ub-cite-join")) chip.remove();
+    expect(own.textContent).toBe(emphasized);
+    expect(container.querySelector("p")?.textContent).toBe(shown);
+  });
+
   it("holds only the first few chips of a run to the word, so a long run can still wrap", () => {
     const citations = [1, 2, 3, 4, 5, 6];
     const markers = citations.map((n) => `[${n}]`).join(" ");
