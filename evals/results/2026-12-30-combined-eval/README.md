@@ -7,7 +7,7 @@ Written before any paid run. Wasim's cap is **$3.50** on DeepSeek, all in. The n
 From this checkout, with nothing uncommitted:
 
 ```sh
-evals/results/2026-12-30-combined-eval/run.sh prepare        # free, about 2 minutes. Also after every new commit
+evals/results/2026-12-30-combined-eval/run.sh prepare        # free, about a minute. Also after every new commit
 HEAVY_MAX_SECONDS=18000 ~/.agents/tools/heavy-lock.sh caffeinate -i evals/results/2026-12-30-combined-eval/run.sh tuning
 # Stop. Read verify/combined-eval/report.md and decide on A6 (#551). Then one of the two:
 HEAVY_MAX_SECONDS=5400 ~/.agents/tools/heavy-lock.sh caffeinate -i evals/results/2026-12-30-combined-eval/run.sh locked main

@@ -71,7 +71,9 @@ case "$command" in
     git fetch -q origin main
     REPIN=1 bash "$HERE/arms.sh"
     for arm in main a6 old; do
-      echo "types: $arm"; "$BIN/tsc" --noEmit --incremental false -p "$WORK/brain-$arm/tsconfig.json"
+      # What the Brain runs. The web app's own types need a node_modules of their own.
+      echo '{"extends":"./brain-'"$arm"'/tsconfig.json","compilerOptions":{"incremental":false,"paths":{"@/*":["./brain-'"$arm"'/src/*"]}},"include":["./brain-'"$arm"'/src/lib/brain/execute-turn.ts"],"exclude":[]}' > "$WORK/types-$arm.json"
+      echo "types: $arm"; "$BIN/tsc" --noEmit -p "$WORK/types-$arm.json"
     done
     "$BIN/jiti" "$HERE/dry-run.ts" "$WORK"
     git rev-parse HEAD > "$WORK/prepared.txt"
