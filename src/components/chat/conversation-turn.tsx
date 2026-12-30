@@ -4,12 +4,12 @@ import {
   AnswerActions,
   AnswerText,
   ErrorAlert,
-  NoEvidence,
   RestrictedNote,
   SourceChanged,
   SourcesRow,
 } from "./answer";
 import { ApprovalCard } from "./answer/late-approval-card";
+import { NoEvidence } from "./answer/late-no-evidence";
 import { groupSources } from "./answer/sources-row";
 import { approvalCardView } from "./approval-card-view";
 import { liveParagraphViews, paragraphDisplayViews, sourceRefs } from "./answer-view";
@@ -18,6 +18,7 @@ import type { LiveParagraph } from "./live-turn";
 import { readersPhrase } from "./reader-view";
 import type { ChatTurnState } from "./turn-model";
 import { Message, MessageContent } from "@/components/ui/message";
+import type { ClosestDocument } from "@/lib/contracts/chat";
 import type { FeedbackReason, FeedbackValue } from "@/lib/contracts/chat-view";
 
 export type AssistantTurnProps = {
@@ -45,6 +46,8 @@ export type AssistantTurnProps = {
   onEditQuestion: () => void;
   /** Looks for this turn's question in Search; left out in View as. */
   onSearchDocuments?: () => void;
+  /** Opens one of a refusal's closest documents at its section. */
+  onOpenClosest: (document: ClosestDocument) => void;
   onApprove: () => void;
   onDeny: () => void;
   onOpenTicket: (ticketId: string) => void;
@@ -97,6 +100,7 @@ function AssistantBody({
   onRequestDocument,
   onEditQuestion,
   onSearchDocuments,
+  onOpenClosest,
   onApprove,
   onDeny,
   onOpenTicket,
@@ -127,9 +131,11 @@ function AssistantBody({
     return (
       <>
         <NoEvidence
+          closest={turn.closestDocuments}
           documentsSearched={documentsSearched}
           latencyMs={turn.latencyMs ?? undefined}
           onEdit={onEditQuestion}
+          onOpenClosest={onOpenClosest}
           onRequest={stored ? onRequestDocument : undefined}
           onSearch={onSearchDocuments}
           outcome={turn.requestOutcome}
