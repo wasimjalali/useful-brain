@@ -212,25 +212,33 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
   // left out otherwise, or in a file that has too many pictures otherwise, so a grid of photos in any other file is read one by one.
   // Where pdf.js may have left a tile out, the page isn't known to be whole, so nothing is joined.
   let joinsGrids = false;
-  const gridJoin = (index: number): GridJoin => {
+  const gridJoin = (): GridJoin => {
     if (mayLoseImage) return "never";
-    if (joinsGrids) return "always";
-    return visible(pages[index]!) === 0 ? "if incomplete" : "never";
+    return joinsGrids ? "always" : "if incomplete";
   };
   if (toRead.length > 0) {
     await onUndecodable(undefined, async (undecodable) => {
-      const fits = async () => {
-        let counted = 0;
-        for (const index of toRead) {
-          const count = await pictureCount(undecodable, index + 1, OPS, gridJoin(index));
-          if (counted + count <= MAX_PICTURES_READ) counted += count;
-          else if (visible(pages[index]!) === 0) return false;
-        }
-        return true;
+      const [empty, captioned] = [toRead.filter((index) => visible(pages[index]!) === 0), toRead.filter((index) => visible(pages[index]!) > 0)];
+      const roomLeft = async (join: GridJoin) => {
+        let room = MAX_PICTURES_READ;
+        for (const index of empty) room -= await pictureCount(undecodable, index + 1, OPS, join);
+        return room;
       };
-      if (await fits()) return;
-      joinsGrids = true;
-      if (!(await fits())) throw new UploadFailure("PAGE_UNREADABLE");
+      if ((await roomLeft(gridJoin())) < 0) {
+        joinsGrids = true;
+        if ((await roomLeft(gridJoin())) < 0) throw new UploadFailure("PAGE_UNREADABLE");
+      }
+      // A page with a caption can go without its pictures, so the pages that can't are read first. After them come the captioned
+      // ones there's room for without joining, so the room that joining saves is never taken from a page.
+      let room = await roomLeft("never");
+      const [fitting, others]: [number[], number[]] = [[], []];
+      for (const index of captioned) {
+        const count = await pictureCount(undecodable, index + 1, OPS, "never");
+        const isFitting = count > 0 && count <= room;
+        if (isFitting) room -= count;
+        (isFitting ? fitting : others).push(index);
+      }
+      toRead = [...empty, ...fitting, ...others];
     });
   }
   let picturesRead = 0;
@@ -239,7 +247,7 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
   const failures: unknown[] = [];
   try {
     for (const index of toRead) {
-      const scans = await onPage((doc) => pageScans(doc, index + 1, OPS, gridJoin(index)));
+      const scans = await onPage((doc) => pageScans(doc, index + 1, OPS, gridJoin()));
       const isEmpty = visible(pages[index]!) === 0;
       if (isEmpty && scans.length === 0 && mayLoseImage) {
         throw new UploadFailure("IMAGE_TOO_LARGE");

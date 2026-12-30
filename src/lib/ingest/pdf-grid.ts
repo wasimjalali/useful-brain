@@ -46,8 +46,8 @@ function tracksOf(tiles: PaintedImage[], placeOf: (tile: PaintedImage) => Place)
   };
 }
 
-/** `cells` is the tiles by row and column, null where the page draws none. */
-export type Grid = { cells: (PaintedImage | null)[][]; widths: number[]; heights: number[]; across: number; down: number };
+/** `cells` is the tiles by row and column, null where the page draws none. `width` and `height` are the whole picture's, gaps included. */
+export type Grid = { cells: (PaintedImage | null)[][]; widths: number[]; heights: number[]; across: number; down: number; width: number; height: number };
 
 /**
  * The page as one grid of tiles, or null when it isn't one. Everything the page paints has to be a tile in its own place:
@@ -65,7 +65,8 @@ export function gridOf(images: PaintedImage[]): Grid | null {
     return null;
   }
   const lengthOf = ({ sizes, gap }: Tracks) => sizes.reduce((total, size) => total + size, gap * (sizes.length - 1));
-  if (lengthOf(columns) * lengthOf(rows) > MAX_PAGE_PIXELS) {
+  const [width, height] = [lengthOf(columns), lengthOf(rows)];
+  if (width * height > MAX_PAGE_PIXELS) {
     return null;
   }
   const cells = rows.sizes.map(() => columns.sizes.map((): PaintedImage | null => null));
@@ -74,12 +75,11 @@ export function gridOf(images: PaintedImage[]): Grid | null {
     if (row[column]) return null;
     row[column] = image;
   }
-  return { cells, widths: columns.sizes, heights: rows.sizes, across: columns.gap, down: rows.gap };
+  return { cells, widths: columns.sizes, heights: rows.sizes, across: columns.gap, down: rows.gap, width, height };
 }
 
 /** The grid as one picture, its gaps and empty places white. Null when a tile can't be decoded or isn't the size its dictionary says. */
-export async function gridPicture({ cells, widths, heights, across, down }: Grid, decode: (key: string) => Promise<Pixels | null>): Promise<Picture<Pixels> | null> {
-  const total = widths.reduce((sum, width) => sum + width, across * (widths.length - 1));
+export async function gridPicture({ cells, widths, heights, across, down, width: total }: Grid, decode: (key: string) => Promise<Pixels | null>): Promise<Picture<Pixels> | null> {
   // Every blank is a view of the same bytes: a grid may be mostly blanks, and a page's pixels already fill most of a Worker.
   const white = new Uint8Array(Math.max(widths[0]! * heights[0]!, total * down)).fill(255);
   const blank = (width: number, height: number): Pixels => ({ data: white.subarray(0, width * height), width, height, channels: 1 });

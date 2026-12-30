@@ -8,7 +8,7 @@ import type { Picture, Pixels } from "./vision";
 const OPS: PageOps = { save: 1, restore: 2, transform: 3, paintFormXObjectBegin: 4, paintFormXObjectEnd: 5, paintImageXObject: 6, paintImageMaskXObject: 7, paintInlineImageXObject: 8 };
 type Matrix = [number, number, number, number, number, number];
 /** An image as the page paints it: its place in points from the top left of the picture, before `turn` places that on the page. */
-type Tile = { key: string; width: number; height: number; left: number; top: number; across: number; down: number; shade: number; inline?: boolean; turned?: boolean };
+type Tile = { key: string; width: number; height: number; left: number; top: number; across: number; down: number; shade: number; inline?: boolean; turned?: boolean; decoded?: "twice the size" | "not at all" };
 
 const UPRIGHT = ({ left, top, across, down }: Tile): Matrix => [across, 0, 0, down, left, 800 - top - down];
 const SIDEWAYS = ({ left, top, across, down }: Tile): Matrix => [0, across, -down, 0, top + down, left];
@@ -23,8 +23,9 @@ function pageOf(tiles: Tile[], turn = UPRIGHT): PdfDocument {
   ] as [number, unknown[]][]);
   const objs = {
     get(key: string, callback: (image: { data: Uint8Array; width: number; height: number } | null) => void) {
-      const { width, height, shade } = tiles.find((tile) => tile.key === key)!;
-      callback({ data: new Uint8Array(width * height).fill(shade), width, height });
+      const { shade, decoded, ...stated } = tiles.find((tile) => tile.key === key)!;
+      const [width, height] = [stated.width, stated.height].map((side) => (decoded ? side * 2 : side)) as [number, number];
+      callback(decoded === "not at all" ? null : { data: new Uint8Array(width * height).fill(shade), width, height });
     },
   };
   return {
@@ -130,11 +131,25 @@ describe("a page of tiles drawn apart", () => {
     expect(await outcomeOf(change(page), "if incomplete")).toBe("unreadable");
   });
 
-  it("keeps a last column too narrow to be read alone", async () => {
-    const page = Array.from({ length: 35 }, (_, index): Tile => {
+  /** Tiles large enough to read alone, but for the last column. */
+  const narrowLast = (rows: number): Tile[] =>
+    Array.from({ length: rows * 5 }, (_, index) => {
       const width = index % 5 === 4 ? 100 : 256;
       return { key: `t${index}`, shade: 1, width, height: 256, left: (index % 5) * 133, top: Math.floor(index / 5) * 133, across: width / 2, down: 128 };
     });
+
+  it.each<[string, Tile[]]>([
+    ["a tile's soft mask makes it larger than its dictionary says", narrowLast(7).map((tile) => ({ ...tile, decoded: "twice the size" }))],
+    ["a narrow tile can't be decoded", narrowLast(7).map((tile, index) => (index === 4 ? { ...tile, decoded: "not at all" } : tile))],
+    ["the whole would be shrunk to be sent", narrowLast(8)],
+  ])("is read one by one, as if nothing were joined, when %s", async (_, page) => {
+    const alone = await outcomeOf(page, "never");
+    expect(alone).toHaveLength((page.length / 5) * 4);
+    expect(await outcomeOf(page, "if incomplete")).toEqual(alone);
+  });
+
+  it("keeps a last column too narrow to be read alone", async () => {
+    const page = narrowLast(7);
     expect(await outcomeOf(page, "never")).toEqual(Array(28).fill("256 x 256"));
     expect(await outcomeOf(page, "if incomplete")).toEqual(["1164 x 1852"]);
     // With one missing, the small ones may as well be pictures beside the others.

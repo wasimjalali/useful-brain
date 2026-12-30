@@ -1,6 +1,6 @@
 import { gridOf, gridPicture, type Grid } from "./pdf-grid";
 import { MAX_PAGE_PIXELS } from "./pdf-limits";
-import type { Picture, Pixels } from "./vision";
+import { PAGE_MAX_SIDE, type Picture, type Pixels } from "./vision";
 
 /** What a PDF page paints, as the pictures worth reading: strips and tiles joined, layers and repeats left out. */
 
@@ -262,8 +262,10 @@ function gridToRead(painted: PaintedImage[], pictures: Columns<PaintedImage>[], 
   const isRefused = pictures.length === 0 || (join === "always" && pictures.length > 1);
   if (!isRefused && images.every(({ key }) => read.has(key))) return null;
   const grid = gridOf(images);
-  // What's read already may be a picture with a small one beside it, so there only a grid without empty places counts.
-  return grid && (isRefused || grid.cells.every((row) => row.every(Boolean))) ? grid : null;
+  // What's read already may be a picture with a small one beside it, so there only a grid without empty places counts, and
+  // only one that's sent at full size, as its tiles are.
+  const isAsGood = ({ cells, width, height }: Grid) => Math.max(width, height) <= PAGE_MAX_SIDE && cells.every((row) => row.every(Boolean));
+  return grid && (isRefused || isAsGood(grid)) ? grid : null;
 }
 
 /** How many pictures a page has to read, from what it paints alone. 0 for a page that's more than it may decode. */
@@ -301,7 +303,8 @@ export async function pageScans(pdf: PdfDocument, number: number, ops: PageOps, 
     const grid = gridToRead(painted, pictures, join);
     if (grid) {
       const whole = await gridPicture(grid, decode);
-      return whole ? [whole] : "unreadable";
+      if (whole) return [whole];
+      // A tile that can't be decoded, or not at its stated size, has no place in the grid. The page is then read one by one.
     }
     if (pictures.length === 0) {
       return isTiled(painted) ? "unreadable" : [];

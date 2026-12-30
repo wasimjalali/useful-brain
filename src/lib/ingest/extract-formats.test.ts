@@ -747,6 +747,33 @@ describe("images and scanned pages go through the vision model", () => {
     }
   });
 
+  /** 35 tiles, the last column too narrow to be read alone: 28 pictures one by one, or 1 joined. */
+  const NARROW_LAST: PhotoPage = {
+    sizes: Array.from({ length: 35 }, (_, index) => [index % 5 === 4 ? 100 : 256, 256]),
+    content: Array.from({ length: 35 }, (_, index) => paintAt(index, (index % 5) * 133, 650 - Math.floor(index / 5) * 133, index % 5 === 4 ? 50 : 128, 128)).join(" "),
+  };
+  it.each<[string, PhotoPage[], number, string[]]>([
+    ["a page without text", [NARROW_LAST, { ...spacedPage(5, 8, 220, 5), text: "Team" }, spacedPage(5, 5, 220, 5)], 26, ["TRANSCRIBED", "Team", Array(25).fill("TRANSCRIBED").join("\n\n")]],
+    ["another captioned page", [NARROW_LAST, { ...spacedPage(5, 8, 220, 5), text: "Team" }, { ...spacedPage(5, 5, 220, 5), text: "Office" }], 26, ["TRANSCRIBED", "Team", "Office", Array(25).fill("TRANSCRIBED").join("\n\n")]],
+  ])("never gives the room that joining saves to a captioned page when %s needs it", async (_, pages, pictures, expected) => {
+    const { ai, calls } = fakeVision();
+    expect((await extractUploadText("scan.pdf", photoPdf(pages), ai)).text).toBe(expected.join("\n\n"));
+    expect(calls).toHaveLength(pictures);
+  });
+
+  it("reads a page of small tiles that carries a stamp, and keeps the stamp", async () => {
+    const { ai, calls } = fakeVision();
+    const { text } = await extractUploadText("scan.pdf", photoPdf([{ text: TYPED }, { ...spacedPage(6, 8, 120, 5), text: "ACME000123" }]), ai);
+    expect(text).toBe(`${TYPED}\n\nACME000123\n\nTRANSCRIBED`);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("joins nothing where a picture may have been lost", async () => {
+    const { ai } = fakeVision();
+    const pages = [spacedPage(6, 8, 120, 5), { text: TYPED, content: "BI /W 5000 /H 5000 /CS /G /BPC 8 ID x EI" }];
+    expect(await failureOf(() => extractUploadText("scan.pdf", photoPdf(pages), ai))).toBe("PAGE_UNREADABLE");
+  });
+
   /** A scanned page with `photos` photos on it, each picture in its own shade from `shade` on. */
   const pageWithPhotos = (photos: number, shade = 1): PhotoPage => ({
     sizes: [[500, 700], ...Array<[number, number]>(photos).fill([350, 300])],
