@@ -152,6 +152,14 @@ jobs:
             exit 1
           fi
           echo "No migration that existed at $last changed."
+      # Before anything changes: if a file can't be copied, the deploy stops with the live version untouched. Usually
+      # one listing, as the files are already there. The demo has no dictation.
+      - name: Dictation's speech model in R2
+        if: env.TARGET != 'demo'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/dictation-model.mjs "$TARGET"
       - name: Apply D1 migrations (corpus, then operations)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
