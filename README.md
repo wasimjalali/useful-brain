@@ -59,7 +59,7 @@ The screenshots show the real app on the synthetic Brightwell company. Test chat
 ## What it enforces
 
 - **ACL before retrieval.** Authorization filters run in the stores, before fusion, reranking, prompt construction and citation. Denied chunks never reach the model, the traces or the user.
-- **Verbatim grounding.** A host-side validator accepts an answer only when each factual sentence is copied from retrieved evidence and cited with current-turn labels. The model can't waive this.
+- **Verbatim grounding.** A host-side validator accepts an answer only when each factual sentence is copied from retrieved evidence and cited with current-turn labels. The one exception is a sum of two cited figures, which code checks, works out and writes. The model can't waive this.
 - **Honest refusals.** Missing or below-floor evidence returns `insufficient_evidence` instead of a fluent guess.
 - **Approvals for actions.** Mutating tools stop at `pending_approval`. Approval binds the normalized arguments and an idempotency key, and any change invalidates it. High-risk tools are denied.
 - **Replayable answers.** Conversations store exact evidence snapshots, so you can inspect an answer after the corpus changes.

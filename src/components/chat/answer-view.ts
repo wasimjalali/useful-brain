@@ -156,8 +156,10 @@ export type CitedPassage = Omit<CitedPassageView, "highlights"> & {
 export function citedPassages(answer: GroundedAnswerResponse): CitedPassage[] {
   const byNumber = resultByNumber(answer.retrieval.results);
   const paragraphs = paragraphViews(answer);
+  // The host's own sum quotes nothing; the paragraphs above it are what its figures were read from.
+  const quoting = paragraphs.filter((_, at) => answer.structuredAnswer.paragraphs[at].kind !== "worked_out");
   const display = displayNumbers(answer);
-  return citedNumbers(paragraphViews(answer)).flatMap((n) => {
+  return citedNumbers(paragraphs).flatMap((n) => {
     const result = byNumber.get(n);
     if (!result) {
       return [];
@@ -173,7 +175,7 @@ export function citedPassages(answer: GroundedAnswerResponse): CitedPassage[] {
         text: result.text,
         effective: effectiveDate ? `Effective ${effectiveLabel(effectiveDate)}` : null,
         reviewOverdue: isReviewOverdue(reviewBy ?? null),
-        citing: paragraphs.filter((p) => p.citations.includes(n)).map((p) => p.text),
+        citing: quoting.filter((p) => p.citations.includes(n)).map((p) => p.text),
       },
     ];
   });

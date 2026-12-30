@@ -7,6 +7,7 @@ import {
   withoutMarkers,
   type CitedRetrievalResult,
 } from "../answer/contract";
+import { askedTerms } from "../answer/question-terms";
 import {
   BRAIN_NOT_ENOUGH_EVIDENCE,
   attachLabelParagraphs,
@@ -20,7 +21,8 @@ import {
  *
  * "Two facts found, one missing" and "a refusal that quotes two related sentences" look alike, and nothing here can
  * read the difference. So the bar is high and everything under it stays a refusal: three facts asked, two different
- * paragraphs found, and the not-enough-evidence sentence alone at the end.
+ * paragraphs found, and the not-enough-evidence sentence alone at the end. A paragraph found alone, or for a question
+ * with two asked facts, has to pass `answersOwnPart` instead.
  */
 const MIN_ASKED_FACTS = 3;
 const MIN_FOUND_PARAGRAPHS = 2;
@@ -56,6 +58,88 @@ export function askedFactCount(question: string): number {
     .map((sentence) => sentence.trim().replace(DESCRIBES_RE, ","));
   const words = asking.reduce((sum, sentence) => sum + (sentence.match(QUESTION_WORD_RE)?.length ?? 0), 0);
   return words + (asking.some((sentence) => YES_NO_RE.test(sentence)) ? 1 : 0);
+}
+
+const TIME_UNIT = String.raw`(?:(?:business|calendar|working)[\s-]+)?(?:second|minute|hour|day|week|month|year)s?\b`;
+const NUMBER = String.raw`(?:\d[\d.,]*|one|two|three|four|five|six|seven|eight|nine|ten|twelve)`;
+/** A part that asks for a length of time or an amount of money, and what a sentence that answers it holds. */
+const ASKS_FIGURE: Array<{ asks: RegExp; answers: RegExp }> = [
+  {
+    asks: new RegExp(String.raw`^how\s+(?:quickly|fast|long|soon|far\s+(?:ahead|in\s+advance)|many\s+${TIME_UNIT})\b`, "iu"),
+    answers: new RegExp(String.raw`\b${NUMBER}[\s-]+${TIME_UNIT}`, "iu"),
+  },
+  { asks: /^how\s+much\b/iu, answers: /[$€£]\s?\d|\d\s?%/u },
+];
+/** "How quickly does Legal answer" asks for the rule. "How quickly did it", "has it" or "so far" ask what happened. */
+const FIRST_VERB_RE = /\b(?:do|does|did|is|are|was|were|has|have|had|can|could|may|might|must|should|will|would)\b/iu;
+const RULE_VERB_RE = /^(?:do|does|is|are|can|may|must|should|will)$/iu;
+/** Words `askedTerms` leaves out. "Today" and the like it keeps, and no rule holds them. */
+const WHEN_RE = /\b(?:last|now)\b/iu;
+/** "How long does it run" is about another part, so what answers it can't be told without that part. */
+const POINTS_BACK_RE = /\b(?:it|its|they|them|their|theirs|this|that|these|those|there|ones?)\b/iu;
+/** Verbs a source words its own way ("Legal aims to respond" for "does Legal answer"). They aren't what a part is about. */
+const VERBS_ASIDE = askedTerms("answer cost reply respond run take");
+const MIN_SHARED_TERMS = 3;
+
+/** The question's parts, each from its question word on, and the rest: the situation the asker describes. */
+function questionParts(question: string): { parts: string[]; situation: string } {
+  const parts: string[] = [];
+  const situation: string[] = [];
+  const opener = new RegExp(`${QUESTION_WORD_RE.source}|${YES_NO_RE.source}`, "giu");
+  for (const sentence of question.split(/(?<=[.!?])\s+/u)) {
+    const starts = sentence.includes("?") ? [...sentence.matchAll(opener)].map((match) => match.index) : [];
+    situation.push(sentence.slice(0, starts[0]));
+    starts.forEach((start, at) => {
+      parts.push(sentence.slice(start, starts[at + 1]).replace(/^[\s,;:]*(?:(?:and|or|plus|also)\s+)?/iu, ""));
+    });
+  }
+  return { parts, situation: situation.join(" ") };
+}
+
+/**
+ * Whether a found paragraph answers a part of the question that stands on its own, so the missing parts don't change
+ * what it means. A related fact beside a refusal ("Send receipts to Finance" for a gym allowance that doesn't exist)
+ * must not pass, so every doubt is a no:
+ *
+ * - The part asks how long or how much, and the paragraph holds such a figure. Any other count could be of anything.
+ * - It asks for the rule, not for what happened: no document here says how many pages came in last week.
+ * - It points back at nothing ("how long does it run").
+ * - The asker's situation already names what it's about. Else only another part, maybe a missing one, does.
+ * - All its words (`VERBS_ASIDE` aside), at least three, stand in the quoted sentence or the one right before it.
+ */
+function answersOwnPart(question: string, paragraph: string, evidence: CitedRetrievalResult[]): boolean {
+  const { parts, situation } = questionParts(question);
+  const known = askedTerms(situation);
+  const text = withoutMarkers(paragraph);
+  const beside = quotedWithSentenceBefore(paragraph, evidence).map(askedTerms);
+  return parts.some((part) => {
+    const kind = ASKS_FIGURE.find(({ asks }) => asks.test(part));
+    if (!kind || !kind.answers.test(text) || POINTS_BACK_RE.test(part) || WHEN_RE.test(part)) return false;
+    if (!RULE_VERB_RE.test(FIRST_VERB_RE.exec(part)?.[0] ?? "")) return false;
+    const asked = [...askedTerms(part.replace(kind.asks, ""))].filter((term) => !VERBS_ASIDE.has(term));
+    return (
+      asked.length >= MIN_SHARED_TERMS &&
+      asked.some((term) => known.has(term)) &&
+      beside.some((terms) => asked.every((term) => terms.has(term)))
+    );
+  });
+}
+
+/** Each place a cited passage holds the paragraph's first sentence, with the sentence before it in the same block. */
+function quotedWithSentenceBefore(paragraph: string, evidence: CitedRetrievalResult[]): string[] {
+  const labels = new Set(citedMarkerIndexes(paragraph).map((index) => `[${index}]`));
+  const first = paragraphClaims(withoutMarkers(paragraph))[0];
+  // A table row leans on its header and its neighbours, which no sentence rule reads.
+  if (first?.kind !== "sentence") return [];
+  return evidence
+    .filter((item) => labels.has(item.citationLabel))
+    .flatMap((item) => item.text.split(/\n\s*\n/u))
+    .flatMap((block) => {
+      const sentences = paragraphClaims(block).flatMap((claim) => (claim.kind === "sentence" ? [claim.text] : []));
+      return sentences.flatMap((sentence, at) =>
+        sentence.includes(first.text) ? [`${sentences[at - 1] ?? ""} ${sentence}`] : [],
+      );
+    });
 }
 
 /** Whether a draft of several paragraphs ends with one that only says there isn't enough evidence. */
@@ -94,7 +178,8 @@ export function statesCitedFact(answer: string, evidence: CitedRetrievalResult[]
  * The paragraphs a draft found before it ended with the not-enough-evidence sentence, or null when the draft is to be
  * refused whole. `grounds` is the finished answer's own check: a paragraph stays exactly as the model wrote it or goes.
  * One whose words all stand in another counts, and shows, once. One that ends in a colon or a question mark only leads in
- * to the next: it shows, since "Never share these:" changes what follows, but doesn't count.
+ * to the next: it shows, since "Never share these:" changes what follows, but doesn't count. Below that bar, only the
+ * paragraphs that answer a part of their own are kept.
  */
 export function foundBeforeMissingPart(
   question: string,
@@ -102,7 +187,8 @@ export function foundBeforeMissingPart(
   evidence: CitedRetrievalResult[],
   grounds: (paragraph: string) => boolean,
 ): string | null {
-  if (askedFactCount(question) < MIN_ASKED_FACTS) return null;
+  const asked = askedFactCount(question);
+  if (asked < 2) return null;
   const paragraphs = attachLabelParagraphs(
     draft.split(/\n\s*\n/u).map((paragraph) => paragraph.trim()).filter(Boolean),
   );
@@ -116,5 +202,9 @@ export function foundBeforeMissingPart(
       !found.some((other, index) => index !== at && other.words.includes(words) && (other.words !== words || index < at)),
   );
   const facts = different.filter(({ paragraph }) => !LEADS_IN_RE.test(withoutMarkers(paragraph)));
-  return facts.length >= MIN_FOUND_PARAGRAPHS ? different.map(({ paragraph }) => paragraph).join("\n\n") : null;
+  const kept =
+    asked >= MIN_ASKED_FACTS && facts.length >= MIN_FOUND_PARAGRAPHS
+      ? different
+      : facts.filter(({ paragraph }) => answersOwnPart(question, paragraph, evidence));
+  return kept.length > 0 ? kept.map(({ paragraph }) => paragraph).join("\n\n") : null;
 }

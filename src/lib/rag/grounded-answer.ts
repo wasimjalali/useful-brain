@@ -17,8 +17,8 @@ export type CitedRetrievalResult = {
 type GroundedAnswerParagraph = {
   text: string;
   citations: string[];
-  /** Host-typed paragraph (see ACTION_NOTE_TEXT, MISSING_PART_TEXT and ticketDetailsText); absent on grounded paragraphs. */
-  kind?: "action_note" | "missing_part" | "ticket_details";
+  /** Host-typed paragraph (see ACTION_NOTE_TEXT, MISSING_PART_TEXT, ticketDetailsText and worked-out.ts); absent on quoted paragraphs. */
+  kind?: "action_note" | "missing_part" | "ticket_details" | "worked_out";
 };
 
 type StructuredGroundedAnswer = {

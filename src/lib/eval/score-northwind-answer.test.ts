@@ -267,6 +267,18 @@ describe("scoreNorthwindAnswer", () => {
     });
   });
 
+  it("reads a fact from the host's sum like from any other paragraph", () => {
+    const asked = question({ expectedFacts: [["35 days"]] });
+    expect(scoreNorthwindAnswer(asked, answer()).status).toBe("fail");
+    const summed = answer();
+    summed.structuredAnswer.paragraphs.push({
+      text: "Worked out from the figures above: 25 days + 10 days = 35 days.",
+      citations: ["[1]"],
+      kind: "worked_out",
+    });
+    expect(scoreNorthwindAnswer(asked, summed).status).toBe("pass");
+  });
+
   it("fails an answer that says part of the question wasn't found, whatever it cites", () => {
     const partial = answer();
     partial.structuredAnswer.paragraphs.push({ text: MISSING_PART_TEXT, citations: [], kind: "missing_part" });

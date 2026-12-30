@@ -206,9 +206,9 @@ const statusLines = (request: { messages: Array<{ content: string }> }) =>
 describe("what the search, repair and coverage passes read", () => {
   it("is the pinned input, version string aside, when no document is upcoming or a version of another", async () => {
     const { loop, repair, coverage } = await modelInputs([[[CURRENT, RECEIPTS], [HANDBOOK, CURRENT]], [[RECEIPTS]]]);
-    // Taken from this same turn on prompt v18 (the repair pass is unchanged since v15). A later change to any of these prompts replaces them.
+    // Taken from this same turn on prompt v19 (the repair pass is unchanged since v15, the coverage pass since v18). A later change to any of these prompts replaces them.
     expect({ loop: loop.map(sha), repair: sha(repair), coverage: sha(coverage) }).toEqual({
-      loop: ["d89c09cab350199a", "a15b0810e1818b8c", "e417349f509f3beb"],
+      loop: ["41e9aa8552494835", "4c41aec7ecd8d91e", "ad634cf6e3bfdecc"],
       repair: "502614d2b0532dec",
       coverage: "9a86d05b8ff5c6dd",
     });

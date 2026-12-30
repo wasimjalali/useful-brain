@@ -97,6 +97,8 @@ export type ConversationAnswerType =
 export type CompleteTurnInput = {
   /** Host-set when the run ended with a recorded pending approval. */
   actionNote?: boolean;
+  /** The host's own sum under the cited paragraphs. */
+  workedOut?: StructuredGroundedAnswer["paragraphs"][number];
   /** Host-set when the run found only part of what was asked. */
   missingPart?: boolean;
   /** Host-set when a ticket was asked for and these details are missing. */
@@ -879,6 +881,7 @@ export async function completeTurn(
   const ownerPrincipalId = parseBoundedId(input.ownerPrincipalId, "principal id");
 
   const structured = answerFromEvidence(input.rawModelJson, input.evidence, {
+    workedOut: input.workedOut,
     actionNote: input.actionNote,
     missingPart: input.missingPart,
     ticketDetails: input.ticketDetails,

@@ -604,6 +604,7 @@ async function executeTurnFull(
             requestId: input.requestId,
             rawModelJson,
             actionNote,
+            workedOut: result.workedOut,
             missingPart: result.missingPart,
             ticketDetails: result.ticketDetails,
             evidence: storedEvidence,
@@ -937,12 +938,12 @@ function withTurnDiagnostics(
 
 function responseFromAgent(
   question: string,
-  { finalResponse, model, missingPart }: Pick<RunForSideData, "finalResponse" | "model" | "missingPart">,
+  { finalResponse, model, workedOut, missingPart }: Pick<RunForSideData, "finalResponse" | "model" | "workedOut" | "missingPart">,
   evidence: GroundedAnswerResponse["retrieval"]["results"],
   configVersion: string,
 ): GroundedAnswerResponse {
   const raw = structuredJsonFromGroundedProse(finalResponse, evidence);
-  const structured = answerFromEvidence(raw, evidence, { missingPart });
+  const structured = answerFromEvidence(raw, evidence, { workedOut, missingPart });
   return {
     question,
     answer: structuredAnswerToText(structured),

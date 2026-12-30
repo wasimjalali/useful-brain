@@ -2040,7 +2040,7 @@ describe("retrieval availability", () => {
       expect(LIVE_KNOWLEDGE_SYSTEM_PROMPT).toContain("budget is exhausted");
       expect(LIVE_KNOWLEDGE_SYSTEM_PROMPT).toContain("directly states the asked fact");
       expect(LIVE_KNOWLEDGE_SYSTEM_PROMPT).toContain(
-        `otherwise reply exactly: ${BRAIN_NOT_ENOUGH_EVIDENCE}`,
+        `When it states none, reply exactly: ${BRAIN_NOT_ENOUGH_EVIDENCE}`,
       );
       expect(result.finalResponse).toBe(BRAIN_NOT_ENOUGH_EVIDENCE);
       expect(result.aborted).toBe(false);

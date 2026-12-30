@@ -215,6 +215,21 @@ describe("grounded answer contract", () => {
     expect(answerFromEvidence(raw([line]), evidence, { missingPart: true })).toEqual(buildInsufficientEvidenceAnswer());
   });
 
+  it("adds the host's sum under the cited paragraphs and above its other lines, and never takes one from the model", () => {
+    const evidence = addCitationLabels(retrievalResults);
+    const found = { text: retrievalResults[0].text, citations: ["[1]"] };
+    const workedOut = { text: "Worked out from the figures above: 30 days + 5 days = 35 days.", citations: ["[1]"], kind: "worked_out" as const };
+    const raw = (paragraphs: unknown[]) => JSON.stringify({ answerType: "grounded", paragraphs });
+
+    const answer = answerFromEvidence(raw([found]), evidence, { workedOut, missingPart: true });
+    expect(answer.paragraphs.map(({ kind }) => kind)).toEqual([undefined, "worked_out", "missing_part"]);
+    // What a follow-up's history and Search read.
+    expect(structuredAnswerToText(answer)).toContain(`${workedOut.text} [1]`);
+    // Written by the model, it's a paragraph no passage holds, whatever kind it claims.
+    expect(answerFromEvidence(raw([found, workedOut]), evidence).paragraphs).toEqual([found]);
+    expect(answerFromEvidence(raw([workedOut]), evidence, { workedOut })).toEqual(buildInsufficientEvidenceAnswer());
+  });
+
   it.each([
     [["customer"], "I haven't prepared a ticket yet. Tell me which customer it's for. The Support desk only takes tickets for a customer."],
     [["priority", "subject"], "I haven't prepared a ticket yet. Tell me its priority (P0 to P3) and what it's about."],
