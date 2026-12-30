@@ -35,6 +35,9 @@ export const EMPTY_LIVE_TURN: LiveTurn = {
   seq: 0,
 };
 
+/** Two "label: value" cells side by side. Only holds a paragraph back, so shape is enough. */
+const ROW_SHAPED = /: [^;\n]*; [^:;\n]+: /;
+
 /** Folds one event in. Events arrive in seq order; a repeat (a reconnect's replay) is ignored. */
 export function applyTurnEvent(live: LiveTurn, event: TurnEvent): LiveTurn {
   if (event.seq <= live.seq || live.end) {
@@ -52,8 +55,9 @@ export function applyTurnEvent(live: LiveTurn, event: TurnEvent): LiveTurn {
     case "reading":
       return { ...next, step: "reading", passages: event.passages };
     case "paragraph":
-      // One that was lost on the way leaves a gap: what follows waits for the whole answer.
-      return event.index === live.paragraphs.length
+      // One that was lost on the way leaves a gap: what follows waits for the whole answer. So does a spreadsheet row,
+      // which takes its labels and values from the passage that only the whole answer brings (record-rows.ts).
+      return event.index === live.paragraphs.length && !ROW_SHAPED.test(event.text)
         ? { ...next, paragraphs: [...live.paragraphs, { text: event.text, citations: event.citations }] }
         : next;
     default:
