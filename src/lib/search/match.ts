@@ -23,7 +23,9 @@ const STOPWORDS = new Set([
  * person's text never reaches FTS5 or a LIKE pattern. Stopwords drop out unless they are all there is.
  */
 export function searchTerms(query: string): string[] {
-  const words = [...new Set(query.toLowerCase().match(WORD) ?? [])];
+  // "what's" and "I've" would leave "s" and "ve", which start a word in nearly every document.
+  const text = query.replace(/(?<=\p{L})['\u2019](?:s|t|m|d|re|ve|ll)(?![\p{L}\p{N}_])/giu, "");
+  const words = [...new Set(text.toLowerCase().match(WORD) ?? [])];
   const content = words.filter((word) => !STOPWORDS.has(word));
   return (content.length > 0 ? content : words).slice(0, MAX_SEARCH_TERMS);
 }
@@ -189,17 +191,24 @@ function joinListItems(text: string): string {
     .join("\n");
 }
 
+/** A fenced block or an inline code span, holding what's inside it. A passage may stop before a fence closes. */
+const CODE = /```[^\n`]*\n([\s\S]*?)(?:\n[ \t]*```|$)|`([^`\n]+)`/g;
+/** Stands in for code while the marks around it are removed: a private-use character no document means anything by. */
+const HELD = /\uE000(\d+)\uE000/g;
+
 /**
- * A chat message or a passage as plain words: no citation numbers, heading, list, bold or code marks, and a link as
- * its label. A bracket number stuck to a word stays ("items[0]"). List items are kept apart with " · ".
+ * A chat message or a passage as plain words: no heading, list, bold or code marks, and a link as its label. List items
+ * are kept apart with " · ". What's inside code stays as written. `citations` also drops an answer's citation numbers:
+ * only a chat message has them, so a document keeps its brackets. A bracket number stuck to a word stays ("items[0]").
  */
-export function withoutMarks(text: string): string {
-  const plain = text
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/(?: |(?<![\p{L}\p{N}_]))\[\d+(?:\s*,\s*\d+)*\]/gu, "")
-    .replace(/^\s*#{1,6}\s+/gm, "")
-    .replace(/\*\*|`/g, "");
-  return joinListItems(plain);
+export function withoutMarks(text: string, { citations }: { citations: boolean }): string {
+  const code: string[] = [];
+  let plain = text
+    .replace(CODE, (_, fenced: string | undefined, span: string | undefined) => `\uE000${code.push(fenced ?? span!) - 1}\uE000`)
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
+  if (citations) plain = plain.replace(/(?: |(?<![\p{L}\p{N}_\uE000]))\[\d+(?:\s*,\s*\d+)*\]/gu, "");
+  plain = plain.replace(/^\s*#{1,6}\s+/gm, "").replace(/\*\*|`/g, "");
+  return joinListItems(plain).replace(HELD, (_, at) => code[Number(at)]);
 }
 
 export const SNIPPET_LENGTH = 160;

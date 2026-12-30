@@ -34,17 +34,20 @@ function dateLabel(updatedAt: number | undefined, now: number): string {
 
 const normalizeTitle = (title: string) => title.trim().replace(/\s+/g, " ").toLowerCase();
 
+/** A chat to list; `local` is a title match from the shell's own list, which doesn't know whether it was refused. */
+type ChatHit = ChatSearchHit & { local?: boolean };
+
 /**
  * One row per distinct normalized title, at the position of its first hit. The row opens the
  * most recently updated chat of the group (the server's order breaks ties and covers hits whose
  * date the sidebar cache lacks), and shows that chat's snippet.
  */
 export function groupChatsByTitle(
-  hits: ChatSearchHit[],
+  hits: ChatHit[],
   updatedAt: Map<string, number>,
   now: number,
 ): SearchChatRow[] {
-  const groups = new Map<string, ChatSearchHit[]>();
+  const groups = new Map<string, ChatHit[]>();
   for (const hit of hits) {
     const key = normalizeTitle(hit.title);
     const group = groups.get(key);
@@ -54,8 +57,8 @@ export function groupChatsByTitle(
   return [...groups.values()].map((group) => {
     // Server order is by relevance then updated_at, so the first hit wins unless both timestamps are known
     // and a later one is strictly newer. A missing timestamp (stale sidebar cache) never loses. A refused chat
-    // never stands for one that got an answer.
-    const answered = group.filter((hit) => !hit.refused);
+    // never stands for one the server says got an answer; a title match alone doesn't say.
+    const answered = group.filter((hit) => !hit.refused && !hit.local);
     const best = (answered.length > 0 ? answered : group).reduce((a, b) => {
       const ta = updatedAt.get(a.id);
       const tb = updatedAt.get(b.id);
@@ -80,7 +83,7 @@ export function chatHits(
   conversations: Array<{ id: string; title: string; updatedAt: number }>,
   server: ChatSearchHit[],
   query: string,
-): ChatSearchHit[] {
+): ChatHit[] {
   const newest = [...conversations].sort((a, b) => b.updatedAt - a.updatedAt);
   const terms = searchTerms(query);
   if (terms.length === 0) {
@@ -89,7 +92,13 @@ export function chatHits(
   const seen = new Set(server.map((hit) => hit.id));
   const local = newest
     .filter((chat) => !seen.has(chat.id) && terms.every((term) => chat.title.toLowerCase().includes(term)))
-    .map(({ id, title }) => ({ id, title, titleMatches: findMatches(title, terms, "substring"), snippet: null }));
+    .map(({ id, title }) => ({
+      id,
+      title,
+      titleMatches: findMatches(title, terms, "substring"),
+      snippet: null,
+      local: true,
+    }));
   return [...server, ...local];
 }
 

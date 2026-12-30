@@ -333,6 +333,15 @@ describe("SearchHost searching", () => {
     expect(navigate).toHaveBeenLastCalledWith("/chat?doc=d1&section=Eligibility");
   });
 
+  it("doesn't count the pointer over a group heading as choosing the highlighted chat", async () => {
+    render(<SearchHost onClose={vi.fn()} />);
+    type("leave");
+    fireEvent.pointerMove(document.querySelector("[cmdk-group-heading]")!);
+    await settle();
+    expect(screen.getAllByRole("option")[0]).toHaveTextContent("Leave Policy");
+    expect(screen.getAllByRole("option")[0]).toHaveAttribute("aria-selected", "true");
+  });
+
   it("shows a failed search as an alert, not as no results", async () => {
     fetchMock.mockImplementation(() => answer({ code: "INTERNAL_ERROR" }, 500));
     render(<SearchHost onClose={vi.fn()} />);
@@ -411,6 +420,19 @@ describe("groupChatsByTitle", () => {
       new Map([["answered", 1], ["refused", 2]]),
       now,
     );
+    expect(rows.map((row) => row.id)).toEqual(["answered"]);
+  });
+
+  it("opens the answered chat when a newer refused one the server dropped comes back as a title match", () => {
+    const hits = chatHits(
+      [
+        { id: "answered", title: "Leave", updatedAt: 1 },
+        { id: "refused", title: "Leave", updatedAt: 2 },
+      ],
+      [{ id: "answered", title: "Leave", titleMatches: [], snippet: null }],
+      "leave",
+    );
+    const rows = groupChatsByTitle(hits, new Map([["answered", 1], ["refused", 2]]), now);
     expect(rows.map((row) => row.id)).toEqual(["answered"]);
   });
 

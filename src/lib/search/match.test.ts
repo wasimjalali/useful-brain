@@ -50,6 +50,11 @@ describe("searchTerms on everyday words", () => {
     ]);
   });
 
+  it("drops a contraction's ending, which would match nearly every document as a prefix", () => {
+    expect(searchTerms("what's the hotel limit")).toEqual(["hotel", "limit"]);
+    expect(searchTerms("I\u2019ve lost my laptop and can't find it")).toEqual(["lost", "laptop", "find"]);
+  });
+
   it("keeps them when they are all there is", () => {
     expect(searchTerms("How many can each have")).toEqual(["how", "many", "can", "each", "have"]);
   });
@@ -57,13 +62,28 @@ describe("searchTerms on everyday words", () => {
 
 describe("withoutMarks", () => {
   it("drops citation numbers but keeps a bracket number that is part of a word, as in code", () => {
-    expect(withoutMarks("Paid [10]. Twice.[1][2] Read `items[0]` first.")).toBe("Paid. Twice. Read items[0] first.");
+    expect(withoutMarks("Paid [10]. Twice.[1][2] Read items[0] first.", { citations: true })).toBe(
+      "Paid. Twice. Read items[0] first.",
+    );
+  });
+
+  it("keeps a document's brackets, which are never citation numbers", () => {
+    expect(withoutMarks("**Rooms:** [101]", { citations: false })).toBe("Rooms: [101]");
+  });
+
+  it("leaves what a code span or fence holds as written, without the backticks", () => {
+    expect(withoutMarks("Use `const a = [1, 2];` or `2**10` [3].", { citations: true })).toBe(
+      "Use const a = [1, 2]; or 2**10.",
+    );
+    expect(withoutMarks("Run:\n```sh\n# all [1]\n- x ** 2\n```\n- One", { citations: true })).toBe(
+      "Run:\n# all [1]\n- x ** 2\nOne",
+    );
   });
 });
 
 describe("list items in a snippet", () => {
   const snippet = (text: string, terms: string[] = [], length?: number) =>
-    snippetAround(withoutMarks(text), terms, "prefix", length).text;
+    snippetAround(withoutMarks(text, { citations: true }), terms, "prefix", length).text;
 
   it("keeps them apart, bulleted or numbered, with nothing before the first or after a paragraph", () => {
     expect(snippet("Three parts:\n\n- One\n- Two\n  wrapped\n\n* Three\n\nThen:\n1. Four\n2) Five\nDone.")).toBe(

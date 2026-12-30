@@ -630,7 +630,7 @@ export async function searchDocuments(
       department: candidate.department,
       titleMatches: findMatches(candidate.title, terms, "stem"),
       section: shown ? sectionOf(shown.heading, candidate.title) : null,
-      snippet: shown ? snippetAround(withoutMarks(shown.content), terms, "stem") : null,
+      snippet: shown ? snippetAround(withoutMarks(shown.content, { citations: false }), terms, "stem") : null,
       passage: shown ? { text: shown.content, matches: findMatches(shown.content, terms, "stem") } : null,
     };
   });
@@ -690,7 +690,7 @@ export async function searchChats(
     id: row.id,
     title: row.title,
     titleMatches: findMatches(row.title, terms, "substring"),
-    snippet: row.message ? snippetAround(withoutMarks(row.message), terms, "substring") : null,
+    snippet: row.message ? snippetAround(withoutMarks(row.message, { citations: true }), terms, "substring") : null,
     ...(row.refused ? { refused: true } : {}),
   }));
 }

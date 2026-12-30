@@ -424,7 +424,14 @@ export function SearchDialog({
             </CommandEmpty>
           ) : null}
           <div className="app-search-body" hidden={!shown}>
-            <CommandList className="app-search-list" label="Results" onPointerMove={() => setMovedOn(listKey)}>
+            <CommandList
+              className="app-search-list"
+              label="Results"
+              onPointerMove={(event) => {
+                // Over a row only: a heading or a gap picks nothing.
+                if ((event.target as Element).closest("[cmdk-item]")) setMovedOn(listKey);
+              }}
+            >
               {/* Keyed by the tab, so a new tab mounts its rows afresh and its first row is picked. */}
               <Fragment key={tab}>{groups.map((group) => draw(group.kind, group.heading))}</Fragment>
             </CommandList>
