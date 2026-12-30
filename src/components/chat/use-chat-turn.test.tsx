@@ -10,6 +10,7 @@ import { RUNNING_TURN_MAX_AGE_MS, type TurnEvent, type TurnEventStep } from "@/l
 import { answeringChats, resetAnswering, seedAnswering } from "./answering-store";
 import { EMPTY_LIVE_TURN } from "./live-turn";
 import type { FollowTurnOptions, PollTurnOptions } from "./turn-feed";
+import { runningIndex, type ChatTurnState } from "./turn-model";
 import { useChatTurn, type AskAction, type CancelAction, type StoppedTurn } from "./use-chat-turn";
 
 const answer: GroundedAnswerResponse = {
@@ -1374,6 +1375,50 @@ describe("useChatTurn Retry after a lost connection", () => {
     await act(async () => chat.seams.emit({ kind: "done" }));
     expect(ids(chat.result)).toEqual(["m-1", "card"]);
     expect(answeringNow()).toEqual([]);
+  });
+
+  it("a Retry refused behind the Retry of an earlier question stands below that one, while it runs and after it", async () => {
+    const failed = (id: string, question: string) => ({ id, question, answer: null, error: "x", errorRetryable: true });
+    const [q0, q1] = [failed("m-0", "Q0"), failed("m-1", "Q1")];
+    const seams = liveSeams();
+    let stored: Record<string, unknown> = {
+      turns: [q0, q1],
+      running: { requestId: "r-0", question: "Q0", startedAt: Date.now(), retryOf: "m-0", before: "m-1" },
+    };
+    const turn = { conversationId: "c-1", assistantMessageId: "m-refused" };
+    const { result } = renderHook(() =>
+      useChatTurn({
+        askAction: async () => ({ ok: false, error: { code: "RATE_LIMITED", message: "x", retryable: true, turn } }),
+        loadConversation: async () => actionSuccess({ id: "c-1", title: "Q0", turns: [], ...stored } as unknown as ConversationView),
+        initialTurns: [q0, q1],
+        initialConversationId: "c-1",
+        follow: seams.follow,
+        poll: seams.poll,
+      }),
+    );
+    await act(async () => void (await result.current.retryTurn("m-1")));
+    const shown = result.current.turns.filter(({ id }) => id !== result.current.retryingTurnId);
+    expect(shown.map(({ question }) => question)).toEqual(["Q1"]);
+    expect(runningIndex(shown, result.current.running)).toBe(0);
+    stored = { turns: [done("m-2", "r-0", "Q0"), q1] };
+    await act(async () => seams.emit({ kind: "done" }));
+    expect(result.current.turns.map(({ question }) => question)).toEqual(["Q0", "Q1"]);
+  });
+
+  it("a lost question that Retry found still running keeps its place above a refused one when it's stopped", async () => {
+    const busy = { id: "m-busy", question: "Another", answer: null, error: "x", errorCode: "RATE_LIMITED" };
+    let stored: Record<string, unknown> = {};
+    const chat = await loseAnswer(() => stored, {
+      initialConversationId: "c-1",
+      initialTurns: [busy as ChatTurnState],
+      cancelAction: async () => actionSuccess({ conversationId: "c-1", runId: "m-1" }),
+    });
+    brainFinds("c-1", "answering");
+    stored = { turns: [busy], running: { requestId: chat.requestId, question: "Q", startedAt: Date.now(), before: "m-busy" } };
+    await chat.retry();
+    expect(chat.result.current.pendingRequestId).toBe(chat.requestId);
+    await act(async () => void (await chat.result.current.stop()));
+    expect(chat.result.current.turns).toMatchObject([{ question: "Q", cancelled: true }, { question: "Another" }]);
   });
 
   it("two lost questions Brain answered each show once after one Retry", async () => {

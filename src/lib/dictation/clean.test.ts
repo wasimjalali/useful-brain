@@ -35,7 +35,10 @@ describe("section numbers", () => {
     ["(clause 6.4c)", "(clause 6.4(c))"],
     ["section 7.3-b", "section 7.3(b)"],
     ["section 7.3.b", "section 7.3(b)"],
-    ["section 12.4.1h", "section 12.4.1(h)"],
+    ["section 12.4.1c", "section 12.4.1(c)"],
+    ["section seven point three-b", "section 7.3(b)"],
+    ["appendix two point twenty-two-B?", "appendix 2.22(b)?"],
+    ["Schedule 2.1b", "Schedule 2.1(b)"],
     ["section seven point 3b", "section 7.3(b)"],
   ])("%s -> %s", (from, to) => expect(cleanDictation(from)).toBe(to));
 
@@ -48,6 +51,15 @@ describe("section numbers", () => {
     "a section 1.5x longer",
     "a section 2.2k words long",
     "Schedule 1.5h with Sam",
+    "the section 3.5s delay",
+    "paragraph 2.5g of sugar",
+    "section 2.5h",
+    "article 1.5l",
+    "clause 2.5m",
+    "schedule 9.30a",
+    "schedule 10.15p",
+    "section seven point three-s",
+    "section three-b",
     "section 7.3bc",
     "Does article 6 G D P R apply?",
     "Is that section 4 U S law?",
@@ -312,7 +324,7 @@ describe("ordinary sentences", () => {
 
   it("cleaning twice is cleaning once, with numbers and letters in one word", () => {
     const random = seeded(13);
-    const parts = ["section", "clause", "schedule", "7.3b", "7b", "1.5x", "ERR7702", "SEV1", "ERR", "point", "seven", "3", "b", "twelve", "percent"];
+    const parts = ["section", "clause", "schedule", "7.3b", "7b", "1.5x", "three-b", "ERR7702", "SEV1", "ERR", "point", "seven", "3", "b", "twelve"];
     for (let run = 0; run < 3000; run += 1) {
       const text = times(1 + Math.floor(random() * 7), () => pick(random, parts)).join(" ");
       const once = cleanDictation(text);

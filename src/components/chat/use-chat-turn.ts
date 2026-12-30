@@ -112,16 +112,20 @@ function cardFor(turns: ChatTurnState[], { requestId, retryOf }: Pick<RunningTur
   );
 }
 
-/** The chat with a turn's outcome in its card's place, or where the running turn stood when it has none (any more). */
+/**
+ * The chat with a turn's outcome in its card's place, or where the running turn stood when it has none (any more). A
+ * card for the same request is an outcome that was wrong: when Brain said where the turn stands, that place counts.
+ */
 function place(turns: ChatTurnState[], turn: ChatTurnState, running: RunningTurn, failedId?: string): ChatTurnState[] {
   const card = cardFor(turns, running);
-  if (!card) {
-    const at = runningIndex(turns, running);
-    return [...turns.slice(0, at), turn, ...turns.slice(at)];
+  const failed = card && (failedId ?? messageIdOf(card));
+  const outcome = card ? { ...turn, replaces: [...(card.replaces ?? []), ...(failed ? [failed] : [])] } : turn;
+  if (card && !(running.before && card.requestId === running.requestId)) {
+    return turns.map((prior) => (prior === card ? outcome : prior));
   }
-  const failed = failedId ?? messageIdOf(card);
-  const replaces = [...(card.replaces ?? []), ...(failed ? [failed] : [])];
-  return turns.map((prior) => (prior === card ? { ...turn, replaces } : prior));
+  const others = turns.filter((prior) => prior !== card);
+  const at = runningIndex(others, running);
+  return [...others.slice(0, at), outcome, ...others.slice(at)];
 }
 
 /**

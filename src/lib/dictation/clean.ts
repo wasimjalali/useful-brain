@@ -320,10 +320,10 @@ function priority(words: readonly Word[], i: number): Replaced | null {
 
 const SECTION = /^(?:section|clause|article|paragraph|appendix|annex|schedule)$/;
 
-/** The speech model's own "7.3b", "7.3-b" and "7.3.b": a number and its letter in one word. */
-const GLUED = /^(\d+(?:\.\d+)*)[-.]?([A-Za-z])$/;
-/** Not a letter but a size: "a section 1.5x longer", "clause 2.2k", "schedule 1.5h with Sam". */
-const isUnit = (letter: string, name: string) => /[kmx]/i.test(letter) || (name === "schedule" && /h/i.test(letter));
+/** The speech model's own "7.3b", "7.3-b", "7.3.b" and "three-b": a number and its letter in one word. */
+const GLUED = /^(\d+(?:\.\d+)*)[-.]?([A-Za-z])$|^([A-Za-z-]+)-([A-Za-z])$/;
+/** Could be a size or a time: "a section 1.5x longer", "paragraph 2.5g of sugar", "schedule 9.30a". */
+const isUnit = (letter: string, name: string) => /[ghklmsx]/i.test(letter) || (name === "schedule" && /[ap]/i.test(letter));
 
 /** "section seven point three b", "clause 6.4 c", "section 7 (b)", "section 7.3b". */
 function section(words: readonly Word[], i: number): Replaced | null {
@@ -332,12 +332,14 @@ function section(words: readonly Word[], i: number): Replaced | null {
   let next = i + 1;
   let spoken = false;
   for (;;) {
-    const glued = GLUED.exec(words[next].core);
-    if (glued) {
-      const number = [...parts, glued[1]].join(".");
+    const [, figures, after, said, afterSaid] = GLUED.exec(words[next].core) ?? [];
+    const last = figures ?? (said && belowHundred([{ ...words[next], core: said }], 0)?.value);
+    if (last !== undefined) {
+      const letter = after ?? afterSaid;
+      const number = [...parts, last].join(".");
       // "Section 7b" can be a section's own number (7A comes after 7), so only a dotted one is taken apart.
-      if (!number.includes(".") || isUnit(glued[2], low(words[i]))) return null;
-      return { count: next + 1 - i, text: `${words[i].core} ${number}(${glued[2].toLowerCase()})` };
+      if (!number.includes(".") || isUnit(letter, low(words[i]))) return null;
+      return { count: next + 1 - i, text: `${words[i].core} ${number}(${letter.toLowerCase()})` };
     }
     if (/^\d+(?:\.\d+)*$/.test(words[next].core)) {
       parts.push(words[next].core);
