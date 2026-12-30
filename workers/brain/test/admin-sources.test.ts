@@ -803,7 +803,7 @@ describe("GET /admin/uploads/:batchId", () => {
     expect(status.files[0].errorMessage).toMatch(/expands to far more/);
     expect(status.files[1].errorMessage).toBeUndefined();
     // An unknown code never leaks through; it maps to the generic message.
-    expect(status.files[2].errorMessage).toBe("Something went wrong while processing this file.");
+    expect(status.files[2].errorMessage).toBe("Something went wrong while processing this file. Add it again.");
     expect((await call("/admin/uploads/ub-unknown", admin())).status).toBe(404);
   });
 });

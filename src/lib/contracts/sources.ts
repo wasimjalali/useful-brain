@@ -58,6 +58,7 @@ export const UPLOAD_ERROR_CODES = [
   "INDEX_UNAVAILABLE",
   "DRAFT_CLOSED",
   "NOT_RECEIVED",
+  "READ_FAILED",
   "INTERNAL",
 ] as const;
 export type UploadErrorCode = (typeof UPLOAD_ERROR_CODES)[number];

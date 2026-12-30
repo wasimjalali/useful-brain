@@ -38,6 +38,7 @@ const CHECK_FAILURES: Record<string, string> = {
   RETRIEVAL_UNAVAILABLE: "Search couldn't be tested. Try again in a few minutes.",
   RECALL_BELOW_FLOOR: "Search quality dropped below the accepted floor.",
   NOTHING_ADDED: "No file in this draft could be added.",
+  INTERNAL: "Something went wrong while building this draft. Start it again.",
 };
 
 const DOT = " · ";
@@ -176,6 +177,9 @@ const SYNC_FAILURES: Record<string, string> = {
   DRAFT_CLOSED: "Its draft closed while it ran.",
   TREE_TRUNCATED: "GitHub cut the file list short.",
   LISTING_INVALID: "GitHub sent a file list that couldn't be read.",
+  READ_FAILED: "A file couldn't be read. Sync again in a few minutes.",
+  INDEX_UNAVAILABLE: "The search index couldn't be reached. Sync again in a few minutes.",
+  NOT_RECEIVED: "A file never arrived. Sync again.",
   INTERNAL: "Something went wrong during the sync.",
 };
 

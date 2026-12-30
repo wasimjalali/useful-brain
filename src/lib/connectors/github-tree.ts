@@ -94,6 +94,7 @@ const FILE_FAILURE_KIND: Record<UploadErrorCode, "permanent" | "transient"> = {
   INDEX_UNAVAILABLE: "transient",
   DRAFT_CLOSED: "transient",
   NOT_RECEIVED: "transient",
+  READ_FAILED: "transient",
   INTERNAL: "transient",
 };
 

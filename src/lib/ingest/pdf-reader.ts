@@ -5,7 +5,7 @@ import { fileExtension } from "./upload-validation";
  * miss: the Drive sync then reads PDFs an older version read again, a few per check. Raise WHOLE_READER with it, unless
  * the new version only helps with PDFs that were refused.
  */
-export const PDF_READER = 5;
+export const PDF_READER = 6;
 
 /**
  * What this version or a later one read isn't read again. Version 3 joins slices and tiles. Version 2 refused most such
@@ -14,6 +14,7 @@ export const PDF_READER = 5;
  * Version 4 reads 60 pictures a file, not 40: past 40 a file was refused, or a page with a caption kept only that.
  * Version 5 joins tiles drawn with gaps between them. Most such files were refused. One whose tiles were read one by one,
  * without the small ones at its edge, keeps that text like those of version 2.
+ * Version 6 reads a picture with a see-through background on white. Where that gave no text, the PDF was refused.
  */
 const WHOLE_READER = 2;
 
