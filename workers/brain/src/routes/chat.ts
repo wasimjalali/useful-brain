@@ -4,6 +4,7 @@ import { parseBoundedId } from "../../../../src/lib/cf/bounded-id";
 import { cleanChatTitle } from "../../../../src/lib/chat/chat-title";
 import { writeOperationalLog } from "../../../../src/lib/cf/operational-log";
 import { withRequestId } from "../../../../src/lib/cf/request-id";
+import { RUNNING_TURN_MAX_AGE_MS } from "../../../../src/lib/cf/turn-events";
 import { normalizeTurnStage, type TurnProgress } from "../../../../src/lib/cf/turn-progress";
 import {
   WorkerNotFoundError,
@@ -25,7 +26,7 @@ import {
   type RequestDocumentResponse,
   type SuggestionsResponse,
 } from "../../../../src/lib/contracts/chat";
-import { renameConversation } from "../../../../src/lib/store/conversation-queries";
+import { renameConversation, runningMessageSql } from "../../../../src/lib/store/conversation-queries";
 import { activeGenerationId, type SqlExecutor } from "../../../../src/lib/store/corpus-d1";
 import {
   listOwnRequests,
@@ -117,10 +118,11 @@ export async function pendingTurnProgress(
 /**
  * Resolves POST /turns { retryOfMessageId }. 404 for an unknown message or one
  * the caller does not own (same answer for both). A message the caller owns
- * that has not failed is a 400. The question is the saved user message; the
- * conversation is the original one. `repeatOfUserMessageId` is set when the
- * failed turn was itself a question asked again. `scopeDocumentId` is the
- * document the question was asked about; the caller checks it can still be read.
+ * that has not failed is a 400; one whose run died counts as failed. The
+ * question is the saved user message; the conversation is the original one.
+ * `repeatOfUserMessageId` is set when the failed turn was itself a question
+ * asked again. `scopeDocumentId` is the document the question was asked about;
+ * the caller checks it can still be read.
  */
 export async function resolveTurnRetry(
   env: ChatRouteEnv,
@@ -141,7 +143,8 @@ export async function resolveTurnRetry(
   const messageId = parseBoundedId(retryOfMessageId, "message id");
   const row = await operations(env)
     .prepare(
-      `SELECT a.status, a.conversation_id, a.parent_user_message_id, u.content, u.parent_user_message_id AS repeat_of,
+      `SELECT a.status, a.id = ${runningMessageSql("id", "a.conversation_id")} AS running,
+              a.conversation_id, a.parent_user_message_id, u.content, u.parent_user_message_id AS repeat_of,
               u.scope_document_id,
               EXISTS (
                 SELECT 1 FROM messages n
@@ -157,9 +160,10 @@ export async function resolveTurnRetry(
          ON u.id = a.parent_user_message_id AND u.role = 'user' AND u.conversation_id = a.conversation_id
        WHERE a.id = ? AND a.role = 'assistant'`,
     )
-    .bind(typeof requestId === "string" ? requestId : "", principal.id, messageId)
+    .bind(Date.now() - RUNNING_TURN_MAX_AGE_MS, typeof requestId === "string" ? requestId : "", principal.id, messageId)
     .first<{
       status: string;
+      running: number | null;
       conversation_id: string;
       parent_user_message_id: string | null;
       content: string | null;
@@ -170,8 +174,9 @@ export async function resolveTurnRetry(
   if (!row) {
     throw new WorkerNotFoundError();
   }
+  const failed = row.status === "failed" || (row.status === "pending" && !row.running);
   // A later completed or failed attempt already replaced this one; retrying it would answer the question twice.
-  if (row.status !== "failed" || !row.parent_user_message_id || !row.content || row.superseded) {
+  if (!failed || !row.parent_user_message_id || !row.content || row.superseded) {
     throw new WorkerValidationError();
   }
   return {

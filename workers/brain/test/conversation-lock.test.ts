@@ -1,6 +1,8 @@
-import { evictDurableObject } from "cloudflare:test";
+import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+
+import { RUNNING_TURN_MAX_AGE_MS } from "../../../src/lib/cf/turn-events";
 
 describe("Conversation Durable Object lock", () => {
   it("allows only one run to hold the lock under concurrent acquire", async () => {
@@ -29,6 +31,21 @@ describe("Conversation Durable Object lock", () => {
     expect(await stub.cancel("run-cancel")).toEqual({ ok: true, runId: "run-cancel" });
     expect(await stub.cancelled()).toBe(true);
     expect(await stub.status()).toEqual({ runId: "run-cancel" });
+  });
+
+  it("goes to the next run once its holder is too old to be running, and not before", async () => {
+    const stub = env.CONVERSATION.getByName("conv-died");
+    await stub.acquire("run-died");
+    const age = (ms: number) =>
+      runInDurableObject(stub, (_instance, state) => {
+        state.storage.sql.exec("UPDATE run_lock SET acquired_at = acquired_at - ?", ms);
+      });
+    await age(RUNNING_TURN_MAX_AGE_MS - 60_000);
+    expect(await stub.acquire("run-next")).toEqual({ ok: false, status: 409 });
+    await age(61_000);
+    expect(await stub.acquire("run-next")).toEqual({ ok: true, runId: "run-next" });
+    expect(await stub.release("run-died")).toEqual({ ok: false, status: 409 });
+    expect(await stub.status()).toEqual({ runId: "run-next" });
   });
 
   it("rejects an unbounded run id", async () => {

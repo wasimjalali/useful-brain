@@ -1,6 +1,8 @@
+import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { RUNNING_TURN_MAX_AGE_MS } from "../../../src/lib/cf/turn-events";
 import { createPendingTurn, failTurn } from "../../../src/lib/store/conversations";
 import { call, seedChatCorpus } from "./chat-helpers";
 import { seedPersonas, seedPrincipals, type PersonaId } from "./seed";
@@ -61,7 +63,7 @@ describe("POST /turns { retryOfMessageId }", () => {
       ownerPrincipalId: "member-maya",
       requestId: "retry-src-pending",
       question: QUESTION,
-      now: 5_000,
+      now: Date.now(),
     });
     for (const id of [doneBody.assistantMessageId, pending.assistantMessageId]) {
       const res = await call("/turns", cookies["member-maya"], {
@@ -179,7 +181,7 @@ describe("POST /turns { retryOfMessageId }", () => {
 
   it("keeps a failed attempt, with its Retry, when the only later attempt is still pending", async () => {
     const failed = await failedTurn("member-maya", "retry-src-pendsib", "PROVIDER_TEMPORARY");
-    await sibling(failed, "retry-pend-sib", "pending", 2_000);
+    await sibling(failed, "retry-pend-sib", "pending", Date.now());
     const view = await viewOf(failed.conversationId);
     expect(view.turns.map((t) => t.id)).toEqual([failed.assistantMessageId]);
     expect(view.turns[0].error).not.toBeNull();
@@ -191,6 +193,32 @@ describe("POST /turns { retryOfMessageId }", () => {
     await sibling(failed, "retry-tab-late-fail", "failed", 3_000);
     const view = await viewOf(failed.conversationId);
     expect(view.turns.map((t) => t.id)).toEqual(["retry-tab-ok"]);
+  });
+
+  it("lists an answer whose run died as failed, and its Retry takes the chat over from it", async () => {
+    const died = await createPendingTurn(env.OPERATIONS_DB, {
+      ownerPrincipalId: "member-maya",
+      requestId: "retry-src-died",
+      question: QUESTION,
+      now: Date.now() - RUNNING_TURN_MAX_AGE_MS - 1_000,
+    });
+    // Its worker is gone, so nothing ever released the chat.
+    const lock = env.CONVERSATION.getByName(died.conversationId);
+    await lock.acquire(died.assistantMessageId);
+    await runInDurableObject(lock, (_instance, state) => {
+      state.storage.sql.exec("UPDATE run_lock SET acquired_at = acquired_at - ?", RUNNING_TURN_MAX_AGE_MS + 1_000);
+    });
+    expect((await viewOf(died.conversationId)).turns).toMatchObject([
+      { id: died.assistantMessageId, requestId: "retry-src-died", question: QUESTION, answer: null, errorRetryable: true },
+    ]);
+
+    const res = await call("/turns", cookies["member-maya"], {
+      json: { retryOfMessageId: died.assistantMessageId, requestId: "retry-died-1" },
+    });
+    expect(res.status).toBe(200);
+    const view = await viewOf(died.conversationId);
+    expect(view.turns).toHaveLength(1);
+    expect(view.turns[0].answer).not.toBeNull();
   });
 
   it("refuses to retry a failed message that a later attempt already superseded", async () => {

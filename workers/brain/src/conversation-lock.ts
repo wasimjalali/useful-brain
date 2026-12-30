@@ -38,7 +38,7 @@ const RUN_LOCK_SCHEMA = `CREATE TABLE IF NOT EXISTS run_lock (
   stage_n INTEGER
 )`;
 
-type RunLockRow = { run_id: string; cancelled: number; stage: string | null; stage_n: number | null };
+type RunLockRow = { run_id: string; acquired_at: number; cancelled: number; stage: string | null; stage_n: number | null };
 
 /** A turn channel's published steps, in order. Only per-turn instances write here. */
 const TURN_EVENTS_SCHEMA = `CREATE TABLE IF NOT EXISTS turn_events (
@@ -109,7 +109,7 @@ export class ConversationRunLock extends DurableObject {
       return undefined;
     }
     return this.ctx.storage.sql
-      .exec<RunLockRow>("SELECT run_id, cancelled, stage, stage_n FROM run_lock WHERE id = 1")
+      .exec<RunLockRow>("SELECT run_id, acquired_at, cancelled, stage, stage_n FROM run_lock WHERE id = 1")
       .toArray()[0];
   }
 
@@ -117,6 +117,7 @@ export class ConversationRunLock extends DurableObject {
     return this.lockRow()?.run_id;
   }
 
+  /** A run that died never releases its lock: past the age limit of a running turn, the next run takes it over. */
   async acquire(runId: string): Promise<ConversationLockResult> {
     let requested: string;
     try {
@@ -128,7 +129,9 @@ export class ConversationRunLock extends DurableObject {
       throw error;
     }
     return this.ctx.storage.transactionSync(() => {
-      const result = acquireRunLock(this.currentRunId(), requested);
+      const held = this.lockRow();
+      const died = held !== undefined && Date.now() - held.acquired_at > RUNNING_TURN_MAX_AGE_MS;
+      const result = acquireRunLock(died ? undefined : held?.run_id, requested);
       if (!result.ok) {
         return result;
       }

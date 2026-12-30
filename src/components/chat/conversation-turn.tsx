@@ -109,13 +109,13 @@ function AssistantBody({
         {/* Checked paragraphs the person has read stay, above the line that says the answer didn't finish. */}
         {turn.shownEarly?.length ? <AnswerText live paragraphs={liveParagraphViews(turn.shownEarly)} /> : null}
         <ErrorAlert
+          code={turn.errorCode}
           message={turn.error}
           onRetry={onRetry}
           onSignIn={onSignIn}
           retryDisabled={retryDisabled}
           retryable={turn.errorRetryable !== false}
-          signedOut={turn.errorCode === "AUTH_REQUIRED"}
-          unavailable={turn.errorCode === "PROVIDER_TEMPORARY"}
+          stopped={turn.cancelled}
         />
       </>
     );

@@ -473,9 +473,9 @@ describe("working state", () => {
     renderChat({ askAction, cancelAction });
     askQuestion("one");
     fireEvent.click(await screen.findByRole("button", { name: "Stop" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The answer stopped before it finished. Your question is saved.",
-    );
+    expect(await screen.findByText("You stopped this answer. Your question is saved.")).toBeInTheDocument();
+    // The person's own choice, not a failure.
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(cancelAction).toHaveBeenCalledWith(expect.any(String));
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
@@ -1618,11 +1618,14 @@ describe("review fixes", () => {
       expect(within(alert).queryByRole("button", { name: "Retry" })).toBeNull();
     });
 
-    it("keeps the saved-question copy and Retry for a retryable failure", async () => {
-      failWith({ code: "RATE_LIMITED", message: "busy", retryable: true });
+    it.each([
+      ["INTERNAL_ERROR", "The answer stopped before it finished. Your question is saved."],
+      ["RATE_LIMITED", "This chat was still answering another question. Your question is saved."],
+    ])("keeps the saved-question copy and Retry for a retryable failure (%s)", async (code, copy) => {
+      failWith({ code, message: "x", retryable: true });
       askQuestion("one");
       const alert = await screen.findByRole("alert");
-      expect(alert).toHaveTextContent("The answer stopped before it finished. Your question is saved.");
+      expect(alert).toHaveTextContent(copy);
       expect(within(alert).getByRole("button", { name: "Retry" })).toBeInTheDocument();
     });
 
@@ -1633,6 +1636,14 @@ describe("review fixes", () => {
       expect(alert).toHaveTextContent("The knowledge base is unavailable right now. Your question is saved.");
       expect(alert).not.toHaveTextContent("stopped");
       expect(within(alert).getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    });
+
+    it("a reloaded turn the person stopped still reads as stopped", () => {
+      const question = "How much parental leave do I get?";
+      renderChat({ initialTurns: [stored("msg-stopped", question, null, { error: null, cancelled: true, answerType: null })] });
+      expect(screen.getByText("You stopped this answer. Your question is saved.")).toBeInTheDocument();
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
     });
 
     it("says the knowledge base was unavailable for a reloaded failed turn", () => {

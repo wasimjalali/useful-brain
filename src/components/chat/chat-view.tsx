@@ -362,15 +362,11 @@ function ChatView({
 
   // Remember what's on screen for the next visit. View as is never remembered.
   const chatId = chat.conversationId ?? startedId;
-  const { pendingQuestion, pendingRequestId, startedAt } = chat;
+  const { running } = chat;
   useEffect(() => {
     if (!chatId || viewAsId) return;
-    const running =
-      pendingQuestion && pendingRequestId && startedAt !== null
-        ? { requestId: pendingRequestId, question: pendingQuestion, startedAt }
-        : null;
     if (turns.length > 0 || running) rememberChat({ id: chatId, title: savedTitle, turns, running });
-  }, [chatId, pendingQuestion, pendingRequestId, savedTitle, startedAt, turns, viewAsId]);
+  }, [chatId, running, savedTitle, turns, viewAsId]);
 
   function moveTo(id: string) {
     writeAddress(() => {

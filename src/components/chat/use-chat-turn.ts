@@ -2,17 +2,17 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { isTerminalTurnEvent } from "@/lib/cf/turn-events";
-import type { AskInput, AssumedPrincipalTuple, ConversationView, RunningTurnView } from "@/lib/contracts/chat";
+import { isTerminalTurnEvent, RUNNING_TURN_MAX_AGE_MS } from "@/lib/cf/turn-events";
+import type { AskInput, AssumedPrincipalTuple, ConversationView } from "@/lib/contracts/chat";
 import type { ActionResult } from "@/lib/rag/app-errors";
 import { createId } from "@/lib/rag/chat-history";
 import type { GroundedAnswerResponse } from "@/lib/rag/grounded-answer";
 
-import { clearAnswering, markAnswering, watchUntilDone } from "./answering-store";
+import { endAnswering, heardFrom, markAnswering, watchUntilDone } from "./answering-store";
 import { applyPolledProgress, applyTurnEvent, EMPTY_LIVE_TURN, type LiveParagraph, type LiveTurn } from "./live-turn";
 import { clockStart } from "./task-clock";
 import { findTurn, followTurn, pollTurn } from "./turn-feed";
-import { isUnsavedTurn, messageIdOf, type ChatTurnState } from "./turn-model";
+import { isUnsavedTurn, messageIdOf, type ChatTurnState, type RunningTurn } from "./turn-model";
 
 export type AskAction = (input: AskInput) => Promise<ActionResult<GroundedAnswerResponse>>;
 
@@ -41,7 +41,7 @@ export type UseChatTurnOptions = {
   /** Admin View as: a principals.id. View-as turns stream live steps but have no polled fallback. */
   assumePrincipalId?: string | null;
   /** The conversation's turn still running when the page loaded: followed and shown when it ends. */
-  initialRunning?: RunningTurnView | null;
+  initialRunning?: RunningTurn | null;
   /** Fires when the server confirms a conversation (first answer, stop), even once the person has left. */
   onConversationChange?: (conversationId: string, turns: ChatTurnState[]) => void;
   /** Fires when a new chat's first turn starts in the conversation Brain just created. */
@@ -85,9 +85,40 @@ function mergeStoredTurn(local: ChatTurnState, stored: ChatTurnState): ChatTurnS
   };
 }
 
-/** A retry's outcome, in the failed turn's place. */
-function retried(from: ChatTurnState, turn: ChatTurnState, failedId = messageIdOf(from)): ChatTurnState {
-  return { ...turn, replaces: [...(from.replaces ?? []), ...(failedId ? [failedId] : [])] };
+/** A running turn, as this page follows it. */
+type FollowedTurn = RunningTurn & {
+  /** Its reply is on its way to this page. Any other turn (a reload, a revisit, a lost reply) ends in the stored chat. */
+  awaited: boolean;
+  /** When to stop waiting for its end and ask Brain what became of it. */
+  checkAt: number;
+};
+
+/** How long a question may take to reach Brain before a reopened chat calls it lost. */
+const UNSTORED_MS = 30_000;
+/** Brain still names a turn as running: when to ask again, after its last step and after no such step. */
+const RECHECK_ENDED_MS = 2_000;
+const RECHECK_MS = 60_000;
+
+function followed(running: RunningTurn): FollowedTurn {
+  const startedAt = clockStart(running.startedAt, Date.now());
+  return { ...running, startedAt, awaited: false, checkAt: startedAt + RUNNING_TURN_MAX_AGE_MS };
+}
+
+/** The card a running or finished turn stands in for: its own, whose reply was lost, or the one it retries. */
+function cardFor(turns: ChatTurnState[], { requestId, retryOf }: Pick<RunningTurn, "requestId" | "retryOf">) {
+  return (
+    turns.find((turn) => turn.requestId === requestId) ??
+    turns.find((turn) => retryOf && (turn.id === retryOf || messageIdOf(turn) === retryOf))
+  );
+}
+
+/** The chat with a turn's outcome in its card's place, or at the end when it has none (any more). */
+function place(turns: ChatTurnState[], turn: ChatTurnState, running: RunningTurn, failedId?: string): ChatTurnState[] {
+  const card = cardFor(turns, running);
+  if (!card) return [...turns, turn];
+  const failed = failedId ?? messageIdOf(card);
+  const replaces = [...(card.replaces ?? []), ...(failed ? [failed] : [])];
+  return turns.map((prior) => (prior === card ? { ...turn, replaces } : prior));
 }
 
 /**
@@ -116,21 +147,33 @@ function mergeStored(
   return [...settled, ...current.filter((turn) => turn.id.startsWith("turn_") && !placed.has(turn))];
 }
 
-/** The chat Brain stored a lost request in, or null when Brain never got it. Throws when that can't be read. */
+/**
+ * What became of a request whose reply was lost, in the chat Brain stored it in, or null when Brain never got it. Throws
+ * when that can't be read.
+ */
 async function readLost(requestId: string, load: LoadConversationAction) {
-  const id = await findTurn(requestId);
-  if (!id) return null;
-  const loaded = await load(id);
+  const found = await findTurn(requestId);
+  if (!found) return null;
+  const loaded = await load(found.conversationId);
   if (!loaded.ok) throw new Error(loaded.error.message);
-  return loaded.data;
+  const chat = loaded.data;
+  const stored = chat.turns.find((turn) => turn.requestId === requestId);
+  const over = found.stage === "done" || found.stage === "failed";
+  return {
+    chat,
+    /** Its failure, to retry. */
+    failedId: stored && !stored.answer ? stored.id : null,
+    /** Running, answered, or over and replaced by a newer attempt at the same question: the chat shows it. */
+    shown: chat.running?.requestId === requestId || Boolean(stored?.answer) || (!stored && over),
+  };
 }
 
 /**
  * One chat session: submit, retry, stop, the turn's live steps, cancel and
  * the abandoned-conversation guard. The awaited ask action is the only source
- * of a fresh answer; live steps only move the status line. A turn the page
- * reattached to after a reload has no ask to await: its end reads the stored
- * conversation instead.
+ * of a fresh answer; live steps only move the status line. A turn with no ask
+ * to await (after a reload, a revisit or a lost reply), and one that says
+ * nothing for too long, ends in `conclude`, which reads the stored chat.
  */
 export function useChatTurn({
   askAction,
@@ -153,17 +196,16 @@ export function useChatTurn({
   const [conversationId, setConversationId] = useState<string | null>(
     initialConversationId,
   );
-  // A running turn the page reattached to shows as pending from the first frame.
-  const resumable = initialRunning && initialConversationId ? initialRunning : null;
-  const [pendingQuestion, setPendingQuestion] = useState<string | null>(resumable?.question ?? null);
-  const [pendingRequestId, setPendingRequestId] = useState<string | null>(resumable?.requestId ?? null);
-  const [startedAt, setStartedAt] = useState<number | null>(() =>
-    resumable ? clockStart(resumable.startedAt, Date.now()) : null,
+  /** The question being answered: a turn the page reattached to shows from the first frame. The ref is never a render behind. */
+  const [running, setRunning] = useState<FollowedTurn | null>(() =>
+    initialRunning && initialConversationId ? followed(initialRunning) : null,
   );
-  const [replacedTurnId, setReplacedTurnId] = useState<string | null>(null);
-  // The failed card the running turn stands in for: the one it retries, or its own, whose reply was lost.
-  const retryingTurnId =
-    turns.find((turn) => turn.requestId && turn.requestId === pendingRequestId)?.id ?? replacedTurnId;
+  const runningRef = useRef(running);
+  const follows = useCallback((next: FollowedTurn | null) => {
+    runningRef.current = next;
+    setRunning(next);
+  }, []);
+  const pendingRequestId = running?.requestId ?? null;
   const [live, setLive] = useState<{ requestId: string; view: LiveTurn } | null>(null);
   /** The turn whose answer arrived while the person watched: it reveals in a few quick steps. */
   const [freshTurnId, setFreshTurnId] = useState<string | null>(null);
@@ -175,8 +217,6 @@ export function useChatTurn({
   const guard = useRef(0);
   const left = useRef(false);
   const turnSeq = useRef(0);
-  const resumedRef = useRef<string | null>(resumable?.requestId ?? null);
-  const pendingQuestionRef = useRef<string | null>(resumable?.question ?? null);
   /** The paragraphs the running turn has shown: its turn keeps them, however it ends. */
   const shownRef = useRef<{ requestId: string; paragraphs: LiveParagraph[] } | null>(null);
   const shownBy = useCallback((requestId: string): Pick<ChatTurnState, "shownEarly"> => {
@@ -195,13 +235,12 @@ export function useChatTurn({
     markAnswering(id, requestId);
   }, []);
 
-  /** `lost`: its reply never came, so the turn may still run. Its dot stays only if a live step showed Brain has it. */
+  /** `lost`: its reply never came, so the turn may still run. */
   const endTurnAnswering = useCallback((requestId: string | null, lost = false) => {
     const current = answeringRef.current;
     if (current && (requestId === null || current.requestId === requestId)) {
       answeringRef.current = null;
-      if (lost && shownRef.current?.requestId === requestId) watchUntilDone(current.conversationId, current.requestId);
-      else clearAnswering(current.conversationId, current.requestId, lost);
+      endAnswering(current.conversationId, current.requestId, lost);
     }
   }, []);
 
@@ -224,8 +263,8 @@ export function useChatTurn({
   }, [handOffAnswering]);
 
   useEffect(() => {
-    if (resumable && initialConversationId) {
-      markTurnAnswering(initialConversationId, resumable.requestId);
+    if (initialRunning && initialConversationId) {
+      markTurnAnswering(initialConversationId, initialRunning.requestId);
     }
     // Once, for the turn the page loaded with.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -240,55 +279,115 @@ export function useChatTurn({
     latest.current.onConversationStarted?.(id, question);
   }, []);
 
-  /** A reattached turn ended: show the stored conversation, its answer revealed. */
-  const finishResumed = useCallback(
-    async (requestId: string, end: NonNullable<LiveTurn["end"]>) => {
+  /** A turn that ended here. */
+  const cardOf = useCallback(
+    ({ requestId, question, repeatOf, scopeDocumentId }: RunningTurn, outcome: Partial<ChatTurnState>): ChatTurnState => {
+      turnSeq.current += 1;
+      return {
+        id: `turn_${turnSeq.current}`,
+        requestId,
+        question,
+        answer: null,
+        error: null,
+        repeatOf,
+        scopeDocumentId,
+        ...shownBy(requestId),
+        ...outcome,
+      };
+    },
+    [shownBy],
+  );
+
+  /** The chat as Brain has it now, or null when it can't be read. */
+  const readStored = useCallback(async (id: string | null | undefined): Promise<ConversationView | null> => {
+    const load = latest.current.loadConversation;
+    if (!id || !load) return null;
+    try {
+      const loaded = await load(id);
+      return loaded.ok ? loaded.data : null;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  /** Follows the turn Brain says is running in the chat, or none. */
+  const takeOver = useCallback(
+    ({ id, running: next }: Pick<ConversationView, "id" | "running">) => {
+      endTurnAnswering(null);
+      follows(next ? followed(next) : null);
+      if (next) markTurnAnswering(id, next.requestId);
+    },
+    [endTurnAnswering, follows, markTurnAnswering],
+  );
+
+  /**
+   * Settles the chat on what Brain has stored, keeping turns only this view knows. `follow` also takes over Brain's word
+   * on the running turn; it's false once the person asked something here, whose turn is newer.
+   */
+  const settle = useCallback(
+    (stored: ConversationView, follow: boolean) => {
+      const patched = new Map(patches.current);
+      setTurns((current) => mergeStored(current, stored, patched));
+      const turn = runningRef.current;
+      if (!follow || stored.running?.requestId === turn?.requestId) return;
+      if (turn && !stored.turns.some(({ requestId }) => requestId === turn.requestId)) {
+        // Sent just before this read: Brain may not have it yet.
+        follows({ ...turn, checkAt: Math.min(turn.checkAt, Date.now() + UNSTORED_MS) });
+        return;
+      }
+      takeOver(stored);
+    },
+    [follows, takeOver],
+  );
+
+  /**
+   * The one end of a turn whose reply doesn't come: the stored chat says what became of it. `end` is how its live steps
+   * said it ended, or null when they never did. A turn Brain doesn't have, or can't be asked about, becomes a card whose
+   * Retry looks for it first.
+   */
+  const conclude = useCallback(
+    async (requestId: string, end: LiveTurn["end"]) => {
       const guardToken = guard.current;
       const id = latest.current.conversationId;
-      const load = latest.current.loadConversation;
-      let loaded: Awaited<ReturnType<LoadConversationAction>> | null = null;
-      if (id && load) {
-        try {
-          loaded = await load(id);
-        } catch {
-          loaded = null;
-        }
+      const view = await readStored(id);
+      const turn = runningRef.current;
+      if (guard.current !== guardToken || turn?.requestId !== requestId) return;
+      if (view?.running?.requestId === requestId) {
+        follows({ ...turn, checkAt: Date.now() + (end ? RECHECK_ENDED_MS : RECHECK_MS) });
+        return;
       }
-      if (guard.current !== guardToken || resumedRef.current !== requestId) return;
-      resumedRef.current = null;
-      const isIt = (turn: ChatTurnState) => turn.requestId === requestId;
-      if (loaded?.ok) {
-        const view = loaded.data;
-        const patched = new Map(patches.current);
-        setTurns((current) =>
-          mergeStored(current, view, patched).map((turn) => (isIt(turn) ? { ...turn, ...shownBy(requestId) } : turn)),
-        );
-        // A Retry that found this turn running hid its failed card, which is now the answer.
-        if (end === "done") setFreshTurnId((latest.current.turns.find(isIt) ?? view.turns.find(isIt))?.id ?? null);
-      } else {
-        turnSeq.current += 1;
-        const question = pendingQuestionRef.current ?? "";
-        setTurns((current) => [
-          ...current.filter((turn) => !isIt(turn)),
-          {
-            id: `turn_${turnSeq.current}`,
-            question,
-            answer: null,
-            error: "The answer finished, but it couldn't be loaded. Reload the page to see it.",
-            errorRetryable: false,
-            ...shownBy(requestId),
-          },
-        ]);
-      }
-      endTurnAnswering(requestId);
-      pendingQuestionRef.current = null;
-      setPendingQuestion(null);
-      setPendingRequestId(null);
-      setStartedAt(null);
-      setReplacedTurnId(null);
+      // A reply that still comes is about a turn that's over here.
+      if (turn.awaited) guard.current += 1;
+      const isIt = (candidate: { requestId?: string }) => candidate.requestId === requestId;
+      const stored = view?.turns.find(isIt);
+      const patched = new Map(patches.current);
+      const card = stored
+        ? null
+        : cardOf(
+            turn,
+            end === "done" && !view
+              ? { error: "The answer finished, but it couldn't be loaded. Reload the page to see it.", errorRetryable: false }
+              : { error: "Could not generate an answer." },
+          );
+      setTurns((current) => {
+        const settled = view ? mergeStored(current, view, patched) : current;
+        return card
+          ? place(settled, card, turn)
+          : settled.map((shown) => (isIt(shown) ? { ...shown, ...shownBy(requestId) } : shown));
+      });
+      // A Retry that found this turn running hid its failed card, which is now the answer.
+      if (end === "done" && stored) setFreshTurnId((latest.current.turns.find(isIt) ?? stored).id);
+      takeOver({ id: view?.id ?? "", running: view?.running });
     },
-    [endTurnAnswering, shownBy],
+    [cardOf, follows, readStored, shownBy, takeOver],
   );
+
+  // The end of a turn whose worker died never comes.
+  useEffect(() => {
+    if (!running) return;
+    const timer = setTimeout(() => void conclude(running.requestId, null), running.checkAt - Date.now());
+    return () => clearTimeout(timer);
+  }, [conclude, running]);
 
   // The running turn's live steps: the event stream first, the polled stage
   // as the fallback (stored turns only: View as has no progress endpoint).
@@ -303,21 +402,22 @@ export function useChatTurn({
     const show = (next: LiveTurn) => {
       if (next === view) return;
       view = next;
+      heardFrom(requestId);
       shownRef.current = { requestId, paragraphs: view.paragraphs };
       setLive({ requestId, view });
       if (next.end && !ended) {
         ended = true;
-        if (resumedRef.current === requestId) {
-          void finishResumed(requestId, next.end);
+        if (runningRef.current?.requestId === requestId && !runningRef.current.awaited) {
+          void conclude(requestId, next.end);
         }
       }
     };
     const startedIn = (id: string) => {
       // The answer can win the race with its first step: its turn is over then, and nothing would clear the dot.
-      const question = pendingQuestionRef.current;
-      if (question === null || answeringRef.current) return;
+      const turn = runningRef.current;
+      if (turn?.requestId !== requestId || answeringRef.current) return;
       markTurnAnswering(id, requestId);
-      if (resumedRef.current !== requestId) learnChat(id, question);
+      if (turn.awaited) learnChat(id, turn.question);
     };
     let stopPoll: (() => void) | null = null;
     const stopFeed = follow(requestId, {
@@ -345,7 +445,7 @@ export function useChatTurn({
       stopFeed();
       stopPoll?.();
     };
-  }, [endTurnAnswering, finishResumed, follow, learnChat, markTurnAnswering, pendingRequestId, poll, pollable]);
+  }, [conclude, endTurnAnswering, follow, learnChat, markTurnAnswering, pendingRequestId, poll, pollable]);
 
   const patchTurn = useCallback((turnId: string, patch: Partial<ChatTurnState>) => {
     patches.current.set(turnId, { ...patches.current.get(turnId), ...patch });
@@ -357,23 +457,16 @@ export function useChatTurn({
   /** Best effort: stored latency, passage count and catalog titles for a finished turn. */
   const enrich = useCallback(
     async (turnId: string, assistantMessageId: string, backendConversationId: string, guardToken: number) => {
-      if (!loadConversation) return;
-      let loaded: Awaited<ReturnType<LoadConversationAction>>;
-      try {
-        loaded = await loadConversation(backendConversationId);
-      } catch {
-        return;
-      }
-      if (!loaded.ok || guard.current !== guardToken) return;
-      const stored = loaded.data.turns.find((turn) => turn.id === assistantMessageId);
-      if (!stored) return;
+      const view = await readStored(backendConversationId);
+      const stored = view?.turns.find((turn) => turn.id === assistantMessageId);
+      if (!stored || guard.current !== guardToken) return;
       setTurns((current) =>
         current.map((turn) =>
           turn.id === turnId ? mergeStoredTurn(turn, stored as ChatTurnState) : turn,
         ),
       );
     },
-    [loadConversation],
+    [readStored],
   );
 
   /** The request this view sent last. A stop that lands after a newer one leaves that one alone. */
@@ -392,158 +485,134 @@ export function useChatTurn({
       } = {},
     ) => {
       const question = rawValue.trim();
-      if (!question || pendingQuestion) {
+      if (!question || runningRef.current) {
         return;
       }
       const guardToken = guard.current;
       const chat = options.chat ?? conversationId;
       const requestId = createId();
-      const scope = options.scopeDocumentId ?? (chat === null ? (scopeDocumentId ?? undefined) : undefined);
+      const now = Date.now();
+      const turn: FollowedTurn = {
+        requestId,
+        question,
+        startedAt: now,
+        retryOf: options.replaceTurnId,
+        repeatOf: options.repeatOf,
+        scopeDocumentId: options.scopeDocumentId ?? (chat === null ? (scopeDocumentId ?? undefined) : undefined),
+        awaited: true,
+        checkAt: now + RUNNING_TURN_MAX_AGE_MS,
+      };
       // Among the turns as they are by then: a vote made meanwhile stays, and a card a reread dropped has no place left.
-      const place = (turn: ChatTurnState) => (current: ChatTurnState[]) =>
-        current.some((prior) => prior.id === options.replaceTurnId)
-          ? current.map((prior) =>
-              prior.id === options.replaceTurnId ? retried(prior, turn, options.retryOfMessageId) : prior,
-            )
-          : [...current, turn];
+      const placed = (ended: ChatTurnState) => (current: ChatTurnState[]) =>
+        place(current, ended, turn, options.retryOfMessageId);
 
       lastAsked.current = requestId;
       setStopError(null);
-      pendingQuestionRef.current = question;
-      setPendingQuestion(question);
-      setPendingRequestId(requestId);
-      setStartedAt(Date.now());
-      setReplacedTurnId(options.replaceTurnId ?? null);
+      follows(turn);
       if (chat) {
         markTurnAnswering(chat, requestId);
       }
-      let lost = false;
-      try {
-        const result = await askAction({
-          question,
-          conversationId: chat,
-          requestId,
-          assumePrincipal: latest.current.getAssumedPrincipal?.() ?? null,
-          ...(assumePrincipalId ? { assumePrincipalId } : {}),
-          ...(options.retryOfMessageId ? { retryOfMessageId: options.retryOfMessageId } : {}),
-          repeatOfMessageId: options.repeatOf,
-          ...(scope ? { scopeDocumentId: scope } : {}),
-        });
-        if (guard.current !== guardToken) {
-          // The person left before the first step named the new chat: the rail lists it now.
-          const id = result.ok ? result.data.conversationId : result.error.turn?.conversationId;
-          if (id && left.current && latest.current.conversationId === null) {
-            latest.current.onConversationChange?.(id, [{ id: requestId, question, answer: null, error: null }]);
-          }
-          return;
+      const result = await askAction({
+        question,
+        conversationId: chat,
+        requestId,
+        assumePrincipal: latest.current.getAssumedPrincipal?.() ?? null,
+        ...(assumePrincipalId ? { assumePrincipalId } : {}),
+        ...(options.retryOfMessageId ? { retryOfMessageId: options.retryOfMessageId } : {}),
+        repeatOfMessageId: options.repeatOf,
+        ...(turn.scopeDocumentId ? { scopeDocumentId: turn.scopeDocumentId } : {}),
+      }).catch((): Awaited<ReturnType<AskAction>> => ({
+        ok: false,
+        error: { code: "INTERNAL_ERROR", message: "Could not generate an answer.", retryable: true },
+      }));
+      const lost = !result.ok && result.error.code === "INTERNAL_ERROR" && !result.error.turn;
+      if (guard.current !== guardToken) {
+        // The person left before the first step named the new chat: the rail lists it now.
+        const id = result.ok ? result.data.conversationId : result.error.turn?.conversationId;
+        if (id && left.current && latest.current.conversationId === null) {
+          latest.current.onConversationChange?.(id, [{ id: requestId, question, answer: null, error: null }]);
         }
-        turnSeq.current += 1;
+        if (chat) endAnswering(chat, requestId, lost);
+        return;
+      }
+      endTurnAnswering(requestId, lost);
+      follows(null);
 
-        if (!result.ok) {
-          lost = result.error.code === "INTERNAL_ERROR" && !result.error.turn;
-          const cancelled = result.error.code === "CANCELLED";
-          // Brain stored the failed turn (in a conversation it may have just
-          // created): keep both ids so Retry and the next question stay in it.
-          const storedTurn = result.error.turn;
-          const placeFailed = place({
-            id: `turn_${turnSeq.current}`,
-            question,
-            answer: null,
-            requestId,
-            error: cancelled ? null : result.error.message,
-            errorRetryable: result.error.retryable,
-            repeatOf: options.repeatOf,
-            scopeDocumentId: scope,
-            ...(cancelled ? {} : { errorCode: result.error.code }),
+      if (!result.ok) {
+        const { code, message, retryable, turn: storedTurn } = result.error;
+        const cancelled = code === "CANCELLED";
+        // Brain stored the failed turn (in a conversation it may have just
+        // created): keep both ids so Retry and the next question stay in it.
+        const placeFailed = placed(
+          cardOf(turn, {
+            error: cancelled ? null : message,
+            errorRetryable: retryable,
+            ...(cancelled ? {} : { errorCode: code }),
             ...(storedTurn ? { messageId: storedTurn.assistantMessageId } : {}),
             cancelled,
-            ...shownBy(requestId),
-          });
-          setTurns(placeFailed);
-          if (storedTurn && chat === null) {
-            // List the new conversation in the sidebar; a failure never navigates.
-            setConversationId(storedTurn.conversationId);
-            latest.current.onConversationChange?.(storedTurn.conversationId, placeFailed(latest.current.turns));
-          }
-          return;
-        }
-
-        const data = result.data as GroundedAnswerResponse &
-          Pick<ChatTurnState, "approval" | "assumedPerson" | "adminDiagnostic">;
-        const newTurn: ChatTurnState = {
-          id: `turn_${turnSeq.current}`,
-          question,
-          answer: result.data,
-          error: null,
-          scopeDocumentId: scope,
-          ...shownBy(requestId),
-          ...(data.approval ? { approval: data.approval } : {}),
-          ...(data.assumedPerson ? { assumedPerson: data.assumedPerson } : {}),
-          ...(data.adminDiagnostic ? { adminDiagnostic: data.adminDiagnostic } : {}),
-        };
-        setTurns(place(newTurn));
-        setFreshTurnId(newTurn.id);
-        const backendConversationId = result.data.conversationId ?? chat;
-        if (backendConversationId) {
-          setConversationId(backendConversationId);
-          latest.current.onConversationChange?.(backendConversationId, place(newTurn)(latest.current.turns));
-          latest.current.onNavigate?.(backendConversationId);
-          if (result.data.assistantMessageId) {
-            void enrich(newTurn.id, result.data.assistantMessageId, backendConversationId, guardToken);
-          }
-        }
-      } catch {
-        if (guard.current !== guardToken) return;
-        lost = true;
-        turnSeq.current += 1;
-        setTurns(
-          place({
-            id: `turn_${turnSeq.current}`,
-            question,
-            answer: null,
-            requestId,
-            error: "Could not generate an answer.",
-            repeatOf: options.repeatOf,
-            scopeDocumentId: scope,
-            ...shownBy(requestId),
           }),
         );
-      } finally {
-        if (guard.current === guardToken) {
-          endTurnAnswering(requestId, lost);
-          pendingQuestionRef.current = null;
-          setPendingQuestion(null);
-          setPendingRequestId(null);
-          setStartedAt(null);
-          setReplacedTurnId(null);
+        setTurns(placeFailed);
+        if (storedTurn && chat === null) {
+          // List the new conversation in the sidebar; a failure never navigates.
+          setConversationId(storedTurn.conversationId);
+          latest.current.onConversationChange?.(storedTurn.conversationId, placeFailed(latest.current.turns));
+        }
+        if (code === "RATE_LIMITED") {
+          // Another question is still being answered in this chat, and this view didn't show it.
+          const view = await readStored(chat);
+          if (view && guard.current === guardToken && lastAsked.current === requestId) settle(view, true);
+        }
+        return;
+      }
+
+      const data = result.data as GroundedAnswerResponse &
+        Pick<ChatTurnState, "approval" | "assumedPerson" | "adminDiagnostic">;
+      const newTurn = cardOf(turn, {
+        answer: result.data,
+        ...(data.approval ? { approval: data.approval } : {}),
+        ...(data.assumedPerson ? { assumedPerson: data.assumedPerson } : {}),
+        ...(data.adminDiagnostic ? { adminDiagnostic: data.adminDiagnostic } : {}),
+      });
+      setTurns(placed(newTurn));
+      setFreshTurnId(newTurn.id);
+      const backendConversationId = result.data.conversationId ?? chat;
+      if (backendConversationId) {
+        setConversationId(backendConversationId);
+        latest.current.onConversationChange?.(backendConversationId, placed(newTurn)(latest.current.turns));
+        latest.current.onNavigate?.(backendConversationId);
+        if (result.data.assistantMessageId) {
+          void enrich(newTurn.id, result.data.assistantMessageId, backendConversationId, guardToken);
         }
       }
     },
     [
       askAction,
       assumePrincipalId,
+      cardOf,
       conversationId,
       endTurnAnswering,
       enrich,
+      follows,
       markTurnAnswering,
-      pendingQuestion,
+      readStored,
       scopeDocumentId,
-      shownBy,
+      settle,
     ],
   );
 
   const stop = useCallback(async () => {
-    if (!cancelAction || !pendingRequestId || !pendingQuestion || isStopping) {
+    const turn = runningRef.current;
+    if (!cancelAction || !turn || isStopping) {
       return;
     }
     setStopError(null);
     setIsStopping(true);
-    const question = pendingQuestion;
     const guardToken = guard.current;
     const asked = lastAsked.current;
     let result: Awaited<ReturnType<CancelAction>> | null = null;
     try {
-      result = await cancelAction(pendingRequestId);
+      result = await cancelAction(turn.requestId);
     } catch {
       // Said below, like a refused stop.
     }
@@ -556,66 +625,31 @@ export function useChatTurn({
       if (!left) setStopError(result ? result.error.message : "The answer could not be stopped.");
       return;
     }
-    turnSeq.current += 1;
-    endTurnAnswering(pendingRequestId);
-    const stoppedTurn: ChatTurnState = {
-      id: `turn_${turnSeq.current}`,
-      question,
-      answer: null,
-      error: null,
-      cancelled: true,
-      messageId: result.data.runId,
-      ...shownBy(pendingRequestId),
-    };
-    const nextTurns = retryingTurnId
-      ? turns.map((turn) => (turn.id === retryingTurnId ? retried(turn, stoppedTurn) : turn))
-      : [...turns, stoppedTurn];
-    latest.current.onConversationChange?.(result.data.conversationId, nextTurns);
+    endTurnAnswering(turn.requestId);
+    const { conversationId: chat, runId } = result.data;
+    const stopped = cardOf(turn, { cancelled: true, messageId: runId });
+    const withStopped = (current: ChatTurnState[]) => place(current, stopped, turn);
+    latest.current.onConversationChange?.(chat, withStopped(latest.current.turns));
     if (left) return;
     guard.current += 1;
-    resumedRef.current = null;
-    pendingQuestionRef.current = null;
-    setTurns(nextTurns);
-    setPendingQuestion(null);
-    setPendingRequestId(null);
-    setStartedAt(null);
-    setReplacedTurnId(null);
-    setConversationId(result.data.conversationId);
-    latest.current.onNavigate?.(result.data.conversationId);
-  }, [cancelAction, endTurnAnswering, isStopping, pendingQuestion, pendingRequestId, retryingTurnId, shownBy, turns]);
-
-  /**
-   * Settles a chat painted from memory on what Brain has stored, keeping turns only this view knows. `follow` also takes
-   * over Brain's word on the running turn; it's false once the person asked something here, whose turn is newer.
-   */
-  const settle = useCallback(
-    (stored: ConversationView, follow: boolean) => {
-      const patched = new Map(patches.current);
-      setTurns((current) => mergeStored(current, stored, patched));
-      const running = stored.running ?? null;
-      if (!follow || (running?.requestId ?? null) === pendingRequestId) return;
-      endTurnAnswering(null);
-      resumedRef.current = running?.requestId ?? null;
-      pendingQuestionRef.current = running?.question ?? null;
-      setPendingQuestion(running?.question ?? null);
-      setPendingRequestId(running?.requestId ?? null);
-      setStartedAt(running ? clockStart(running.startedAt, Date.now()) : null);
-      if (running) markTurnAnswering(stored.id, running.requestId);
-    },
-    [endTurnAnswering, markTurnAnswering, pendingRequestId],
-  );
+    setTurns(withStopped);
+    if (runningRef.current?.requestId === turn.requestId) follows(null);
+    setConversationId(chat);
+    latest.current.onNavigate?.(chat);
+  }, [cancelAction, cardOf, endTurnAnswering, follows, isStopping]);
 
   /**
    * Retry. A failed or stopped turn re-runs its saved question through
    * retryOfMessageId and takes the failed turn's place. One whose connection
-   * was lost may still be running or have finished in Brain: that answer shows
-   * instead, and nothing is asked twice. An answered turn is asked again as a
-   * new turn, which Brain reads where the answered one stands.
+   * was lost may still be running or have finished in Brain, itself or in a
+   * newer attempt: that shows instead, and nothing is asked twice. An answered
+   * turn is asked again as a new turn, which Brain reads where the answered one
+   * stands.
    */
   const retryTurn = useCallback(
     async (turnId: string) => {
       const turn = turns.find((candidate) => candidate.id === turnId);
-      if (!turn || pendingQuestion) {
+      if (!turn || runningRef.current) {
         return;
       }
       const { scopeDocumentId, requestId } = turn;
@@ -644,22 +678,22 @@ export function useChatTurn({
           return;
         }
         if (lost) {
-          const ended = lost.turns.find((stored) => stored.requestId === requestId);
-          const running = lost.running?.requestId === requestId;
-          if (conversationId === null || conversationId === lost.id) {
-            chat = lost.id;
-            if (conversationId === null) learnChat(chat, turn.question);
-            if (ended?.answer || running) {
-              settle(lost, true);
-              if (!running) setFreshTurnId(turn.id);
-              return;
-            }
-            failedId = ended?.id ?? null;
-          } else if (ended || running) {
+          if (conversationId !== null && conversationId !== lost.chat.id) {
             // The next question opened a chat of its own before this one's was known.
-            latest.current.onOtherChat?.(lost.id, turn.question);
+            latest.current.onOtherChat?.(lost.chat.id, turn.question);
             return;
           }
+          chat = lost.chat.id;
+          if (conversationId === null) learnChat(chat, turn.question);
+          if (lost.shown) {
+            const listed = [...lost.chat.turns, lost.chat.running].some((stored) => stored?.requestId === requestId);
+            // A newer attempt has this card's place.
+            if (!listed) setTurns((current) => current.filter((local) => local.id !== turn.id));
+            settle(lost.chat, true);
+            if (lost.chat.running?.requestId !== requestId) setFreshTurnId(turn.id);
+            return;
+          }
+          failedId = lost.failedId;
         }
         // This attempt left no failure in Brain: the one it retried still stands.
         failedId ??= turn.replaces?.at(-1) ?? null;
@@ -671,24 +705,19 @@ export function useChatTurn({
         chat,
       });
     },
-    [assumePrincipalId, conversationId, learnChat, loadConversation, pendingQuestion, settle, submit, turns],
+    [assumePrincipalId, conversationId, learnChat, loadConversation, settle, submit, turns],
   );
 
   /** New chat: drop the transcript and any in-flight answer. */
   const reset = useCallback(() => {
     guard.current += 1;
     handOffAnswering();
-    resumedRef.current = null;
-    pendingQuestionRef.current = null;
+    follows(null);
     setTurns([]);
     setConversationId(null);
-    setPendingQuestion(null);
-    setPendingRequestId(null);
-    setStartedAt(null);
-    setReplacedTurnId(null);
     setStopError(null);
     setIsStopping(false);
-  }, [handOffAnswering]);
+  }, [follows, handOffAnswering]);
 
   const shownLive: LiveTurn | null = pendingRequestId
     ? live?.requestId === pendingRequestId
@@ -699,13 +728,16 @@ export function useChatTurn({
   return {
     turns,
     conversationId,
-    pendingQuestion,
+    /** The question being answered, for the next visit to this chat, or null. */
+    running,
+    pendingQuestion: running?.question ?? null,
     pendingRequestId,
-    retryingTurnId,
+    /** The card the running turn stands in for: the one it retries, or its own, whose reply was lost. */
+    retryingTurnId: running ? (cardFor(turns, running)?.id ?? null) : null,
     /** The running turn's live steps (empty until the server takes the send), or null when none runs. */
     live: shownLive,
     /** When the running turn's clock started, or null. */
-    startedAt: pendingRequestId ? startedAt : null,
+    startedAt: running?.startedAt ?? null,
     freshTurnId,
     isStopping,
     stopError,

@@ -1,4 +1,4 @@
-import type { ChatTurnExtras } from "@/lib/contracts/chat";
+import type { ChatTurnExtras, RunningTurnView } from "@/lib/contracts/chat";
 import type { AdminDiagnosticMatch, AssumedPersonEcho } from "@/lib/contracts/turn";
 import type { AppErrorCode } from "@/lib/rag/app-errors";
 import type { ChatTurn } from "@/lib/rag/chat-history";
@@ -23,6 +23,9 @@ export type ChatTurnState = ChatTurn &
     /** Paragraphs the person read before this turn ended: its answer starts with them, and a failed or stopped turn keeps them. */
     shownEarly?: LiveParagraph[];
   };
+
+/** The question being answered, with what only this tab knows of it. `retryOf` can name a turn Brain never stored. */
+export type RunningTurn = RunningTurnView & Pick<ChatTurnState, "repeatOf" | "scopeDocumentId">;
 
 const UNSAVED = "unsaved_";
 

@@ -119,6 +119,8 @@ export type RunningTurnView = {
   question: string;
   /** When the turn was stored (ms). */
   startedAt: number;
+  /** The failed turn it retries, by its message id: still among the chat's turns, for the page to leave out. */
+  retryOf?: string;
 };
 
 export type ChatTurnView = ChatTurn & ChatTurnExtras;
