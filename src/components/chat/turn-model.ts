@@ -23,7 +23,7 @@ export type ChatTurnState = ChatTurn &
   };
 
 /** The question being answered, with what only this tab knows of it. `retryOf` can name a turn Brain never stored. */
-export type RunningTurn = RunningTurnView & Pick<ChatTurnState, "repeatOf" | "scopeDocumentId">;
+export type RunningTurn = RunningTurnView & Pick<ChatTurnState, "repeatOf" | "scopeDocumentId" | "scopeHidden">;
 
 const UNSAVED = "unsaved_";
 

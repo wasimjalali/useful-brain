@@ -430,9 +430,12 @@ function ChatView({
 
   function editQuestion(turn: ChatTurnState) {
     // As Brain picks it: a question whose request was answered is asked of every document.
-    const own = turn.scopeDocumentId && !(turn.requestOutcome?.outcome === "answered" && !turn.requestOutcome.refusedAgain) ? { id: turn.scopeDocumentId } : null;
+    const every = turn.requestOutcome?.outcome === "answered" && !turn.requestOutcome.refusedAgain;
+    const own = turn.scopeDocumentId && !every ? { id: turn.scopeDocumentId } : null;
     setPicked(own);
-    fillField(turn.question, messageIdOf(turn) ?? undefined, own ?? undefined);
+    // The saved question would still be about a document the person can't read: it's a new one, about every document.
+    const repeatOf = turn.scopeHidden && !every ? null : messageIdOf(turn);
+    fillField(turn.question, repeatOf ?? undefined, own ?? undefined);
   }
 
   function send(question: string, repeatOf?: string) {
@@ -1045,7 +1048,7 @@ function ChatView({
                 actionError={actionErrors[turn.id] ?? null}
                 approvalBusy={busyApprovals.has(turn.id)}
                 className={turn.id.startsWith("turn_") && turn.answer && !turn.shownEarly?.length ? "rise" : undefined}
-                documentsSearched={turn.scopeDocumentId ? null : (turn.assumedPerson?.readableDocuments ?? readable)}
+                documentsSearched={turn.scopeDocumentId || turn.scopeHidden ? null : (turn.assumedPerson?.readableDocuments ?? readable)}
                 evidence={
                   hasEvidence(turn) && turn.answer
                     ? {

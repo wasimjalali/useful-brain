@@ -181,12 +181,8 @@ describe("operations conversation snapshots", () => {
       undefined,
       { diagnostics: true },
     );
-    expect(conversation.turns[0]?.answer?.retrieval.results[0]).toMatchObject({
-      vectorScore: 0.84,
-      keywordScore: 0.73,
-      fusedScore: 0.81,
-      rerankScore: 0.91,
-    });
+    // The corpus never held this document: the stored record is whole, and the chat hides a source it can't check.
+    expect(conversation.turns[0]?.answer?.retrieval.results).toMatchObject([{ hidden: "unchecked", citationLabel: "[1]", text: "" }]);
     expect(replayed?.corpusGenerationId).toBe("gen-1");
     expect(replayed?.structuredAnswer.answerType).toBe("grounded");
     expect(replayed?.promptVersion).toBe(PROMPT_VERSION);

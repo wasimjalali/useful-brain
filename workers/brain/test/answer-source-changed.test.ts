@@ -106,6 +106,27 @@ async function changed(conversationId: string): Promise<Array<string[] | undefin
   return turns.map((turn) => turn.changedDocumentIds);
 }
 
+/**
+ * What the comparison itself finds, for a cited version whose text is gone. The chat hides such a source, so it never
+ * calls it changed.
+ */
+async function compared(conversationId: string): Promise<Array<string[] | undefined>> {
+  const { results: messages } = await env.OPERATIONS_DB.prepare(
+    `SELECT id, structured_paragraphs_json AS paragraphs FROM messages WHERE conversation_id = ? AND role = 'assistant' ORDER BY created_at`,
+  )
+    .bind(conversationId)
+    .all<{ id: string; paragraphs: string }>();
+  const answers = await Promise.all(
+    messages.map(async ({ id, paragraphs }) => {
+      const { results } = await env.OPERATIONS_DB.prepare(`SELECT * FROM evidence_snapshots WHERE message_id = ? ORDER BY rank`).bind(id).all();
+      return { id, paragraphs: JSON.parse(paragraphs), evidence: results } as Parameters<typeof loadChangedSources>[2][number];
+    }),
+  );
+  const found = await loadChangedSources(env.CORPUS_DB, { userId: "member-maya", roles: [], departments: [] }, answers);
+  expect((await changed(conversationId)).every((documents) => documents === undefined)).toBe(true);
+  return answers.map(({ id }) => found.get(id));
+}
+
 beforeAll(async () => {
   await seedPrincipals();
   cookies = await seedPersonas();
@@ -217,7 +238,7 @@ describe("a stored answer whose cited text is no longer live", () => {
     expect(await changed(chat)).toEqual([expected]);
     // The passage says as much once the cited version's text is gone.
     await env.CORPUS_DB.prepare(`DELETE FROM document_bodies WHERE generation_id = ?`).bind(original).run();
-    expect(await changed(chat)).toEqual([expected]);
+    expect(await compared(chat)).toEqual([expected]);
   });
 
   it.each([
@@ -323,9 +344,9 @@ describe("a stored answer whose cited text is no longer live", () => {
     const chat = await answered([{ text: "Apply through the people", citations: ["[1]"] }, QUOTED]);
     await goLive(leave(leaveBody(SENTENCE, TABLE, "Apply through the people team.")), travel());
     await env.CORPUS_DB.prepare(`DELETE FROM document_bodies WHERE generation_id = ?`).bind(original).run();
-    expect(await changed(chat)).toEqual([undefined]);
+    expect(await compared(chat)).toEqual([undefined]);
     await goLive(leave(leaveBody("New parents get at most 10 with approval.")), travel());
-    expect(await changed(chat)).toEqual([[LEAVE]]);
+    expect(await compared(chat)).toEqual([[LEAVE]]);
   });
 
   it("compares a table by the rows the answer shows", async () => {

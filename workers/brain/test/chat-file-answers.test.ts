@@ -87,14 +87,14 @@ const sessionEnv = {
   DRIVE_ACCESS: { readFile: async () => ({ ok: true, text: FILE }) },
 } as unknown as typeof env;
 
-async function send(path: string, json?: unknown, who: PersonaId = "member-maya", method = json === undefined ? "GET" : "POST") {
+async function send(path: string, json?: unknown, who: PersonaId = "member-maya", method = json === undefined ? "GET" : "POST", workerEnv = sessionEnv) {
   const ctx = createExecutionContext();
   const request = new Request(`https://brain.internal${path}`, {
     method,
     headers: { cookie: cookies[who], "content-type": "application/json" },
     body: json === undefined ? undefined : JSON.stringify(json),
   });
-  const response = await worker.fetch(request as never, sessionEnv, ctx);
+  const response = await worker.fetch(request as never, workerEnv, ctx);
   await waitOnExecutionContext(ctx);
   const body = await response.text();
   return { status: response.status, body, json: <T>() => JSON.parse(body) as T };
@@ -414,6 +414,50 @@ describe("what's left of a file's words", () => {
     expect((await ask({ repeatOfMessageId: answer.assistantMessageId, conversationId: answer.conversationId })).answer.code).toBe("FILE_GONE");
     await worker.scheduled({}, { ...env, IDENTITY_MODE: "session", CORPUS_DB: undefined, APPROVAL_RESUME_QUEUE: undefined } as never);
     expect(await holders()).toEqual([]);
+  });
+
+  it("follows the file's own rule, not the company source's: neither a lost nor an unchecked source touches the quotes", async () => {
+    const chatFileId = await addFile();
+    const asked = { question: QUESTION, requestId: crypto.randomUUID(), chatFileId };
+    const { conversationId } = (await send("/turns", asked)).json<Answer>();
+    /** The chat opened again, and the question sent again: the company source's state and the file's side. */
+    const read = async (workerEnv = sessionEnv) => {
+      const [turn] = (await send(`/conversations/${conversationId}`, undefined, "member-maya", "GET", workerEnv)).json<ConversationView>().turns;
+      const again = (await send("/turns", asked, "member-maya", "POST", workerEnv)).json<Answer>();
+      const hidden = (results: unknown) => (results as Array<{ hidden?: string }>).map((row) => row.hidden);
+      return [
+        [hidden(turn.answer!.retrieval.results), turn.file],
+        [hidden(again.retrieval.results), again.file],
+      ];
+    };
+    const both = (hidden: string | undefined, file: ChatFileAnswer) => [[[hidden], file], [[hidden], file]];
+    const quoted: ChatFileAnswer = { state: "quoted", name: NAME, quotes: [FILE_TERM] };
+    const readers = (scope: string) =>
+      env.CORPUS_DB.batch(["chunks", "document_catalog"].map((table) => env.CORPUS_DB.prepare(`UPDATE ${table} SET access_scope = ? WHERE document_id = 'bw_legal_gifts'`).bind(scope)));
+    // Only the check of who may read a source fails.
+    const unchecked = {
+      ...sessionEnv,
+      CORPUS_DB: {
+        prepare: (sql: string) => {
+          if (sql.includes("json_each(?) p")) throw new Error("D1 is down");
+          return env.CORPUS_DB.prepare(sql);
+        },
+        batch: env.CORPUS_DB.batch.bind(env.CORPUS_DB),
+      },
+    } as unknown as typeof env;
+
+    expect(await read()).toEqual(both(undefined, quoted));
+    expect(await read(unchecked)).toEqual(both("unchecked", quoted));
+    try {
+      await readers("private");
+      expect(await read()).toEqual(both("lost", quoted));
+    } finally {
+      await readers("public");
+    }
+    // The other way round: the file is gone, and that says nothing about the source.
+    await db.prepare(`UPDATE chat_files SET expires_at = 1 WHERE id = ?`).bind(chatFileId).run();
+    expect(await read()).toEqual(both(undefined, { state: "deleted" }));
+    expect(await read(unchecked)).toEqual(both("unchecked", { state: "deleted" }));
   });
 
   it("deletes them with the chat", async () => {

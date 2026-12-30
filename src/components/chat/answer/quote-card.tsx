@@ -38,7 +38,7 @@ export function QuoteCard({
       <PopoverContent
         align="start"
         aria-label={label}
-        className="flex w-[380px] flex-col p-0"
+        className={passage.hidden ? "w-auto p-0" : "flex w-[380px] flex-col p-0"}
         collisionPadding={12}
         onCloseAutoFocus={(event) => event.preventDefault()}
         onMouseEnter={onMouseEnter}
@@ -46,22 +46,28 @@ export function QuoteCard({
         onOpenAutoFocus={(event) => event.preventDefault()}
         side="bottom"
       >
-        <div className="flex min-w-0 flex-col px-3.5 pt-3 pb-2.5 leading-[17px]">
-          <span className="truncate text-[13px] font-semibold text-foreground">{passage.document}</span>
-          <span className="truncate text-xs text-muted-foreground">{passage.section}</span>
-          {passage.effective || passage.reviewOverdue ? (
-            <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 pt-1.5 text-xs text-muted-foreground">
-              {passage.effective}
-              {passage.reviewOverdue ? <ReviewOverdue /> : null}
-            </span>
-          ) : null}
-        </div>
-        <Quote passage={passage} />
-        <div className="flex justify-end px-2.5 pt-2.5 pb-2.5">
-          <Button onClick={onOpenReader} size={32} variant="ghost">
-            Open at passage
-          </Button>
-        </div>
+        {passage.hidden ? (
+          <p className="m-0 px-3.5 py-3 text-[13px] leading-[17px] text-foreground-3">{passage.document}</p>
+        ) : (
+          <>
+            <div className="flex min-w-0 flex-col px-3.5 pt-3 pb-2.5 leading-[17px]">
+              <span className="truncate text-[13px] font-semibold text-foreground">{passage.document}</span>
+              <span className="truncate text-xs text-muted-foreground">{passage.section}</span>
+              {passage.effective || passage.reviewOverdue ? (
+                <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 pt-1.5 text-xs text-muted-foreground">
+                  {passage.effective}
+                  {passage.reviewOverdue ? <ReviewOverdue /> : null}
+                </span>
+              ) : null}
+            </div>
+            <Quote passage={passage} />
+            <div className="flex justify-end px-2.5 pt-2.5 pb-2.5">
+              <Button onClick={onOpenReader} size={32} variant="ghost">
+                Open at passage
+              </Button>
+            </div>
+          </>
+        )}
       </PopoverContent>
     </Popover>
   );

@@ -396,6 +396,13 @@ function AnswerAndEvidence() {
               { n: 2, document: "Parental Leave Policy", section: "Eligibility" },
             ]}
           />
+          <SourcesRow
+            sources={[
+              { n: 1, document: "Employee Handbook", section: "Eligibility" },
+              { n: 2, document: "You can't read this source any more", section: "", hidden: true },
+              { n: 3, document: "You can't read this source any more", section: "", hidden: true },
+            ]}
+          />
           <SourceChanged disabled={false} documents={["Parental Leave Policy"]} onAskAgain={noop} />
           <SourceChanged disabled documents={["Parental Leave Policy", "Employee Handbook", "Travel Policy"]} onAskAgain={noop} />
           <AnswerActions

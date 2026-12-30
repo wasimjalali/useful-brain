@@ -35,6 +35,7 @@ What follows from that:
 - **The page names the file with every question** (`chatFileId`). A retry or a repeat uses the file the question had. A file that's gone, isn't ready or isn't theirs answers `FILE_GONE`, in the same words each time, and nothing is stored.
 - **File quotes have their own table, `chat_file_quotes`.** The question keeps only the file's id, which says that a file was used.
 - **When the file goes, its quotes go.** They are the file's text, and that text is deleted after 24 hours. The question and the company's side of the answer stay, with a line saying that a file was used and is deleted. If only the file had the answer, that line and "no company document" are what's left.
+- **The file's side follows its own rule, never the one for company sources.** A company source that the person can't read any more, or whose access couldn't be checked, is hidden on its own. The file's quotes stay until the file goes.
 - **The next question gets the earlier questions, never the file's earlier quotes.** The file is read again.
 - **Activity shows only that a file was used. To fix leaves these questions out:** without the file, which no admin sees, they can't be judged, and they settle nobody else's. A document the person asks for still shows. The person's own question is theirs to word: if they type the file's words into it, it's stored like any question.
 - **View as and connected apps never use a file.**

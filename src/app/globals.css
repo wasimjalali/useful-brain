@@ -773,6 +773,19 @@
   background: var(--primary);
   color: var(--primary-foreground);
 }
+/* Nothing to open: the words wrap instead of being cut, and the numbers only sit there. */
+.ub-source-hidden {
+  height: auto;
+  min-height: 30px;
+}
+.ub-source-text {
+  min-width: 0;
+  padding: 4px 8px;
+  color: var(--foreground-3);
+  font-size: 12.5px;
+  line-height: 17px;
+}
+.ub-source-hidden .ub-source-n { pointer-events: none; }
 .ub-source-evidence {
   height: 30px;
   padding: 0 10px;

@@ -72,6 +72,7 @@ function mergeStoredTurn(local: ChatTurnState, stored: ChatTurnState): ChatTurnS
     steps: stored.steps ?? local.steps,
     // Asked again, a question can search every document: once an admin answered the request for it.
     scopeDocumentId: stored.scopeDocumentId,
+    scopeHidden: stored.scopeHidden,
     scopeTitle: stored.scopeTitle,
     approval: local.approval ?? stored.approval,
     documentRequested: local.documentRequested || stored.documentRequested || false,
@@ -306,7 +307,7 @@ export function useChatTurn({
 
   /** A turn that ended here. */
   const cardOf = useCallback(
-    ({ requestId, question, repeatOf, scopeDocumentId }: RunningTurn, outcome: Partial<ChatTurnState>): ChatTurnState => {
+    ({ requestId, question, repeatOf, scopeDocumentId, scopeHidden }: RunningTurn, outcome: Partial<ChatTurnState>): ChatTurnState => {
       turnSeq.current += 1;
       return {
         id: `turn_${turnSeq.current}`,
@@ -316,6 +317,7 @@ export function useChatTurn({
         error: null,
         repeatOf,
         scopeDocumentId,
+        scopeHidden,
         ...shownBy(requestId),
         ...outcome,
       };
@@ -517,6 +519,8 @@ export function useChatTurn({
         repeatOf?: string;
         /** Null asks every document, also in a new chat scoped to one. */
         scopeDocumentId?: string | null;
+        /** The saved question asked again is about a document the page isn't told: Brain says what became of it. */
+        scopeHidden?: true;
         /** The chat it's in, when this view has only just learned it. */
         chat?: string;
       } = {},
@@ -537,6 +541,7 @@ export function useChatTurn({
         repeatOf: options.repeatOf,
         scopeDocumentId:
           (options.scopeDocumentId === undefined && chat === null ? scopeDocumentId : options.scopeDocumentId) ?? undefined,
+        scopeHidden: options.scopeHidden,
         awaited: true,
         checkAt: now + RUNNING_TURN_MAX_AGE_MS,
       };
@@ -693,9 +698,9 @@ export function useChatTurn({
       if (!turn || runningRef.current) {
         return;
       }
-      const { scopeDocumentId, requestId } = turn;
+      const { scopeDocumentId, scopeHidden, requestId } = turn;
       if (turn.answer) {
-        await submit(turn.question, { repeatOf: messageIdOf(turn) ?? undefined, scopeDocumentId });
+        await submit(turn.question, { repeatOf: messageIdOf(turn) ?? undefined, scopeDocumentId, scopeHidden });
         return;
       }
       let failedId = messageIdOf(turn);
@@ -743,6 +748,7 @@ export function useChatTurn({
         ...(failedId ? { retryOfMessageId: failedId } : { repeatOf: turn.repeatOf }),
         replaceTurnId: turn.id,
         scopeDocumentId,
+        scopeHidden,
         chat,
       });
     },

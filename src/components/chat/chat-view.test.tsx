@@ -1568,6 +1568,88 @@ describe("review fixes", () => {
     expect(nav.push).toHaveBeenCalledWith("/tickets/SUP-4821");
   });
 
+  describe("a source the person can't read any more", () => {
+    const SENTENCE = "You can't read this source any more";
+    /** As Brain sends it: its number and nothing else. */
+    const lost = (n: number, hidden = "lost") => ({
+      hidden, rank: n, citationLabel: `[${n}]`, chunkId: `[${n}]`, score: 0, source: "", section: "", text: "", tokenEstimate: 0, documentId: null, documentTitle: null,
+    });
+    const withLost = (...numbers: number[]) => withHidden(numbers);
+    const withHidden = (numbers: number[], why?: string) =>
+      stored("msg-1", "How much leave?", {
+        ...grounded,
+        retrieval: {
+          ...grounded.retrieval,
+          results: grounded.retrieval.results.map((row, index) => (numbers.includes(index + 1) ? lost(index + 1, why) : row)) as never,
+        },
+      });
+
+    it("keeps its number, and a tap on it says so instead of opening the reader", async () => {
+      await loadQuoteCard();
+      const actions = makeActions();
+      renderChat({ actions, initialTurns: [withLost(1)] });
+      expect(screen.getByRole("log")).toHaveTextContent("You get sixteen weeks of paid leave 1. Eligible after six months 2.");
+      // Its name says it to a screen reader before anything is opened.
+      const number = screen.getByRole("button", { name: `Citation 1: ${SENTENCE}` });
+      expect(number).toHaveTextContent(/^1$/);
+      fireEvent.click(number);
+      const card = await screen.findByRole("dialog", { name: "Citation 1" });
+      expect(card).toHaveTextContent(new RegExp(`^${SENTENCE}$`));
+      expect(within(card).queryByRole("button")).toBeNull();
+      expect(actions.loadDocument).not.toHaveBeenCalled();
+      // The other source is as it was.
+      fireEvent.click(screen.getByRole("button", { name: "Citation 2" }));
+      await waitFor(() => expect(actions.loadDocument).toHaveBeenCalledWith(expect.objectContaining({ citation: "[2]" })));
+    });
+
+    it("shows the sentence in the sources row and the evidence panel, with nothing to open", () => {
+      renderChat({ identity: admin, initialTurns: [withLost(1)] });
+      const pill = screen.getByRole("group", { name: `Source: ${SENTENCE}` });
+      expect(pill).toHaveTextContent(`${SENTENCE}1`);
+      expect(within(pill).queryByRole("button")).toBeNull();
+      expect(screen.getByRole("group", { name: "Source: Employee Handbook" })).toHaveTextContent("Employee Handbook2");
+      fireEvent.click(screen.getByRole("button", { name: "Evidence, 3 passages" }));
+      const card = panel().querySelector('[data-passage="1"]') as HTMLElement;
+      expect(card).toHaveTextContent(`1${SENTENCE}`);
+      expect(within(card).queryByRole("button")).toBeNull();
+      expect(within(panel()).getAllByRole("button", { name: /Open document/ })).toHaveLength(1);
+      fireEvent.click(within(panel()).getByRole("button", { name: /Retrieval details/ }));
+      expect(within(within(panel()).getByRole("table", { name: "Retrieved passages" })).getAllByRole("button", { name: "Copy chunk ID" })).toHaveLength(2);
+    });
+
+    it("with every source hidden, an admin's panel has no retrieval details, which would be empty", () => {
+      renderChat({ identity: admin, initialTurns: [withLost(1, 2, 3)] });
+      fireEvent.click(screen.getByRole("button", { name: /^Evidence, / }));
+      expect(panel().querySelectorAll("[data-passage]")).toHaveLength(2);
+      expect(within(panel()).queryByRole("button", { name: /Retrieval details/ })).toBeNull();
+    });
+
+    it("that couldn't be checked never says it was lost", async () => {
+      await loadQuoteCard();
+      const unchecked = "We couldn't check this source. Reload to try again.";
+      renderChat({ initialTurns: [withHidden([1, 2, 3], "unchecked")] });
+      fireEvent.click(screen.getByRole("button", { name: `Citation 1: ${unchecked}` }));
+      expect(await screen.findByRole("dialog", { name: "Citation 1" })).toHaveTextContent(unchecked);
+      expect(screen.getByRole("group", { name: `Source: ${unchecked}` })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /^Evidence, / }));
+      expect(panel().querySelector('[data-passage="1"]')).toHaveTextContent(`1${unchecked}`);
+      expect(document_.body).not.toHaveTextContent(SENTENCE);
+    });
+
+    it("is copied as the sentence under its number, once for all of them", async () => {
+      const writeText = vi.fn(async () => {});
+      Object.assign(navigator, { clipboard: { writeText } });
+      renderChat({ initialTurns: [withLost(1, 2)] });
+      expect(screen.getAllByRole("group", { name: /^Source: / })).toHaveLength(1);
+      fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+      await waitFor(() =>
+        expect(writeText).toHaveBeenCalledWith(
+          `You get sixteen weeks of paid leave [1]. Eligible after six months [2].\n\nSources\n[1] [2] ${SENTENCE}`,
+        ),
+      );
+    });
+  });
+
   it("Copy confirms only a copy that reached the clipboard", async () => {
     const writeText = vi.fn(async () => undefined);
     Object.assign(navigator, { clipboard: { writeText } });
@@ -1901,6 +1983,42 @@ describe("the plus button: a document picked for the next question", () => {
       noChip();
       fireEvent.click(screen.getAllByRole("button", { name: "Edit question" })[0]);
       expect(await chip("this document")).toBeInTheDocument();
+    });
+  });
+
+  describe("a question about a document the person can't read any more", () => {
+    const gone = (extra: Partial<ChatTurnState> = {}) => stored("msg-refusal", "Who approves it?", refusal, { scopeHidden: true, ...extra });
+
+    it("says one was searched, and Edit question offers the question without it", async () => {
+      const askAction = vi.fn<AskAction>(async () => actionSuccess(grounded));
+      renderChat({ askAction, initialTurns: [gone()] });
+      expect(screen.getByText("Searched this document · 2.1 s")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Edit question" }));
+      expect(field()).toHaveValue("Who approves it?");
+      noChip();
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      await waitFor(() => expect(asked(askAction)).toEqual([["Who approves it?", "conversation-1", undefined, undefined]]));
+    });
+
+    it("keeps its place when an admin answered its request: Brain asks every document then", async () => {
+      const askAction = vi.fn<AskAction>(async () => actionSuccess(grounded));
+      renderChat({ askAction, initialTurns: [gone({ requestOutcome: { outcome: "answered", refusedAgain: false } })] });
+      fireEvent.click(screen.getByRole("button", { name: "Ask again" }));
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      await waitFor(() => expect(asked(askAction)).toEqual([["Who approves it?", "conversation-1", undefined, "msg-refusal"]]));
+    });
+
+    it("a Retry that finds it gone offers every document", async () => {
+      const askAction = vi
+        .fn<AskAction>()
+        .mockResolvedValueOnce(actionFailure(new AppError("NOT_FOUND", "That resource was not found.", false)))
+        .mockResolvedValue(actionSuccess(answerFor("Ask your manager", { assistantMessageId: "msg-9" })));
+      renderChat({ askAction, initialTurns: [stored("m-1", "Who approves it?", null, { error: "x", errorRetryable: true, scopeHidden: true })] });
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+      expect(await screen.findByText("You can't ask about that document any more.")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Ask every document" }));
+      await screen.findByText(/Ask your manager/);
+      expect(askAction.mock.calls[1][0]).not.toHaveProperty("retryOfMessageId");
     });
   });
 

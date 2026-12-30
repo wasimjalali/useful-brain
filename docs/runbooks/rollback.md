@@ -26,6 +26,7 @@ Proof: `src/lib/store/generations.test.ts`, `workers/ingestion/test/generations.
 - Rolling Brain back past migration 0029 (files in chats, decision 0028), once an admin has turned them on: the older Brain has no clean-up, so texts outlive their 24 hours. Nobody can reach them. If the rollback lasts, delete the expired rows (`DELETE FROM chat_files WHERE expires_at <= <now in ms>`), or merge the fix and Brain does it within 5 minutes.
 - Rolling Brain back past migration 0030 (answers with a file): the older Brain shows such an answer without the file's side, and doesn't say that a file was used. Its quotes still go with the file. A question sent with a file is asked without it, so roll web back too.
 - A revert PR for build loop 4 (#555) keeps `0028_request_scope_document.sql`: migrations only go forward, and the check for that stops a deploy with one removed.
+- Rolling web back alone past the old-chat sources release (#585): the older web shows a hidden source with a blank name. Roll web and Brain back together.
 - Do not delete staging D1/R2.
 
 ## Data

@@ -397,7 +397,7 @@ export async function handleChatRoute(context: ChatRouteContext): Promise<Respon
   }
 
   if (path === "/document-requests" && request.method === "GET") {
-    const requests = await listOwnRequests(operations(env), principal.id);
+    const requests = await listOwnRequests(operations(env), env.CORPUS_DB as SqlExecutor | undefined, principalOf(principal));
     log("own-document-requests");
     return jsonResponse({ requests } satisfies OwnRequestsResponse, requestId);
   }

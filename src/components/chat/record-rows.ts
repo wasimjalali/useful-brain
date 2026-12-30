@@ -40,8 +40,12 @@ function rowsOf(passage: string): Row[] {
 
 type Block = { labels: string; rows: Array<{ pairs: Row; markers: string }>; citations: number[] };
 
-/** The paragraph as rows, when every line of it is pairs of one shape from a passage it cites. */
-function blockOf({ text, citations }: AnswerParagraphView, passages: Map<number, string>): Block | null {
+/**
+ * The paragraph as rows, when every line of it is pairs of one shape from a passage it cites. A hidden source sends no
+ * passage, so a line of two pairs or more that no other cited passage has is taken as a row of it.
+ */
+function blockOf({ text, citations, hidden = {} }: AnswerParagraphView, passages: Map<number, string>): Block | null {
+  const lost = citations.filter((n) => n in hidden);
   const cited = citations.map((n) => ({ n, rows: rowsOf(passages.get(n) ?? "").map(cellsOf) }));
   const block: Block = { labels: "", rows: [], citations };
   const holders: number[][] = [];
@@ -57,6 +61,11 @@ function blockOf({ text, citations }: AnswerParagraphView, passages: Map<number,
         found = { pairs, holders: holding };
         break;
       }
+    }
+    if (!found && lost.length > 0 && !citations.some((n) => passages.get(n)?.includes(words))) {
+      const pairs = pairsOf(words + stop);
+      // Which of several hidden sources held it isn't known, so they all stay after the last row.
+      if (pairs && pairs.length > 1) found = { pairs, holders: lost.length === 1 ? lost : [] };
     }
     if (!found) return null;
     const labels = JSON.stringify(labelsOf(found.pairs));
