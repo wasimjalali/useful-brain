@@ -197,6 +197,43 @@ describe("chat search", () => {
     ]);
   });
 
+  it("ranks a chat whose last answer was a refusal under the others, however new or well named", async () => {
+    const answer = (chat: string, id: string, type: string, at: number) =>
+      env.OPERATIONS_DB.prepare(
+        `INSERT INTO messages (id, conversation_id, role, content, status, answer_type, created_at, updated_at)
+         VALUES (?, ?, 'assistant', 'text', 'completed', ?, ?, ?)`,
+      ).bind(id, chat, type, at, at);
+    await seedChat("c-maya-kite-refused", "member-maya", "Zkite rules", "zkite?", 60);
+    await seedChat("c-maya-kite-answered", "member-maya", "Older", "zkite?", 50);
+    await seedChat("c-maya-kite-recovered", "member-maya", "Oldest", "zkite?", 40);
+    await env.OPERATIONS_DB.batch([
+      answer("c-maya-kite-refused", "kite-1", "grounded", 2),
+      answer("c-maya-kite-refused", "kite-2", "insufficient_evidence", 3),
+      answer("c-maya-kite-answered", "kite-3", "grounded", 2),
+      answer("c-maya-kite-recovered", "kite-4", "insufficient_evidence", 2),
+      answer("c-maya-kite-recovered", "kite-5", "grounded", 3),
+    ]);
+    const { chats } = await search("member-maya", "zkite");
+    expect(chats.map((c) => [c.id, c.refused ?? false])).toEqual([
+      ["c-maya-kite-answered", false],
+      ["c-maya-kite-recovered", false],
+      ["c-maya-kite-refused", true],
+    ]);
+  });
+
+  it("shows a chat's message without Markdown marks or citation numbers", async () => {
+    await seedChat(
+      "c-maya-md",
+      "member-maya",
+      "Stipend",
+      "## Pay\n- The **zstipend** is `fixed` [10]. See [the policy](https://example.test/p) [1, 2].",
+      70,
+    );
+    const { chats } = await search("member-maya", "zstipend");
+    expect(chats[0].snippet!.text).toBe("Pay The zstipend is fixed. See the policy.");
+    expect(chats[0].snippet!.matches).toEqual([[8, 16]]);
+  });
+
   it("treats LIKE wildcards as plain text", async () => {
     expect((await search("member-maya", "%%")).chats).toEqual([]);
     expect((await search("member-maya", "__")).chats).toEqual([]);
@@ -279,6 +316,12 @@ describe("document ranking does not depend on documents the caller cannot read",
 });
 
 describe("document ranking by body text", () => {
+  it("shows a document snippet without Markdown marks, the match still marked", async () => {
+    await insertCatalogDoc("doc-zmarks", "Allowances", { scope: "public" }, true, "## Pay\n- A **zbonus** of `50` applies [7].");
+    const { snippet } = (await search("member-maya", "zbonus")).documents[0];
+    expect(snippet).toEqual({ text: "Pay A zbonus of 50 applies [7].", matches: [[6, 12]] });
+  });
+
   it("ranks a title hit above a document that has the word only in its body, however often", async () => {
     await insertCatalogDoc("doc-tb-body", "Unrelated guide", { scope: "public" }, true, "qzeta qzeta qzeta qzeta qzeta");
     await insertCatalogDoc("doc-tb-title", "Qzeta checklist", { scope: "public" }, true);
