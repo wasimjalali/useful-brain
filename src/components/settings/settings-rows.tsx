@@ -33,16 +33,10 @@ export function SettingsRow({
   stack?: boolean;
   children?: ReactNode;
 }) {
-  return (
-    <Item
-      className={cn(
-        "gap-4 rounded-none border-0 px-4 py-3 [&+&]:border-t [&+&]:border-border",
-        stack ? "flex-wrap gap-y-2" : "flex-nowrap",
-      )}
-      role="listitem"
-      size="sm"
-    >
-      {media ? <ItemMedia>{media}</ItemMedia> : null}
+  // Beside a logo, a control that moves under the text lines up with the text, not with the logo.
+  const beside = stack && media !== undefined;
+  const body = (
+    <>
       <ItemContent className={cn("min-w-0 gap-0.5", stack && "basis-32")}>
         <ItemTitle
           className={cn(
@@ -63,6 +57,19 @@ export function SettingsRow({
       {children === undefined ? null : (
         <ItemActions className="min-w-0 shrink-0 justify-end text-right text-[13px] text-foreground">{children}</ItemActions>
       )}
+    </>
+  );
+  return (
+    <Item
+      className={cn(
+        "gap-4 rounded-none border-0 px-4 py-3 [&+&]:border-t [&+&]:border-border",
+        stack && !beside ? "flex-wrap gap-y-2" : "flex-nowrap",
+      )}
+      role="listitem"
+      size="sm"
+    >
+      {media ? <ItemMedia>{media}</ItemMedia> : null}
+      {beside ? <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">{body}</div> : body}
     </Item>
   );
 }
