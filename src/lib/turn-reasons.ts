@@ -10,7 +10,7 @@ export const TURN_REASONS = {
   model_abstained_with_evidence: "The model read the passages it found and said they don't answer this.",
   model_abstained: "The searches found no passages to answer from.",
   invalid_draft: "The model wrote an answer, but it didn't pass the citation check.",
-  no_search: "The model answered without searching.",
+  no_search: "The model replied without searching.",
   search_cap_invalid_draft: "The draft didn't pass the citation check after the searches ran out.",
   ticket_details_missing: "A ticket was asked for and some details were missing.",
   approval_not_recorded: "The proposed action couldn't be saved.",

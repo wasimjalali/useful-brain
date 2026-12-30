@@ -26,7 +26,7 @@ import { loadCatalogTitles } from "../store/document-catalog";
 import { withMemberEvidenceView } from "./member-view";
 import { buildTurnSteps, resultStep, type SearchRecord } from "./turn-trace";
 import { structuredJsonFromGroundedProse } from "../answer/prose-to-structured";
-import { BRAIN_KNOWLEDGE_UNAVAILABLE, BRAIN_MUST_RETRIEVE, BRAIN_NOT_ENOUGH_EVIDENCE } from "../agent/host-grounding";
+import { BRAIN_KNOWLEDGE_UNAVAILABLE, BRAIN_MUST_RETRIEVE, BRAIN_NOT_ENOUGH_EVIDENCE, SEARCH_KNOWLEDGE_TOOL } from "../agent/host-grounding";
 import {
   LIVE_KNOWLEDGE_SYSTEM_PROMPT,
   runKnowledgeAgent,
@@ -758,6 +758,8 @@ function answerReason(answerType: string, result: RunForSideData, approvalFailed
   if (approvalFailed) return "approval_not_recorded";
   if (result.budgetStop) return result.budgetStop;
   if (result.ticketDetails) return "ticket_details_missing";
+  // Before `refusalReason`: a model that refuses without searching reads as a search that found nothing.
+  if (!result.toolCalls.some((call) => call.tool === SEARCH_KNOWLEDGE_TOOL)) return "no_search";
   if (result.refusalReason) return result.refusalReason;
   // The host's own rejections are stored as refusals too, and aren't the model saying it found nothing.
   const final = result.finalResponse.trim();

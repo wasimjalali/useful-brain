@@ -112,8 +112,11 @@ describe("why a turn was refused", () => {
     expect(result).toEqual(refused("invalid_draft"));
   });
 
-  it("says the model answered without searching", async () => {
-    const { result } = await turn([says("Refunds take five days.")]);
+  it.each([
+    ["answered", "Refunds take five days."],
+    ["refused", BRAIN_NOT_ENOUGH_EVIDENCE],
+  ])("says the model %s without searching", async (_name, reply) => {
+    const { result } = await turn([says(reply)]);
     expect(result).toEqual(refused("no_search"));
   });
 
