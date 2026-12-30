@@ -38,6 +38,9 @@ const result: SearchResponse = {
   ],
 };
 
+const fullLoad = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/full-load", () => ({ fullLoad }));
+
 let fetchMock: ReturnType<typeof vi.fn>;
 const answer = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
@@ -335,6 +338,36 @@ describe("SearchHost searching", () => {
     type("qzq");
     await settle();
     expect(screen.getByRole("alert")).toHaveTextContent("Your session has ended. Sign in again to search.");
+    // Tab moves the tabs, so Enter takes the button when there's no row for it.
+    window.history.replaceState(null, "", "/library");
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    expect(fullLoad.mock.calls).toEqual([["/login?next=%2Flibrary"], ["/login?next=%2Flibrary"]]);
+  });
+
+  it("drops the typo line and its Shift+Enter hint while a search shows an error", async () => {
+    fetchMock.mockImplementation(() => answer({ ...result, correctedQuery: "leave" }));
+    render(<SearchHost onClose={vi.fn()} />);
+    type("leav");
+    await settle();
+    expect(screen.getByRole("button", { name: "Search exact words" })).toBeInTheDocument();
+    fetchMock.mockImplementation(() => answer({ code: "INTERNAL_ERROR" }, 500));
+    type("leav qzq");
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent("Search is unavailable right now.");
+    expect(screen.queryByRole("button", { name: "Search exact words" })).toBeNull();
+  });
+
+  it("searches again on Retry after a failed search", async () => {
+    fetchMock.mockImplementation(() => answer({ code: "INTERNAL_ERROR" }, 500));
+    render(<SearchHost onClose={vi.fn()} />);
+    type("qzq");
+    await settle();
+    fetchMock.mockImplementation(() => answer(result));
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await settle();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("closes on Escape", () => {

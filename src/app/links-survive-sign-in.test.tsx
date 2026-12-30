@@ -152,6 +152,8 @@ describe("a link opened signed out comes back after sign-in", () => {
     ["people", "/admin/people"],
     ["sources", LEGACY_REDIRECTS["/knowledge"]],
     ["an upload for a question", uploadHref("How long is parental leave, and who's eligible?")],
+    ["an upload for a question with a line break", uploadHref("How long is parental leave?\nAnd for Dublin?")],
+    ["an upload for a long question", uploadHref("How long is parental leave? ".repeat(20))],
     ["to fix", "/admin/to-fix"],
   ])("%s", async (_name, link) => {
     expect(await openSignedOut(link)).toBe(link);
