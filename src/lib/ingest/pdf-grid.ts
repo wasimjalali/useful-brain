@@ -1,5 +1,5 @@
+import { MAX_PAGE_PIXELS } from "./pdf-limits";
 import type { PaintedImage } from "./pdf-pages";
-import { MAX_PAGE_PIXELS } from "./pdf-pictures";
 import type { Picture, Pixels } from "./vision";
 
 /** A page cut into tiles that are drawn with gaps between them, put back together with the gaps left blank. */
