@@ -41,7 +41,7 @@ const LIST_ITEM = /^[ \t>]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/;
 const INDENTED = /^(?: {4}| {0,3}\t)/;
 /** A heading's opening, after any quote marks, up to and including the space after its hashes. */
 const HEADING_OPEN = /^(?:>[ \t]?)*[ \t]*#{1,6}[ \t]/;
-const FENCE = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+(?:>[ \t>]*)?)*(`{3,}|~{3,})/;
+const FENCE = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+(?:>[ \t>]*)?)*(`{3,}(?=[^`]*$)|~{3,})/;
 const isSpace = (char: string | undefined) => char === " " || char === "\t";
 /**
  * A structure line, tested without its surrounding spaces: patterns that read them next to other spaces would
@@ -102,6 +102,32 @@ const spansOf = (text: string, pattern: RegExp): Span[] =>
 const kindSpans = (text: string, kinds: readonly RegExp[]): Span[] =>
   kinds.flatMap((kind) => spansOf(text, kind)).filter(([start]) => text[start] !== "<" || !escaped(text, start));
 
+/** Spans in start order, with how far the spans up to each one reach: what `firstReaching` searches. */
+interface Spans {
+  spans: readonly Span[];
+  reach: readonly number[];
+}
+function indexed(spans: readonly Span[]): Spans {
+  let far = 0;
+  return { spans, reach: spans.map(([, end]) => (far = Math.max(far, end))) };
+}
+/** The first span that ends at or after `end` (none before it does); the number of spans if none does. */
+function firstReaching({ reach }: Spans, end: number): number {
+  let low = 0;
+  let high = reach.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (reach[middle] < end) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+/** The first span `pos` is strictly inside, if any. */
+function around(all: Spans, pos: number): Span | undefined {
+  const span = all.spans[firstReaching(all, pos + 1)];
+  return span && span[0] < pos ? span : undefined;
+}
+
 /** The text's atoms, in order: the fixed kinds, plus a shortcut reference whose label is defined (a mark would undefine it). */
 function atomsOf(text: string, urls: readonly Span[]): Span[] {
   const atoms = [...kindSpans(text, ATOM_KINDS), ...urls];
@@ -120,10 +146,12 @@ function escaped(text: string, i: number): boolean {
 }
 
 /** The nearest place at or after `pos` that splits no syntax: out of an atom, a delimiter run, an escape. */
-function settle(text: string, atoms: readonly Span[], pos: number): number {
+function settle(text: string, atoms: Spans, pos: number): number {
   for (let before = -1; before !== pos; ) {
     before = pos;
-    for (const [start, end] of atoms) {
+    // Spans that end at or before `pos` can't move it.
+    for (let i = firstReaching(atoms, pos + 1); i < atoms.spans.length; i += 1) {
+      const [start, end] = atoms.spans[i];
       if (start >= pos) break;
       if (pos < end) pos = end;
     }
@@ -237,12 +265,15 @@ const isCellGap = (text: string, i: number) => text[i] === " " || text[i] === "\
 
 interface Layout {
   text: string;
-  atoms: readonly Span[];
-  urls: readonly Span[];
+  atoms: Spans;
+  urls: Spans;
   code: Set<number>;
 }
 /** The bare web address `pos` is inside or right after, if any. */
-const urlAt = (urls: readonly Span[], pos: number) => urls.find(([start, end]) => start <= pos && pos <= end);
+function urlAt(urls: Spans, pos: number): Span | undefined {
+  const url = urls.spans[firstReaching(urls, pos)];
+  return url && url[0] <= pos ? url : undefined;
+}
 
 /** Where a line's text ends: before its trailing spaces (a mark after them would keep them) and closing hashes. */
 const textEnd = (content: string) => content.slice(0, content.length - headingClose(content)).trimEnd().length;
@@ -269,7 +300,7 @@ function startAt({ text, atoms, urls, code }: Layout, pos: number): number | nul
         if (url) for (pos = url[1]; pos < line.end && SPACE.includes(text[pos]); ) pos += 1;
         // Still against its end (no space after it): one on, so the mark doesn't join it.
         if (url && pos === url[1] && pos < line.end) pos += 1;
-        const atom = atoms.find(([start, end]) => start < pos && pos < end);
+        const atom = around(atoms, pos);
         if (atom) pos = atom[1];
       }
       // Some of this line's text after `pos` (not only its end, its trailing spaces or closing hashes): here.
@@ -303,7 +334,7 @@ function endAt({ text, atoms, urls, code }: Layout, pos: number): number | null 
         if (url) for (pos = url[0]; pos > line.start && SPACE.includes(text[pos - 1]); ) pos -= 1;
         // Still against its start (no space before it): one back, so the mark can't make or unmake the link.
         if (url && pos === url[0] && pos > line.start) pos -= 1;
-        const atom = atoms.find(([start, end]) => start < pos && pos < end);
+        const atom = around(atoms, pos);
         if (atom) pos = atom[0];
       }
       // Some of this line's text before `pos` (past its opening syntax): here.
@@ -340,7 +371,7 @@ export function encodeMarks(raw: string, marks: readonly TextMark[]): string {
     return [start, pipe < 0 ? end : start + pipe];
   });
   const atoms = atomsOf(text, urls);
-  const layout: Layout = { text, atoms, urls, code: codeLines(text) };
+  const layout: Layout = { text, atoms: indexed(atoms), urls: indexed(urls), code: codeLines(text) };
   const at = (pos: number) => settle(text, layout.atoms, Math.min(text.length, Math.max(0, pos)));
   // Inserted back to front; at one place a close comes first, then chips, then opens (each in the order given).
   const inserts: Array<{ at: number; order: number; value: string }> = [];
