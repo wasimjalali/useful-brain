@@ -177,6 +177,13 @@ for (const theme of THEMES) {
       await reader.getByRole("button", { name: "Expand" }).click();
       await expect(reader.getByRole("complementary", { name: "About this document" })).toBeVisible();
       await check(page, "reader-expanded", theme, { networkIdle: false });
+
+      // A refusal, with the closest documents above its next steps.
+      await page.goto("/chat");
+      await page.getByRole("textbox", { name: "Question" }).fill("Can I work from home on Fridays?");
+      await page.getByRole("button", { name: "Send" }).click();
+      await expect(page.getByRole("list", { name: "Closest documents" }).getByRole("button")).toHaveCount(3, { timeout: 30_000 });
+      await check(page, "chat-refusal", theme, { networkIdle: false });
     });
   });
 }

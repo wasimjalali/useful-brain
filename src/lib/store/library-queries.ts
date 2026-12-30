@@ -81,28 +81,31 @@ export async function listLibrary(
 }
 
 /**
- * The active generation and, of the given documents, the ones the principal can read in it with their titles. One query,
- * so both describe the same generation. A document that isn't there or can't be read is simply absent.
+ * The active generation and, of the given documents, the ones the principal can read in it with their titles and
+ * section headings. One query, so all describe the same generation. A document that isn't there or can't be read is
+ * simply absent.
  */
 export async function readableTitles(
   db: SqlExecutor,
   principal: Principal,
   documentIds: readonly string[],
-): Promise<{ generationId: string | null; titles: Map<string, string> }> {
+): Promise<{ generationId: string | null; titles: Map<string, string>; headings: Map<string, string[]> }> {
   const readable = readableCatalogRow(principal);
   const { results } = await db
     .prepare(
-      `SELECT s.active_generation_id AS generation_id, c.document_id AS document_id, c.title AS title
+      `SELECT s.active_generation_id AS generation_id, c.document_id AS document_id, c.title AS title,
+              c.headings_json AS headings_json
        FROM corpus_state s
        LEFT JOIN document_catalog c ON c.generation_id = s.active_generation_id
          AND c.document_id IN (SELECT value FROM json_each(?)) AND ${readable.sql}
        WHERE s.singleton = 1`,
     )
     .bind(JSON.stringify(documentIds), ...readable.params)
-    .all<{ generation_id: string | null; document_id: string | null; title: string | null }>();
+    .all<{ generation_id: string | null; document_id: string | null; title: string | null; headings_json: string | null }>();
   return {
     generationId: results[0]?.generation_id ?? null,
     titles: new Map(results.flatMap((row) => (row.document_id ? [[row.document_id, row.title ?? row.document_id]] : []))),
+    headings: new Map(results.flatMap((row) => (row.document_id ? [[row.document_id, parseList(row.headings_json ?? "[]")]] : []))),
   };
 }
 
