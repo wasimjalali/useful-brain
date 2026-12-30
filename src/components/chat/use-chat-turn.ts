@@ -70,6 +70,9 @@ function mergeStoredTurn(local: ChatTurnState, stored: ChatTurnState): ChatTurnS
     latencyMs: stored.latencyMs ?? local.latencyMs ?? null,
     passagesRetrieved: stored.passagesRetrieved ?? local.passagesRetrieved ?? null,
     steps: stored.steps ?? local.steps,
+    // Asked again, a question can search every document: once an admin answered the request for it.
+    scopeDocumentId: stored.scopeDocumentId,
+    scopeTitle: stored.scopeTitle,
     approval: local.approval ?? stored.approval,
     documentRequested: local.documentRequested || stored.documentRequested || false,
     requestOutcome: stored.requestOutcome ?? local.requestOutcome,
@@ -144,8 +147,10 @@ function mergeStored(
     const known = current.find(
       (local) => messageIdOf(local) === turn.id || (local.requestId && local.requestId === turn.requestId),
     );
-    // Retried here since this copy was read: the retry is the newer one.
-    const retry = known ? undefined : current.find((local) => local.replaces?.includes(turn.id));
+    // Retried here since this copy was read: the retry is the newer one. One this copy has too stands in its own place.
+    const retry = known
+      ? undefined
+      : current.find((local) => local.replaces?.includes(turn.id) && !stored.some(({ id }) => id === messageIdOf(local)));
     placed.add(known ?? retry);
     if (!known) return retry ?? turn;
     // Brain doesn't store what was read before a turn failed: this view keeps it.
@@ -509,7 +514,8 @@ export function useChatTurn({
         retryOfMessageId?: string;
         replaceTurnId?: string;
         repeatOf?: string;
-        scopeDocumentId?: string;
+        /** Null asks every document, also in a new chat scoped to one. */
+        scopeDocumentId?: string | null;
         /** The chat it's in, when this view has only just learned it. */
         chat?: string;
       } = {},
@@ -528,7 +534,8 @@ export function useChatTurn({
         startedAt: now,
         retryOf: options.replaceTurnId,
         repeatOf: options.repeatOf,
-        scopeDocumentId: options.scopeDocumentId ?? (chat === null ? (scopeDocumentId ?? undefined) : undefined),
+        scopeDocumentId:
+          (options.scopeDocumentId === undefined && chat === null ? scopeDocumentId : options.scopeDocumentId) ?? undefined,
         awaited: true,
         checkAt: now + RUNNING_TURN_MAX_AGE_MS,
       };
@@ -740,6 +747,15 @@ export function useChatTurn({
     [assumePrincipalId, conversationId, learnChat, loadConversation, settle, submit, turns],
   );
 
+  /** Asks a question whose document can't be read any more of every document, in its place. */
+  const askEveryDocument = useCallback(
+    async (turnId: string) => {
+      const turn = turns.find((candidate) => candidate.id === turnId);
+      if (turn) await submit(turn.question, { replaceTurnId: turn.id, scopeDocumentId: null });
+    },
+    [submit, turns],
+  );
+
   /** New chat: drop the transcript and any in-flight answer. */
   const reset = useCallback(() => {
     guard.current += 1;
@@ -774,6 +790,7 @@ export function useChatTurn({
     isStopping,
     stopError,
     submit,
+    askEveryDocument,
     retryTurn,
     patchTurn,
     stop,

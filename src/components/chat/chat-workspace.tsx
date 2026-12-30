@@ -22,14 +22,16 @@ import { StatusLine } from "./answer/status-line";
 import { UserBubble } from "./answer/user-bubble";
 import { ChatComposer } from "./chat-composer";
 import type { DictationOption } from "./dictation/use-dictation";
-import { draftRepeatOf, readDraft, unsentThen, writeDraft } from "./drafts";
+import type { DocumentPick } from "./document-button";
+import { draftAbout, draftRepeatOf, readDraft, typeDraft, unsentThen, writeDraft, type AboutDocument } from "./drafts";
 import { LiveAnswer } from "./late-parts";
 import type { LiveTurn } from "./live-turn";
 import { withoutControls } from "./question-text";
 
 /** The question field, for a control elsewhere in the thread. */
 export type QuestionField = {
-  edit: (question: string, repeatOf?: string) => void;
+  /** `about` is the document it was asked about, kept with it in the draft. */
+  edit: (question: string, repeatOf?: string, about?: AboutDocument) => void;
   /** Puts a question that never went out back, keeping what was typed since. */
   putBack: (question: string) => void;
 };
@@ -52,7 +54,9 @@ type ChatWorkspaceProps = {
   ready: boolean;
   onOpenKnowledge?: () => void;
   placeholder: string;
-  /** The one document a new chat's first question is about. */
+  /** Puts a plus button in the composer that picks a document to ask about. */
+  documentPick?: DocumentPick;
+  /** The one document the next question is about. */
   scope?: { title: string; onDrop: () => void };
   /** Starter questions: shown only in a new chat, under the composer, never under answers. */
   suggestions: SuggestionView[];
@@ -77,6 +81,7 @@ export function ChatWorkspace({
   field,
   draftKey = null,
   dictation,
+  documentPick,
   micOff,
   title,
   children,
@@ -99,15 +104,15 @@ export function ChatWorkspace({
   const [question, setText] = useState(() => (draftKey ? readDraft(draftKey) : ""));
   function setQuestion(value: string) {
     setText(value);
-    if (draftKey) writeDraft(draftKey, value);
+    if (draftKey) typeDraft(draftKey, value);
   }
-  // A blank chat gets its id once its first question is running: what's typed by then goes along with it.
+  // A blank chat gets its id once its first question is running: what's typed and picked by then goes along with it.
   const keptFor = useRef(draftKey);
   useEffect(() => {
     const before = keptFor.current;
     keptFor.current = draftKey;
     if (!before || !draftKey || before === draftKey) return;
-    writeDraft(draftKey, readDraft(before));
+    writeDraft(draftKey, readDraft(before), undefined, draftAbout(before));
     writeDraft(before, "");
   }, [draftKey]);
   // Bumped on each send: the thread then scrolls to its newest turn, even for a reader who had scrolled up.
@@ -158,9 +163,9 @@ export function ChatWorkspace({
     setFocusRequest((n) => n + 1);
   }
   useImperativeHandle(field, () => ({
-    edit: (edited, repeatOf) => {
+    edit: (edited, repeatOf, about) => {
       pick(edited);
-      if (draftKey) writeDraft(draftKey, edited, repeatOf);
+      if (draftKey) writeDraft(draftKey, edited, repeatOf, about);
     },
     putBack: (unsent) => pick(unsentThen(unsent, question)),
   }));
@@ -169,6 +174,7 @@ export function ChatWorkspace({
     <ChatComposer
       dictation={dictation}
       disabled={!ready}
+      documentPick={documentPick}
       fieldRef={fieldRef}
       micOff={micOff}
       onChange={setQuestion}

@@ -270,6 +270,26 @@ describe("a question about one document", () => {
         .all()
     ).results;
 
+  it("is asked in a chat that already has answers, and the chat then says which questions were about one", async () => {
+    const first = await ask({ question: QUESTION, requestId: "scope-later-first" });
+    expect(first.documents.length).toBeGreaterThan(1);
+    const { conversationId } = first;
+    const picked = await ask({ conversationId, question: QUESTION, requestId: "scope-later", scopeDocumentId: SCOPE });
+    expect(picked.documents).toEqual([SCOPE]);
+    const { turns } = (await (await call(`/conversations/${conversationId}`, cookies["member-maya"])).json()) as {
+      turns: Array<{ scopeDocumentId?: string }>;
+    };
+    expect(turns.map((turn) => turn.scopeDocumentId)).toEqual([undefined, SCOPE]);
+  });
+
+  it("is not found in a chat with answers once the person can't read it, and nothing is stored", async () => {
+    const { conversationId } = await ask({ question: QUESTION, requestId: "scope-lost-first" });
+    const before = await messageRows(conversationId);
+    const refused = await post({ conversationId, question: QUESTION, requestId: "scope-lost", scopeDocumentId: "doc-finance-policy" });
+    expect(refused.status).toBe(404);
+    expect(await messageRows(conversationId)).toEqual(before);
+  });
+
   it("searches every document when the question has none stored, whatever the retry sends", async () => {
     const failed = await failedTurn("member-maya", "scope-none");
     const retried = await ask({

@@ -871,8 +871,8 @@ function waitForCancellationPoll(stop: AbortSignal): Promise<void> {
 }
 
 /**
- * Documents the asker can read in the active generation, through the same ACL
- * predicate as retrieval. Null when it cannot be computed (no corpus, or a
+ * How many documents the turn searches: the one it's about, or every one the asker can read in the active
+ * generation, through the same ACL predicate as retrieval. Null when it cannot be computed (no corpus, or a
  * read failure), in which case the progress route computes it on demand.
  */
 async function readableDocumentCount(
@@ -882,6 +882,10 @@ async function readableDocumentCount(
 ): Promise<number | null> {
   if (!input.corpus || !generationId) {
     return 0;
+  }
+  if (input.scopeDocumentId !== undefined) {
+    // Checked as readable before the turn started.
+    return 1;
   }
   try {
     return await countReadableDocuments(

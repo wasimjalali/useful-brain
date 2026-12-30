@@ -30,10 +30,15 @@ import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
 import { rememberViewedPerson } from "@/lib/chat/viewed-person";
 import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
+import { forgetTitles } from "@/lib/dictation/title-list";
+
 import { resetAnswering } from "./answering-store";
 import { QUOTE_CLOSE_MS, QUOTE_OPEN_MS } from "./answer/cited-number";
 import { loadQuoteCard } from "./answer/late-quote-card";
 import { ChatSession, type ChatActions } from "./chat-view";
+// Loaded on a press. Compiled here, so a busy machine doesn't spend a test's waits on it.
+import "./document-picker";
+import { NEW_CHAT, writeDraft } from "./drafts";
 import { warmLateParts } from "./late-parts";
 import type { ChatTurnState } from "./turn-model";
 import type { AskAction, CancelAction } from "./use-chat-turn";
@@ -282,7 +287,7 @@ describe("empty chat", () => {
     renderChat({ askAction, scopeDocumentId: "bw_hr_parental_leave_policy" });
     const reader = screen.getByRole("complementary", { name: "Document" });
     expect(await within(reader).findByRole("heading", { level: 2, name: "Parental Leave Policy" })).toBeInTheDocument();
-    const chip = screen.getByRole("group", { name: "Asking about Parental Leave Policy" });
+    const chip = screen.getByRole("group", { name: "Asking about Parental Leave Policy, for this question only" });
     expect(chip).toHaveTextContent("Asking about Parental Leave Policy");
     expect(screen.getByLabelText("Question")).toHaveAttribute("placeholder", "Ask about this document");
 
@@ -337,7 +342,7 @@ describe("empty chat", () => {
     nav.search = "viewAs=p1&scope=bw_hr_parental_leave_policy";
     const actions = makeActions();
     renderChat({ actions, identity: admin });
-    expect(await screen.findByRole("group", { name: "Asking about Parental Leave Policy" })).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: "Asking about Parental Leave Policy, for this question only" })).toBeInTheDocument();
     expect(actions.loadDocument).toHaveBeenCalledWith({ documentId: "bw_hr_parental_leave_policy", viewAs: "p1" });
     expect(screen.queryByRole("complementary", { name: "Document" })).toBeNull();
   });
@@ -350,12 +355,12 @@ describe("empty chat", () => {
     );
     renderChat({ actions: makeActions({ loadDocument }), identity: admin });
     await act(async () => {});
-    expect(screen.getByRole("group", { name: "Asking about this document" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Asking about this document, for this question only" })).toBeInTheDocument();
   });
 
   it("after Ask about this, the document stays open when the answer arrives", async () => {
     renderChat({ scopeDocumentId: "bw_hr_parental_leave_policy" });
-    await screen.findByRole("group", { name: "Asking about Parental Leave Policy" });
+    await screen.findByRole("group", { name: "Asking about Parental Leave Policy, for this question only" });
     askQuestion("one");
     await screen.findByText(/You get sixteen weeks/);
     expect(screen.getByRole("complementary", { name: "Document" })).toBeInTheDocument();
@@ -367,7 +372,7 @@ describe("empty chat", () => {
 
   it("the chip goes once the scoped question is asked", async () => {
     renderChat({ scopeDocumentId: "bw_hr_parental_leave_policy" });
-    await screen.findByRole("group", { name: "Asking about Parental Leave Policy" });
+    await screen.findByRole("group", { name: "Asking about Parental Leave Policy, for this question only" });
     askQuestion("one");
     await screen.findByText(/You get sixteen weeks/);
     expect(screen.queryByRole("group", { name: /^Asking about/ })).toBeNull();
@@ -375,7 +380,7 @@ describe("empty chat", () => {
   it("under 1200px, a scoped new chat names the document with no sheet over the field, also after asking", async () => {
     setViewport(1100);
     const { rerenderChat } = renderChat({ scopeDocumentId: "bw_hr_parental_leave_policy" });
-    await screen.findByRole("group", { name: "Asking about Parental Leave Policy" });
+    await screen.findByRole("group", { name: "Asking about Parental Leave Policy, for this question only" });
     expect(screen.queryByRole("dialog", { name: "Evidence" })).toBeNull();
     expect(screen.getByLabelText("Question")).toHaveFocus();
     askQuestion("one");
@@ -1154,7 +1159,7 @@ describe("evidence panel", () => {
     nav.search = null;
     window.history.replaceState(null, "", nav.push.mock.lastCall![0]);
     await act(async () => rerenderChat());
-    await screen.findByRole("group", { name: "Asking about Parental Leave Policy" });
+    await screen.findByRole("group", { name: "Asking about Parental Leave Policy, for this question only" });
     expect(screen.queryByRole("dialog", { name: "Evidence" })).toBeNull();
     expect(screen.getByLabelText("Question")).toHaveFocus();
   });
@@ -1799,5 +1804,204 @@ describe("review fixes", () => {
       expect(alert).toHaveTextContent("The knowledge base is unavailable right now. Your question is saved.");
       expect(within(alert).getByRole("button", { name: "Retry" })).toBeInTheDocument();
     });
+  });
+});
+
+describe("the plus button: a document picked for the next question", () => {
+  const HANDBOOK = "bw_hr_handbook";
+  const LEAVE = "bw_hr_parental_leave_policy";
+  const readable = [
+    { id: "bw_travel", title: "Travel Policy" },
+    { id: LEAVE, title: "Parental Leave Policy" },
+    { id: HANDBOOK, title: "Employee Handbook" },
+  ];
+  const plus = () => screen.getByRole("button", { name: "Ask about a document" });
+  const field = () => screen.getByLabelText<HTMLTextAreaElement>("Question");
+  const chip = (title: string) => screen.findByRole("group", { name: `Asking about ${title}, for this question only` });
+  const noChip = () => expect(screen.queryByRole("group", { name: /^Asking about/ })).toBeNull();
+  const asked = (askAction: ReturnType<typeof vi.fn<AskAction>>) =>
+    askAction.mock.calls.map(([input]) => [input.question, input.conversationId, input.scopeDocumentId, input.repeatOfMessageId]);
+
+  async function pickDocument(title: string) {
+    fireEvent.click(plus());
+    fireEvent.click(await screen.findByRole("option", { name: title }));
+    await waitFor(() => expect(field()).toHaveFocus());
+  }
+
+  beforeEach(() => {
+    forgetTitles();
+    for (const chat of [NEW_CHAT, "conversation-1"]) writeDraft(chat, "");
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ documents: readable })));
+  });
+
+  it("by keyboard, in a chat with answers: the question is about it, and the one after isn't", async () => {
+    const askAction = vi.fn<AskAction>(async () => actionSuccess(answerFor("Yes", { assistantMessageId: "msg-2" })));
+    renderChat({ askAction, initialTurns: [stored("msg-1", "First?", grounded)] });
+    fireEvent.change(field(), { target: { value: "Who can take it?" } });
+    field().setSelectionRange(4, 7);
+    plus().focus();
+    fireEvent.click(plus());
+    const search = await screen.findByRole("combobox");
+    await waitFor(() => expect(search).toHaveFocus());
+    await screen.findByRole("option", { name: "Employee Handbook" });
+    fireEvent.change(search, { target: { value: "leav" } });
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+    fireEvent.keyDown(search, { key: "Enter" });
+
+    await waitFor(() => expect(field()).toHaveFocus());
+    expect([field().value, field().selectionStart, field().selectionEnd]).toEqual(["Who can take it?", 4, 7]);
+    expect(field()).toHaveAccessibleDescription("Asking about Parental Leave Policy, for this question only");
+    expect(field()).toHaveAttribute("placeholder", "Ask about this document");
+    // Its document doesn't open over the chat: the person is typing.
+    expect(screen.queryByRole("complementary", { name: "Document" })).toBeNull();
+
+    fireEvent.keyDown(field(), { key: "Enter" });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeInTheDocument());
+    noChip();
+    askQuestion("And in Dublin?");
+    await waitFor(() => expect(askAction).toHaveBeenCalledTimes(2));
+    expect(asked(askAction)).toEqual([
+      ["Who can take it?", "conversation-1", LEAVE, undefined],
+      ["And in Dublin?", "conversation-1", undefined, undefined],
+    ]);
+  });
+
+  it("in a new chat, and dropping it asks about every document with focus back in the field", async () => {
+    const askAction = vi.fn<AskAction>(async () => actionSuccess(grounded));
+    renderChat({ askAction, suggestions: [{ question: "How long are system logs kept?", department: "Engineering" }] });
+    await pickDocument("Travel Policy");
+    expect(await chip("Travel Policy")).toBeInTheDocument();
+    expect(screen.queryByText("How long are system logs kept?")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Ask about every document instead" }));
+    expect(field()).toHaveFocus();
+    noChip();
+    await pickDocument("Employee Handbook");
+    askQuestion("one");
+    await waitFor(() => expect(asked(askAction)).toEqual([["one", null, HANDBOOK, undefined]]));
+  });
+
+  it("takes the place of the document in the address", async () => {
+    const askAction = vi.fn<AskAction>(async () => actionSuccess(grounded));
+    renderChat({ askAction, scopeDocumentId: LEAVE });
+    await pickDocument("Travel Policy");
+    expect(await chip("Travel Policy")).toBeInTheDocument();
+    expect(new URLSearchParams(window.location.search).has("scope")).toBe(false);
+    askQuestion("one");
+    await waitFor(() => expect(askAction.mock.calls[0]?.[0].scopeDocumentId).toBe("bw_travel"));
+  });
+
+  it("stays with the unsent question when the person leaves and comes back, and goes with New chat", async () => {
+    const first = renderChat();
+    await pickDocument("Travel Policy");
+    fireEvent.change(field(), { target: { value: "Can I fly business?" } });
+    fireEvent.change(field(), { target: { value: "" } });
+    first.unmount();
+    const second = renderChat();
+    expect(await chip("Travel Policy")).toBeInTheDocument();
+    fireEvent.click(within(document_.querySelector("#app-rail") as HTMLElement).getByRole("link", { name: /New chat/ }));
+    noChip();
+    second.unmount();
+    renderChat();
+    noChip();
+  });
+
+  it("a document from elsewhere takes the place of one left in the draft", async () => {
+    writeDraft(NEW_CHAT, "", undefined, { id: "bw_travel", title: "Travel Policy" });
+    renderChat({ scopeDocumentId: LEAVE });
+    expect(await chip("Parental Leave Policy")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ask about every document instead" }));
+    noChip();
+  });
+
+  it("can be picked for the next question while an answer runs", async () => {
+    let answer!: (result: Awaited<ReturnType<AskAction>>) => void;
+    const askAction = vi.fn<AskAction>(() => new Promise((resolve) => (answer = resolve)));
+    renderChat({ askAction });
+    askQuestion("one");
+    await pickDocument("Travel Policy");
+    await act(async () => answer(actionSuccess(grounded)));
+    expect(await chip("Travel Policy")).toBeInTheDocument();
+    askQuestion("two");
+    await waitFor(() => expect(asked(askAction)[1]).toEqual(["two", "conversation-1", "bw_travel", undefined]));
+  });
+
+  describe("Edit question", () => {
+    const about = (id?: string) => [stored("msg-refusal", "Who approves it?", refusal, { scopeDocumentId: id })];
+    const edit = () => fireEvent.click(screen.getByRole("button", { name: "Edit question" }));
+
+    it("with a document picked after it asks a new question about that document, not the saved one", async () => {
+      const askAction = vi.fn<AskAction>(async () => actionSuccess(grounded));
+      renderChat({ askAction, initialTurns: about() });
+      edit();
+      await pickDocument("Travel Policy");
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      await waitFor(() => expect(asked(askAction)).toEqual([["Who approves it?", "conversation-1", "bw_travel", undefined]]));
+    });
+
+    it("brings back the document the question was about, and dropping it asks every document", async () => {
+      const askAction = vi.fn<AskAction>(async () => actionSuccess(grounded));
+      renderChat({ askAction, initialTurns: about(LEAVE) });
+      edit();
+      expect(await chip("Parental Leave Policy")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Ask about every document instead" }));
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      await waitFor(() => expect(asked(askAction)).toEqual([["Who approves it?", "conversation-1", undefined, undefined]]));
+    });
+
+    it("sent as it is keeps the saved question and its document", async () => {
+      const askAction = vi.fn<AskAction>(async () => actionSuccess(grounded));
+      renderChat({ askAction, initialTurns: about(LEAVE) });
+      edit();
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      await waitFor(() => expect(asked(askAction)).toEqual([["Who approves it?", "conversation-1", LEAVE, "msg-refusal"]]));
+    });
+
+    it("takes the place of a document picked for something else, and names none that can't be read any more", async () => {
+      renderChat({ initialTurns: [...about("bw_gone"), stored("msg-2", "And who pays?", { ...refusal, assistantMessageId: "msg-2" })] });
+      await pickDocument("Travel Policy");
+      fireEvent.click(screen.getAllByRole("button", { name: "Edit question" })[1]);
+      noChip();
+      fireEvent.click(screen.getAllByRole("button", { name: "Edit question" })[0]);
+      expect(await chip("this document")).toBeInTheDocument();
+    });
+  });
+
+  it("a refusal about one document says only that one was searched", () => {
+    renderChat({ initialTurns: [stored("msg-refusal", "Who approves it?", refusal, { scopeDocumentId: LEAVE })] });
+    expect(screen.getByText("Searched this document · 2.1 s")).toBeInTheDocument();
+    expect(screen.getByText(/in the document you asked about/)).toBeInTheDocument();
+  });
+
+  it("a refusal names the document while the person can read it", () => {
+    renderChat({ initialTurns: [stored("msg-refusal", "Who approves it?", refusal, { scopeDocumentId: LEAVE, scopeTitle: "Parental Leave Policy" })] });
+    expect(screen.getByText("Searched Parental Leave Policy · 2.1 s")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["a new chat, from its address", undefined, LEAVE],
+    ["a chat with answers, from the plus button", [stored("msg-1", "First?", grounded)], undefined],
+  ])("a document lost before sending says so, keeps the question and asks it of every document: %s", async (_where, initialTurns, scopeDocumentId) => {
+    const askAction = vi
+      .fn<AskAction>()
+      .mockResolvedValueOnce(actionFailure(new AppError("NOT_FOUND", "That resource was not found.", false)))
+      .mockResolvedValue(actionSuccess(answerFor("Ask your manager", { assistantMessageId: "msg-9" })));
+    renderChat({ askAction, initialTurns, scopeDocumentId });
+    if (!scopeDocumentId) await pickDocument("Travel Policy");
+    askQuestion("Who approves it?");
+    expect(await screen.findByText("You can't ask about that document any more.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ask every document" }));
+    await screen.findByText(/Ask your manager/);
+    expect(screen.queryByText(/that document any more/)).toBeNull();
+    expect(screen.getAllByText("Who approves it?", { selector: "[role=log] *" }).length).toBeGreaterThan(0);
+    noChip();
+    expect(askAction.mock.calls[1][0]).toMatchObject({ question: "Who approves it?" });
+    expect(askAction.mock.calls[1][0]).not.toHaveProperty("scopeDocumentId");
+  });
+
+  it("isn't offered in View as, where the list would be the admin's own", () => {
+    nav.search = "viewAs=p1";
+    renderChat({ identity: admin });
+    expect(field()).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ask about a document" })).toBeNull();
   });
 });

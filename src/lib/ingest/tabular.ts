@@ -211,6 +211,7 @@ function numberKinds(stylesXml: string | null): NumberKind[] {
   for (const match of stylesXml.matchAll(NUM_FMT)) {
     custom.set(Number(attribute(match[0], "numFmtId")), attribute(match[0], "formatCode") ?? "");
   }
+  const customKinds = new Map<number, NumberKind>();
   const cellXfs = firstBody(stylesXml, "cellXfs");
   return [...cellXfs.matchAll(XF)].map((match): NumberKind => {
     const id = Number(attribute(match[0], "numFmtId") ?? "0");
@@ -220,13 +221,19 @@ function numberKinds(stylesXml: string | null): NumberKind[] {
     if (BUILT_IN_PERCENT_FORMATS.has(id)) {
       return "percent";
     }
-    // Quoted literals, escapes and [colour] or [$-locale] blocks hold letters that are not date parts.
-    const code = (custom.get(id) ?? "").replace(/"[^"]*"|\\.|\[[^\]]*\]/g, "");
-    if (code.includes("%")) {
-      return "percent";
-    }
-    return /[dmyhs]/i.test(code) && !/^general$/i.test(code) ? "date" : "number";
+    const kind = customKinds.get(id) ?? kindOf(custom.get(id) ?? "");
+    customKinds.set(id, kind);
+    return kind;
   });
+}
+
+/** Quoted literals, escapes and [colour] or [$-locale] blocks hold letters that are not date parts. A block left open runs to the end. */
+function kindOf(format: string): NumberKind {
+  const code = format.replace(/"[^"]*"|\\.|\[[^\]]*(?:\]|$)/g, "");
+  if (code.includes("%")) {
+    return "percent";
+  }
+  return /[dmyhs]/i.test(code) && !/^general$/i.test(code) ? "date" : "number";
 }
 
 function plainNumber(value: number): string {

@@ -125,6 +125,12 @@ describe("spreadsheets become row records", () => {
     expect(text.split("\n")).toContain("department: support; office: Toronto; headcount: 33; open_roles: 4");
   });
 
+  it("reads a sheet whose number format is very long and never closes a bracket", async () => {
+    const styles = `<styleSheet ${NS}><numFmts><numFmt numFmtId="164" formatCode="0${"[".repeat(150_000)}"/></numFmts><cellXfs>${'<xf numFmtId="164"/>'.repeat(50)}</cellXfs></styleSheet>`;
+    const bytes = xlsx([{ name: "Stock", xml: '<row r="1"><c r="A1" s="1"><v>7</v></c></row>' }], { "xl/styles.xml": styles });
+    expect((await extractUploadText("stock.xlsx", bytes, null)).text).toContain("7");
+  });
+
   it("shows dates, times, percentages, booleans and rich text as a person sees them, and skips hidden sheets", async () => {
     const styles = `<styleSheet ${NS}><numFmts><numFmt numFmtId="164" formatCode="d mmm yyyy"/><numFmt numFmtId="165" formatCode="&quot;Qty&quot; 0"/><numFmt numFmtId="166" formatCode="hh:mm"/></numFmts><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/><xf numFmtId="10"/><xf numFmtId="165"/><xf numFmtId="166"/></cellXfs></styleSheet>`;
     const shared = `<sst ${NS}><si><t>Office</t></si><si><r><t>Den</t></r><r><t xml:space="preserve">ver &amp; co</t></r><rPh><t>デンバー</t></rPh></si></sst>`;
@@ -1089,9 +1095,56 @@ describe("images and scanned pages go through the vision model", () => {
     }
   });
 
-  it("finds an object whose first line holds comments, behind a long line of them", () => {
-    const file = Buffer.from(`${"1%".repeat(30_000)}\n7 %a\n0 %b\nobj%c\n<</Subtype/Image/Width 3/Height 4>>stream\n\nendstream`);
+  it.each([["7 %a\n0 %b\nobj%c\n"], ["ab%endstream endobj 7 %b\n0 obj\n"], ["007 00000 obj "], ["7.0 0 obj "], ["-5 7 0 obj "]])("finds the number of an object that starts with %j", (head) => {
+    const file = Buffer.from(`${"1%".repeat(30_000)}\n${head}<</Subtype/Image/Width 3/Height 4>>stream\n\nendstream`);
     expect([...pdfImages(file)].map(({ dictionary, width, height }) => [dictionary?.id, width, height])).toEqual([[7, 3, 4]]);
+  });
+
+  /** How many characters patterns are given to search, for a file and for one twice as long. */
+  const searched = async (file: (count: number) => Buffer, search: (file: Buffer) => unknown) => {
+    const read = vi.spyOn(Buffer.prototype, "toString");
+    try {
+      const counts: number[] = [];
+      for (const count of [2_000, 4_000]) {
+        read.mockClear();
+        await search(file(count));
+        counts.push((read.mock.calls as [string?, number?, number?][]).reduce((sum, [, start = 0, end], call) => sum + (end ?? (read.mock.contexts[call] as Buffer).length) - start, 0));
+      }
+      return counts as [number, number];
+    } finally {
+      read.mockRestore();
+    }
+  };
+  it.each([
+    ["lines that look like a stream after a comment", (count: number) => Buffer.from("%a\nstream\n".repeat(count))],
+    ["pictures that share a mask", (count: number) => Buffer.from("1 0 obj<</Subtype/Image/Width 3/Height 4/SMask 1 0 R>>stream\n\nendstream\n".repeat(count / 4))],
+  ])("reads twice as much of a file with twice as many %s", async (_, file) => {
+    const [once, twice] = await searched(file, (bytes) => [...pdfImages(bytes)]);
+    expect(twice).toBeLessThan(2.5 * once);
+  });
+
+  it("unpacks a mask once, however many pictures it's blended with", async () => {
+    const mask = "9 0 obj<</Subtype/Image/Width 9/Height 9/ColorSpace/DeviceGray/BitsPerComponent 8/Matte[0]/Filter/ASCIIHexDecode>>stream\n";
+    const file = (count: number) => Buffer.from(`${mask}${"00".repeat(81)}${" ".repeat(20 * count)}>\nendstream\n${"1 0 obj<</Subtype/Image/Width 9/Height 9/SMask 9 0 R>>stream\n\nendstream\n".repeat(count / 100)}`);
+    const [once, twice] = await searched(file, checkImageSizes);
+    expect(twice).toBeLessThan(2.5 * once);
+  });
+
+  it("doesn't find an object's number where a minus is part of it", () => {
+    const file = Buffer.from("1-7 0 obj<</Subtype/Image/Width 3/Height 4>>stream\n\nendstream");
+    expect([...pdfImages(file)].map(({ dictionary }) => dictionary)).toEqual([null]);
+  });
+
+  it("doesn't take a size that has no room in the picture", () => {
+    const file = Buffer.from("3 0 obj\n100000\nendobj\n1 0 obj<</Subtype/Image/Width 3 0 R/Height 4>>stream\n\nendstream");
+    expect([...pdfImages(file)].map(({ width, height }) => [width, height])).toEqual([[0, 4]]);
+  });
+
+  it("reads inline pictures packed as text once, and can't measure a page where they share their data", async () => {
+    const page = (images: string) => Buffer.from(`4 0 obj<<>>stream\n${images}\nendstream`);
+    const inline = (end: string) => `BI /W 9/H 9/BPC 8/CS /G/F/AHx ID ${"00".repeat(81)}${end} EI `;
+    expect((await checkDecodedSize(page(inline(">").repeat(500)))).mostBytes).toBeLessThan(1_000_000);
+    expect((await checkDecodedSize(page(inline("").repeat(500)))).mostBytes).toBe(Infinity);
   });
 
   /** A palette of greys, whose bytes are also brackets, or a long one, as text in the image's dictionary. */

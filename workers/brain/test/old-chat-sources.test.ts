@@ -249,3 +249,67 @@ describe.each(WAYS)("a stored answer's sources: %s", (_way, read) => {
     expect(await count()).toBe(five);
   });
 });
+
+it("in one chat, a source, the document a refusal was about and its closest documents go and come back together", async () => {
+  const about = DOCUMENTS[1];
+  const requestId = `old-${crypto.randomUUID()}`;
+  const pending = await createPendingTurn(env.OPERATIONS_DB, {
+    ownerPrincipalId: MAYA.id,
+    conversationId: turn.conversationId,
+    requestId,
+    question: "Who feeds the office cat?",
+    scopeDocumentId: about.documentId,
+    now: 3_000,
+  });
+  await completeTurn(env.OPERATIONS_DB, {
+    ownerPrincipalId: MAYA.id,
+    assistantMessageId: pending.assistantMessageId,
+    requestId,
+    rawModelJson: JSON.stringify({ answerType: "insufficient_evidence", paragraphs: [] }),
+    evidence: addCitationLabels([
+      {
+        rank: 1,
+        score: 0.4,
+        chunkId: `${about.documentId}__section-engineering__000`,
+        source: about.sourceName,
+        section: "Section engineering",
+        text: "The engineering rule holds. Passage engineering.",
+        tokenEstimate: 40,
+        documentId: about.documentId,
+      },
+    ]),
+    answerModel: "test-model",
+    embeddingModel: "fake-embed",
+    embeddingDimensions: 8,
+    promptVersion: PROMPT_VERSION,
+    retrievalConfigVersion: "fake-provider",
+    corpusGenerationId: generationId,
+    now: 3_001,
+  });
+  const open = async (departments: string[], corpus: Corpus = env.CORPUS_DB) => {
+    const { turns } = await loadConversationForUi(env.OPERATIONS_DB, turn.conversationId, MAYA.id, corpus, {
+      diagnostics: false,
+      reader: { userId: MAYA.id, roles: ASKER.roles, departments },
+    });
+    const [answered, refused] = turns;
+    return {
+      text: JSON.stringify(turns).replaceAll(`"scopeDocumentId":"${about.documentId}"`, ""),
+      source: labelled(answered.answer!.retrieval.results as ChatEvidenceRow[])[1],
+      scopeTitle: refused.scopeTitle,
+      closest: refused.closestDocuments?.map(({ title }) => title),
+    };
+  };
+  const shown = await open(ASKER.departments);
+  expect(shown).toMatchObject({ source: ["[2]", about.documentId], scopeTitle: about.title, closest: [about.title] });
+
+  const down = { prepare: () => { throw new Error("D1 is down"); }, batch: () => Promise.reject(new Error("D1 is down")) };
+  const lost = await open([]);
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const unchecked = await open(ASKER.departments, down as never);
+  for (const reply of [lost, unchecked]) {
+    expect(reply).toMatchObject({ source: ["[2]", "hidden"], scopeTitle: undefined, closest: undefined });
+    expectUnnamed(reply.text, [about]);
+  }
+
+  expect(await open(ASKER.departments)).toEqual(shown);
+});
