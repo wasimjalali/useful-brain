@@ -101,7 +101,7 @@ Chat: dictate a question
             src/components/chat/dictation/capture.test.ts, src/components/chat/dictation/engine-parts.test.ts, src/components/chat/dictation/faults.test.ts,
             src/components/chat/dictation/model-files.test.ts, src/components/chat/dictation/microphone.test.ts, src/components/chat/dictation/rules.test.ts,
             src/components/chat/dictation/write-path.test.ts, src/lib/dictation/clean.test.ts, src/lib/dictation/titles.test.ts, src/lib/dictation/title-list.test.ts,
-            src/app/api/library/titles/route.test.ts, evals/dictation/score.test.ts, e2e/dictation.spec.ts (on /design-check/dictation, which only the suite's build has)
+            src/app/api/library/titles/route.test.ts, src/app/(app)/chat/chat-page-props.test.ts, src/components/chat/chat-revisit.test.tsx, evals/dictation/score.test.ts, e2e/dictation.spec.ts (on /design-check/dictation, which only the suite's build has)
   Gaps:     the real model from download to text, a real microphone, Safari, Firefox and Edge aren't tested by CI; accuracy on our own questions isn't measured yet (evals/dictation); nowhere to delete the model but the browser's own site data
 
 Chat: starter questions

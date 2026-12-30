@@ -14,6 +14,7 @@ import { TestApp, testRouter, travel } from "@/components/shell/test-router";
 import { admin, clearViewport, pickInChatMenu } from "@/components/shell/test-support";
 import type { ConversationView, RunningTurnView } from "@/lib/contracts/chat";
 import type { DocumentResponse } from "@/lib/contracts/library";
+import { knownTitles, loadTitles } from "@/lib/dictation/title-list";
 import { actionFailure, actionSuccess, AppError, CHAT_UNAVAILABLE_MESSAGE, type ActionResult } from "@/lib/rag/app-errors";
 import type { GroundedAnswerResponse } from "@/lib/rag/grounded-answer";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
@@ -1018,5 +1019,19 @@ describe("revisiting a chat", () => {
     renderApp({ start: "/chat/c1?viewAs=p1" });
     await act(async () => {});
     expect(recallChat("c1")).toBeNull();
+  });
+
+  it("the titles kept for dictation go when View as starts and when it ends", async () => {
+    const fetchTitles = vi.fn(async () => Response.json({ titles: ["Travel Policy"] }));
+    vi.stubGlobal("fetch", fetchTitles);
+    renderApp({ start: "/chat" });
+    await loadTitles();
+    expect(knownTitles()).toEqual(["Travel Policy"]);
+    await act(async () => testRouter.push("/chat?viewAs=p1"));
+    expect(knownTitles()).toEqual([]);
+    await loadTitles();
+    await act(async () => testRouter.push("/chat"));
+    expect(knownTitles()).toEqual([]);
+    vi.unstubAllGlobals();
   });
 });
