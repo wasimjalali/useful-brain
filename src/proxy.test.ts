@@ -116,35 +116,41 @@ describe("the speech model's files", () => {
   });
 });
 
-describe("the linked document", () => {
+describe("the page's own address", () => {
   // Next hands the page's request headers over as x-middleware-request-*, and drops any that aren't listed.
-  async function forwarded(path: string, headers: Record<string, string> = {}) {
+  async function forwarded(path: string, headers: Record<string, string> = {}, method = "GET") {
     vars = {};
     const { proxy } = await import("./proxy");
-    const response = await proxy(new NextRequest(`https://brain.brightwell.example${path}`, { headers }));
+    const response = await proxy(new NextRequest(`https://brain.brightwell.example${path}`, { headers, method }));
     const listed = response.headers.get("x-middleware-override-headers")?.split(",") ?? null;
-    return { listed, document: response.headers.get("x-middleware-request-x-linked-document"), response };
+    return { listed, page: response.headers.get("x-middleware-request-x-linked-page"), response };
   }
 
   it("reaches the page, with the request's own headers kept", async () => {
-    const { document, response } = await forwarded("/chat?doc=doc-1", { cookie: "a=b" });
-    expect(document).toBe("doc-1");
+    const { page, response } = await forwarded("/library?doc=doc-1&utm_source=chatgpt.com", { cookie: "a=b" });
+    expect(page).toBe("/library?doc=doc-1");
     expect(response.headers.get("x-middleware-request-cookie")).toBe("a=b");
   });
 
   it("comes only from the address, never from the caller's header", async () => {
-    const spoofed = { "x-linked-document": "doc-2", cookie: "a=b" };
-    expect((await forwarded("/chat?doc=doc-1", spoofed)).document).toBe("doc-1");
-    for (const path of ["/chat", "/chat?doc=%2F%2Fevil.example", "/admin/people?doc=doc-1"]) {
-      const { listed, document } = await forwarded(path, spoofed);
-      expect(document, path).toBeNull();
+    const spoofed = { "x-linked-page": "/library?doc=doc-2", cookie: "a=b" };
+    expect((await forwarded("/chat?doc=doc-1", spoofed)).page).toBe("/chat?doc=doc-1");
+    for (const path of ["/", "/login?next=/chat", "/invite/t", "/open", "/oauth/authorize?client_id=c", "/api/health", "/chatter?doc=doc-1"]) {
+      const { listed, page } = await forwarded(path, spoofed);
+      expect(page, path).toBeNull();
       expect(listed, path).toEqual(["cookie"]);
     }
   });
 
+  it("stays out of a server action, so signing out never leads the next person to the last one's page", async () => {
+    const { listed, page } = await forwarded("/chat/c1", { "x-linked-page": "/chat/c1", "next-action": "a" }, "POST");
+    expect(page).toBeNull();
+    expect(listed).toEqual(["next-action"]);
+  });
+
   it("reaches a page that is isolated for dictation too, on one response", async () => {
-    const { document, response } = await forwarded("/chat?doc=doc-1");
-    expect(document).toBe("doc-1");
+    const { page, response } = await forwarded("/chat?doc=doc-1");
+    expect(page).toBe("/chat?doc=doc-1");
     expect(response.headers.get("document-isolation-policy")).toBe("isolate-and-credentialless");
     expect(response.headers.get("permissions-policy")).toBe("microphone=(self)");
   });

@@ -1636,11 +1636,12 @@ describe("review fixes", () => {
 
     it("sends an expired session to sign in and offers no Retry", async () => {
       failWith({ code: "AUTH_REQUIRED", message: "Sign in required.", retryable: false });
+      window.history.replaceState(null, "", "/chat/conversation-1?settings=1");
       askQuestion("one");
       const alert = await screen.findByRole("alert");
       expect(within(alert).queryByRole("button", { name: "Retry" })).toBeNull();
       fireEvent.click(within(alert).getByRole("button", { name: "Sign in" }));
-      expect(fullLoad).toHaveBeenCalledWith("/login");
+      expect(fullLoad).toHaveBeenCalledWith(`/login?${new URLSearchParams({ next: "/chat/conversation-1?settings=1" })}`);
     });
 
     it("shows a non-retryable reason without Retry", async () => {

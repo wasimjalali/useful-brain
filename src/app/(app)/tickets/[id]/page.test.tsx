@@ -11,6 +11,7 @@ const notFound = vi.fn(() => {
 });
 
 vi.mock("@/lib/cf/brain-client", () => ({ brainJson: (...args: unknown[]) => brainJson(...args) }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ "x-linked-page": "/tickets/SUP-1" }) }));
 vi.mock("next/navigation", () => ({
   redirect: (path: string) => redirect(path),
   notFound: () => notFound(),
@@ -25,9 +26,11 @@ beforeEach(() => {
 });
 
 describe("ticket page", () => {
-  it("sends an expired session to /login", async () => {
+  it("sends an expired session to sign-in, which comes back to the ticket", async () => {
     brainJson.mockRejectedValue(new AppError("AUTH_REQUIRED", "Sign in.", false));
-    await expect(TicketPage({ params: Promise.resolve({ id: "SUP-1" }) })).rejects.toThrow("NEXT_REDIRECT:/login");
+    await expect(TicketPage({ params: Promise.resolve({ id: "SUP-1" }) })).rejects.toThrow(
+      `NEXT_REDIRECT:/login?${new URLSearchParams({ next: "/tickets/SUP-1" })}`,
+    );
   });
 
   it("returns not-found for a missing ticket", async () => {

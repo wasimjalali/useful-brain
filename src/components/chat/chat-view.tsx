@@ -9,6 +9,7 @@ import { ShellPanel, useAddressWrite, useShell } from "@/components/shell/shell-
 import { WorkspaceLoadError } from "@/components/shell/workspace-load-error";
 import { MessageScrollerItem } from "@/components/ui/message-scroller";
 import type { ApprovalBinding } from "@/lib/agent/policy";
+import { signInPathTo } from "@/lib/auth/return-path";
 import { viewedPerson } from "@/lib/chat/viewed-person";
 import type { ConversationView, FeedbackReason, FeedbackValue, RequestDocumentResponse } from "@/lib/contracts/chat";
 import type { ReaderDocumentView, RetrievedPassageView, SuggestionView } from "@/lib/contracts/chat-view";
@@ -990,7 +991,7 @@ function ChatView({
                 onDeny={() => void decide(turn, "reject")}
                 onFeedback={(value, reason) => void sendFeedback(turn, value, reason)}
                 onOpenTicket={(ticketId) => shell.navigate(`/tickets/${encodeURIComponent(ticketId)}`)}
-                onSignIn={() => fullLoad("/login")}
+                onSignIn={() => fullLoad(signInPathTo(`${window.location.pathname}${window.location.search}`))}
                 // It names the answer it repeats: sent unchanged, the question keeps its place, as in Retry. It keeps its
                 // document too, unless its request was answered: Brain searches everything then.
                 onEditQuestion={() => editQuestion(turn.question, messageIdOf(turn) ?? undefined)}

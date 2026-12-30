@@ -59,11 +59,11 @@ describe("shell data", () => {
     await expect(loadShellData()).rejects.toThrow("REDIRECT:/login");
   });
 
-  it("keeps the linked document through sign-in", async () => {
+  it("keeps the page that was asked for through sign-in", async () => {
     brainJson.mockRejectedValue(new AppError("AUTH_REQUIRED", "Sign in.", false));
-    requestHeaders.set("x-linked-document", "doc-1");
-    await expect(loadShellData()).rejects.toThrow(`REDIRECT:/login?${new URLSearchParams({ next: "/chat?doc=doc-1" })}`);
-    requestHeaders.set("x-linked-document", "//evil.example");
+    requestHeaders.set("x-linked-page", "/library?doc=doc-1");
+    await expect(loadShellData()).rejects.toThrow(`REDIRECT:/login?${new URLSearchParams({ next: "/library?doc=doc-1" })}`);
+    requestHeaders.set("x-linked-page", "//evil.example");
     await expect(loadShellData()).rejects.toThrow(/REDIRECT:\/login$/);
   });
 

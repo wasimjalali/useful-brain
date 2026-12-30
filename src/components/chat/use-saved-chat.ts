@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { signInPathTo } from "@/lib/auth/return-path";
 import type { ConversationView } from "@/lib/contracts/chat";
 import { fullLoad } from "@/lib/full-load";
 import type { ActionResult } from "@/lib/rag/app-errors";
@@ -67,7 +68,7 @@ export function useSavedChat({
           forgetChats();
           setChat({ painted: null, error: result.error.message, stored: null });
         } else if (result.error.code === "AUTH_REQUIRED") {
-          fullLoad("/login");
+          fullLoad(signInPathTo(`${window.location.pathname}${window.location.search}`));
         } else {
           failed();
         }
