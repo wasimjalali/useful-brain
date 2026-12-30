@@ -17,7 +17,11 @@ describe("GET /api/library/titles", () => {
     const response = await GET();
     expect(brainFetch).toHaveBeenCalledExactlyOnceWith("/library");
     expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(await response.json()).toEqual({ documents: [{ id: "d1", title: "Travel Policy" }] });
+    expect(await response.json()).toEqual({
+      documents: [{ id: "d1", title: "Travel Policy" }],
+      // What a tab opened before the last deploy still reads.
+      titles: ["Travel Policy"],
+    });
   });
 
   it("keeps Brain's refusals as they are", async () => {

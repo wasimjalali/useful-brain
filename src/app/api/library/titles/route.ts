@@ -24,5 +24,12 @@ export async function GET(): Promise<Response> {
   }
   if (!upstream.ok) return new Response(upstream.body, { status: upstream.status, headers: NO_STORE });
   const { documents } = (await upstream.json()) as LibraryResponse;
-  return Response.json({ documents: documents.map(({ id, title }) => ({ id, title })) }, { headers: NO_STORE });
+  return Response.json(
+    {
+      documents: documents.map(({ id, title }) => ({ id, title })),
+      // For tabs opened before `documents` was here: their dictation reads this. It can go after the next release.
+      titles: documents.map(({ title }) => title),
+    },
+    { headers: NO_STORE },
+  );
 }
