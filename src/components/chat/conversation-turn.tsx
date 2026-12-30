@@ -119,7 +119,7 @@ function AssistantBody({
         <ErrorAlert
           code={turn.errorCode}
           message={turn.error}
-          onAskEveryDocument={turn.scopeDocumentId ? onAskEveryDocument : undefined}
+          onAskEveryDocument={turn.scopeDocumentId || turn.scopeHidden ? onAskEveryDocument : undefined}
           onRetry={onRetry}
           onSignIn={onSignIn}
           retryDisabled={retryDisabled}

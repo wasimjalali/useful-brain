@@ -38,7 +38,7 @@ function MiniCitation({ source }: { source: SourceRefView }) {
   );
 }
 
-/** The sources the person can't read any more, as one pill: saying which numbers share a document would tell. */
+/** The hidden sources, as one pill: saying which numbers share a document would tell. */
 function HiddenPill({ document, refs }: { document: string; refs: SourceRefView[] }) {
   return (
     <div aria-label={`Source: ${document}`} className="ub-source ub-source-hidden" role="group">

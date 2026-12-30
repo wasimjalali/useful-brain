@@ -554,6 +554,24 @@ describe("Your requests", () => {
     expect(draftAbout("conv-1")).toEqual(about);
   });
 
+  it.each([
+    ["on a follow-up", "conv-1", "declined", undefined],
+    ["on an answered follow-up", "conv-1", "answered", "m-g"],
+    ["on a first question", null, "declined", undefined],
+  ] as const)("Ask again %s about a document the person can't read now asks every document", (_what, followUpIn, status, repeats) => {
+    nav.search = "view=requests";
+    markOutcomesSeenAction.mockResolvedValue(actionSuccess(null));
+    const scoped = request("g", { status, resolvedAt, followUpIn, messageId: "m-g", scopeHidden: true });
+    renderLibrary(<LibraryClient documents={documents} requests={[scoped]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Ask again: Question g?" }));
+    const chat = followUpIn ?? NEW_CHAT;
+    expect(readDraft(chat)).toBe("Question g?");
+    expect(draftAbout(chat)).toBeUndefined();
+    // Brain asks a repeated question about its own document, unless its request was answered.
+    expect(draftRepeatOf(chat, "Question g?")).toBe(repeats);
+    expect(push).toHaveBeenCalledWith(followUpIn ? "/chat/conv-1" : "/chat");
+  });
+
   it("says when there are none, and offers Retry when they couldn't load while the documents still show", () => {
     const view = renderLibrary(<LibraryClient documents={documents} requests={[]} />);
     pick();

@@ -18,8 +18,8 @@ import { loadApprovalViewForMessage } from "./approval-view";
 import { loadChangedSources } from "./changed-sources";
 import { loadClosestDocuments } from "./closest-documents";
 import { normalizeRequestQuestion } from "./document-requests";
-import { evidenceDatesKey, readableTitles } from "./library-queries";
-import { loadReadableSources, readableSources } from "./readable-sources";
+import { evidenceDatesKey } from "./library-queries";
+import { askedDocument, loadAskedDocuments, loadReadableSources, readableSources } from "./readable-sources";
 import {
   assertConversationOwner,
   ConversationStoreError,
@@ -193,16 +193,6 @@ async function loadDocumentTitles(
   return titles;
 }
 
-/** Today's titles of the documents that refused questions were about: only ones the reader can read now. When they can't be read, no refusal names its document. */
-async function loadScopeTitles(corpus: SqlExecutor, reader: Principal, documentIds: string[]): Promise<Map<string, string>> {
-  try {
-    return (await readableTitles(corpus, reader, [...new Set(documentIds)])).titles;
-  } catch {
-    console.error("scope_titles_load_failed");
-    return new Map();
-  }
-}
-
 function storedParagraphs(assistant: AssistantRow): GroundedAnswerResponse["structuredAnswer"]["paragraphs"] {
   if (!assistant.structured_paragraphs_json) {
     return [];
@@ -352,13 +342,9 @@ export async function loadConversationForUi(
     stepsByMessage.set(row.message_id, view);
   }
   const requestByQuestion = new Map(requestRows.map((row) => [row.question_normalized, row]));
-  const scopeOf = (assistant: AssistantRow) => byId.get(assistant.parent_user_message_id ?? "")?.scope_document_id ?? undefined;
-  const refusedScopes = completed.flatMap((assistant) =>
-    assistant.answer_type === "insufficient_evidence" ? (scopeOf(assistant) ?? []) : [],
-  );
-  // Third wave: cited documents' titles, dates and changes, each refusal's own and closest documents, and the owner-only view
-  // of each proposed action.
-  const [documentTitles, documentDates, changedSources, closestDocuments, scopeTitles, approvals] = await Promise.all([
+  // Third wave: cited documents' titles, dates and changes, each refusal's closest documents, the documents questions
+  // were about, and the owner-only view of each proposed action.
+  const [documentTitles, documentDates, changedSources, closestDocuments, askedDocuments, approvals] = await Promise.all([
     loadDocumentTitles(corpus, evidenceRows).catch(() => {
       console.error("evidence_titles_load_failed");
       return new Map<string, string>();
@@ -398,7 +384,7 @@ export async function loadConversationForUi(
             })),
         )
       : null,
-    corpus && options.reader && refusedScopes.length > 0 ? loadScopeTitles(corpus, options.reader, refusedScopes) : null,
+    loadAskedDocuments(corpus, options.reader, messages.results.flatMap((row) => row.scope_document_id ?? [])),
     Promise.all(
       runRows.map(async (row) => [row.id, await loadApprovalViewForMessage(db, row.id, { id: ownerPrincipalId })] as const),
     ),
@@ -408,7 +394,7 @@ export async function loadConversationForUi(
       (row) =>
         row.document_id === documentId &&
         row.generation_id !== null &&
-        documentDates.has(evidenceDatesKey(row.generation_id, documentId)),
+        documentDates?.has(evidenceDatesKey(row.generation_id, documentId)) === true,
     );
   const approvalByMessage = new Map<string, ApprovalView>();
   for (const [messageId, view] of approvals) {
@@ -464,7 +450,7 @@ export async function loadConversationForUi(
       turns.push({
         id: assistant.id,
         requestId: assistant.request_id ?? undefined,
-        scopeDocumentId: parent?.scope_document_id ?? undefined,
+        ...askedDocument(parent?.scope_document_id, askedDocuments),
         question,
         answer: null,
         error: cancelled ? null : "The previous answer could not be completed.",
@@ -504,7 +490,7 @@ export async function loadConversationForUi(
     const completedTurn: ChatTurnView = {
       id: assistant.id,
       requestId: assistant.request_id ?? undefined,
-      scopeDocumentId: parent?.scope_document_id ?? undefined,
+      ...askedDocument(parent?.scope_document_id, askedDocuments),
       answerType: storedAnswerType,
       latencyMs: assistant.latency_ms,
       passagesRetrieved: assistant.passages_retrieved,
@@ -535,13 +521,13 @@ export async function loadConversationForUi(
                 ? (documentTitles.get(`${item.generation_id}|${item.document_id}`) ?? null)
                 : null,
             ...(item.document_id && item.generation_id
-              ? documentDates.get(evidenceDatesKey(item.generation_id, item.document_id))
+              ? documentDates?.get(evidenceDatesKey(item.generation_id, item.document_id))
               : undefined),
             vectorScore: diagnostics ? item.vector_score : null,
             keywordScore: diagnostics ? item.keyword_score : null,
             fusedScore: diagnostics ? item.fused_score : null,
             rerankScore: diagnostics ? item.rerank_score : null,
-          })) satisfies ChatEvidenceRow[], paragraphs, (documentId) => isReadable(assistant.id, documentId)),
+          })) satisfies ChatEvidenceRow[], paragraphs, documentDates && ((documentId) => isReadable(assistant.id, documentId))),
         },
         conversationId,
         assistantMessageId: assistant.id,
@@ -562,7 +548,7 @@ export async function loadConversationForUi(
     if (closest) {
       completedTurn.closestDocuments = closest;
     }
-    const scopeTitle = answerType === "insufficient_evidence" ? scopeTitles?.get(completedTurn.scopeDocumentId ?? "") : undefined;
+    const scopeTitle = answerType === "insufficient_evidence" ? askedDocuments.get(completedTurn.scopeDocumentId ?? "") : undefined;
     if (scopeTitle) {
       completedTurn.scopeTitle = scopeTitle;
     }

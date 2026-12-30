@@ -104,7 +104,7 @@ describe("GET /conversations/:id additive fields", () => {
     for (const generation of [older.generationId, generationId]) {
       await restrict(generation, "department", '["finance"]');
       const hidden = await card();
-      expect(hidden).toMatchObject({ hidden: true, citationLabel: "[1]", text: "", source: "", section: "", documentTitle: null });
+      expect(hidden).toMatchObject({ hidden: "lost", citationLabel: "[1]", text: "", source: "", section: "", documentTitle: null });
       expect(hidden).not.toHaveProperty("effectiveDate");
       expect(hidden).not.toHaveProperty("reviewBy");
       await restrict(generation, "public", "[]");

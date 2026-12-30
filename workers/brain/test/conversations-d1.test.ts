@@ -182,7 +182,7 @@ describe("operations conversation snapshots", () => {
       { diagnostics: true },
     );
     // The corpus never held this document: the stored record is whole, and the chat hides a source it can't check.
-    expect(conversation.turns[0]?.answer?.retrieval.results).toMatchObject([{ hidden: true, citationLabel: "[1]", text: "" }]);
+    expect(conversation.turns[0]?.answer?.retrieval.results).toMatchObject([{ hidden: "unchecked", citationLabel: "[1]", text: "" }]);
     expect(replayed?.corpusGenerationId).toBe("gen-1");
     expect(replayed?.structuredAnswer.answerType).toBe("grounded");
     expect(replayed?.promptVersion).toBe(PROMPT_VERSION);

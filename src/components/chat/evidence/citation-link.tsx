@@ -16,7 +16,7 @@ export type CitationPreview = {
   effective: string | null;
   reviewOverdue: boolean;
   citing: string[];
-  /** The person can't read it any more: `document` says so, and the rest is empty. */
+  /** The source is hidden: `document` says why, and the rest is empty. */
   hidden?: true;
 };
 

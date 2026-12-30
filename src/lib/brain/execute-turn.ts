@@ -429,7 +429,7 @@ async function executeTurnFull(
       const results = readableSources(
         stored.retrieval.results,
         stored.structuredAnswer.paragraphs,
-        (documentId) => generationId !== null && readable.has(evidenceDatesKey(generationId, documentId)),
+        readable && ((documentId) => generationId !== null && readable.has(evidenceDatesKey(generationId, documentId))),
       );
       const response = { ...stored, retrieval: { ...stored.retrieval, results } };
       // Named as a later read of the chat names it, so a source never shows as a file name first.
