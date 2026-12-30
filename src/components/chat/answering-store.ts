@@ -21,7 +21,7 @@ const listeners = new Set<() => void>();
 const watching = new Map<string, () => void>();
 /** Turns this tab saw end: shell data read before then can't bring their dot back. */
 const ended = new Set<string>();
-/** Turns Brain is known to have stored: the shell's list named them, or a background follower heard a step. */
+/** Turns Brain is known to have stored: the shell's list named them, or a step of theirs reached this tab. */
 const stored = new Set<string>();
 
 function stopWatching(requestId: string) {
@@ -52,6 +52,20 @@ export function clearAnswering(conversationId: string, requestId: string, lost =
   if (answering.get(conversationId) !== requestId) return;
   answering.delete(conversationId);
   publish();
+}
+
+/** A step of this turn reached the tab, so Brain has it. */
+export function heardFrom(requestId: string): void {
+  stored.add(requestId);
+}
+
+/**
+ * The page's part in this turn is over. `lost`: its reply never came, so the turn may still run. Its dot stays only if a
+ * step showed Brain has it.
+ */
+export function endAnswering(conversationId: string, requestId: string, lost: boolean): void {
+  if (lost && stored.has(requestId)) watchUntilDone(conversationId, requestId);
+  else clearAnswering(conversationId, requestId, lost);
 }
 
 /**

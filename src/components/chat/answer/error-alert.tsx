@@ -1,40 +1,49 @@
+import type { AppErrorCode } from "@/lib/rag/app-errors";
 import { InlineAlert } from "@/ui/inline-alert";
 
-const STOPPED = "The answer stopped before it finished. Your question is saved.";
-const UNAVAILABLE = "The knowledge base is unavailable right now. Your question is saved.";
+const FAILED = "The answer stopped before it finished. Your question is saved.";
+const STOPPED = "You stopped this answer. Your question is saved.";
 const SIGNED_OUT = "Your session has ended. Sign in to continue.";
+/** Failures a Retry can fix that have their own words. */
+const RETRYABLE: Partial<Record<AppErrorCode, string>> = {
+  PROVIDER_TEMPORARY: "The knowledge base is unavailable right now. Your question is saved.",
+  RATE_LIMITED: "This chat was still answering another question. Your question is saved.",
+};
 
+/** Why a turn has no answer, and the way on. */
 export function ErrorAlert({
   onRetry,
   onSignIn,
   message,
+  code,
   retryable = true,
   retryDisabled = false,
-  signedOut = false,
-  unavailable = false,
+  stopped = false,
 }: {
   onRetry: () => void;
   onSignIn?: () => void;
   /** Reason to show for a failure that retrying will not fix. */
   message?: string | null;
+  code?: AppErrorCode;
   retryable?: boolean;
   retryDisabled?: boolean;
-  signedOut?: boolean;
-  /** Retrieval or the model was down: say so instead of "stopped". */
-  unavailable?: boolean;
+  /** The person pressed Stop: nothing failed. */
+  stopped?: boolean;
 }) {
-  const action = signedOut
-    ? onSignIn
-      ? { label: "Sign in", onClick: onSignIn }
-      : undefined
-    : retryable
-      ? { label: "Retry", onClick: onRetry, disabled: retryDisabled }
-      : undefined;
-  return (
-    <div className="flex flex-col gap-3">
-      <InlineAlert action={action}>
-        {signedOut ? SIGNED_OUT : retryable ? (unavailable ? UNAVAILABLE : STOPPED) : (message ?? STOPPED)}
+  const retry = { label: "Retry", onClick: onRetry, disabled: retryDisabled };
+  if (stopped) {
+    return (
+      <InlineAlert action={retry} quiet>
+        {STOPPED}
       </InlineAlert>
-    </div>
+    );
+  }
+  if (code === "AUTH_REQUIRED") {
+    return <InlineAlert action={onSignIn ? { label: "Sign in", onClick: onSignIn } : undefined}>{SIGNED_OUT}</InlineAlert>;
+  }
+  return (
+    <InlineAlert action={retryable ? retry : undefined}>
+      {retryable ? ((code && RETRYABLE[code]) ?? FAILED) : (message ?? FAILED)}
+    </InlineAlert>
   );
 }

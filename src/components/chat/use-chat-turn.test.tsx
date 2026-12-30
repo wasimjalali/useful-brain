@@ -1,11 +1,11 @@
 import { act, renderHook } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ConversationView } from "@/lib/contracts/chat";
 import type { GroundedAnswerResponse } from "@/lib/rag/grounded-answer";
 import { actionSuccess, type ActionResult } from "@/lib/rag/app-errors";
 
-import type { TurnEvent, TurnEventStep } from "@/lib/cf/turn-events";
+import { RUNNING_TURN_MAX_AGE_MS, type TurnEvent, type TurnEventStep } from "@/lib/cf/turn-events";
 
 import { answeringChats, resetAnswering, seedAnswering } from "./answering-store";
 import { EMPTY_LIVE_TURN } from "./live-turn";
@@ -31,9 +31,9 @@ const answer: GroundedAnswerResponse = {
 };
 
 /** What GET /api/turns/:id says about the request a Retry asks after: the chat it's in, or null (never got it). */
-function brainFinds(conversationId: string | null) {
+function brainFinds(conversationId: string | null, stage = "done") {
   const fetcher = vi.fn<(url: string) => Promise<Response>>(async () =>
-    conversationId ? Response.json({ stage: "done", conversationId }) : new Response("not found", { status: 404 }),
+    conversationId ? Response.json({ stage, conversationId }) : new Response("not found", { status: 404 }),
   );
   vi.stubGlobal("fetch", fetcher);
   return fetcher;
@@ -532,6 +532,131 @@ describe("useChatTurn live steps", () => {
   });
 });
 
+describe("useChatTurn when an answer never says it ended", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => resetAnswering());
+  const LIMIT = RUNNING_TURN_MAX_AGE_MS;
+  const died = { id: "m-died", requestId: "r-1", question: "Q", answer: null, error: "x", errorRetryable: true };
+
+  /** An open chat that only hears its running turn's first step. */
+  function silent(options: Partial<Parameters<typeof useChatTurn>[0]> = {}) {
+    const seams = liveSeams();
+    const askAction = vi.fn<AskAction>(never);
+    brainFinds(null);
+    let chat: Record<string, unknown> = { turns: [] };
+    const loadConversation = vi.fn(async () => actionSuccess({ id: "c-1", title: "Q", turns: [], ...chat } as unknown as ConversationView));
+    const { result, unmount } = renderHook(() =>
+      useChatTurn({ askAction, loadConversation, initialConversationId: "c-1", follow: seams.follow, poll: seams.poll, ...options }),
+    );
+    return {
+      result, unmount, seams, askAction, loadConversation,
+      brainHas: (next: Record<string, unknown>) => void (chat = next),
+      pass: (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms))),
+    };
+  }
+  const running = (startedAt = Date.now()) => ({ requestId: "r-1", question: "Q", startedAt });
+
+  it("stops saying so after the running turn's age limit, reads the chat once more and offers Retry", async () => {
+    const chat = silent({ initialRunning: running() });
+    chat.brainHas({ turns: [died] });
+    await chat.pass(LIMIT - 1);
+    expect(chat.result.current.pendingQuestion).toBe("Q");
+    expect(answeringNow()).toEqual(["c-1"]);
+    expect(chat.loadConversation).not.toHaveBeenCalled();
+    await chat.pass(1);
+    expect(chat.loadConversation).toHaveBeenCalledOnce();
+    expect(chat.result.current).toMatchObject({ pendingQuestion: null, turns: [{ id: "m-died", errorRetryable: true }] });
+    expect(answeringNow()).toEqual([]);
+    await act(async () => void chat.result.current.retryTurn("m-died"));
+    expect(chat.askAction).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ retryOfMessageId: "m-died" }));
+  });
+
+  it("does the same for one asked here whose reply never comes, and drops a reply that comes after that", async () => {
+    const reply = Promise.withResolvers<ActionResult<GroundedAnswerResponse>>();
+    const askAction = vi.fn<AskAction>(() => reply.promise);
+    const chat = silent({ askAction });
+    act(() => void chat.result.current.submit("Q"));
+    const { requestId } = askAction.mock.calls[0][0];
+    chat.brainHas({ turns: [{ ...died, requestId }] });
+    await chat.pass(LIMIT);
+    expect(chat.result.current).toMatchObject({ pendingQuestion: null, turns: [{ requestId, answer: null }] });
+    await act(async () => reply.resolve(actionSuccess(answer)));
+    expect(chat.result.current.turns).toHaveLength(1);
+    expect(chat.result.current.turns[0].answer).toBeNull();
+  });
+
+  it.each([
+    ["followed here", undefined, ["m-newer", "turn_9"]],
+    ["itself a retry", "m-0", ["m-newer"]],
+  ])("adds no failed card when another tab retried a dead answer %s", async (_name, retryOf, shown) => {
+    const chat = silent({ initialRunning: { ...running(), retryOf }, initialTurns: [{ id: "turn_9", messageId: "m-0", question: "Other", answer: null, error: "x" }] });
+    chat.brainHas({ turns: [{ ...died, id: "m-newer", requestId: "r-newer", answer, error: null }] });
+    brainFinds("c-1", "failed");
+    await chat.pass(LIMIT);
+    expect(chat.result.current.pendingQuestion).toBeNull();
+    // A card only this tab knows stays, unless it's the one the dead answer retried.
+    expect(chat.result.current.turns.map((turn) => turn.id)).toEqual(shown);
+  });
+
+  it("keeps following while Brain says it still runs, whatever this computer's clock says", async () => {
+    const chat = silent({ initialRunning: running(Date.now() - LIMIT) });
+    chat.brainHas({ running: running() });
+    await chat.pass(0);
+    expect(chat.loadConversation).toHaveBeenCalledOnce();
+    expect(chat.result.current.pendingQuestion).toBe("Q");
+    chat.brainHas({ turns: [{ ...died, answer, error: null }] });
+    await act(async () => chat.seams.emit({ kind: "done" }));
+    expect(chat.result.current).toMatchObject({ pendingQuestion: null, freshTurnId: "m-died" });
+  });
+
+  it("waits for the failure to be stored when its last step comes first", async () => {
+    const chat = silent({ initialRunning: running() });
+    chat.brainHas({ running: running() });
+    await act(async () => chat.seams.emit({ kind: "failed" }));
+    expect(chat.result.current.pendingQuestion).toBe("Q");
+    chat.brainHas({ turns: [{ ...died, errorCode: "PROVIDER_TEMPORARY" }] });
+    await chat.pass(2_000);
+    expect(chat.result.current).toMatchObject({ pendingQuestion: null, turns: [{ id: "m-died", errorCode: "PROVIDER_TEMPORARY" }] });
+  });
+
+  it("a question reopened before Brain stored it keeps waiting, and is followed to its answer", async () => {
+    const chat = silent({ initialRunning: running() });
+    const before = { id: "c-1", title: "Q", turns: [], running: null } as unknown as ConversationView;
+    act(() => chat.result.current.settle(before, true));
+    expect(chat.result.current.pendingQuestion).toBe("Q");
+    expect(answeringNow()).toEqual(["c-1"]);
+    chat.brainHas({ turns: [{ ...died, answer, error: null }] });
+    await act(async () => chat.seams.emit({ kind: "done" }));
+    expect(chat.result.current.turns).toMatchObject([{ id: "m-died", answer }]);
+  });
+
+  it("a reopened question Brain never got becomes a card on its document, whose Retry asks it", async () => {
+    const chat = silent({ initialRunning: { ...running(), scopeDocumentId: "doc-1" } });
+    act(() => chat.result.current.settle({ id: "c-1", title: "Q", turns: [], running: null } as unknown as ConversationView, true));
+    await chat.pass(30_000);
+    expect(chat.result.current).toMatchObject({ pendingQuestion: null, turns: [{ question: "Q", answer: null }] });
+    expect(answeringNow()).toEqual([]);
+    brainFinds(null);
+    await act(async () => void chat.result.current.retryTurn(chat.result.current.turns[0].id));
+    expect(chat.askAction).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ question: "Q", scopeDocumentId: "doc-1" }));
+  });
+
+  it.each([
+    ["goes at once when the send failed before Brain got it", false, []],
+    ["stays when a step had shown Brain has it", true, ["c-1"]],
+  ])("the dot of a question whose chat was left %s", async (_name, stepped, dots) => {
+    vi.stubGlobal("fetch", vi.fn(never));
+    const send = Promise.withResolvers<ActionResult<GroundedAnswerResponse>>();
+    const chat = silent({ askAction: () => send.promise });
+    act(() => void chat.result.current.submit("Q"));
+    if (stepped) chat.seams.emit({ kind: "started", conversationId: "c-1" });
+    chat.unmount();
+    expect(answeringNow()).toEqual(["c-1"]);
+    await act(async () => send.reject(new Error("offline")));
+    expect(answeringNow()).toEqual(dots);
+  });
+});
+
 describe("useChatTurn turns, stop and first-answer path", () => {
   it("sends only the server-owned conversation id on follow-ups and reports the first answer", async () => {
     const askAction = vi.fn<AskAction>(async () => actionSuccess(answer));
@@ -631,6 +756,23 @@ describe("useChatTurn turns, stop and first-answer path", () => {
     await act(async () => confirm(actionSuccess({ conversationId: "c-1", runId: "m-stopped" })));
     expect(onConversationChange).toHaveBeenCalledWith("c-1", [expect.objectContaining({ question: "question" })]);
     expect(onNavigate).not.toHaveBeenCalled();
+  });
+
+  it("a vote made between Stop and its reply stays", async () => {
+    const confirm = Promise.withResolvers<ActionResult<StoppedTurn>>();
+    const { result } = renderHook(() =>
+      useChatTurn({
+        askAction: vi.fn(never),
+        cancelAction: () => confirm.promise,
+        initialTurns: [{ id: "m-1", question: "first", answer, error: null }],
+        initialConversationId: "c-1",
+      }),
+    );
+    act(() => void result.current.submit("question"));
+    act(() => void result.current.stop());
+    act(() => result.current.patchTurn("m-1", { feedback: "up" }));
+    await act(async () => confirm.resolve(actionSuccess({ conversationId: "c-1", runId: "m-2" })));
+    expect(result.current.turns).toMatchObject([{ id: "m-1", feedback: "up" }, { question: "question", cancelled: true }]);
   });
 
   it.each([
@@ -1135,7 +1277,7 @@ describe("useChatTurn Retry after a lost connection", () => {
     expect(chat.askAction).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["running", "finished", "failed"])("a question lost before its chat was known, now %s, opens in that chat and leaves the open one alone", async (state) => {
+  it.each(["running", "finished", "failed", "replaced by a newer attempt"])("a question lost before its chat was known, now %s, opens in that chat and leaves the open one alone", async (state) => {
     let stored: Record<string, unknown> = {};
     const chat = await loseAnswer(() => stored);
     chat.askAction.mockResolvedValueOnce(
@@ -1149,12 +1291,89 @@ describe("useChatTurn Retry after a lost connection", () => {
       running: { turns: [], running: { requestId: chat.requestId, question: "Q", startedAt: Date.now() } },
       finished: { turns: [done("m-2", chat.requestId)] },
       failed: { turns: [{ id: "m-2", requestId: chat.requestId, question: "Q", answer: null, error: "x" }] },
+      "replaced by a newer attempt": { turns: [done("m-3", "r-newer")] },
     }[state]!;
     await chat.retry(0);
     expect(chat.onOtherChat).toHaveBeenCalledExactlyOnceWith("c-1", "Q");
     expect(chat.result.current).toMatchObject({ conversationId: "c-2", pendingQuestion: null });
     expect(chat.result.current.turns).toBe(before);
     expect(chat.askAction).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows a newer attempt's answer instead of asking again, when another tab retried the lost question", async () => {
+    let stored: Record<string, unknown> = {};
+    const chat = await loseAnswer(() => stored, { initialConversationId: "c-1" });
+    stored = { turns: [done("m-3", "r-other-tab")] };
+    brainFinds("c-1", "failed");
+    await chat.retry();
+    expect(ids(chat.result)).toEqual(["m-3"]);
+    expect(chat.askAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks nothing while another tab's Retry of the lost question runs, and shows that one", async () => {
+    let stored: Record<string, unknown> = {};
+    const chat = await loseAnswer(() => stored, { initialConversationId: "c-1" });
+    const failed = { id: "m-1", requestId: chat.requestId, question: "Q", answer: null, error: "x", errorRetryable: true };
+    stored = { turns: [failed], running: { requestId: "r-newer", question: "Q", startedAt: Date.now(), retryOf: "m-1" } };
+    brainFinds("c-1", "failed");
+    await chat.retry();
+    expect(chat.askAction).toHaveBeenCalledTimes(1);
+    expect(chat.result.current.pendingRequestId).toBe("r-newer");
+    expect(chat.result.current.turns.map((turn) => turn.id)).toEqual([chat.result.current.retryingTurnId]);
+  });
+
+  it("a Retry refused behind another tab's Retry shows the question once, while that runs and after it", async () => {
+    const failed = { id: "m-1", question: "Q", answer: null, error: "x", errorRetryable: true };
+    const seams = liveSeams();
+    let stored: Record<string, unknown> = { turns: [failed], running: { requestId: "r-newer", question: "Q", startedAt: Date.now(), retryOf: "m-1" } };
+    const turn = { conversationId: "c-1", assistantMessageId: "m-refused" };
+    const { result } = renderHook(() =>
+      useChatTurn({
+        askAction: async () => ({ ok: false, error: { code: "RATE_LIMITED", message: "x", retryable: true, turn } }),
+        loadConversation: async () => actionSuccess({ id: "c-1", title: "Q", turns: [], ...stored } as unknown as ConversationView),
+        initialTurns: [failed],
+        initialConversationId: "c-1",
+        follow: seams.follow,
+        poll: seams.poll,
+      }),
+    );
+    await act(async () => void (await result.current.retryTurn("m-1")));
+    expect(result.current.pendingRequestId).toBe("r-newer");
+    expect(result.current.turns.map(({ id }) => id)).toEqual([result.current.retryingTurnId]);
+    stored = { turns: [done("m-2", "r-newer")] };
+    await act(async () => seams.emit({ kind: "done" }));
+    expect(ids(result)).toEqual(["m-2"]);
+  });
+
+  it("a lost Retry that was refused as busy retries the first failure", async () => {
+    const failed = { id: "m-1", question: "Q", answer: null, error: "x", errorRetryable: true };
+    const chat = await loseAnswer(() => ({ turns: [failed] }), { first: "m-1", initialTurns: [failed], initialConversationId: "c-1" });
+    // Brain has the refused attempt, and lists the failure it was about.
+    brainFinds("c-1", "failed");
+    await chat.retry();
+    expect(chat.askAction.mock.calls[1][0]).toMatchObject({ retryOfMessageId: "m-1" });
+  });
+
+  it("a second question refused behind the lost one says so, and the lost one shows as still running, asked once", async () => {
+    let stored: Record<string, unknown> = {};
+    const chat = await loseAnswer(() => stored, { initialConversationId: "c-1" });
+    const refusal = { conversationId: "c-1", assistantMessageId: "m-busy" };
+    chat.askAction.mockResolvedValueOnce({ ok: false, error: { code: "RATE_LIMITED", message: "x", retryable: true, turn: refusal } });
+    const busy = { id: "m-busy", question: "Another", answer: null, error: "x", errorCode: "RATE_LIMITED" };
+    stored = { turns: [busy], running: { requestId: chat.requestId, question: "Q", startedAt: Date.now() } };
+    await act(async () => void (await chat.result.current.submit("Another")));
+    expect(chat.result.current).toMatchObject({ pendingQuestion: "Q", pendingRequestId: chat.requestId });
+    expect(answeringNow()).toEqual(["c-1"]);
+    const shown = chat.result.current.turns.filter((turn) => turn.id !== chat.result.current.retryingTurnId);
+    expect(shown).toMatchObject([{ question: "Another", errorCode: "RATE_LIMITED" }]);
+    // Nothing can be asked over the running one.
+    await chat.retry(0);
+    expect(chat.askAction).toHaveBeenCalledTimes(2);
+
+    stored = { turns: [done("m-1", chat.requestId), busy] };
+    await act(async () => chat.seams.emit({ kind: "done" }));
+    expect(ids(chat.result)).toEqual(["m-1", "card"]);
+    expect(answeringNow()).toEqual([]);
   });
 
   it("two lost questions Brain answered each show once after one Retry", async () => {
@@ -1199,9 +1418,9 @@ describe("useChatTurn Retry after a lost connection", () => {
   });
 
   it("asks an answer that got stuck again in the new chat Brain made for it", async () => {
-    // Too old to be running: Brain lists neither a turn nor a running one.
+    // Brain has the request but no turn of it to show.
     const chat = await loseAnswer(() => ({ turns: [], running: null }));
-    brainFinds("c-1");
+    brainFinds("c-1", "searching");
     await chat.retry();
     expect(chat.askAction.mock.calls[1][0]).toMatchObject({ question: "Q", conversationId: "c-1" });
   });

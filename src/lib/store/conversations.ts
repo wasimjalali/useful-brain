@@ -1,4 +1,5 @@
 import { BoundedIdError, parseBoundedId } from "../cf/bounded-id";
+import { RUNNING_TURN_MAX_AGE_MS } from "../cf/turn-events";
 import { sha256Hex } from "../ingest/digests";
 import type { TokenUsage } from "../models/token-usage";
 import {
@@ -180,12 +181,27 @@ export async function loadOwnedTurnHandleByRequestId(
   };
 }
 
+/** The code stored on a turn refused because another answer was running in its chat. */
+export const REFUSED_AS_BUSY = "RATE_LIMITED";
+
+/**
+ * What's running in a chat: its newest assistant message, when that's pending and at most RUNNING_TURN_MAX_AGE_MS old.
+ * A question refused as busy ran nothing, so it doesn't count. Any other pending message belongs to a run that died,
+ * and reads as failed. This is that rule as a subquery; it binds the oldest `created_at` still running.
+ */
+export function runningMessageSql(column: "id" | "request_id", conversationId: string): string {
+  return `(SELECT CASE WHEN m.status = 'pending' AND m.created_at >= ? THEN m.${column} END
+           FROM messages m
+           WHERE m.conversation_id = ${conversationId} AND m.role = 'assistant' AND m.error_code IS NOT '${REFUSED_AS_BUSY}'
+           ORDER BY m.created_at DESC, m.id DESC LIMIT 1)`;
+}
+
 /**
  * Progress ownership lookup for the turns progress endpoint. Resolves the
  * turn through the request id claim joined to the owning conversation, so a
  * request id belonging to another principal is indistinguishable from an
  * unknown one. A claim whose assistant message is not materialized yet reads
- * as still pending; an unrecognized stored status fails closed.
+ * as still pending, one whose run died as failed; an unrecognized stored status fails closed.
  */
 export async function loadOwnedTurnProgressByRequestId(
   db: OperationsDatabase,
@@ -201,15 +217,17 @@ export async function loadOwnedTurnProgressByRequestId(
   const ownerPrincipalId = parseBoundedId(ownerPrincipalIdInput, "principal id");
   const row = await db
     .prepare(
-      `SELECT cl.conversation_id, cl.assistant_message_id, m.status, m.error_code
+      `SELECT cl.conversation_id, cl.assistant_message_id, a.error_code,
+              CASE WHEN a.status = 'pending' AND a.id IS NOT ${runningMessageSql("id", "a.conversation_id")}
+                   THEN 'failed' ELSE a.status END AS status
        FROM request_id_claims cl
        JOIN conversations c
          ON c.id = cl.conversation_id AND c.owner_principal_id = ?
-       LEFT JOIN messages m
-         ON m.id = cl.assistant_message_id AND m.role = 'assistant'
+       LEFT JOIN messages a
+         ON a.id = cl.assistant_message_id AND a.role = 'assistant'
        WHERE cl.request_id = ? AND cl.owner_principal_id = ?`,
     )
-    .bind(ownerPrincipalId, requestId, ownerPrincipalId)
+    .bind(Date.now() - RUNNING_TURN_MAX_AGE_MS, ownerPrincipalId, requestId, ownerPrincipalId)
     .first<{
       conversation_id: string;
       assistant_message_id: string;
