@@ -1,4 +1,4 @@
-import { countReadable, loadReadableCorpus } from "../acl/access";
+import { countReadable, loadReadableCorpus, withoutPrivate } from "../acl/access";
 import {
   ACCESS_DEPARTMENTS,
   isReadRole,
@@ -93,7 +93,8 @@ export async function listPeople(
     role: roles.includes(ADMIN_ROLE) ? "admin" : "member",
     roles: roles.filter(isReadRole).sort(),
     departments,
-    readableDocuments: readableCorpus ? countReadable(readableCorpus, { userId: row.id, roles, departments }) : 0,
+    // As View as counts them: private documents are in neither, for anyone.
+    readableDocuments: readableCorpus ? countReadable(readableCorpus, withoutPrivate({ roles, departments })) : 0,
     lastActive: row.last_active && row.last_active > 0 ? row.last_active : null,
     removedAt: row.disabled_at ?? null,
     self: row.id === viewerId,
@@ -134,12 +135,11 @@ export async function listGroups(
   corpus: CorpusCounter | undefined,
 ): Promise<GroupView[]> {
   const roles = ACCESS_ROLES.filter((role) => role !== "standard");
-  // Each probe asks with no user id, so no private row can match.
   const probes = [
     { roles: [], departments: [] },
     ...ACCESS_DEPARTMENTS.map((department) => ({ roles: [], departments: [department] })),
     ...roles.map((role) => ({ roles: [role], departments: [] })),
-  ].map((shape) => ({ userId: "", ...shape }));
+  ].map(withoutPrivate);
   const [readableCorpus, totalRow, departmentRows, roleRows] = await Promise.all([
     corpus ? loadReadableCorpus(corpus) : null,
     operations
