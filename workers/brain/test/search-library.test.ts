@@ -70,9 +70,9 @@ describe("Library search over the Brightwell corpus", () => {
     generationId = seeded.generationId;
   });
 
-  it("lists the remote work policy for \"work from home\"", async () => {
+  it("lists the remote work policy first for \"work from home\"", async () => {
     const found = await findDocumentsByContent(env.CORPUS_DB, generationId, reader, searchTerms("work from home"));
-    expect(found.map((match) => match.id)).toContain("bw_hr_hybrid_and_remote_work_policy");
+    expect(found[0].id).toBe("bw_hr_hybrid_and_remote_work_policy");
   });
 
   it("is not stopped at the eight Cmd+K shows", async () => {

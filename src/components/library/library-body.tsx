@@ -42,18 +42,18 @@ function SortHead({
 }: {
   label: string;
   column: LibrarySort["key"];
-  sort: LibrarySort;
+  sort: LibrarySort | null;
   onSortChange: (sort: LibrarySort) => void;
   className?: string;
   arrowBefore?: boolean;
 }) {
-  const active = sort.key === column;
+  const active = sort?.key === column;
   // The slot keeps the label in place whether or not this column is sorted.
   const arrow = (
     <span aria-hidden="true" className="inline-flex size-3 shrink-0 items-center justify-center">
       {active ? (
         <ArrowUpIcon
-          className={`size-3 transition-transform duration-(--app-dur-tone) ${sort.direction === "desc" ? "rotate-180" : ""}`}
+          className={`size-3 transition-transform duration-(--app-dur-tone) ${sort?.direction === "desc" ? "rotate-180" : ""}`}
           height={12}
           strokeWidth={2}
           width={12}
@@ -63,7 +63,7 @@ function SortHead({
   );
   return (
     <TableHead
-      aria-sort={active ? (sort.direction === "asc" ? "ascending" : "descending") : "none"}
+      aria-sort={active ? (sort?.direction === "asc" ? "ascending" : "descending") : "none"}
       className={className}
     >
       <button
@@ -102,7 +102,8 @@ export function LibraryBody({
   chips: LibraryChipView[];
   department: string;
   query: string;
-  sort: LibrarySort;
+  /** The column the rows are in the order of; null is best match, which no header claims. */
+  sort: LibrarySort | null;
   onQueryChange: (value: string) => void;
   onDepartmentChange: (department: string) => void;
   onSortChange: (sort: LibrarySort) => void;
@@ -130,9 +131,9 @@ export function LibraryBody({
   return (
     <div className="flex flex-col gap-4 px-12 pb-8 pt-5">
       <SearchField
-        label="Search titles and sections"
+        label="Search documents"
         onChange={onQueryChange}
-        placeholder="Search titles and sections"
+        placeholder="Search documents"
         value={query}
         width={340}
       />

@@ -143,7 +143,7 @@ describe("LibraryClient", () => {
 
   it("recomputes chip counts from the query and hides zero chips", () => {
     renderLibrary(<LibraryClient documents={documents} requests={[]} />);
-    fireEvent.change(screen.getByLabelText("Search titles and sections"), { target: { value: "paging" } });
+    fireEvent.change(screen.getByLabelText("Search documents"), { target: { value: "paging" } });
     expect(screen.getByRole("radio", { name: /^All/ })).toHaveTextContent("1");
     expect(screen.getByRole("radio", { name: /Engineering/ })).toHaveTextContent("1");
     expect(screen.queryByRole("radio", { name: /^HR/ })).toBeNull();
@@ -193,7 +193,7 @@ describe("LibraryClient", () => {
 
     fireEvent.click(screen.getByRole("radio", { name: /^HR/ }));
     expect(rowTitles()).toEqual(["Delta", "Beta", "Alpha"]);
-    fireEvent.change(screen.getByLabelText("Search titles and sections"), { target: { value: "ta" } });
+    fireEvent.change(screen.getByLabelText("Search documents"), { target: { value: "ta" } });
     expect(rowTitles()).toEqual(["Delta", "Beta"]);
   });
 
@@ -211,7 +211,7 @@ describe("LibraryClient", () => {
   it("requests a missing document once and shows Requested", async () => {
     requestDocumentByQuestionAction.mockResolvedValue({ ok: true, data: { requested: true } });
     renderLibrary(<LibraryClient documents={documents} requests={[]} />);
-    fireEvent.change(screen.getByLabelText("Search titles and sections"), { target: { value: "zzz" } });
+    fireEvent.change(screen.getByLabelText("Search documents"), { target: { value: "zzz" } });
     expect(await screen.findByText("Nothing you can read matches “zzz”")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Request this document" }));
     await waitFor(() => expect(screen.getByText("Requested")).toBeInTheDocument());
@@ -224,7 +224,7 @@ describe("LibraryClient", () => {
   it("keeps the request button when the request fails", async () => {
     requestDocumentByQuestionAction.mockResolvedValue({ ok: false, error: { code: "INTERNAL_ERROR", message: "x", retryable: true } });
     renderLibrary(<LibraryClient documents={documents} requests={[]} />);
-    fireEvent.change(screen.getByLabelText("Search titles and sections"), { target: { value: "zzz" } });
+    fireEvent.change(screen.getByLabelText("Search documents"), { target: { value: "zzz" } });
     fireEvent.click(await screen.findByRole("button", { name: "Request this document" }));
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Couldn't send the request. Try again."));
     expect(screen.getByRole("button", { name: "Request this document" })).toBeInTheDocument();
@@ -279,7 +279,7 @@ describe("LibraryClient", () => {
     fireEvent.click(screen.getByRole("button", { name: "Employee Handbook" }));
     const reader = screen.getByRole("complementary", { name: "Document" });
     await within(reader).findByRole("heading", { level: 2, name: "Employee Handbook" });
-    const search = screen.getByLabelText("Search titles and sections");
+    const search = screen.getByLabelText("Search documents");
     search.focus();
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("complementary", { name: "Document" })).toBeNull());
@@ -429,7 +429,7 @@ describe("LibraryClient", () => {
   it("falls back to All when the selected department chip disappears", () => {
     renderLibrary(<LibraryClient documents={documents} requests={[]} />);
     fireEvent.click(screen.getByRole("radio", { name: /^HR/ }));
-    fireEvent.change(screen.getByLabelText("Search titles and sections"), { target: { value: "paging" } });
+    fireEvent.change(screen.getByLabelText("Search documents"), { target: { value: "paging" } });
     expect(screen.getByText("On-Call Rotation")).toBeInTheDocument();
     expect(screen.queryByText(/Nothing you can read matches/)).toBeNull();
   });
@@ -437,7 +437,7 @@ describe("LibraryClient", () => {
   it("shows a request failure only under the query that failed", async () => {
     requestDocumentByQuestionAction.mockResolvedValue({ ok: false, error: { code: "INTERNAL_ERROR", message: "x", retryable: true } });
     renderLibrary(<LibraryClient documents={documents} requests={[]} />);
-    const search = screen.getByLabelText("Search titles and sections");
+    const search = screen.getByLabelText("Search documents");
     fireEvent.change(search, { target: { value: "zzz" } });
     fireEvent.click(await screen.findByRole("button", { name: "Request this document" }));
     await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
@@ -561,7 +561,7 @@ describe("LibraryClient search inside documents", () => {
   });
   const answer = (documents: ReturnType<typeof hit>[]) => new Response(JSON.stringify({ documents }));
   const type = (value: string) =>
-    fireEvent.change(screen.getByLabelText("Search titles and sections"), { target: { value } });
+    fireEvent.change(screen.getByLabelText("Search documents"), { target: { value } });
   const settle = () => act(() => vi.advanceTimersByTimeAsync(250));
   let fetched: ReturnType<typeof vi.fn<typeof fetch>>;
 
@@ -585,8 +585,8 @@ describe("LibraryClient search inside documents", () => {
     expect(fetched.mock.calls[0][0]).toBe("/api/search?q=carry%20over&for=library");
   });
 
-  it("shows title matches at once, then adds content matches below them with why", async () => {
-    fetched.mockImplementation(async () => answer([hit("d1"), hit("d3")]));
+  it("shows title matches at once, then orders everything by best match with why", async () => {
+    fetched.mockImplementation(async () => answer([hit("d3"), hit("d1")]));
     renderLibrary(<LibraryClient documents={documents} requests={[]} />);
     type("leave policy");
     expect(rowTitles()).toEqual(["Leave Policy"]);
@@ -597,6 +597,34 @@ describe("LibraryClient search inside documents", () => {
     );
     expect(screen.getByRole("button", { name: "Leave Policy" })).toHaveAccessibleDescription("");
     expect(screen.getByText("2 documents")).toHaveAttribute("role", "status");
+  });
+
+  it("puts the best match first, keeps focus on a row that moves, and gives back the person's order", async () => {
+    fetched.mockImplementation(async () => answer([hit("d2"), hit("d3"), hit("d1")]));
+    renderLibrary(<LibraryClient documents={documents} requests={[]} />);
+    const header = () => screen.getByRole("columnheader", { name: "Document" });
+    fireEvent.click(screen.getByRole("button", { name: "Document" }));
+    expect(rowTitles()).toEqual(["On-Call Rotation", "Leave Policy", "Employee Handbook"]);
+    fireEvent.click(screen.getByRole("button", { name: "Document" }));
+    type("leave");
+    expect(rowTitles()).toEqual(["Employee Handbook", "Leave Policy"]);
+    screen.getByRole("button", { name: "Leave Policy" }).focus();
+    await settle();
+    expect(rowTitles()).toEqual(["On-Call Rotation", "Leave Policy", "Employee Handbook"]);
+    expect(screen.getByRole("button", { name: "Leave Policy" })).toHaveFocus();
+    expect(header()).toHaveAttribute("aria-sort", "none");
+
+    fireEvent.click(screen.getByRole("button", { name: "Document" }));
+    expect(rowTitles()).toEqual(["Employee Handbook", "Leave Policy", "On-Call Rotation"]);
+    expect(header()).toHaveAttribute("aria-sort", "ascending");
+    fireEvent.click(screen.getByRole("button", { name: "Document" }));
+    expect(header()).toHaveAttribute("aria-sort", "descending");
+
+    type("");
+    expect(rowTitles()).toEqual(["Employee Handbook", "Leave Policy", "On-Call Rotation"]);
+    expect(header()).toHaveAttribute("aria-sort", "ascending");
+    type("leave");
+    expect(header()).toHaveAttribute("aria-sort", "none");
   });
 
   it("doesn't say nothing was found while the server is still looking", async () => {
@@ -624,7 +652,7 @@ describe("LibraryClient search inside documents", () => {
 
   it("keeps the title matches and offers Retry when the server search fails", async () => {
     fetched.mockImplementationOnce(async () => new Response("", { status: 500 }));
-    fetched.mockImplementation(async () => answer([hit("d2")]));
+    fetched.mockImplementation(async () => answer([hit("d1"), hit("d2")]));
     renderLibrary(<LibraryClient documents={documents} requests={[]} />);
     type("handbook");
     await settle();

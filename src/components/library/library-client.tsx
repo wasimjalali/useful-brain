@@ -54,12 +54,23 @@ export function LibraryClient({
     return documents.filter((document) => content.matches.has(document.id) && !listed.has(document.id));
   }, [content.matches, documents, named]);
   const matched = useMemo(() => [...named, ...inside], [named, inside]);
+  // The person's order, and the one they picked for this search: null is best match, the server's ranking.
+  const [searchSort, setSearchSort] = useState<LibrarySort | null>(null);
+  const searched = query.trim() !== "";
+  if (!searched && searchSort) setSearchSort(null);
+  const bestMatch = searched && !searchSort && content.matches.size > 0;
+  const shownSort = bestMatch ? null : ((searched ? searchSort : null) ?? sort);
   const chips = useMemo(() => buildChips(matched), [matched]);
   // A chip that no longer exists for this query must not leave the table filtered to nothing.
   const activeDepartment = chips.some((chip) => chip.label === department) ? department : "All";
-  // Content matches join below the title matches, so a late answer moves no row the person is looking at.
+  // Best match first, title matches included; what the server didn't rank (a few letters typed) follows. Until its
+  // first answer the title matches stand in the person's order. Rows are keyed by document, so focus moves with one.
   const rows = useMemo(() => {
-    const ordered = [...sortLibraryDocuments(named, sort), ...sortLibraryDocuments(inside, sort)];
+    let ordered = sortLibraryDocuments(matched, shownSort ?? sort);
+    if (!shownSort) {
+      const rank = new Map([...content.matches.keys()].map((id, index) => [id, index]));
+      ordered = ordered.sort((a, b) => (rank.get(a.id) ?? rank.size) - (rank.get(b.id) ?? rank.size));
+    }
     return toRows(ordered, activeDepartment).map((row) => {
       const match = content.matches.get(row.id);
       const why = inside.some((document) => document.id === row.id) && match
@@ -67,7 +78,7 @@ export function LibraryClient({
         : "";
       return why ? { ...row, why } : row;
     });
-  }, [named, inside, sort, activeDepartment, content.matches]);
+  }, [matched, inside, shownSort, sort, activeDepartment, content.matches]);
   // The heading to open at, when the row was found by what's inside it.
   const [landing, setLanding] = useState<{ id: string; section: string | null } | null>(null);
 
@@ -194,7 +205,7 @@ export function LibraryClient({
               router.refresh();
             }
           }}
-          onSortChange={setSort}
+          onSortChange={searched ? setSearchSort : setSort}
           openId={openId}
           openRowButtonRef={openRowButtonRef}
           query={query}
@@ -204,7 +215,7 @@ export function LibraryClient({
           searchError={content.error}
           searching={content.searching}
           onRetrySearch={content.retry}
-          sort={sort}
+          sort={shownSort}
         />
       )}
       {/* Keyed by the document: a new row starts a new load, and the panel registers again, so closing it returns

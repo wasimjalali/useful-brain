@@ -557,10 +557,12 @@ test("Library filters by department and by title, and says when nothing matches"
   await hr.click();
   await expect(rows).toHaveCount(inFolder("hr").length);
 
-  // The search narrows within the picked department: the title match first, then documents holding the words inside.
-  const search = page.getByRole("searchbox", { name: "Search titles and sections" });
+  // The search narrows within the picked department, best match first.
+  const search = page.getByRole("searchbox", { name: "Search documents" });
   await search.fill("parental leave policy");
-  await expect(rows.filter({ hasText: titleOf("bw_hr_leave_and_time_off_policy") })).toHaveCount(1);
+  // By its title button: another row's reason line can name it too.
+  const leave = page.getByRole("button", { name: titleOf("bw_hr_leave_and_time_off_policy"), exact: true });
+  await expect(rows.filter({ has: leave })).toHaveCount(1);
   await expect(rows.first()).toContainText(titleOf("bw_hr_parental_leave_policy"));
 
   await search.fill("zebra migration");
@@ -1191,10 +1193,11 @@ test("an invite link that isn't open gets a notice and no form", async ({ page }
 
 test("Library finds a document by what's in it and opens it at that section", async ({ page }) => {
   await page.goto("/library");
-  await page.getByRole("searchbox", { name: "Search titles and sections" }).fill("work from home");
+  await page.getByRole("searchbox", { name: "Search documents" }).fill("work from home");
   const table = page.getByRole("table", { name: "Documents" });
   const title = titleOf("bw_hr_hybrid_and_remote_work_policy");
   const row = table.getByRole("button", { name: title, exact: true });
+  await expect(table.getByRole("row").filter({ has: page.getByRole("cell") }).first()).toContainText(title);
   await expect(row).toHaveAccessibleDescription(/home/i);
   await expect(page.getByRole("button", { name: "Request this document" })).toHaveCount(0);
   await row.click();
