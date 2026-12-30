@@ -13,7 +13,7 @@ import { ApprovalCard } from "./answer/late-approval-card";
 import { groupSources } from "./answer/sources-row";
 import { approvalCardView } from "./approval-card-view";
 import { liveParagraphViews, paragraphDisplayViews, sourceRefs } from "./answer-view";
-import { RecordAnswerText } from "./late-record-rows";
+import { RecordAnswerText } from "./record-answer-text";
 import type { LiveParagraph } from "./live-turn";
 import { readersPhrase } from "./reader-view";
 import type { ChatTurnState } from "./turn-model";

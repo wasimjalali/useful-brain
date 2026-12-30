@@ -3,7 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { answerCopy } from "./answer-copy";
-import { RecordAnswerText } from "./late-record-rows";
+import { RecordAnswerText } from "./record-answer-text";
 import { formatRecordRows } from "./record-rows";
 
 const headcount = [
