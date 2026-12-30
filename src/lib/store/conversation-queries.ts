@@ -16,6 +16,7 @@ import type { GroundedAnswerResponse } from "../rag/grounded-answer";
 import type { SqlExecutor } from "./corpus-d1";
 import { loadApprovalViewForMessage } from "./approval-view";
 import { loadChangedSources } from "./changed-sources";
+import { loadClosestDocuments } from "./closest-documents";
 import { normalizeRequestQuestion } from "./document-requests";
 import { evidenceDatesKey, loadEvidenceDates } from "./library-queries";
 import {
@@ -210,7 +211,7 @@ export async function loadConversationForUi(
   corpus?: SqlExecutor,
   /**
    * Scores, generation id and chunk ids reach only an admin viewer; the default hides them. `reader` is whose read
-   * rights the cited documents' dates and changes are read with; without one there are neither. `now` is for tests.
+   * rights the cited documents' dates and changes, and a refusal's closest documents, are read with; without one there are none. `now` is for tests.
    */
   options: { diagnostics?: boolean; reader?: Principal; now?: number } = {},
 ): Promise<ConversationView> {
@@ -339,8 +340,9 @@ export async function loadConversationForUi(
     stepsByMessage.set(row.message_id, view);
   }
   const requestByQuestion = new Map(requestRows.map((row) => [row.question_normalized, row]));
-  // Third wave: cited documents' titles, dates and changes, and the owner-only view of each proposed action.
-  const [documentTitles, documentDates, changedSources, approvals] = await Promise.all([
+  // Third wave: cited documents' titles, dates and changes, each refusal's closest documents, and the owner-only view
+  // of each proposed action.
+  const [documentTitles, documentDates, changedSources, closestDocuments, approvals] = await Promise.all([
     loadDocumentTitles(corpus, evidenceRows),
     corpus && options.reader
       ? loadEvidenceDates(
@@ -361,6 +363,18 @@ export async function loadConversationForUi(
               id: assistant.id,
               paragraphs: storedParagraphs(assistant),
               evidence: evidenceByMessage.get(assistant.id) ?? [],
+            })),
+        )
+      : null,
+    corpus && options.reader
+      ? loadClosestDocuments(
+          corpus,
+          [options.reader],
+          completed
+            .filter((assistant) => assistant.answer_type === "insufficient_evidence")
+            .map(({ id }) => ({
+              id,
+              passages: (evidenceByMessage.get(id) ?? []).map((row) => ({ ...row, documentId: row.document_id })),
             })),
         )
       : null,
@@ -448,7 +462,9 @@ export async function loadConversationForUi(
       continue;
     }
     const evidence = {
-      results: evidenceByMessage.get(assistant.id) ?? [],
+      // A refusal cites nothing: what it says of the documents it read is `closestDocuments`, checked against today's
+      // access. Its stored passages would name documents the person may have lost since.
+      results: assistant.answer_type === "insufficient_evidence" ? [] : (evidenceByMessage.get(assistant.id) ?? []),
     };
     const answerType =
       assistant.answer_type === "grounded" ? "grounded" : "insufficient_evidence";
@@ -510,6 +526,10 @@ export async function loadConversationForUi(
     const changedDocumentIds = changedSources?.get(assistant.id);
     if (changedDocumentIds) {
       completedTurn.changedDocumentIds = changedDocumentIds;
+    }
+    const closest = closestDocuments?.get(assistant.id);
+    if (closest) {
+      completedTurn.closestDocuments = closest;
     }
     const steps = stepsByMessage.get(assistant.id);
     if (steps) {

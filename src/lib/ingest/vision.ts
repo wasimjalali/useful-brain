@@ -110,11 +110,41 @@ export type Picture<T> = T[][];
 /** Whether data has the size it should, or ends in the last tenth of it, as a careless writer leaves it. More missing isn't the page. */
 export const isNearlyWhole = (data: ArrayLike<number>, bytes: number) => data.length <= bytes && data.length >= 0.9 * bytes;
 
+/** Brightness in 16 steps, and how close to the colour behind it a part of a picture is lost. */
+const STEP = 16;
+const NEAR = 64;
+/** Below this a pixel is a soft edge or a shadow, not a part of the picture to read. */
+const MIN_ALPHA = 64;
+
+/**
+ * The grey to put behind a tile's see-through parts: white, as on the page, unless parts of it would be lost on that, like
+ * writing made for a dark slide. Then the grey that fewest parts are lost on. Null when all of it is see-through, or none:
+ * it keeps its own colours.
+ */
+function backdropOf({ data, channels }: Pixels): number | null {
+  if (channels !== 4) return null;
+  const counts = new Array<number>(256 / STEP).fill(0);
+  let [covered, hidden, seen] = [0, 0, 0];
+  for (let at = 0; at < data.length; at += 4) {
+    const alpha = data[at + 3]!;
+    if (alpha < 255) hidden += 1;
+    if (alpha > 0) seen += 1;
+    if (alpha < MIN_ALPHA) continue;
+    covered += 1;
+    counts[Math.floor((0.299 * data[at]! + 0.587 * data[at + 1]! + 0.114 * data[at + 2]!) / STEP)]! += 1;
+  }
+  if (hidden === 0 || seen === 0) return null;
+  // Past a hundredth of the picture a shade counts as much as any other, so a few words count like a large area does.
+  const weights = counts.map((count) => Math.min(count, Math.ceil(covered / 100)));
+  const lost = (grey: number) => weights.reduce((sum, weight, step) => sum + weight * Math.max(0, NEAR - Math.abs((step + 0.5) * STEP - grey)), 0);
+  return [0, 192, 128, 64].reduce((best, grey) => (lost(grey) < lost(best) ? grey : best), 255);
+}
+
 /**
  * Decoded page pixels (1 grey, 3 RGB or 4 RGBA channels) as a PNG, box-averaged down by a whole
- * factor until the long side is at most 2,048 px. Alpha is dropped: scans are opaque. Strips are
- * all of one width, and a strip's tiles of one height. It's in colour if any tile is. Tiles are read in place, never
- * copied together.
+ * factor until the long side is at most 2,048 px. What's see-through is white, or a grey its
+ * parts can be told from. Strips are all of one width, and a strip's tiles of one height. It's in colour if any tile is. Tiles
+ * are read in place, never copied together.
  */
 export async function encodePng(strips: Picture<Pixels>): Promise<Uint8Array> {
   const widthOf = (tiles: Pixels[]) => tiles.reduce((total, tile) => total + tile.width, 0);
@@ -131,6 +161,7 @@ export async function encodePng(strips: Picture<Pixels>): Promise<Uint8Array> {
   const outWidth = Math.floor(width / step);
   const outHeight = Math.floor(height / step);
   const outChannels = strips.flat().every(({ channels }) => channels === 1) ? 1 : 3;
+  const backdrops = new Map(strips.flat().map((tile) => [tile, backdropOf(tile)]));
   const stride = outWidth * outChannels + 1;
   const raw = new Uint8Array(outHeight * stride);
   const area = step * step;
@@ -139,7 +170,9 @@ export async function encodePng(strips: Picture<Pixels>): Promise<Uint8Array> {
     sums.fill(0);
     for (const { tiles, y: tileRow } of rows.slice(y * step, (y + 1) * step)) {
       let left = 0;
-      for (const { data, width: across, channels } of tiles) {
+      for (const tile of tiles) {
+        const { data, width: across, channels } = tile;
+        const behind = backdrops.get(tile) ?? null;
         const start = tileRow * across * channels;
         const end = start + Math.min(across, outWidth * step - left) * channels;
         // Grey is the same in every colour.
@@ -148,7 +181,8 @@ export async function encodePng(strips: Picture<Pixels>): Promise<Uint8Array> {
         let room = step - (left % step);
         for (let from = start; from < end; from += channels) {
           for (let c = 0; c < outChannels; c += 1) {
-            sums[to + c]! += data[from + c * colour]! | 0;
+            const value = data[from + c * colour]! | 0;
+            sums[to + c]! += behind === null ? value : behind + Math.round(((value - behind) * (data[from + 3]! | 0)) / 255);
           }
           room -= 1;
           if (room === 0) {

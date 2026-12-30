@@ -4,6 +4,7 @@ import { lazy, Suspense, useState, type ComponentProps, type ComponentType } fro
 
 import { fetchRemend } from "../markdown/streamdown-remend";
 import { fetchApprovalCard } from "./answer/late-approval-card";
+import { fetchNoEvidence } from "./answer/late-no-evidence";
 import { loadQuoteCard } from "./answer/late-quote-card";
 import type { AssistantTurn as AssistantTurnType, LiveAnswer as LiveAnswerType } from "./conversation-turn";
 import type { AnswerEvidence as AnswerEvidenceType } from "./evidence/answer-evidence";
@@ -86,6 +87,7 @@ export async function warmLateParts(): Promise<void> {
       // Used by Copy (chat-view.tsx).
       import("./answer-copy"),
       fetchApprovalCard(),
+      fetchNoEvidence(),
       loadQuoteCard(),
       // Finishes the Markdown of an answer still revealing.
       fetchRemend(),
