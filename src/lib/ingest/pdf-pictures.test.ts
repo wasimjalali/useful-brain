@@ -227,6 +227,22 @@ describe("a page's picture limit", () => {
   /** The file with an object saved once more, which is then the one that counts. */
   const plus = (file: Uint8Array, object: string) => new Uint8Array(Buffer.concat([file, Buffer.from(`\n${object}\nendobj\ntrailer<</Root 1 0 R/Size 99>>\n%%EOF`, "latin1")]));
 
+  /** The file with a table of its objects, where the last of each number counts and `id` is the first one packed in `within`. */
+  const withTable = (file: Uint8Array, id: number, within: number) => {
+    const text = Buffer.from(file).toString("latin1");
+    const table = Buffer.alloc(100 * 7);
+    for (const { 1: number, index } of text.matchAll(/(?<!\d)(\d+) 0 obj\n/g)) {
+      table[7 * Number(number)] = 1;
+      table.writeUInt32BE(index, 7 * Number(number) + 1);
+    }
+    table.fill(0, 7 * id, 7 * id + 7);
+    table[7 * id] = 2;
+    table.writeUInt32BE(within, 7 * id + 1);
+    const start = text.lastIndexOf("trailer");
+    return new Uint8Array(Buffer.concat([file.subarray(0, start), Buffer.from(`99 0 obj\n<</Type/XRef/Size 100/W[1 4 2]/Root 1 0 R/Length ${table.length}>>stream\n`), table, Buffer.from(`\nendstream\nendobj\nstartxref\n${start}\n%%EOF`)]));
+  };
+  const packedNumber = (id: number, value: number) => `<</Type/ObjStm/N 1/First 5/Length ${5 + String(value).length}>>stream\n${id} 0 ${value}\nendstream`;
+
   it("leaves out a mask that was saved twice, also with a comment in its object's first line", async () => {
     const [head, data] = image(220, "", GREY, 220 * 220, 0) as [string, Buffer];
     const file = plus(masked(image(220)), `10 %saved again\n0 obj\n<<${head}/Length ${data.length}>>stream\n${data.toString("latin1")}\nendstream`);
@@ -248,6 +264,21 @@ describe("a page's picture limit", () => {
     expect((await read(plus(file, "18 0 obj\n220"))).sent).toEqual(Array(8).fill("220 x 220"));
   });
 
+  it.each<[string, (file: Uint8Array) => Uint8Array]>([
+    ["with a point", (file) => plus(file, "18 0 obj\n220.0")],
+    ["with a comment", (file) => plus(file, "18 0 obj\n220 % wide")],
+    ["with a comment in front", (file) => plus(file, "18 0 obj % wide\n220")],
+    ["in a packed object", (file) => withTable(plus(file, `50 0 obj\n${packedNumber(18, 220)}`), 18, 50)],
+  ])("reads a picture at its new size when that was saved %s", async (_, save) => {
+    expect((await read(save(eight("/Width 18 0 R/Height 220", "440")))).sent).toEqual(Array(8).fill("220 x 220"));
+  });
+
+  it("reads a matte's mask whose size is a number of its own in a file that also has packed objects", async () => {
+    const mask: Part = [`/Subtype/Image/Width 12 0 R/Height 12 0 R${GREY}/Matte[0]/Filter/FlateDecode`, pack(220 * 220, 255)];
+    const file = pdf([draws([11])], [mask, image(220, "/SMask 10 0 R"), "220", ["/Type/ObjStm/N 1/First 5", Buffer.from("40 0 7")]]);
+    expect((await read(withTable(file, 40, 13))).sent).toEqual(["220 x 220"]);
+  });
+
   it("counts a picture at the size it gives itself, not at one given for how it's packed", async () => {
     const file = eight(`/Width +${LARGE}/Height +${LARGE}/DecodeParms<</Width 220/Height 220>>`);
     expect(await read(file)).toMatchObject({ answer: "PAGE_TOO_HEAVY", sent: [] });
@@ -259,13 +290,8 @@ describe("a page's picture limit", () => {
     const numbers = Buffer.from(`20 0 ${LARGE}`);
     const colour: Part = [`/Subtype/Image/Width 20 0 R/Height 20 0 R${rgb}/Filter/FlateDecode`, pack(3 * LARGE * LARGE, 0)];
     const parts: Part[] = [image(LARGE, "", "/ColorSpace/DeviceGray/BitsPerComponent 1", Math.ceil(LARGE / 8) * LARGE), ...Array.from({ length: 4 }, () => colour), ["/Type/ObjStm/N 1/First 5", numbers]];
-    const file = Buffer.from(pdf([draws([10, 11, 12, 13, 14])], parts));
-    const table = Buffer.alloc(21 * 7);
-    for (const { 1: id, index } of file.toString("latin1").matchAll(/(\d+) 0 obj\n/g)) if (Number(id) < 20) [table[7 * Number(id)], table[7 * Number(id) + 3], table[7 * Number(id) + 4]] = [1, 0, 0], table.writeUInt32BE(index, 7 * Number(id) + 1);
-    table[7 * 20] = 2;
-    table.writeUInt32BE(15, 7 * 20 + 1);
-    const packedFile = Buffer.concat([file.subarray(0, file.lastIndexOf("trailer")), Buffer.from(`30 0 obj\n<</Type/XRef/Size 21/W[1 4 2]/Root 1 0 R/Length ${table.length}>>stream\n`), table, Buffer.from(`\nendstream\nendobj\nstartxref\n${file.lastIndexOf("trailer")}\n%%EOF`)]);
-    expect(await read(new Uint8Array(packedFile))).toMatchObject({ answer: "PAGE_TOO_HEAVY", sent: [] });
+    const packedFile = withTable(pdf([draws([10, 11, 12, 13, 14])], parts), 20, 15);
+    expect(await read(packedFile)).toMatchObject({ answer: "PAGE_TOO_HEAVY", sent: [] });
     expect(opened).toEqual([]);
   });
 

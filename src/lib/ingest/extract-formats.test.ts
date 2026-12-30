@@ -1095,7 +1095,7 @@ describe("images and scanned pages go through the vision model", () => {
     }
   });
 
-  it.each([["7 %a\n0 %b\nobj%c\n"], ["ab%endstream endobj 7 %b\n0 obj\n"], ["007 00000 obj "], ["7.0 0 obj "]])("finds the number of an object that starts with %j", (head) => {
+  it.each([["7 %a\n0 %b\nobj%c\n"], ["ab%endstream endobj 7 %b\n0 obj\n"], ["007 00000 obj "], ["7.0 0 obj "], ["-5 7 0 obj "]])("finds the number of an object that starts with %j", (head) => {
     const file = Buffer.from(`${"1%".repeat(30_000)}\n${head}<</Subtype/Image/Width 3/Height 4>>stream\n\nendstream`);
     expect([...pdfImages(file)].map(({ dictionary, width, height }) => [dictionary?.id, width, height])).toEqual([[7, 3, 4]]);
   });
@@ -1121,6 +1121,23 @@ describe("images and scanned pages go through the vision model", () => {
   ])("reads twice as much of a file with twice as many %s", async (_, file) => {
     const [once, twice] = await searched(file, (bytes) => [...pdfImages(bytes)]);
     expect(twice).toBeLessThan(2.5 * once);
+  });
+
+  it("unpacks a mask once, however many pictures it's blended with", async () => {
+    const mask = "9 0 obj<</Subtype/Image/Width 9/Height 9/ColorSpace/DeviceGray/BitsPerComponent 8/Matte[0]/Filter/ASCIIHexDecode>>stream\n";
+    const file = (count: number) => Buffer.from(`${mask}${"00".repeat(81)}${" ".repeat(20 * count)}>\nendstream\n${"1 0 obj<</Subtype/Image/Width 9/Height 9/SMask 9 0 R>>stream\n\nendstream\n".repeat(count / 100)}`);
+    const [once, twice] = await searched(file, checkImageSizes);
+    expect(twice).toBeLessThan(2.5 * once);
+  });
+
+  it("doesn't find an object's number where a minus is part of it", () => {
+    const file = Buffer.from("1-7 0 obj<</Subtype/Image/Width 3/Height 4>>stream\n\nendstream");
+    expect([...pdfImages(file)].map(({ dictionary }) => dictionary)).toEqual([null]);
+  });
+
+  it("doesn't take a size that has no room in the picture", () => {
+    const file = Buffer.from("3 0 obj\n100000\nendobj\n1 0 obj<</Subtype/Image/Width 3 0 R/Height 4>>stream\n\nendstream");
+    expect([...pdfImages(file)].map(({ width, height }) => [width, height])).toEqual([[0, 4]]);
   });
 
   it("reads inline pictures packed as text once, and can't measure a page where they share their data", async () => {
