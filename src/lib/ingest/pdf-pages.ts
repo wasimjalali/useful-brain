@@ -412,12 +412,15 @@ function unpackBits(packed: Uint8Array | Uint8ClampedArray, width: number, heigh
   return grey;
 }
 
-/** Whether a page paints an image, or a mask or a mosaic large enough to be a scan (small ones are icons and bullets). */
-export async function paintsImage(pdf: PdfDocument, number: number, ops: PageOps): Promise<boolean> {
+/**
+ * Whether a page paints an image, or a mask or a mosaic large enough to be a scan (small ones are icons and bullets).
+ * `isLarge` asks that of every image, for pages that may hold a logo.
+ */
+export async function paintsImage(pdf: PdfDocument, number: number, ops: PageOps, isLarge = false): Promise<boolean> {
   const page = await pdf.getPage(number);
   try {
     const painted = await paintedImages(page, ops);
-    return isTiled(painted) || painted.some((image) => image.key !== null && (!image.mask || area(image) >= MIN_SCAN_PIXELS));
+    return isTiled(painted) || painted.some((image) => image.key !== null && ((!image.mask && !isLarge) || area(image) >= MIN_SCAN_PIXELS));
   } finally {
     page.cleanup();
   }
