@@ -38,6 +38,21 @@ function MiniCitation({ source }: { source: SourceRefView }) {
   );
 }
 
+/** The sources the person can't read any more, as one pill: saying which numbers share a document would tell. */
+function HiddenPill({ document, refs }: { document: string; refs: SourceRefView[] }) {
+  return (
+    <div aria-label={`Source: ${document}`} className="ub-source ub-source-hidden" role="group">
+      <span className="ub-source-text">{document}</span>
+      <span aria-hidden="true" className="ub-source-rule" />
+      {refs.map((ref) => (
+        <span className="ub-source-n" key={ref.n}>
+          {ref.display ?? ref.n}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 function SourcePill({ document, refs }: { document: string; refs: SourceRefView[] }) {
   // The document's name opens the reader at its first citation.
   const first = useCitationBinding(refs[0].n);
@@ -69,9 +84,10 @@ export function SourcesRow({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      {groupSources(sources).map((group) => (
-        <SourcePill document={group.document} key={group.key} refs={group.refs} />
-      ))}
+      {groupSources(sources).map((group) => {
+        const Pill = group.refs[0].hidden ? HiddenPill : SourcePill;
+        return <Pill document={group.document} key={group.key} refs={group.refs} />;
+      })}
       {evidence ? (
         <button
           aria-label={`Evidence, ${evidence.count} ${evidence.count === 1 ? "passage" : "passages"}`}

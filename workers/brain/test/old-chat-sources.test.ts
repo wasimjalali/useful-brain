@@ -1,0 +1,251 @@
+import { env } from "cloudflare:workers";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { canAccessChunk } from "../../../src/lib/acl/access";
+import { addCitationLabels, PROMPT_VERSION } from "../../../src/lib/answer/contract";
+import type { DirectoryRecord } from "../../../src/lib/auth/principal";
+import { executeTurn } from "../../../src/lib/brain/execute-turn";
+import type { ChatEvidenceRow } from "../../../src/lib/contracts/chat";
+import { loadConversationForUi } from "../../../src/lib/store/conversation-queries";
+import { completeTurn, createPendingTurn, type OperationsDatabase } from "../../../src/lib/store/conversations";
+import { promoteGeneration } from "../../../src/lib/store/corpus-d1";
+import { seedCorpusDocuments, type SeedDocumentInput } from "../../../src/lib/store/corpus-seed";
+import { MAYA } from "./chat-helpers";
+import { seedPersonas, seedPrincipals } from "./seed";
+
+/** A director in Engineering who also owns a document: one document for each way to read. */
+const ASKER: DirectoryRecord = { ...MAYA, roles: ["standard", "director"] };
+const ADMIN: DirectoryRecord = { ...ASKER, roles: ["standard", "director", "admin"] };
+/** In rank order. The answer cites the first four, the last one first; "spare" was only read. */
+const DOCUMENTS: SeedDocumentInput[] = [
+  source("everyone", { accessScope: "public" }),
+  source("engineering", { accessScope: "department", allowedDepartments: ["engineering"] }),
+  source("directors", { accessScope: "role", allowedRoles: ["director"] }),
+  source("mine", { accessScope: "private", metadata: { owner_user_id: MAYA.id, effective_date: "2024-03-04" } }),
+  source("spare", { accessScope: "department", allowedDepartments: ["engineering"] }),
+];
+/** What the answer took from its passages. The rest of each passage is only in the passage. */
+const PARAGRAPHS = [
+  { text: "The mine rule holds.", citations: ["[4]"] },
+  { text: "The everyone rule holds. The engineering rule holds.", citations: ["[1]", "[2]"] },
+  { text: "The directors rule holds.", citations: ["[3]"] },
+];
+const QUESTION = "How do travel bookings work?";
+
+function source(name: string, access: Partial<SeedDocumentInput> & Pick<SeedDocumentInput, "accessScope">): SeedDocumentInput {
+  return {
+    documentId: `doc-old-${name}`,
+    title: `Title ${name}`,
+    sourceName: `File ${name}`,
+    sourcePath: `brightwell/old-${name}.md`,
+    allowedRoles: [],
+    allowedDepartments: [],
+    body: `# Title ${name}\n\n## Section ${name}\n\nThe ${name} rule holds. Passage ${name}.`,
+    metadata: { effective_date: "2024-03-04" },
+    ...access,
+  };
+}
+
+async function publish(documents: SeedDocumentInput[]): Promise<string> {
+  const { generationId } = await seedCorpusDocuments({ db: env.CORPUS_DB, documents });
+  await promoteGeneration(env.CORPUS_DB, generationId);
+  return generationId;
+}
+
+let generationId: string;
+let turn: { requestId: string; conversationId: string; messageId: string };
+
+beforeAll(async () => {
+  await seedPrincipals();
+  await seedPersonas();
+});
+
+/** A new chat with one finished answer, from the documents as they are now. */
+beforeEach(async () => {
+  generationId = await publish(DOCUMENTS);
+  const requestId = `old-${crypto.randomUUID()}`;
+  const pending = await createPendingTurn(env.OPERATIONS_DB, { ownerPrincipalId: MAYA.id, requestId, question: QUESTION, now: 2_000 });
+  await completeTurn(env.OPERATIONS_DB, {
+    ownerPrincipalId: MAYA.id,
+    assistantMessageId: pending.assistantMessageId,
+    requestId,
+    rawModelJson: JSON.stringify({ answerType: "grounded", paragraphs: PARAGRAPHS }),
+    evidence: addCitationLabels(
+      DOCUMENTS.map(({ documentId, sourceName }, index) => {
+        const name = documentId.replace("doc-old-", "");
+        return {
+          rank: index + 1,
+          score: 0.9 - index / 10,
+          chunkId: `${documentId}__section-${name}__000`,
+          source: sourceName,
+          section: `Section ${name}`,
+          text: `The ${name} rule holds. Passage ${name}.`,
+          tokenEstimate: 40 + index,
+          documentId,
+          vectorScore: 0.71,
+          rerankScore: 0.81,
+        };
+      }),
+    ),
+    answerModel: "test-model",
+    embeddingModel: "fake-embed",
+    embeddingDimensions: 8,
+    promptVersion: PROMPT_VERSION,
+    retrievalConfigVersion: "fake-provider",
+    corpusGenerationId: generationId,
+    now: 2_001,
+  });
+  turn = { requestId, conversationId: pending.conversationId, messageId: pending.assistantMessageId };
+});
+
+afterEach(() => vi.restoreAllMocks());
+
+type Corpus = Parameters<typeof loadConversationForUi>[3];
+type Reply = { answer: string; paragraphs: unknown; rows: ChatEvidenceRow[]; text: string; changed?: string[] };
+
+/** Every way a stored answer comes back: the chat opened (or read again after a reply or a lost one), and the question sent again. */
+const WAYS: Array<[string, (reader: DirectoryRecord, corpus?: Corpus | null) => Promise<Reply>]> = [
+  [
+    "the chat opened again",
+    async (reader, corpus = env.CORPUS_DB) => {
+      const chat = await loadConversationForUi(env.OPERATIONS_DB, turn.conversationId, MAYA.id, corpus ?? undefined, {
+        diagnostics: reader.roles.includes("admin"),
+        reader: { userId: reader.id, roles: reader.roles, departments: reader.departments },
+      });
+      const { answer, changedDocumentIds: changed } = chat.turns[0];
+      const rows = answer!.retrieval.results as ChatEvidenceRow[];
+      return { answer: answer!.answer, paragraphs: answer!.structuredAnswer.paragraphs, rows, text: JSON.stringify(chat), changed };
+    },
+  ],
+  [
+    "the question sent again",
+    async (reader, corpus = env.CORPUS_DB) => {
+      const reply = await executeTurn({
+        operations: env.OPERATIONS_DB as OperationsDatabase,
+        corpus: (corpus ?? undefined) as never,
+        lockFor: (id) => env.CONVERSATION.getByName(id),
+        principal: reader,
+        question: QUESTION,
+        requestId: turn.requestId,
+      });
+      const rows = reply.retrieval.results as ChatEvidenceRow[];
+      return { answer: reply.answer, paragraphs: reply.structuredAnswer.paragraphs, rows, text: JSON.stringify(reply) };
+    },
+  ],
+];
+
+const labelled = (rows: ChatEvidenceRow[]) => rows.map((row) => [row.citationLabel, row.hidden ? "hidden" : row.documentId]);
+const hiddenRow = (n: number) => ({ rank: n, citationLabel: `[${n}]`, chunkId: `[${n}]`, hidden: true, source: "", section: "", text: "", score: 0, tokenEstimate: 0 });
+const storedRows = async () =>
+  (await env.OPERATIONS_DB.prepare(`SELECT * FROM evidence_snapshots WHERE message_id = ? ORDER BY rank`).bind(turn.messageId).all()).results;
+
+/** Nothing of these documents is anywhere in the reply. */
+function expectUnnamed(text: string, documents: SeedDocumentInput[]) {
+  for (const { documentId, title, sourceName } of documents) {
+    const name = documentId.replace("doc-old-", "");
+    for (const words of [documentId, title, sourceName, `Section ${name}`, `section-${name}`, `Passage ${name}`]) {
+      expect(text).not.toContain(words);
+    }
+  }
+}
+
+describe.each(WAYS)("a stored answer's sources: %s", (_way, read) => {
+  it.each<[string, Partial<DirectoryRecord>]>([
+    ["the same access", {}],
+    ["no department", { departments: [] }],
+    ["another department", { departments: ["support"] }],
+    ["no director role", { roles: ["standard"] }],
+    ["only the admin role", { roles: ["admin"], departments: [] }],
+    ["another person's id", { id: "someone-else" }],
+  ])("are exactly what the ACL oracle allows with %s, each under its own number", async (change, now) => {
+    if (now.id && read === WAYS[1][1]) return; // Only the owner's request id finds the turn.
+    const before = await storedRows();
+    const first = await read(ASKER);
+    const reader = { ...ASKER, ...now };
+    const reply = await read(reader);
+    const lost = DOCUMENTS.filter((document) => !canAccessChunk({ userId: reader.id, ...reader }, document).allowed);
+    expect(lost.length > 0).toBe(change !== "the same access");
+
+    const cited = DOCUMENTS.slice(0, 4).map((document, index) => [`[${index + 1}]`, lost.includes(document) ? "hidden" : document.documentId]);
+    expect(labelled(reply.rows)).toEqual([...cited, ...(lost.includes(DOCUMENTS[4]) ? [] : [["[5]", DOCUMENTS[4].documentId]])]);
+    expectUnnamed(reply.text, lost);
+    for (const row of reply.rows.filter(({ hidden }) => hidden)) {
+      expect(row).toMatchObject(hiddenRow(row.rank));
+      // Every other field says nothing either.
+      expect(Object.entries(row).filter(([key, value]) => value && !(key in hiddenRow(1)))).toEqual([]);
+    }
+    expect(reply.answer).toBe(first.answer);
+    expect(reply.paragraphs).toEqual(PARAGRAPHS);
+
+    // Nothing stored changed, so with the access back so is every source.
+    expect(await storedRows()).toEqual(before);
+    expect(await read(ASKER)).toEqual(first);
+  });
+
+  it("an admin gets no scores or ids of a hidden one", async () => {
+    const reply = await read({ ...ADMIN, departments: [] });
+    const hidden = reply.rows.filter((row) => row.hidden);
+    expect(hidden).toHaveLength(1);
+    expect(Object.entries(hidden[0]).filter(([key, value]) => value && !(key in hiddenRow(1)))).toEqual([]);
+    expect(reply.rows[0].rerankScore).toBe(0.81);
+  });
+
+  it("a deleted document reads the same as one the person lost, and one published again is back", async () => {
+    const first = await read(ASKER);
+    const others = DOCUMENTS.filter((document) => document !== DOCUMENTS[1]);
+    await publish(others);
+    const deleted = await read(ASKER);
+    await publish([...others, { ...DOCUMENTS[1], allowedDepartments: ["finance"] }]);
+    const lost = await read(ASKER);
+    expect(labelled(lost.rows)[1]).toEqual(["[2]", "hidden"]);
+    expect(deleted).toEqual(lost);
+    await publish(DOCUMENTS);
+    expect(await read(ASKER)).toEqual(first);
+  });
+
+  it("a cited version the person can't read is hidden, though they can read today's", async () => {
+    await publish([{ ...DOCUMENTS[2], accessScope: "public", allowedRoles: [], body: "# Title directors\n\n## Section directors\n\nNew words." }]);
+    const reply = await read({ ...ASKER, roles: ["standard"] });
+    expect(labelled(reply.rows)[2]).toEqual(["[3]", "hidden"]);
+    expectUnnamed(reply.text, [DOCUMENTS[2]]);
+    expect(reply.changed).toBeUndefined();
+  });
+
+  it("when access can't be checked every source is hidden and the answer still comes", async () => {
+    const first = await read(ASKER);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const down = { prepare: () => { throw new Error("D1 is down"); }, batch: () => Promise.reject(new Error("D1 is down")) };
+    const check = {
+      prepare: (sql: string) => {
+        if (sql.includes("json_each(?) p")) throw new Error("D1 is down");
+        return env.CORPUS_DB.prepare(sql);
+      },
+      batch: env.CORPUS_DB.batch.bind(env.CORPUS_DB),
+    };
+    for (const corpus of [check, ...(read === WAYS[0][1] ? [down] : []), null]) {
+      const reply = await read(ASKER, corpus as never);
+      expect(labelled(reply.rows)).toEqual([1, 2, 3, 4].map((n) => [`[${n}]`, "hidden"]));
+      expectUnnamed(reply.text, DOCUMENTS);
+      expect(reply.answer).toBe(first.answer);
+    }
+    expect(logged.mock.calls.flat()).toContain("source_access_check_failed");
+  });
+
+  it("reads the corpus as often for one source as for five", async () => {
+    const count = async () => {
+      let reads = 0;
+      const corpus = {
+        prepare: (sql: string) => {
+          reads += 1;
+          return env.CORPUS_DB.prepare(sql);
+        },
+        batch: env.CORPUS_DB.batch.bind(env.CORPUS_DB),
+      };
+      await read(ASKER, corpus as never);
+      return reads;
+    };
+    const five = await count();
+    await env.OPERATIONS_DB.prepare(`DELETE FROM evidence_snapshots WHERE message_id = ? AND rank > 1`).bind(turn.messageId).run();
+    expect(await count()).toBe(five);
+  });
+});

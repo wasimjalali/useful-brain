@@ -24,6 +24,7 @@ import { evidenceDatesKey, loadEvidenceDates, resolveScopedDocument } from "../s
 import { recordTurnSteps } from "../store/turn-steps";
 import type { TurnReason } from "../turn-reasons";
 import { loadCatalogTitles } from "../store/document-catalog";
+import { loadReadableSources, readableSources } from "../store/readable-sources";
 import { withMemberEvidenceView } from "./member-view";
 import { buildTurnSteps, resultStep, type SearchRecord } from "./turn-trace";
 import { structuredJsonFromGroundedProse } from "../answer/prose-to-structured";
@@ -420,7 +421,16 @@ async function executeTurnFull(
       ).catch(() => null);
       const stored = replayToResponse(completed);
       const generationId = stored.corpusGenerationId ?? generationIdValue;
-      const results = await readableNow(corpusForTitles, generationId, retrievalPrincipal, stored.retrieval.results);
+      const readable = await loadReadableSources(
+        corpusForTitles,
+        retrievalPrincipal,
+        stored.retrieval.results.flatMap(({ documentId }) => (generationId && documentId ? [{ generationId, documentId }] : [])),
+      );
+      const results = readableSources(
+        stored.retrieval.results,
+        stored.structuredAnswer.paragraphs,
+        (documentId) => generationId !== null && readable.has(evidenceDatesKey(generationId, documentId)),
+      );
       const response = { ...stored, retrieval: { ...stored.retrieval, results } };
       // Named as a later read of the chat names it, so a source never shows as a file name first.
       const name = await namerWithin(
@@ -889,24 +899,6 @@ function knowledgeGenerationId(input: ExecuteTurnInput): Promise<string | null> 
     return Promise.resolve(null);
   }
   return activeGenerationId(input.corpus as unknown as SqlExecutor);
-}
-
-/**
- * The stored passages whose document the asker can read today, by the rule a reopened chat reads its dates with: both
- * the version they came from and the live one. A passage that can't be checked is left out; a failed read throws.
- */
-async function readableNow(
-  corpus: SqlExecutor | undefined,
-  generationId: string | null,
-  principal: Principal,
-  evidence: CitedRetrievalResult[],
-): Promise<CitedRetrievalResult[]> {
-  if (!corpus || !generationId) {
-    return [];
-  }
-  const cited = evidence.flatMap(({ documentId }) => (documentId ? [{ generationId, documentId }] : []));
-  const readable = await loadEvidenceDates(corpus, principal, cited);
-  return evidence.filter(({ documentId }) => documentId && readable.has(evidenceDatesKey(generationId, documentId)));
 }
 
 /** Adds each document's catalog title and dates to evidence rows. */

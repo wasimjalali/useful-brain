@@ -51,7 +51,7 @@ function Paragraph({ paragraph, muted, live, shown }: { paragraph: AnswerParagra
           if (!paragraph.citations.includes(n)) return null;
           const display = paragraph.display?.[n] ?? n;
           // Its passage comes with the finished answer: until then the number only sits in its place.
-          return live ? <span className="ub-cite pointer-events-none" data-variant="sup">{display}</span> : <CitedNumber display={display} n={n} />;
+          return live ? <span className="ub-cite pointer-events-none" data-variant="sup">{display}</span> : <CitedNumber display={display} hidden={paragraph.hidden?.includes(n)} n={n} />;
         },
       }}
       shown={whole ? undefined : shown}

@@ -1563,6 +1563,68 @@ describe("review fixes", () => {
     expect(nav.push).toHaveBeenCalledWith("/tickets/SUP-4821");
   });
 
+  describe("a source the person can't read any more", () => {
+    const SENTENCE = "You can't read this source any more";
+    /** As Brain sends it: its number and nothing else. */
+    const lost = (n: number) => ({
+      hidden: true, rank: n, citationLabel: `[${n}]`, chunkId: `[${n}]`, score: 0, source: "", section: "", text: "", tokenEstimate: 0, documentId: null, documentTitle: null,
+    });
+    const withLost = (...numbers: number[]) =>
+      stored("msg-1", "How much leave?", {
+        ...grounded,
+        retrieval: {
+          ...grounded.retrieval,
+          results: grounded.retrieval.results.map((row, index) => (numbers.includes(index + 1) ? lost(index + 1) : row)) as never,
+        },
+      });
+
+    it("keeps its number, and a tap on it says so instead of opening the reader", async () => {
+      await loadQuoteCard();
+      const actions = makeActions();
+      renderChat({ actions, initialTurns: [withLost(1)] });
+      expect(screen.getByRole("log")).toHaveTextContent("You get sixteen weeks of paid leave 1. Eligible after six months 2.");
+      // Its name says it to a screen reader before anything is opened.
+      const number = screen.getByRole("button", { name: `Citation 1: ${SENTENCE}` });
+      expect(number).toHaveTextContent(/^1$/);
+      fireEvent.click(number);
+      const card = await screen.findByRole("dialog", { name: "Citation 1" });
+      expect(card).toHaveTextContent(new RegExp(`^${SENTENCE}$`));
+      expect(within(card).queryByRole("button")).toBeNull();
+      expect(actions.loadDocument).not.toHaveBeenCalled();
+      // The other source is as it was.
+      fireEvent.click(screen.getByRole("button", { name: "Citation 2" }));
+      await waitFor(() => expect(actions.loadDocument).toHaveBeenCalledWith(expect.objectContaining({ citation: "[2]" })));
+    });
+
+    it("shows the sentence in the sources row and the evidence panel, with nothing to open", () => {
+      renderChat({ identity: admin, initialTurns: [withLost(1)] });
+      const pill = screen.getByRole("group", { name: `Source: ${SENTENCE}` });
+      expect(pill).toHaveTextContent(`${SENTENCE}1`);
+      expect(within(pill).queryByRole("button")).toBeNull();
+      expect(screen.getByRole("group", { name: "Source: Employee Handbook" })).toHaveTextContent("Employee Handbook2");
+      fireEvent.click(screen.getByRole("button", { name: "Evidence, 3 passages" }));
+      const card = panel().querySelector('[data-passage="1"]') as HTMLElement;
+      expect(card).toHaveTextContent(`1${SENTENCE}`);
+      expect(within(card).queryByRole("button")).toBeNull();
+      expect(within(panel()).getAllByRole("button", { name: /Open document/ })).toHaveLength(1);
+      fireEvent.click(within(panel()).getByRole("button", { name: /Retrieval details/ }));
+      expect(within(within(panel()).getByRole("table", { name: "Retrieved passages" })).getAllByRole("button", { name: "Copy chunk ID" })).toHaveLength(2);
+    });
+
+    it("is copied as the sentence under its number, once for all of them", async () => {
+      const writeText = vi.fn(async () => {});
+      Object.assign(navigator, { clipboard: { writeText } });
+      renderChat({ initialTurns: [withLost(1, 2)] });
+      expect(screen.getAllByRole("group", { name: /^Source: / })).toHaveLength(1);
+      fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+      await waitFor(() =>
+        expect(writeText).toHaveBeenCalledWith(
+          `You get sixteen weeks of paid leave [1]. Eligible after six months [2].\n\nSources\n[1] [2] ${SENTENCE}`,
+        ),
+      );
+    });
+  });
+
   it("Copy confirms only a copy that reached the clipboard", async () => {
     const writeText = vi.fn(async () => undefined);
     Object.assign(navigator, { clipboard: { writeText } });

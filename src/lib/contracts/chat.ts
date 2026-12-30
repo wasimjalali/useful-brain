@@ -78,6 +78,11 @@ export type ChatEvidenceRow = CitedRetrievalResult & {
   effectiveDate?: string | null;
   /** The live version's review date, as the reader shows: whether the document is overdue is about it as it is now. */
   reviewBy?: string | null;
+  /**
+   * The reader can't read this source any more. Only its rank and citation label are real: it has no title, section,
+   * passage, date or id, and a deleted document looks the same.
+   */
+  hidden?: true;
 };
 
 /**

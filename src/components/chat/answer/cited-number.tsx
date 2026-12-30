@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { CitationChip } from "@/ui/citation-chip";
 import { keyboardFocus } from "@/ui/keyboard-focus";
 
+import { HIDDEN_SOURCE } from "../answer-view";
 import { useCitationBinding } from "../evidence/citation-link";
 import { prefetchQuoteCard, QuoteCard } from "./late-quote-card";
 
@@ -19,8 +20,9 @@ let closeOpenCard: (() => void) | null = null;
  * A citation number in an answer: a small outlined superscript. Hovering or focusing it opens a quote card under it
  * (above it when there's no room), placed from the number's own box, with the passage and the sentences the answer
  * relied on; the next number swaps the card at once. A click, or the card's Open at passage, opens the reader there.
+ * `hidden`: the person can't read its source any more, so its name and its card say that, and a tap opens the card.
  */
-export function CitedNumber({ n, display }: { n: number; display: number }) {
+export function CitedNumber({ n, display, hidden = false }: { n: number; display: number; hidden?: boolean }) {
   const { active, onHover, onClick, preview } = useCitationBinding(n);
   const [open, setOpen] = useState(false);
   const timer = useRef<number | null>(null);
@@ -53,6 +55,11 @@ export function CitedNumber({ n, display }: { n: number; display: number }) {
 
   function openReader() {
     clear();
+    if (hidden) {
+      prefetchQuoteCard();
+      setOpen(true);
+      return;
+    }
     setOpen(false);
     onClick();
   }
@@ -61,6 +68,7 @@ export function CitedNumber({ n, display }: { n: number; display: number }) {
     <>
       <CitationChip
         active={active}
+        {...(hidden ? { "aria-label": `Citation ${display}: ${HIDDEN_SOURCE}` } : {})}
         n={display}
         onBlur={() => later(false, QUOTE_CLOSE_MS)}
         onClick={openReader}

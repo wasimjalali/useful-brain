@@ -81,7 +81,7 @@ describe("GET /conversations/:id additive fields", () => {
     expect(handbook?.documentTitle).toBe("Employee Handbook");
   });
 
-  it("gives the cited version's effective date and the live review date, only while the reader can read both", async () => {
+  it("gives a source with the cited version's effective date and the live review date, only while the reader can read both", async () => {
     // The handbook as an older generation had it; the live one says 2026-01-01 and 2027-01-01.
     const older = await seedCorpusDocuments({
       db: env.CORPUS_DB,
@@ -104,7 +104,7 @@ describe("GET /conversations/:id additive fields", () => {
     for (const generation of [older.generationId, generationId]) {
       await restrict(generation, "department", '["finance"]');
       const hidden = await card();
-      expect(hidden.text).toBe("Leave accrues monthly.");
+      expect(hidden).toMatchObject({ hidden: true, citationLabel: "[1]", text: "", source: "", section: "", documentTitle: null });
       expect(hidden).not.toHaveProperty("effectiveDate");
       expect(hidden).not.toHaveProperty("reviewBy");
       await restrict(generation, "public", "[]");
@@ -139,6 +139,7 @@ describe("GET /conversations/:id additive fields", () => {
 
     const admin = await loadConversationForUi(env.OPERATIONS_DB, turn.conversationId, "member-maya", env.CORPUS_DB, {
       diagnostics: true,
+      reader: { userId: "member-maya", roles: ["standard"], departments: ["engineering"] },
     });
     const shown = admin.turns[0].answer!;
     expect(shown.corpusGenerationId).toBe(generationId);

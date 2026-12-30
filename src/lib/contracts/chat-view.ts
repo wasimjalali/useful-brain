@@ -6,6 +6,8 @@ export type AnswerParagraphView = {
   citations: number[];
   /** Citation number to the number its chip shows (order of first citation). */
   display?: Record<number, number>;
+  /** The answer's citation numbers whose source the person can't read any more. */
+  hidden?: number[];
 };
 
 export type SourceRefView = {
@@ -16,6 +18,8 @@ export type SourceRefView = {
   /** Groups the sources row by document; two documents can share a title. */
   documentId?: string;
   section: string;
+  /** The person can't read it any more: `document` says so, and there's nothing to open. */
+  hidden?: true;
 };
 
 export type SuggestionView = {
@@ -37,6 +41,8 @@ export type CitedPassageView = {
   section: string;
   text: string;
   highlights?: HighlightRange[];
+  /** The person can't read it any more: `document` says so, and there's nothing to open. */
+  hidden?: true;
 };
 
 export type RetrievedPassageView = {

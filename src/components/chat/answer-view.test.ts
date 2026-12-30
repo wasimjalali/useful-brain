@@ -6,6 +6,8 @@ import type { GroundedAnswerResponse } from "@/lib/rag/grounded-answer";
 
 import {
   citedPassages,
+  documentIdForCitation,
+  HIDDEN_SOURCE,
   displayNumbers,
   paragraphDisplayViews,
   labelNumber,
@@ -418,5 +420,30 @@ describe("retrievalModeOf", () => {
     const keywordOnly = { ...base, retrieval: { ...base.retrieval, results: base.retrieval.results.map((r) => ({ ...r, vectorScore: null })) } };
     expect(retrievalModeOf(withVector)).toBe("hybrid");
     expect(retrievalModeOf(keywordOnly)).toBe("keyword");
+  });
+});
+
+describe("a source the person can't read any more", () => {
+  const hidden = (rank: number) =>
+    result(rank, `[${rank}]`, { hidden: true, source: "", section: "", text: "", chunkId: `[${rank}]`, documentId: null, documentTitle: null });
+  const lost = answer({ retrieval: { ...answer().retrieval, results: [hidden(1), result(2, "[2]"), result(3, "[3]")] } });
+
+  it("leaves every number where it was", () => {
+    expect(displayNumbers(lost)).toEqual(displayNumbers(answer()));
+    expect(paragraphDisplayViews(lost).map(({ text, citations }) => ({ text, citations }))).toEqual(
+      paragraphDisplayViews(answer()).map(({ text, citations }) => ({ text, citations })),
+    );
+    expect(paragraphDisplayViews(lost)[0].hidden).toEqual([1]);
+    expect(paragraphDisplayViews(answer())[0]).not.toHaveProperty("hidden");
+  });
+
+  it("says so in its document's place and opens nothing", () => {
+    expect(sourceRefs(lost)).toEqual([
+      { n: 1, display: 1, document: HIDDEN_SOURCE, section: "", hidden: true },
+      { n: 2, display: 2, document: "doc_2.md", documentId: "doc_2", section: "Section 2" },
+    ]);
+    expect(citedPassages(lost)[0]).toMatchObject({ n: 1, document: HIDDEN_SOURCE, section: "", text: "", effective: null, reviewOverdue: false, hidden: true });
+    expect(retrievedPassages(lost, { isAdmin: true }).map(({ rank }) => rank)).toEqual([2, 3]);
+    expect(documentIdForCitation(lost, 1)).toBeNull();
   });
 });

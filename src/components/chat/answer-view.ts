@@ -34,8 +34,14 @@ function resultByNumber(results: Results): Map<number, CitedRetrievalResult> {
   return byNumber;
 }
 
+/** What stands in a source's place once the person can't read it, or it's gone: the two look the same. */
+export const HIDDEN_SOURCE = "You can't read this source any more";
+
+const isHidden = (result: CitedRetrievalResult) => (result as ChatEvidenceRow).hidden === true;
+
 /** Catalog title when the stored snapshot has one, else the source name. */
 function documentName(result: CitedRetrievalResult): string {
+  if (isHidden(result)) return HIDDEN_SOURCE;
   return (result as ChatEvidenceRow).documentTitle ?? result.source;
 }
 
@@ -84,9 +90,10 @@ export function withTableHeader(text: string, passages: string[]): string {
 export function paragraphDisplayViews(answer: GroundedAnswerResponse): AnswerParagraphView[] {
   const display = Object.fromEntries(displayNumbers(answer));
   const byNumber = resultByNumber(answer.retrieval.results);
+  const hidden = [...byNumber].flatMap(([n, result]) => (isHidden(result) ? [n] : []));
   return paragraphViews(answer).map((paragraph) => {
     const passages = paragraph.citations.flatMap((n) => byNumber.get(n)?.text ?? []);
-    return { ...paragraph, text: withTableHeader(paragraph.text, passages), display };
+    return { ...paragraph, text: withTableHeader(paragraph.text, passages), display, ...(hidden.length > 0 ? { hidden } : {}) };
   });
 }
 
@@ -138,6 +145,7 @@ export function sourceRefs(answer: GroundedAnswerResponse): SourceRefView[] {
             document: documentName(result),
             ...(result.documentId ? { documentId: result.documentId } : {}),
             section: result.section,
+            ...(isHidden(result) ? { hidden: true as const } : {}),
           },
         ]
       : [];
@@ -176,17 +184,19 @@ export function citedPassages(answer: GroundedAnswerResponse): CitedPassage[] {
         effective: effectiveDate ? `Effective ${effectiveLabel(effectiveDate)}` : null,
         reviewOverdue: isReviewOverdue(reviewBy ?? null),
         citing: quoting.filter((p) => p.citations.includes(n)).map((p) => p.text),
+        ...(isHidden(result) ? { hidden: true as const } : {}),
       },
     ];
   });
 }
 
+/** What the search read, without the sources the person can't read any more. */
 export function retrievedPassages(
   answer: GroundedAnswerResponse,
   { isAdmin }: { isAdmin: boolean },
 ): RetrievedPassageView[] {
   const cited = new Set(citedNumbers(paragraphViews(answer)));
-  return answer.retrieval.results.map((result) => {
+  return answer.retrieval.results.filter((result) => !isHidden(result)).map((result) => {
     const n = labelNumber(result.citationLabel);
     return {
       rank: result.rank,
