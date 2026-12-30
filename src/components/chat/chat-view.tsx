@@ -9,7 +9,6 @@ import { ShellPanel, useAddressWrite, useShell } from "@/components/shell/shell-
 import { WorkspaceLoadError } from "@/components/shell/workspace-load-error";
 import { MessageScrollerItem } from "@/components/ui/message-scroller";
 import type { ApprovalBinding } from "@/lib/agent/policy";
-import { assumedPrincipalFor, loadAssumedPrincipalKey } from "@/lib/chat/assumed-principal";
 import { viewedPerson } from "@/lib/chat/viewed-person";
 import type { ConversationView, FeedbackReason, FeedbackValue, RequestDocumentResponse } from "@/lib/contracts/chat";
 import type { ReaderDocumentView, RetrievedPassageView, SuggestionView } from "@/lib/contracts/chat-view";
@@ -332,7 +331,6 @@ function ChatView({
     scopeDocumentId: scoped,
     initialRunning: viewAsId ? null : (initialConversation?.running ?? null),
     assumePrincipalId: viewAsId,
-    getAssumedPrincipal: () => (viewAsId ? null : assumedPrincipalFor(loadAssumedPrincipalKey())),
     onConversationChange: (id, turns) =>
       shell.upsertConversation(id, savedTitle ?? deriveConversationTitle(turns[0]?.question ?? "")),
     // The run's first step names a new chat's id: the rail lists it (with its answering dot) and the URL moves

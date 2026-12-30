@@ -21,7 +21,8 @@ const page = (people: PersonView[], matched = people.length, total = 120): Peopl
   activeDocuments: 62,
 });
 
-const first = page(Array.from({ length: 50 }, (_, index) => person(index)), 120);
+// A few rows stand for a page: role queries over a 50-row table took seconds on a busy machine.
+const first = page(Array.from({ length: 3 }, (_, index) => person(index)), 120);
 const actions = {} as PeopleActions;
 const screenFor = (people: PeopleResponse) => (
   <PeopleWorkspace actions={actions} groups={{ groups: [] }} invites={{ invites: [] }} people={people} />
@@ -66,27 +67,27 @@ async function answer(index: number, body: PeopleResponse) {
 describe("People search and paging", () => {
   it("shows the first page, then loads the next on request", async () => {
     render(screenFor(first));
-    expect(screen.getByText("Showing 50 of 120. Search to find anyone else.")).toBeInTheDocument();
+    expect(screen.getByText("Showing 3 of 120. Search to find anyone else.")).toBeInTheDocument();
     expect(requests).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "Load more" }));
-    expect(requests[0]!.url.search).toBe("?q=&offset=50");
-    await answer(0, page([person(50), person(51)], 120));
-    expect(screen.getByText("Showing 52 of 120. Search to find anyone else.")).toBeInTheDocument();
-    expect(screen.getByText("Person 51")).toBeInTheDocument();
+    expect(requests[0]!.url.search).toBe("?q=&offset=3");
+    await answer(0, page([person(3), person(4)], 120));
+    expect(screen.getByText("Showing 5 of 120. Search to find anyone else.")).toBeInTheDocument();
+    expect(screen.getByText("Person 4")).toBeInTheDocument();
   });
 
   it("doesn't get stuck on repeats when someone joins between two pages", async () => {
-    render(screenFor({ ...first, matched: 51 }));
+    render(screenFor({ ...first, matched: 4 }));
     const loadMore = () => fireEvent.click(screen.getByRole("button", { name: "Load more" }));
     loadMore();
     // Someone sorting first joined: every row moved down one, so the next page opens with one already shown.
-    await answer(0, page([person(49), person(50)], 101));
-    expect(screen.getByText("Showing 51 of 101. Search to find anyone else.")).toBeInTheDocument();
+    await answer(0, page([person(2), person(3)], 7));
+    expect(screen.getByText("Showing 4 of 7. Search to find anyone else.")).toBeInTheDocument();
     loadMore();
-    expect(requests[1]!.url.search).toBe("?q=&offset=52");
-    await answer(1, page(Array.from({ length: 49 }, (_, index) => person(index + 51)), 101));
+    expect(requests[1]!.url.search).toBe("?q=&offset=5");
+    await answer(1, page([person(4), person(5)], 7));
     // The one who joined sorts before what's loaded. No page is left, so nothing offers one.
-    expect(screen.getByText("Showing 100 of 101. Search to find anyone else.")).toBeInTheDocument();
+    expect(screen.getByText("Showing 6 of 7. Search to find anyone else.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
   });
 
@@ -129,7 +130,7 @@ describe("People search and paging", () => {
     const view = render(screenFor(first));
     view.rerender(screenFor(page([person(0, "Renamed Person"), person(1)], 2, 2)));
     expect(screen.getByText("Renamed Person")).toBeInTheDocument();
-    expect(screen.queryByText("Person 49")).toBeNull();
+    expect(screen.queryByText("Person 2")).toBeNull();
     expect(requests).toHaveLength(0);
   });
 
