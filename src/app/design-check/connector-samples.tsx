@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 
 import { DriveLink } from "@/components/drive-link";
+import { ConnectedAppsView } from "@/components/settings/connected-apps";
 import { ConnectorHeader, FormEnd, NextButton, SummaryLine } from "@/components/settings/connector-parts";
 import { ConnectorList, type ConnectorRow } from "@/components/settings/connectors-section";
 import { driveOverview, folderSummary } from "@/components/settings/drive-status";
@@ -148,12 +149,22 @@ const SHARED: SourceOption[] = [
   { value: "https://drive.google.com/drive/folders/eng", title: "Engineering runbooks", note: "Shared by Priya Shah" },
 ];
 
+const APP_ACCESS = {
+  url: "https://brain.brightwell.example/mcp",
+  apps: [
+    { id: "claude", name: "Claude", host: "claude.ai", connectedAt: NOW, lastUsedAt: NOW - 2 * 3_600_000 },
+    { id: "chatgpt", name: "ChatGPT", host: "chatgpt.com", connectedAt: NOW, lastUsedAt: NOW - 26 * 3_600_000 },
+    // Calls itself Claude from somewhere else, so it gets the plug.
+    { id: "other", name: "Claude", host: "localhost", connectedAt: NOW, lastUsedAt: NOW - 72 * 3_600_000 },
+  ],
+};
+
 /** A view at the width the Settings window gives it. */
-function Panel({ name, children }: { name: string; children: ReactNode }) {
+function Panel({ name, phone = false, children }: { name: string; phone?: boolean; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-2">
       <span className="text-xs text-muted-foreground">{name}</span>
-      <div className={`flex w-138 max-w-full flex-col gap-4 px-6 py-5 ${DIALOG_PANEL}`}>{children}</div>
+      <div className={`flex ${phone ? "w-86 px-4" : "w-138 px-6"} max-w-full flex-col gap-4 py-5 ${DIALOG_PANEL}`}>{children}</div>
     </div>
   );
 }
@@ -280,6 +291,12 @@ const NO_READERS = { scope: null, groups: [] };
 export function ConnectorSamples() {
   return (
     <>
+      <Panel name="Account, Claude and ChatGPT">
+        <ConnectedAppsView access={APP_ACCESS} now={NOW} onDisconnect={noop} />
+      </Panel>
+      <Panel name="Account, Claude and ChatGPT on a phone" phone>
+        <ConnectedAppsView access={APP_ACCESS} now={NOW} onDisconnect={noop} />
+      </Panel>
       <Panel name="Connectors, up to date and a draft to promote">
         <List folders={[PUBLISHED, READY]} github={REPOSITORY} />
       </Panel>

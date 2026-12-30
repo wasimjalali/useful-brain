@@ -1,7 +1,7 @@
 import Image from "next/image";
 import type { ReactNode } from "react";
 
-import { LifeBuoyIcon, PlugIcon, UploadIcon } from "@/components/icons";
+import { LifeBuoyIcon, LinkIcon, PlugIcon, UploadIcon } from "@/components/icons";
 import type { BrainConfigConnector } from "@/lib/contracts/brain-config";
 
 /** GitHub's own mark (primer/octicons, mark-github-24, MIT), in ink: its brand rules allow only black or white. */
@@ -12,6 +12,30 @@ function GithubMark() {
     </svg>
   );
 }
+
+/**
+ * Claude's spark, from Anthropic's press kit (anthropic.com/press-kit, "Claude Spark - Clay.svg", unchanged, taken
+ * 2026-12-30). The kit has it in clay only, which reads on the light and the dark tile.
+ */
+const CLAUDE_MARK = <Image alt="" height={18} loading="eager" src="/brand/claude-spark.svg" unoptimized width={18} />;
+
+/**
+ * ChatGPT's mark is the Blossom, from OpenAI's brand page (openai.com/brand, "OpenAI-logos.zip", both SVGs unchanged,
+ * taken 2026-12-30): it may stand alone as a symbol, black on light and white on dark. Each file carries its own clear
+ * space, so it fills the tile. Their ChatGPT lockup spells the name, which the row already does.
+ */
+const CHATGPT_MARK = (
+  <>
+    <Image alt="" className="dark:hidden" height={36} loading="eager" src="/brand/openai-blossom-black.svg" unoptimized width={36} />
+    <Image alt="" className="hidden dark:block" height={36} loading="eager" src="/brand/openai-blossom-white.svg" unoptimized width={36} />
+  </>
+);
+
+/** The hosts these two send people back to (claude.com/docs/connectors/building/authentication, developers.openai.com/apps-sdk/build/auth). */
+const APP_MARKS = new Map<string, { id: string; mark: ReactNode }>([
+  ["claude.ai", { id: "claude", mark: CLAUDE_MARK }],
+  ["chatgpt.com", { id: "chatgpt", mark: CHATGPT_MARK }],
+]);
 
 export type ConnectorId = BrainConfigConnector["id"];
 
@@ -25,15 +49,37 @@ const LOGOS: Record<ConnectorId, ReactNode> = {
   "connected-apps": <PlugIcon className="size-4.5" />,
 };
 
-/** A connector's logo, or its icon when it's built in, on a tile. Decorative: its name is always beside it. */
-export function ConnectorLogo({ id }: { id: ConnectorId }) {
+/** A logo or icon on a tile. Decorative: its name is always beside it. */
+function LogoTile({ id, children }: { id: string; children: ReactNode }) {
   return (
     <span
       aria-hidden="true"
       className="grid size-9 shrink-0 place-items-center rounded-lg bg-fill-picked text-foreground shadow-picked"
       data-connector-logo={id}
     >
-      {LOGOS[id]}
+      {children}
     </span>
+  );
+}
+
+/** A connector's logo, or its icon when it's built in. */
+export function ConnectorLogo({ id }: { id: ConnectorId }) {
+  return <LogoTile id={id}>{LOGOS[id]}</LogoTile>;
+}
+
+/**
+ * A connected app's logo, picked by the host it sent the person back to, which was checked at sign-in. Never by its
+ * name, which any app can choose.
+ */
+export function AppLogo({ host }: { host: string }) {
+  const known = APP_MARKS.get(host);
+  return <LogoTile id={known?.id ?? "plug"}>{known?.mark ?? <PlugIcon className="size-4.5" />}</LogoTile>;
+}
+
+export function LinkLogo() {
+  return (
+    <LogoTile id="link">
+      <LinkIcon className="size-4.5" />
+    </LogoTile>
   );
 }

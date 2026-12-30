@@ -34,7 +34,7 @@ Settings: turn Claude and ChatGPT on or off
 Settings: your connected apps
   Path:     Settings, Account
   Selector: button "Copy link" ("Copied"), links "Open Claude" and "Open ChatGPT", buttons "Disconnect <app>" ("Disconnecting" while it runs)
-  Expected: while an admin has it on, everyone sees the link with Copy, one line on where to paste it in Claude and in ChatGPT, and that text goes to that app's company. Apps they connected are listed with the host and when each was last used. Disconnect ends one at once, and focus goes to Copy link. Each person sees only their own. Nothing shows while it's off. A failed read says so with Retry.
+  Expected: while an admin has it on, everyone sees the link with Copy, rows for Claude and ChatGPT, each with its maker's logo and one line on where to paste it, and that text goes to that app's company. Apps they connected are listed with the host and when each was last used. An app gets Claude's or ChatGPT's logo only when it sent the person back to `claude.ai` or `chatgpt.com`, never because of its name; any other shows a plug. Disconnect ends one at once, and focus goes to Copy link. Each person sees only their own. Nothing shows while it's off. A failed read says so with Retry.
   Covered:  src/components/settings/connected-apps.test.tsx, workers/brain/test/connected-apps.test.ts
 
 Connected apps: search and read

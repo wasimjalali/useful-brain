@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { disconnectAppAction, loadConnectedAppsAction } from "@/app/settings-actions";
+import { AppLogo, LinkLogo } from "@/components/connector-logo";
 import { CheckIcon, CopyIcon } from "@/components/icons";
 import { StepLink } from "@/components/settings/connector-parts";
 import { SettingsGroup, SettingsRow } from "@/components/settings/settings-rows";
@@ -78,26 +79,48 @@ export function ConnectedApps() {
 
   return (
     <>
+      <ConnectedAppsView access={access} copyRef={copyButton} ending={ending} now={now} onDisconnect={(id) => void disconnect(id)} />
+      {error ? <InlineAlert>{error}</InlineAlert> : null}
+    </>
+  );
+}
+
+/** The section once it's read, apart from the loading so the design check can draw it. */
+export function ConnectedAppsView({
+  access,
+  now,
+  ending = null,
+  copyRef,
+  onDisconnect,
+}: {
+  access: NonNullable<ConnectedAppsResponse["access"]>;
+  now: number;
+  ending?: string | null;
+  copyRef?: React.Ref<HTMLButtonElement>;
+  onDisconnect: (id: string) => void;
+}) {
+  return (
+    <>
       <SettingsGroup
         footer="They read only what you can read. The text of documents they open goes to that app's company."
         label="Claude and ChatGPT"
       >
-        <CopyRow buttonRef={copyButton} url={access.url} />
-        <SettingsRow description="Add a custom connector and paste the link. On a team plan, an owner adds it first." title="In Claude" stack wrap>
+        <CopyRow buttonRef={copyRef} url={access.url} />
+        <SettingsRow description="Add a custom connector and paste the link. On a team plan, an owner adds it first." media={<AppLogo host="claude.ai" />} title="Claude" stack wrap>
           <StepLink href="https://claude.ai/customize/connectors">Open Claude</StepLink>
         </SettingsRow>
-        <SettingsRow description="Add a custom MCP server and paste the link." title="In ChatGPT" stack wrap>
+        <SettingsRow description="Add a custom MCP server and paste the link." media={<AppLogo host="chatgpt.com" />} title="ChatGPT" stack wrap>
           <StepLink href="https://chatgpt.com/plugins">Open ChatGPT</StepLink>
         </SettingsRow>
       </SettingsGroup>
       {access.apps.length > 0 ? (
         <SettingsGroup label="Your connected apps">
           {access.apps.map((app) => (
-            <SettingsRow description={`${app.host} · Used ${timeAgo(app.lastUsedAt, now)}`} key={app.id} title={app.name} stack wrap>
+            <SettingsRow description={`${app.host} · Used ${timeAgo(app.lastUsedAt, now)}`} key={app.id} media={<AppLogo host={app.host} />} title={app.name} stack wrap>
               <Button
                 aria-label={`Disconnect ${app.name}`}
                 disabled={ending !== null}
-                onClick={() => void disconnect(app.id)}
+                onClick={() => onDisconnect(app.id)}
                 size={32}
               >
                 {ending === app.id ? "Disconnecting" : "Disconnect"}
@@ -106,13 +129,12 @@ export function ConnectedApps() {
           ))}
         </SettingsGroup>
       ) : null}
-      {error ? <InlineAlert>{error}</InlineAlert> : null}
     </>
   );
 }
 
 /** Copy says it worked only once the link reached the clipboard. */
-function CopyRow({ url, buttonRef }: { url: string; buttonRef: React.Ref<HTMLButtonElement> }) {
+function CopyRow({ url, buttonRef }: { url: string; buttonRef?: React.Ref<HTMLButtonElement> }) {
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
   useEffect(() => {
     if (copy !== "copied") return;
@@ -138,6 +160,7 @@ function CopyRow({ url, buttonRef }: { url: string; buttonRef: React.Ref<HTMLBut
           {copy === "failed" ? <span className="block text-foreground">Couldn&apos;t copy the link. Select it and copy it yourself.</span> : null}
         </>
       }
+      media={<LinkLogo />}
       stack
       title="Link"
       wrap
