@@ -47,11 +47,11 @@ beforeAll(async () => {
 beforeEach(() => publish(DOCUMENTS));
 
 /** Asks once with the model; sent again with the same id, the stored turn answers and the model is never called. */
-function ask(requestId: string, principal: DirectoryRecord, corpus: unknown = env.CORPUS_DB) {
+function ask(requestId: string, principal: DirectoryRecord, corpus: unknown = env.CORPUS_DB, reply = `${FACT} [1]`) {
   const faux = fauxProvider({ provider: "resent-question-faux" });
   faux.setResponses([
     fauxAssistantMessage([fauxToolCall("search_knowledge", { query: "travel bookings close Friday month" })], { stopReason: "toolUse" }),
-    fauxAssistantMessage([fauxText(`${FACT} [1]`)], { stopReason: "stop" }),
+    fauxAssistantMessage([fauxText(reply)], { stopReason: "stop" }),
   ]);
   return executeTurn({
     operations: env.OPERATIONS_DB as OperationsDatabase,
@@ -96,6 +96,28 @@ describe("a finished question sent again with its request id", () => {
     expect(again.structuredAnswer).toEqual(first.structuredAnswer);
     // Nothing stored changed: with the access back, so is the reply.
     expect(await ask(requestId, ASKER)).toEqual(first);
+  });
+
+  it("a refusal stays the same refusal, and neither its passages nor its closest documents name one the asker lost", async () => {
+    const resend = (now: Partial<DirectoryRecord> = {}) => ask("rq-refusal", { ...ASKER, ...now }, env.CORPUS_DB, "INSUFFICIENT_EVIDENCE");
+    // Why it refused is a detail for the evals, sent once and never stored.
+    const { refusalReason, ...first } = await resend();
+    expect(refusalReason).toBe("model_abstained_with_evidence");
+    expect(first.structuredAnswer.answerType).toBe("insufficient_evidence");
+    expect(first.closestDocuments!.length).toBeGreaterThan(0);
+    expect(await resend()).toEqual(first);
+
+    const lost = { roles: ["admin"], departments: [] };
+    const again = await resend(lost);
+    expect(again.structuredAnswer).toEqual(first.structuredAnswer);
+    const readable = ["doc-travel-everyone", "doc-travel-mine"];
+    expect(documentsOf(again)).toEqual(readable);
+    expect(again.closestDocuments!.map(({ documentId }) => documentId).sort()).toEqual(readable);
+    for (const { documentId, title } of DOCUMENTS.filter((document) => !readable.includes(document.documentId))) {
+      expect(JSON.stringify(again)).not.toContain(documentId);
+      expect(JSON.stringify(again)).not.toContain(title);
+    }
+    expect(await resend()).toEqual(first);
   });
 
   it("leaves out a document whose readers were narrowed, and one that's gone, since", async () => {

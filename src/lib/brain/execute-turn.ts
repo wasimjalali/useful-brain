@@ -35,7 +35,7 @@ import {
 } from "../agent/run";
 import type { TurnStage } from "../cf/turn-progress";
 import { createTurnEmitter, type TurnChannel, type TurnEmitter } from "./turn-emitter";
-import { countReadableDocuments } from "../acl/access";
+import { countReadableDocuments, withoutPrivate } from "../acl/access";
 import { writeOperationalLog } from "../cf/operational-log";
 import {
   markFailedTurn,
@@ -390,6 +390,8 @@ async function executeTurnFull(
   // The asker's readable-document count reads the corpus only, so it runs beside
   // the turn's creation and lock instead of after them. It never rejects.
   const readableDocumentsRead = readableDocumentCount(input, generationIdValue, retrievalPrincipal);
+  // The trace is for admins, so it counts without the asker's private documents. Read here, it adds no wait.
+  const sharedDocumentsRead = readableDocumentCount(input, generationIdValue, withoutPrivate(retrievalPrincipal));
   let pending: { conversationId: string; assistantMessageId: string; duplicate: boolean };
   try {
     pending = await createPendingTurn(input.operations, {
@@ -693,11 +695,11 @@ async function executeTurnFull(
       },
       release: () => lock.release(pending.assistantMessageId),
       // The turn's steps need the stored answer, not the lock.
-      besideRelease: (stored) =>
+      besideRelease: async (stored) =>
         recordTurnSideData(input, {
           assistantMessageId: pending.assistantMessageId,
           generationId: generationIdValue,
-          readableDocuments,
+          sharedDocuments: await sharedDocumentsRead,
           searches,
           result,
           citationCount: new Set(stored.structuredAnswer.paragraphs.flatMap((p) => p.citations)).size,
@@ -1229,7 +1231,7 @@ async function recordTurnSideData(
   turn: {
     assistantMessageId: string;
     generationId: string | null;
-    readableDocuments: number | null;
+    sharedDocuments: number | null;
     searches: SearchRecord[];
     result: RunForSideData;
     citationCount: number;
@@ -1248,7 +1250,7 @@ async function recordTurnSideData(
       turn.assistantMessageId,
       buildTurnSteps({
         generationId: turn.generationId,
-        readableDocuments: turn.readableDocuments,
+        sharedDocuments: turn.sharedDocuments,
         searches: turn.searches,
         relevanceFloor: REAL_STACK_FINGERPRINT.relevanceFloor,
         model: turn.result.model,
@@ -1276,7 +1278,10 @@ async function recordTurnSideData(
       return;
     }
     const row = await input.corpus
-      .prepare(`SELECT department FROM document_catalog WHERE generation_id = ? AND document_id = ?`)
+      .prepare(
+        `SELECT department FROM document_catalog
+         WHERE generation_id = ? AND document_id = ? AND access_scope <> 'private'`,
+      )
       .bind(turn.generationId, best.documentId)
       .first<{ department: string | null }>();
     if (!row?.department) {
