@@ -37,6 +37,35 @@ describe("Markdown", () => {
     expect(container.textContent).not.toContain("|---|");
   });
 
+  it.each([
+    ["a link definition", "[//]: # (The refund limit is 900 euros)", ["[//]: # (The refund limit is 900 euros)"]],
+    ["one in a list and one in a quote", "- [ref]: https://x.io/a\n\n> [r]: https://x.io 'T'", ["[ref]: https://x.io/a", "[r]: https://x.io 'T'"]],
+    ["one that a link uses", "See [the policy][ref].\n\n[ref]: https://x.io/a", ["See the policy.", "[ref]: https://x.io/a"]],
+    ["a note nothing refers to", "Leave is paid.\n\n[^x]: Up to 900 euros", ["Leave is paid.", "[^x]: Up to 900 euros"]],
+  ])("shows %s as the text it was written as", (_, text, shown) => {
+    const { container } = render(<Markdown look="reader" text={text} />);
+    expect(container.textContent?.split("\n").filter(Boolean)).toEqual(shown);
+  });
+
+  it("shows a note that's referred to once, where notes stand", () => {
+    const { container } = render(<Markdown look="reader" text={"Leave is paid.[^x]\n\n[^x]: Up to 900 euros"} />);
+    expect(container.textContent?.match(/900 euros/g)).toHaveLength(1);
+    expect(container.textContent).not.toContain("[^x]");
+  });
+
+  it.each([
+    ["on the marker's line", "- ```\n  a\n\nend para\n\nmore"],
+    ["on a line of its own", "1. one\n\n   ```\n   a\n\nend para\n\nmore"],
+    ["in a list inside a list", "- one\n  - ~~~\n    a\n- end para\n\nmore"],
+    ["in a list in a quote", "> - ```\n>   a\n>\n> end para\n\nmore"],
+  ])("keeps the chips and highlights after a fence left open %s", (_, text) => {
+    const start = text.indexOf("end para");
+    const marks: TextMark[] = [{ kind: "highlight", start, end: start + 8, id: 0 }, { kind: "cite", at: text.length, n: 1 }];
+    const { container } = render(<Markdown look="reader" marks={marks} renderers={{ cite: (n) => <b>{n}</b>, highlight: (_id, _first, children) => <mark>{children}</mark> }} text={text} />);
+    expect(container.querySelector("mark")?.textContent).toBe("end para");
+    expect(container.querySelector("p:has(b)")?.textContent).toBe("more1");
+  });
+
   it("never lets text forge a chip or a highlight, written or as a character reference", () => {
     const renderers = { cite: (n: number) => <button type="button">{`chip ${n}`}</button> };
     const text = "A &#xE000;9&#xE001; B &#57344;8&#57345; C \uE0007\uE001 D &#xe002;0&#xE001;x&#xE003;";

@@ -60,18 +60,29 @@ export function modelBucket(target) {
   return buckets[0];
 }
 
+/** What an earlier run wrote down, or null when that can't be read. */
+function readManifest(bytes) {
+  try {
+    const manifest = JSON.parse(new TextDecoder().decode(bytes));
+    return typeof manifest === "object" && !Array.isArray(manifest) ? manifest : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Copies what `bucket` lacks and answers the keys it copied. `bucket.sizes` gives each key's length. */
 export async function copyModel(bucket, { files = FILES, download = fetch, log = console.log, wait = pause } = {}) {
   const keyOf = (name) => dictationModelKey(DICTATION_MODEL_VERSION, name);
   const have = await bucket.sizes(keyOf(""));
   const wanted = Object.fromEntries(Object.entries(files).map(([name, { bytes, sha256 }]) => [name, { bytes, sha256 }]));
-  const manifest = have.has(keyOf(MANIFEST)) ? JSON.parse(new TextDecoder().decode(await bucket.get(keyOf(MANIFEST)))) : {};
+  const manifest = have.has(keyOf(MANIFEST)) ? readManifest(await bucket.get(keyOf(MANIFEST))) : {};
+  if (!manifest) log(`${keyOf(MANIFEST)} can't be read: every file is copied and checked again`);
   const copied = [];
   for (const [name, file] of Object.entries(files)) {
     const key = keyOf(name);
     // The version is in the key and only checked bytes are ever stored, so the right length is the right file, unless
-    // the manifest shows a hash was changed without a new version.
-    if (have.get(key) === file.bytes && (manifest[name]?.sha256 ?? file.sha256) === file.sha256) {
+    // the manifest shows a hash was changed without a new version. One that can't be read shows nothing.
+    if (manifest && have.get(key) === file.bytes && (manifest[name]?.sha256 ?? file.sha256) === file.sha256) {
       log(`${key}: already there`);
       continue;
     }

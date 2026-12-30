@@ -8,6 +8,8 @@ import { useRevealed } from "../reveal";
 import { CitedNumber } from "./cited-number";
 
 const MARKER = /\[(\d+)\]/g;
+/** What ends bold or italics. After a space it wouldn't. */
+const CLOSES_EMPHASIS = /^(?:[ \t]*\[\d+\])*(?:\*+|_+|~~)(?=[\s.,;:!?)\]'\u2019\u201d\u2013\u2014-]|$)/;
 
 /**
  * A paragraph's words with its [n] markers taken out: a chip where each
@@ -22,6 +24,7 @@ function paragraphMarks(paragraph: AnswerParagraphView): { text: string; marks: 
   for (const match of paragraph.text.matchAll(MARKER)) {
     text += paragraph.text.slice(cursor, match.index);
     cursor = match.index + match[0].length;
+    if (CLOSES_EMPHASIS.test(paragraph.text.slice(cursor))) text = text.trimEnd();
     const n = Number(match[1]);
     if (valid.has(n)) marks.push({ kind: "cite", at: text.length, n });
   }

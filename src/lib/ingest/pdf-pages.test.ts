@@ -5,7 +5,7 @@ import { seededRandom, type SeededRandom } from "../../test/seeded-random";
 import { pageScans, pictureCount, type GridJoin, type PageOps, type PdfDocument } from "./pdf-pages";
 import type { Picture, Pixels } from "./vision";
 
-const OPS: PageOps = { save: 1, restore: 2, transform: 3, paintFormXObjectBegin: 4, paintFormXObjectEnd: 5, paintImageXObject: 6, paintImageMaskXObject: 7, paintInlineImageXObject: 8 };
+const OPS: PageOps = { save: 1, restore: 2, transform: 3, paintFormXObjectBegin: 4, paintFormXObjectEnd: 5, paintImageXObject: 6, paintImageMaskXObject: 7, paintInlineImageXObject: 8, setFont: 9 };
 type Matrix = [number, number, number, number, number, number];
 /** An image as the page paints it: its place in points from the top left of the picture, before `turn` places that on the page. */
 type Tile = { key: string; width: number; height: number; left: number; top: number; across: number; down: number; shade: number; inline?: boolean; turned?: boolean; decoded?: "twice the size" | "not at all" };
@@ -31,6 +31,7 @@ function pageOf(tiles: Tile[], turn = UPRIGHT): PdfDocument {
   return {
     numPages: 1,
     getPage: async () => ({ getOperatorList: async () => ({ fnArray: operators.map(([fn]) => fn), argsArray: operators.map(([, args]) => args) }), objs, commonObjs: objs, cleanup: () => true }),
+    cleanup: async () => {},
     destroy: async () => {},
   };
 }

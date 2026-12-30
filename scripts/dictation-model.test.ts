@@ -58,6 +58,14 @@ describe("copying the model", () => {
     expect(bucket.stored.get(key("a"))).toBe("one");
   });
 
+  it.each(["{\"a\":", "null", "[]", "7"])("checks every file again when what it wrote down can't be read: %s", async (damaged) => {
+    const bucket = bucketOf({ [key("a")]: "one", [key("b")]: "three", [key("manifest.json")]: damaged });
+    const log = vi.fn();
+    expect(await copyModel(bucket, { ...quiet, log })).toEqual([key("a"), key("b")]);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("can't be read"));
+    expect(Object.keys(JSON.parse(bucket.stored.get(key("manifest.json"))!))).toEqual(["a", "b"]);
+  });
+
   it("stores nothing that doesn't match its hash, and doesn't ask for it again", async () => {
     const bucket = bucketOf({});
     const download = vi.fn(async () => new Response("two"));

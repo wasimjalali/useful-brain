@@ -67,6 +67,10 @@ function headingClose(content: string): number {
   // Closing hashes need a space before them, past the opening hashes' own space.
   return hashes < end && start < hashes && start >= indent + open[0].length ? content.length - start : 0;
 }
+/** Everything before a line's own text: indentation, quote marks and list markers. */
+const ITEM_OPENING = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+(?:>[ \t>]*)?)*/;
+/** How many columns a line's opening takes: a tab goes on to the next stop of four. */
+const columnsOf = (opening: string) => [...opening].reduce((column, char) => (char === "\t" ? column + 4 - (column % 4) : column + 1), 0);
 const CLOSING_FENCE = /^[ \t>]*(?:`{3,}|~{3,})[ \t]*$/;
 
 /**
@@ -214,24 +218,32 @@ function lineAt(text: string, pos: number): { start: number; end: number } {
 
 /**
  * The starts of the lines of code, where a mark would be lost: a fenced block, its fences included, and an indented
- * one. In a list, indented lines are taken for the item's own text.
+ * one. In a list, indented lines are taken for the item's own text, and a fence left open ends with its item.
  */
 function codeLines(text: string): Set<number> {
   const code = new Set<number>();
   let list = false;
   let blank = true;
   let indented = false;
-  let open: { char: string; length: number } | null = null;
+  let open: { char: string; length: number; item: number } | null = null;
+  /** The columns the text of each list item the line may be in starts at, outermost first. */
+  let items: number[] = [];
   let start = 0;
   for (const line of text.split("\n")) {
     const fence = FENCE.exec(line);
+    const own = columnsOf(/^[ \t>]*/.exec(line)![0]);
+    if (open && line.replace(QUOTE, "").trim() && own < open.item) open = null;
+    if (!open && line.replace(QUOTE, "").trim()) {
+      items = items.filter((column) => column <= own);
+      if (LIST_ITEM.test(line)) items.push(columnsOf(ITEM_OPENING.exec(line)![0]));
+    }
     if (LIST_ITEM.test(line)) list = true;
     else if (blank && /^\S/.test(line)) list = false;
     // Indented code starts after a blank line and goes on while the lines stay indented.
     indented = !list && INDENTED.test(line) && line.trim() !== "" && (indented || blank);
     blank = !line.trim();
     if (open || fence || indented) code.add(start);
-    if (!open && fence) open = { char: fence[1][0], length: fence[1].length };
+    if (!open && fence) open = { char: fence[1][0], length: fence[1].length, item: items.at(-1) ?? 0 };
     else if (open && fence && fence[1][0] === open.char && fence[1].length >= open.length && CLOSING_FENCE.test(line)) open = null;
     start += line.length + 1;
   }

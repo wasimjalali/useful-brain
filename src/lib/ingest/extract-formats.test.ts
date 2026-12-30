@@ -413,14 +413,14 @@ describe("images and scanned pages go through the vision model", () => {
     for (const part of expected) expect(text).toContain(part);
   });
 
-  it.each([
-    ["oversize scan", [{ side: PAST_CAP }]],
-    ["oversize 1-bit scan (600 dpi)", [{ side: 5_000, mask: true }]],
-    ["page whose images add up to more than a page may decode", [{ side: 3_400, copies: 3 }]],
-  ])("says so when a file with typed pages has an unreadable %s, before any model call", async (_, pages: PhotoPage[]) => {
+  it.each<[string, string, PhotoPage[]]>([
+    ["oversize scan", "IMAGE_TOO_LARGE", [{ side: PAST_CAP }]],
+    ["oversize 1-bit scan (600 dpi)", "IMAGE_TOO_LARGE", [{ side: 5_000, mask: true }]],
+    ["page whose images add up to more than a page may decode", "PAGE_TOO_HEAVY", [{ side: 3_400, copies: 3 }]],
+  ])("says so when a file with typed pages has an unreadable %s, before any model call", async (_, code, pages) => {
     const { ai, calls } = fakeVision();
     const pdf = photoPdf([{ text: TYPED }, { side: 220 }, ...pages]);
-    expect(await failureOf(() => extractUploadText("report.pdf", pdf, ai))).toBe("IMAGE_TOO_LARGE");
+    expect(await failureOf(() => extractUploadText("report.pdf", pdf, ai))).toBe(code);
     expect(calls).toEqual([]);
   });
 
@@ -870,7 +870,7 @@ describe("images and scanned pages go through the vision model", () => {
   it("refuses a page whose strips add up to more than a page may decode, before any model call", async () => {
     const { ai, calls } = fakeVision();
     const pdf = photoPdf([{ text: TYPED }, { layout: "strips", mask: true, sizes: Array(3).fill([5_000, 2_000]) }]);
-    expect(await failureOf(() => extractUploadText("scan.pdf", pdf, ai))).toBe("IMAGE_TOO_LARGE");
+    expect(await failureOf(() => extractUploadText("scan.pdf", pdf, ai))).toBe("PAGE_TOO_HEAVY");
     expect(calls).toEqual([]);
   });
 
@@ -878,7 +878,7 @@ describe("images and scanned pages go through the vision model", () => {
     ["is a mosaic of small inline images", "PAGE_UNREADABLE", { content: Array(60).fill(inlineImage(95, 95)).join(" ") }],
     ["has a scan that can't be decoded", "PAGE_UNREADABLE", { sizes: [[600, 700]], broken: true }],
     ["lost an inline image past the pixel cap", "IMAGE_TOO_LARGE", { content: inlineImage(4_000, 4_000, 1) }],
-    ["draws more inline than a page may decode", "IMAGE_TOO_LARGE", { content: Array(3).fill(inlineImage(3_400, 3_400, 1)).join(" ") }],
+    ["draws more inline than a page may decode", "PAGE_TOO_HEAVY", { content: Array(3).fill(inlineImage(3_400, 3_400, 1)).join(" ") }],
   ])("never indexes the typed pages alone when another page %s", async (_, code, page) => {
     const { ai, calls } = fakeVision();
     expect(await failureOf(() => extractUploadText("report.pdf", photoPdf([{ text: TYPED }, page]), ai))).toBe(code);
@@ -910,7 +910,6 @@ describe("images and scanned pages go through the vision model", () => {
     ["image data larger than its stated size", "ARCHIVE_TOO_LARGE", () => imageFile(`/Width 220/Height 220${GREY}/Filter/FlateDecode`, deflateSync(Buffer.alloc(4_000_000)))],
     ["a JPEG larger than its stated size", "IMAGE_TOO_LARGE", () => imageFile("/Width 220/Height 220/ColorSpace/DeviceGray/BitsPerComponent 8/Filter/DCTDecode", jpegHead)],
     ["a JPEG larger than its stated size, wrapped in text", "IMAGE_TOO_LARGE", () => imageFile(`/Width 220/Height 220${GREY}/Filter[/ASCII85Decode/DCTDecode]`, ascii85(jpegHead))],
-    ["a mask past the pixel cap", "IMAGE_TOO_LARGE", () => imageFile(`/Width 220/Height 220${GREY}/SMask 6 0 R`, Buffer.alloc(48_400), [[`<</Subtype/Image/Width 9000/Height 9000${GREY}`, Buffer.alloc(9)]])],
   ])("refuses a PDF with %s before reading it", async (_, code, build) => {
     const { ai, calls } = fakeVision();
     expect(await failureOf(() => extractUploadText("report.pdf", build(), ai))).toBe(code);
@@ -954,6 +953,12 @@ describe("images and scanned pages go through the vision model", () => {
     const build = (data: Buffer) => (filter ? textPdf(`/Filter${filter}`, pack(data)) : textPdf("/F/Fl", pack(data)));
     expect((await extractUploadText("page.pdf", build(DRAWING), null)).text).toBe(TYPED);
     expect(await failureOf(() => extractUploadText("page.pdf", build(SPACES), null))).toBe("ARCHIVE_TOO_LARGE");
+  });
+
+  it("keeps a page's words when they spell out a picture's object", async () => {
+    const words = "Write 9 0 obj <</Type /XObject /Subtype /Image /Mask 5 0 R /SMask 6 0 R>> stream and the data after it.";
+    const page = Buffer.from(`BT /F1 10 Tf 20 20 Td (${words}) Tj ET`);
+    expect((await extractUploadText("page.pdf", textPdf("", page), fakeVision().ai)).text).toBe(words);
   });
 
   it.each<[string, string, Buffer]>([

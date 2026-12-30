@@ -107,6 +107,9 @@ export type Pixels = { data: Uint8ClampedArray | Uint8Array; width: number; heig
 /** A picture as its strips, top to bottom, each as its tiles, left to right. Uncut, it's one strip of one tile. */
 export type Picture<T> = T[][];
 
+/** Whether data has the size it should, or ends in the last tenth of it, as a careless writer leaves it. More missing isn't the page. */
+export const isNearlyWhole = (data: ArrayLike<number>, bytes: number) => data.length <= bytes && data.length >= 0.9 * bytes;
+
 /**
  * Decoded page pixels (1 grey, 3 RGB or 4 RGBA channels) as a PNG, box-averaged down by a whole
  * factor until the long side is at most 2,048 px. Alpha is dropped: scans are opaque. Strips are
@@ -118,7 +121,7 @@ export async function encodePng(strips: Picture<Pixels>): Promise<Uint8Array> {
   const width = widthOf(strips[0] ?? []);
   const isValid = (tiles: Pixels[]) =>
     widthOf(tiles) === width &&
-    tiles.every(({ data, width: across, height, channels }) => height === tiles[0]!.height && [1, 3, 4].includes(channels) && height >= 1 && data.length >= across * height * channels);
+    tiles.every(({ data, width: across, height, channels }) => height === tiles[0]!.height && [1, 3, 4].includes(channels) && height >= 1 && (data.length >= across * height * channels || isNearlyWhole(data, across * height * channels)));
   if (width < 1 || !strips.every(isValid)) {
     throw new UploadFailure("CORRUPT_FILE");
   }
@@ -145,7 +148,7 @@ export async function encodePng(strips: Picture<Pixels>): Promise<Uint8Array> {
         let room = step - (left % step);
         for (let from = start; from < end; from += channels) {
           for (let c = 0; c < outChannels; c += 1) {
-            sums[to + c]! += data[from + c * colour]!;
+            sums[to + c]! += data[from + c * colour]! | 0;
           }
           room -= 1;
           if (room === 0) {

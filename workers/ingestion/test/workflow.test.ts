@@ -199,6 +199,15 @@ describe("upload pipeline", () => {
     expect(await chunkCount(s.draft.generationId, bombRow!.document_id)).toBe(0);
   });
 
+  it("fails a file that holds nothing but headings, which search could never find", async () => {
+    const s = await setup([{ name: "signs.md", bytes: enc("# NO ENTRY\n\n# Emergency number 555-0134\n") }]);
+    await runDraftThenFiles(s);
+    const row = await stageOf(s.batch.files[0].id);
+    expect(row).toMatchObject({ stage: "failed", error_code: "NO_TEXT" });
+    const catalog = await env.CORPUS_DB.prepare("SELECT title FROM document_catalog WHERE generation_id = ? AND document_id = ?").bind(s.draft.generationId, row!.document_id).first();
+    expect(catalog).toBeNull();
+  });
+
   it("processes a docx with headings", async () => {
     const bytes = await docxBytes([{ heading: 1, text: "Expense Policy" }, "Submit receipts within thirty days."]);
     const s = await setup([{ name: "expenses.docx", bytes }], { kind: "everyone" });
