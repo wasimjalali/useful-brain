@@ -129,11 +129,13 @@ Chat: ask about one document
 
 Chat: honest refusal
   Path:     ask something the readable corpus can't answer
-  Selector: buttons "Edit question", "Search documents" and "Request this document"
+  Selector: list "Closest documents", buttons "Edit question", "Search documents" and "Request this document"
   Expected: the not-enough-evidence answer with how many documents were searched, no invented citations, and three next steps. Edit question puts the question back in the field with the cursor at its end. Search documents opens Search on its Documents tab with the question already searched for (not in View as: search reads with the admin's own rights). Request this document asks an admin for it, once, and becomes "Requested"; the other two stay.
+            When the question's own searches found readable passages over the relevance floor, list "Closest documents" shows up to three of their documents above the next steps, closest first, each with its section, under "These documents came closest. They may not have your answer." One opens the reader at that section. The next steps are quieter then.
+            The list is checked against the reader's access now, each time the chat is read: a document they lost shows nowhere, title included, and titles are today's. Without any, the list isn't there, the same for a question about a hidden document as for one about nothing. In View as it holds only what the admin and the person can both read. The turn is still a refusal in To fix, Activity and evals.
             Once an admin resolves the request, a refusal from before that shows Answered (Edit question becomes Ask again) or Declined. A refusal from after it isn't covered by that outcome: it says how the last request ended and offers Request again, which opens the request again. Both put the question back in the field. Sent unchanged, either is read where it was first asked, as Retry does. Ask again, once a request was answered, searches every document the person can read, because the answer may be in another one; Edit question stays on the question's document, also on a refusal from after an answered request. Edited, it's a new question, read against the newest turns. Two questions are the same only when their whole text matches, ignoring case and spacing. In View as there's nothing to request.
   Covered:  src/components/chat/chat-view.test.tsx, src/components/chat/answer/answer.test.tsx, workers/brain/test/chat-document-request-text.test.ts,
-            src/lib/agent/host-grounding.test.ts, e2e/workspace-member-flows.spec.ts
+            workers/brain/test/closest-documents.test.ts, src/lib/agent/host-grounding.test.ts, e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
 
 Chat: an answer with a missing part
   Path:     ask for two or three facts in one question when one of them is in no document you can read, or ask while one of the turn's searches fails

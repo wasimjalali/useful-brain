@@ -14,11 +14,12 @@ import { IdempotentExecutor, MemoryIdempotencyStore } from "../agent/approvals";
 import { createCallOrder } from "../agent/call-order";
 import { awaitWithDeadline } from "../agent/deadlines";
 import { createCreateTicketTool } from "../connectors/tools";
-import type { ChatEvidenceRow } from "../contracts/chat";
+import type { ChatEvidenceRow, ClosestDocument } from "../contracts/chat";
 import type { TurnResponseExtras } from "../contracts/turn";
 import { withAiHealth } from "../models/ai-health-wrap";
 import { answerConfigVersion, answerModel, answerReasoningEffort, type AnswerModelChoice } from "../models/answer-model";
 import { loadApprovalViewForMessage, recordPendingApproval } from "../store/approval-view";
+import { loadClosestDocuments } from "../store/closest-documents";
 import { evidenceDatesKey, loadEvidenceDates, resolveScopedDocument } from "../store/library-queries";
 import { recordTurnSteps } from "../store/turn-steps";
 import { loadCatalogTitles } from "../store/document-catalog";
@@ -177,7 +178,31 @@ export type ExecuteTurnInput = {
 export async function executeTurn(
   input: ExecuteTurnInput,
 ): Promise<GroundedAnswerResponse & TurnResponseExtras> {
-  return withMemberEvidenceView(await executeTurnFull(input), input.principal);
+  const response = await executeTurnFull(input);
+  const closest = await closestToRefusal(input, response);
+  return withMemberEvidenceView(closest ? { ...response, closestDocuments: closest } : response, input.principal);
+}
+
+/**
+ * A refused turn's closest documents, as a later read of the chat lists them. A turn asked as someone else (View as)
+ * names only what both people can read. When they can't be read in time, the refusal goes out without them.
+ */
+async function closestToRefusal(
+  input: ExecuteTurnInput,
+  { structuredAnswer, retrieval }: GroundedAnswerResponse,
+): Promise<ClosestDocument[] | undefined> {
+  if (structuredAnswer.answerType !== "insufficient_evidence" || !input.corpus || retrieval.results.length === 0) {
+    return undefined;
+  }
+  const { id: userId, roles, departments } = input.principal;
+  const readers = [{ userId, roles, departments }, ...(input.assumedPrincipal ? [input.assumedPrincipal] : [])];
+  const loading = loadClosestDocuments(input.corpus as unknown as SqlExecutor, readers, [
+    { id: input.requestId, passages: retrieval.results },
+  ]).catch(() => {
+    console.error("closest_documents_load_failed");
+    return null;
+  });
+  return (await inTime(loading, null, "closest_documents_load_slow"))?.get(input.requestId);
 }
 
 async function executeTurnFull(
@@ -836,23 +861,27 @@ async function documentNamer(
   }
 }
 
-/** How long a finished answer waits for its documents' titles before it goes out with file names. */
+/** How long a finished answer waits for its documents' titles before it goes out without them. */
 const TITLE_WAIT_MS = 1000;
 
-async function namerWithin(naming: Promise<DocumentNamer>): Promise<DocumentNamer> {
+async function inTime<T>(loading: Promise<T>, otherwise: T, slowCode: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<DocumentNamer>((resolve) => {
+  const late = new Promise<T>((resolve) => {
     timer = setTimeout(() => {
-      console.error("evidence_titles_load_slow");
-      resolve((rows) => rows);
+      console.error(slowCode);
+      resolve(otherwise);
     }, TITLE_WAIT_MS);
   });
   try {
-    return await Promise.race([naming, late]);
+    return await Promise.race([loading, late]);
   } finally {
     clearTimeout(timer);
   }
 }
+
+/** A late namer leaves the file names. */
+const namerWithin = (naming: Promise<DocumentNamer>): Promise<DocumentNamer> =>
+  inTime(naming, (rows) => rows, "evidence_titles_load_slow");
 
 function named(response: GroundedAnswerResponse, name: DocumentNamer): GroundedAnswerResponse {
   return { ...response, retrieval: { ...response.retrieval, results: name(response.retrieval.results) } };

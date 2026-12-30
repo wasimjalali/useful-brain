@@ -684,6 +684,36 @@ describe("no evidence", () => {
     }
   });
 
+  const closestDocuments = [{ documentId: document.id, title: document.title, section: "Eligibility" }];
+
+  it("opens a closest document at its section, on a stored refusal", async () => {
+    setViewport(1440);
+    const loadDocument = vi.fn(async () => actionSuccess({ ...document, spans: undefined }));
+    renderChat({ actions: makeActions({ loadDocument }), initialTurns: [{ ...refusalTurn, closestDocuments }] });
+    fireEvent.click(within(screen.getByRole("list", { name: "Closest documents" })).getByRole("button"));
+    await waitFor(() => expect(loadDocument).toHaveBeenCalledWith({ documentId: document.id }));
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get("section")).toBe("Eligibility"));
+    expect(new URLSearchParams(window.location.search).get("doc")).toBe(document.id);
+    expect(new URLSearchParams(window.location.search).get("c")).toBeNull();
+  });
+
+  it("shows a fresh refusal's closest documents, and drops them when the stored chat no longer has them", async () => {
+    const reread = Promise.withResolvers<void>();
+    const loadConversation = vi.fn(async () => {
+      await reread.promise;
+      return actionSuccess({ id: "conversation-1", title: "t", createdAt: 0, updatedAt: 0, turns: [refusalTurn as never] });
+    });
+    renderChat({
+      actions: makeActions({ loadConversation }),
+      askAction: async () => actionSuccess({ ...refusal, closestDocuments } as never),
+    });
+    askQuestion("Can I work from home all week?");
+    expect(await screen.findByRole("list", { name: "Closest documents" })).toBeInTheDocument();
+    reread.resolve();
+    await waitFor(() => expect(screen.queryByRole("list", { name: "Closest documents" })).toBeNull());
+    expect(screen.getByRole("button", { name: "Edit question" })).toBeInTheDocument();
+  });
+
   it("requests the document once and ends in a disabled Requested state", async () => {
     const actions = makeActions();
     renderChat({ actions, initialTurns: [refusalTurn] });

@@ -998,6 +998,11 @@ function ChatView({
                 onRequestDocument={() => void requestDocument(turn)}
                 onRetry={() => void chat.retryTurn(turn.id)}
                 retryDisabled={chat.pendingQuestion !== null}
+                // It belongs to no answer's evidence, so the reader opens it as search does: at the section, no citation.
+                onOpenClosest={({ documentId, title, section }) => {
+                  setPanel((current) => ({ ...current, open: true }));
+                  openDocument(documentId, null, null, title, section);
+                }}
                 onSearchDocuments={viewAsId ? undefined : () => shell.searchDocuments(turn.question)}
                 reveal={turn.id === chat.freshTurnId}
                 stored={messageIdOf(turn) !== null}

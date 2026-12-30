@@ -187,6 +187,19 @@ test("a citation number never starts a line alone, at any width", async ({ page 
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
+test("a refusal names its closest documents, also after a reload, and one opens in the reader", async ({ page }) => {
+  await askOffScript(page, "Can I work from home on Fridays?");
+  const closest = page.getByRole("log").getByRole("list", { name: "Closest documents" });
+  const policy = closest.getByRole("button", { name: /^Hybrid and Remote Work Policy/ });
+  await expect(policy).toBeVisible();
+  await page.reload();
+  await expect(closest.getByRole("button")).toHaveCount(3);
+  await policy.click();
+  const reader = page.getByRole("complementary", { name: "Document" });
+  await expect(reader.getByRole("heading", { level: 2, name: "Hybrid and Remote Work Policy" })).toBeVisible();
+  await expect(page).toHaveURL(/[?&]doc=bw_hr_hybrid_and_remote_work_policy&section=/);
+});
+
 test("an off-script question gets the not-enough-evidence answer, with no citations, and can be requested", async ({
   page,
 }) => {

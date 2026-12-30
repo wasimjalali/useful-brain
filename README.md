@@ -20,7 +20,7 @@ Open source under MIT, built to deploy to your own Cloudflare account.
 
 - **Chat with cited answers.** Every factual sentence cites a source. Hover a citation to read its passage, or click it to open the document there.
 - **Evidence panel.** Every passage the answer cites, with the sentences it used highlighted, and the ones it read but didn't cite.
-- **Honest refusals.** When the evidence isn't there, the answer says so and offers a document request.
+- **Honest refusals.** When the evidence isn't there, the answer says so, lists the closest documents you can read and offers a document request.
 - **Approvals.** An action binds the exact arguments you approve. An approved action creates a persisted `SUP` ticket.
 - **Dictation.** Speak a question instead of typing it. The speech model runs in your browser, so the recording never leaves your computer.
 - **Library and Cmd+K search.** Browse the documents you can read, ask about just one, or jump to one from anywhere.
