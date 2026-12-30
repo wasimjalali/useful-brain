@@ -693,6 +693,7 @@ export async function deleteConversation(
       )
       .bind(conversationId),
     db.prepare(`DELETE FROM messages WHERE conversation_id = ?`).bind(conversationId),
+    // Takes the chat's file with it, also one that's still being read (chat_files cascades).
     db
       .prepare(`DELETE FROM conversations WHERE id = ? AND owner_principal_id = ?`)
       .bind(conversationId, ownerPrincipalId),

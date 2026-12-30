@@ -418,14 +418,17 @@ async function executeTurnFull(
         pending.assistantMessageId,
         { id: input.principal.id },
       ).catch(() => null);
-      const response = replayToResponse(completed);
+      const stored = replayToResponse(completed);
+      const generationId = stored.corpusGenerationId ?? generationIdValue;
+      const results = await readableNow(corpusForTitles, generationId, retrievalPrincipal, stored.retrieval.results);
+      const response = { ...stored, retrieval: { ...stored.retrieval, results } };
       // Named as a later read of the chat names it, so a source never shows as a file name first.
       const name = await namerWithin(
         documentNamer(
           corpusForTitles,
-          response.corpusGenerationId ?? generationIdValue,
+          generationId,
           retrievalPrincipal,
-          response.retrieval.results,
+          results,
         ),
       );
       return { ...named(response, name), ...(approval ? { approval } : {}) };
@@ -890,6 +893,24 @@ function knowledgeGenerationId(input: ExecuteTurnInput): Promise<string | null> 
     return Promise.resolve(null);
   }
   return activeGenerationId(input.corpus as unknown as SqlExecutor);
+}
+
+/**
+ * The stored passages whose document the asker can read today, by the rule a reopened chat reads its dates with: both
+ * the version they came from and the live one. A passage that can't be checked is left out; a failed read throws.
+ */
+async function readableNow(
+  corpus: SqlExecutor | undefined,
+  generationId: string | null,
+  principal: Principal,
+  evidence: CitedRetrievalResult[],
+): Promise<CitedRetrievalResult[]> {
+  if (!corpus || !generationId) {
+    return [];
+  }
+  const cited = evidence.flatMap(({ documentId }) => (documentId ? [{ generationId, documentId }] : []));
+  const readable = await loadEvidenceDates(corpus, principal, cited);
+  return evidence.filter(({ documentId }) => documentId && readable.has(evidenceDatesKey(generationId, documentId)));
 }
 
 /** Adds each document's catalog title and dates to evidence rows. */

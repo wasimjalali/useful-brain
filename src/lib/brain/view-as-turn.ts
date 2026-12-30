@@ -25,7 +25,7 @@ export type ViewAsTurnInput = Pick<
   | "scopeDocumentId"
   | "runtime"
 > & {
-  /** The admin who asked. Retrieval runs as the assumed person; tool policy stays with the admin. */
+  /** The admin who asked. Retrieval runs with the assumed person's grants, without private documents; tool policy stays with the admin. */
   admin: DirectoryRecord;
   assumePrincipalId: string;
 };
@@ -44,7 +44,7 @@ export async function runViewAsTurn(
   await beginViewAsAudit(input.operations, {
     requestId: input.requestId,
     adminPrincipalId: input.admin.id,
-    assumedPrincipalId: person.record.id,
+    assumedPrincipalId: person.id,
     question: input.question,
     scopeDocumentId: input.scopeDocumentId,
     now: Date.now(),
@@ -68,11 +68,7 @@ export async function runViewAsTurn(
       runtime: input.runtime,
       scopeDocumentId: input.scopeDocumentId,
       principal: input.admin,
-      assumedPrincipal: {
-        userId: person.record.id,
-        roles: person.record.roles,
-        departments: person.record.departments,
-      },
+      assumedPrincipal: person.reader,
       question: input.question,
       requestId: input.requestId,
       persistConversation: false,

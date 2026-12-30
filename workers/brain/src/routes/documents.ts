@@ -72,7 +72,7 @@ async function requireViewedPersonReads(input: {
   const { operations, documentId, requestId } = input;
   let person;
   try {
-    person = (await loadAssumedPerson(operations, input.viewAs)).record;
+    person = await loadAssumedPerson(operations, input.viewAs);
   } catch (error) {
     if (error instanceof BoundedIdError) {
       throw new WorkerNotFoundError();
@@ -90,8 +90,7 @@ async function requireViewedPersonReads(input: {
   let answerType = "error";
   let failure: unknown;
   try {
-    const reader = { userId: person.id, roles: person.roles, departments: person.departments };
-    await loadReadableDocument(input.corpus, input.generationId, reader, documentId);
+    await loadReadableDocument(input.corpus, input.generationId, person.reader, documentId);
     answerType = "document_readable";
   } catch (error) {
     if (error instanceof WorkerNotFoundError) answerType = "document_unreadable";
