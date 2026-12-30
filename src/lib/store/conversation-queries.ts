@@ -22,6 +22,8 @@ import {
   assertConversationOwner,
   ConversationStoreError,
   pairCompletedHistoryTurns,
+  REFUSED_AS_BUSY,
+  runningMessageSql,
   type OperationsDatabase,
   type HistoryMessageRow,
 } from "./conversations";
@@ -69,24 +71,10 @@ type EvidenceRow = {
   rerank_score: number | null;
 };
 
-/** The code stored on a turn refused because another answer was running in its chat. */
-const REFUSED_AS_BUSY = "RATE_LIMITED";
 /** Never stored: how a turn whose run died reads. */
 const RUN_DIED = "RUN_DIED";
 
-/**
- * What's running in a chat: its newest assistant message, when that's pending and at most RUNNING_TURN_MAX_AGE_MS old.
- * A question refused as busy ran nothing, so it doesn't count. Any other pending message belongs to a run that died,
- * and reads as failed. This is that rule as a subquery (binds the oldest `created_at` still running); `runningMessage`
- * is the same rule over loaded rows.
- */
-export function runningMessageSql(column: "id" | "request_id", conversationId: string): string {
-  return `(SELECT CASE WHEN m.status = 'pending' AND m.created_at >= ? THEN m.${column} END
-           FROM messages m
-           WHERE m.conversation_id = ${conversationId} AND m.role = 'assistant' AND m.error_code IS NOT '${REFUSED_AS_BUSY}'
-           ORDER BY m.created_at DESC, m.id DESC LIMIT 1)`;
-}
-
+/** `runningMessageSql`'s rule over loaded rows. */
 function runningMessage(assistants: AssistantRow[], now: number): AssistantRow | null {
   const newest = assistants.filter((assistant) => assistant.error_code !== REFUSED_AS_BUSY).at(-1);
   return newest?.status === "pending" && now - newest.created_at <= RUNNING_TURN_MAX_AGE_MS ? newest : null;
@@ -387,8 +375,11 @@ export async function loadConversationForUi(
     }
   }
   // Attempts at one saved user message collapse to one: the newest completed
-  // answer, else the newest failed one. The running attempt never hides a failed
+  // answer, else the newest failed one, else one refused as busy, which ran
+  // nothing and says nothing of the others. The running attempt never hides a failed
   // one: `running` names it, and the page shows the question once.
+  const rank = ({ status, error_code: code }: AssistantRow) =>
+    status === "completed" ? 2 : code === REFUSED_AS_BUSY ? 0 : 1;
   const bestAttempt = new Map<string, AssistantRow>();
   for (const assistant of assistants) {
     const parentId = assistant.parent_user_message_id;
@@ -396,13 +387,8 @@ export async function loadConversationForUi(
       continue;
     }
     const best = bestAttempt.get(parentId);
-    const better =
-      !best ||
-      (assistant.status === "completed" && best.status === "failed") ||
-      (assistant.status === best.status &&
-        (assistant.created_at > best.created_at ||
-          (assistant.created_at === best.created_at && assistant.id > best.id)));
-    if (better) {
+    // Oldest first, so the newer of two alike wins.
+    if (!best || rank(assistant) >= rank(best)) {
       bestAttempt.set(parentId, assistant);
     }
   }

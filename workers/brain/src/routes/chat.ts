@@ -26,7 +26,7 @@ import {
   type RequestDocumentResponse,
   type SuggestionsResponse,
 } from "../../../../src/lib/contracts/chat";
-import { renameConversation, runningMessageSql } from "../../../../src/lib/store/conversation-queries";
+import { renameConversation } from "../../../../src/lib/store/conversation-queries";
 import { activeGenerationId, type SqlExecutor } from "../../../../src/lib/store/corpus-d1";
 import {
   listOwnRequests,
@@ -41,7 +41,7 @@ import {
   loadOwnedAssistantMessage,
   upsertFeedback,
 } from "../../../../src/lib/store/feedback";
-import type { OperationsDatabase } from "../../../../src/lib/store/conversations";
+import { REFUSED_AS_BUSY, runningMessageSql, type OperationsDatabase } from "../../../../src/lib/store/conversations";
 import { loadSuggestions } from "../../../../src/lib/store/suggestions";
 import { isDemoMode } from "../../../../src/lib/demo/demo-mode";
 import { DEMO_QUESTIONS } from "../../../../src/lib/demo/demo-script";
@@ -152,7 +152,7 @@ export async function resolveTurnRetry(
                 WHERE n.parent_user_message_id = a.parent_user_message_id AND n.role = 'assistant'
                   AND n.id <> a.id AND (n.request_id IS NULL OR n.request_id <> ?)
                   AND (n.status = 'completed'
-                       OR (n.status = 'failed'
+                       OR (n.status = 'failed' AND n.error_code IS NOT '${REFUSED_AS_BUSY}'
                            AND (n.created_at > a.created_at OR (n.created_at = a.created_at AND n.id > a.id))))
               ) AS superseded
        FROM messages a
@@ -176,7 +176,7 @@ export async function resolveTurnRetry(
     throw new WorkerNotFoundError();
   }
   const failed = row.status === "failed" || (row.status === "pending" && !row.running);
-  // A later completed or failed attempt already replaced this one; retrying it would answer the question twice.
+  // A later completed or failed attempt already replaced this one (one refused as busy ran nothing); retrying it would answer the question twice.
   if (!failed || !row.parent_user_message_id || !row.content || row.superseded) {
     throw new WorkerValidationError();
   }

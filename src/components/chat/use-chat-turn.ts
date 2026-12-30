@@ -108,7 +108,9 @@ function followed(running: RunningTurn): FollowedTurn {
 function cardFor(turns: ChatTurnState[], { requestId, retryOf }: Pick<RunningTurn, "requestId" | "retryOf">) {
   return (
     turns.find((turn) => turn.requestId === requestId) ??
-    turns.find((turn) => retryOf && (turn.id === retryOf || messageIdOf(turn) === retryOf))
+    turns.find(
+      (turn) => retryOf && (turn.id === retryOf || messageIdOf(turn) === retryOf || turn.replaces?.includes(retryOf)),
+    )
   );
 }
 
@@ -144,29 +146,41 @@ function mergeStored(
     const { id, shownEarly } = known;
     return { ...turn, id, ...(shownEarly ? { shownEarly } : {}), ...patched.get(id) };
   });
-  return [...settled, ...current.filter((turn) => turn.id.startsWith("turn_") && !placed.has(turn))];
+  // A retry refused as busy ran nothing: once Brain no longer lists what it retried, a newer attempt has its place.
+  const outdated = (turn: ChatTurnState) => turn.errorCode === "RATE_LIMITED" && Boolean(turn.replaces?.length);
+  return [
+    ...settled,
+    ...current.filter((turn) => turn.id.startsWith("turn_") && !placed.has(turn) && !outdated(turn)),
+  ];
 }
 
 /**
  * What became of a request whose reply was lost, in the chat Brain stored it in, or null when Brain never got it. Throws
  * when that can't be read.
  */
-async function readLost(requestId: string, load: LoadConversationAction) {
+async function readLost(requestId: string, replaces: string[] | undefined, load: LoadConversationAction) {
   const found = await findTurn(requestId);
   if (!found) return null;
   const loaded = await load(found.conversationId);
   if (!loaded.ok) throw new Error(loaded.error.message);
   const chat = loaded.data;
-  const stored = chat.turns.find((turn) => turn.requestId === requestId);
-  const over = found.stage === "done" || found.stage === "failed";
+  // Itself, or the failure it retried when it ran nothing.
+  const stored =
+    chat.turns.find((turn) => turn.requestId === requestId) ?? chat.turns.find((turn) => replaces?.includes(turn.id));
+  const running = chat.running;
   return {
     chat,
     /** Its failure, to retry. */
     failedId: stored && !stored.answer ? stored.id : null,
-    /** Running, answered, or over and replaced by a newer attempt at the same question: the chat shows it. */
-    shown: chat.running?.requestId === requestId || Boolean(stored?.answer) || (!stored && over),
+    /** Running, answered, or in the hands of a newer attempt at the same question: the chat shows it. */
+    shown:
+      (running && (running.requestId === requestId || (stored && running.retryOf === stored.id))) ||
+      (stored ? Boolean(stored.answer) : isOver(found)),
   };
 }
+
+/** Brain says this request ended. When its chat doesn't list it either, a newer attempt replaced it. */
+const isOver = (found: Awaited<ReturnType<typeof findTurn>>) => found?.stage === "done" || found?.stage === "failed";
 
 /**
  * One chat session: submit, retry, stop, the turn's live steps, cancel and
@@ -343,37 +357,43 @@ export function useChatTurn({
   /**
    * The one end of a turn whose reply doesn't come: the stored chat says what became of it. `end` is how its live steps
    * said it ended, or null when they never did. A turn Brain doesn't have, or can't be asked about, becomes a card whose
-   * Retry looks for it first.
+   * Retry looks for it first. One a newer attempt replaced, in another tab, leaves none: the chat shows that attempt.
    */
   const conclude = useCallback(
     async (requestId: string, end: LiveTurn["end"]) => {
       const guardToken = guard.current;
       const id = latest.current.conversationId;
       const view = await readStored(id);
+      const isIt = (candidate: { requestId?: string }) => candidate.requestId === requestId;
+      const stored = view?.turns.find(isIt);
+      const runs = view?.running?.requestId === requestId;
+      const replaced = view && !stored && !runs ? isOver(await findTurn(requestId).catch(() => null)) : false;
       const turn = runningRef.current;
       if (guard.current !== guardToken || turn?.requestId !== requestId) return;
-      if (view?.running?.requestId === requestId) {
+      if (runs) {
         follows({ ...turn, checkAt: Date.now() + (end ? RECHECK_ENDED_MS : RECHECK_MS) });
         return;
       }
       // A reply that still comes is about a turn that's over here.
       if (turn.awaited) guard.current += 1;
-      const isIt = (candidate: { requestId?: string }) => candidate.requestId === requestId;
-      const stored = view?.turns.find(isIt);
       const patched = new Map(patches.current);
-      const card = stored
-        ? null
-        : cardOf(
-            turn,
-            end === "done" && !view
-              ? { error: "The answer finished, but it couldn't be loaded. Reload the page to see it.", errorRetryable: false }
-              : { error: "Could not generate an answer." },
-          );
+      const card =
+        stored || replaced
+          ? null
+          : cardOf(
+              turn,
+              end === "done" && !view
+                ? { error: "The answer finished, but it couldn't be loaded. Reload the page to see it.", errorRetryable: false }
+                : { error: "Could not generate an answer." },
+            );
       setTurns((current) => {
-        const settled = view ? mergeStored(current, view, patched) : current;
-        return card
-          ? place(settled, card, turn)
-          : settled.map((shown) => (isIt(shown) ? { ...shown, ...shownBy(requestId) } : shown));
+        const settle = (cards: ChatTurnState[]) => (view ? mergeStored(cards, view, patched) : cards);
+        if (card) return place(settle(current), card, turn);
+        // The card it stood in for goes, unless it's the stored turn's own.
+        const stoodFor = cardFor(current, turn);
+        return settle(current.filter((shown) => shown !== stoodFor || (stored && isIt(shown)))).map((shown) =>
+          isIt(shown) ? { ...shown, ...shownBy(requestId) } : shown,
+        );
       });
       // A Retry that found this turn running hid its failed card, which is now the answer.
       if (end === "done" && stored) setFreshTurnId((latest.current.turns.find(isIt) ?? stored).id);
@@ -665,7 +685,7 @@ export function useChatTurn({
         const asked = lastAsked.current;
         let lost: Awaited<ReturnType<typeof readLost>> | undefined;
         try {
-          lost = await readLost(requestId, loadConversation);
+          lost = await readLost(requestId, turn.replaces, loadConversation);
         } catch {
           // Said below: asking now could pay for the same answer twice.
         }

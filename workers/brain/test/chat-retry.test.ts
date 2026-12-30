@@ -195,6 +195,20 @@ describe("POST /turns { retryOfMessageId }", () => {
     expect(view.turns.map((t) => t.id)).toEqual(["retry-tab-ok"]);
   });
 
+  it("a retry refused as busy hides neither how the question ended nor its Retry", async () => {
+    const stopped = await failedTurn("member-maya", "retry-src-refused");
+    // Its error code is RATE_LIMITED.
+    await sibling(stopped, "retry-refused-sib", "failed", 2_000);
+    expect((await viewOf(stopped.conversationId)).turns).toMatchObject([{ id: stopped.assistantMessageId, cancelled: true }]);
+    const res = await call("/turns", cookies["member-maya"], {
+      json: { retryOfMessageId: stopped.assistantMessageId, requestId: "retry-refused-1" },
+    });
+    expect(res.status).toBe(200);
+    const view = await viewOf(stopped.conversationId);
+    expect(view.turns).toHaveLength(1);
+    expect(view.turns[0].answer).not.toBeNull();
+  });
+
   it("lists an answer whose run died as failed, and its Retry takes the chat over from it", async () => {
     const died = await createPendingTurn(env.OPERATIONS_DB, {
       ownerPrincipalId: "member-maya",
