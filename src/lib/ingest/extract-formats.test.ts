@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { WorkersAiRunner } from "../embeddings/workers-ai-embed";
 import { UploadFailure } from "./error-codes";
 import { extractUploadText, MAX_IMAGE_BYTES, MAX_SCANNED_PAGES } from "./extract";
-import { checkDecodedSize, checkImageSizes, MAX_PDF_PAGES } from "./pdf-limits";
+import { checkDecodedSize, checkImageSizes, pdfImages, MAX_PDF_PAGES } from "./pdf-limits";
 import { csvRecords, parseCsv } from "./tabular";
 import { encodePng, VISION_MODEL } from "./vision";
 import { imagePdf } from "../../test/pdf-fixtures";
@@ -986,6 +986,11 @@ describe("images and scanned pages go through the vision model", () => {
       find.mockRestore();
       read.mockRestore();
     }
+  });
+
+  it("finds an object whose first line holds comments, behind a long line of them", () => {
+    const file = Buffer.from(`${"1%".repeat(30_000)}\n7 %a\n0 %b\nobj%c\n<</Subtype/Image/Width 3/Height 4>>stream\n\nendstream`);
+    expect([...pdfImages(file)].map(({ dictionary, width, height }) => [dictionary?.id, width, height])).toEqual([[7, 3, 4]]);
   });
 
   /** A palette of greys, whose bytes are also brackets, or a long one, as text in the image's dictionary. */

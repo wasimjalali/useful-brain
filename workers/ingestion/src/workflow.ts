@@ -844,7 +844,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
   private async reindexAll(step: WorkflowStep, job: DraftJob): Promise<void> {
     const base = job.baseGenerationId;
     if (!base) {
-      throw new UploadFailure("INTERNAL", "the document isn't in its generation");
+      throw new UploadFailure("INTERNAL", "there is no live generation to re-index");
     }
     const ids = await step.do("list-base-documents", STEP_CONFIG, async () => {
       const rows = await this.db()
@@ -887,7 +887,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         original_key: string | null;
       }>();
     if (!row) {
-      throw new UploadFailure("INTERNAL", "the file replaces nothing live");
+      throw new UploadFailure("INTERNAL", "the document isn't in its generation");
     }
     const metadata = JSON.parse(row.metadata) as Record<string, unknown>;
     const doc: Omit<DocumentToIndex, "r2Key"> = {
@@ -907,7 +907,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
   /** The live document a replacement file is a new version of. */
   private async replacedDocument(job: FileJob) {
     if (!job.baseGenerationId) {
-      throw new UploadFailure("INTERNAL", "there is no live generation to re-index");
+      throw new UploadFailure("INTERNAL", "the file replaces nothing live");
     }
     const { doc, ...stored } = await this.storedDocument(job.baseGenerationId, job.documentId);
     const { source_url: _original, content_sha: _bytes, ...metadata } = doc.metadata as Record<string, unknown>;

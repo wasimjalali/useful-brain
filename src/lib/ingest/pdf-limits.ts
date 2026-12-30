@@ -85,15 +85,29 @@ function plainDictionary(raw: string): string | null {
     .replace(/\0/g, " ");
 }
 
+/** Each object that starts with a dictionary: its number, and where the dictionary is. */
+function objectHeads(text: string): { id: number; from: number }[] {
+  const heads = new Map<number, number>();
+  // Its first line may hold comments, so it's looked for again with those blank. A pattern that allows them anywhere would
+  // read a long line again and again. As written it's looked for too, because data in front of it may look like a comment.
+  const plain = text.replace(/%[^\r\n]*/g, (comment) => " ".repeat(comment.length));
+  for (const [searched, pattern] of [
+    [text, /(\d{1,10})[\s\0]{1,9}\d{1,5}[\s\0]{1,9}obj(?:[\s\0]|%[^\r\n]*[\r\n])*(?=<<)/g],
+    [plain, /(\d{1,10})[\s\0]+\d{1,5}[\s\0]+obj[\s\0]*(?=<<)/g],
+  ] as const) {
+    for (const { 0: head, 1: id, index } of searched.matchAll(pattern)) heads.set(index + head.length, Number(id));
+  }
+  return [...heads].map(([from, id]) => ({ id, from })).sort((a, b) => a.from - b.from);
+}
+
 /** The dictionary that ends at `end`, read forward from the start of its object, which is after `after`. */
 function dictionaryBefore(file: Buffer, end: number, after: number): Dictionary | null {
   const start = Math.max(after, end - MAX_DICTIONARY_BYTES);
   const before = file.toString("latin1", start, end);
   // The nearest "1 0 obj" is almost always the one. A string that holds such text doesn't read as a whole dictionary.
-  const objects = [...before.matchAll(/(\d{1,10})[\s\0]{1,9}\d{1,5}[\s\0]{1,9}obj(?:[\s\0]|%[^\r\n]*[\r\n])*(?=<<)/g)].slice(-4).reverse();
-  for (const { 0: head, 1: id, index } of objects) {
-    const text = plainDictionary(before.slice(index + head.length));
-    if (text !== null) return { id: Number(id), text, from: start + index + head.length };
+  for (const { id, from } of objectHeads(before).slice(-4).reverse()) {
+    const text = plainDictionary(before.slice(from));
+    if (text !== null) return { id, text, from: start + from };
   }
   return null;
 }
@@ -548,6 +562,14 @@ export async function checkImageSizes(bytes: Uint8Array): Promise<ImageSizes> {
     }
     for (const matte of mattes) {
       const own = matte.width * matte.height;
+      // Written in the place of its reference, so the size that was counted is the size that's read.
+      for (const [pattern, size] of [[WIDTHS, matte.width], [HEIGHTS, matte.height]] as const) {
+        for (const { index, 0: match, 1: stated } of matte.dictionary!.text.matchAll(pattern)) {
+          if (!stated!.endsWith("R") || String(size).length > stated!.length) continue;
+          const at = matte.dictionary!.from + index + match.length - stated!.length;
+          bytes.set(new TextEncoder().encode(String(size).padEnd(stated!.length)), at);
+        }
+      }
       if (!isPlainlySized(matte, MATTE_SIZE) || own === 0 || own > MAX_IMAGE_PIXELS) {
         count(takes, key, { kept: 0, left: 0, most: Infinity });
         continue;

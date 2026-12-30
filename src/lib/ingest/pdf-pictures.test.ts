@@ -224,6 +224,22 @@ describe("a page's picture limit", () => {
     expect(pictures.map((png) => inflateSync(png.subarray(41, 41 + png.readUInt32BE(33))).at(-1))).toEqual([0, 0, 255]);
   });
 
+  /** The file with an object saved once more, which is then the one that counts. */
+  const plus = (file: Uint8Array, object: string) => new Uint8Array(Buffer.concat([file, Buffer.from(`\n${object}\nendobj\ntrailer<</Root 1 0 R/Size 99>>\n%%EOF`, "latin1")]));
+
+  it("leaves out a mask that was saved twice, also with a comment in its object's first line", async () => {
+    const [head, data] = image(220, "", GREY, 220 * 220, 0) as [string, Buffer];
+    const file = plus(masked(image(220)), `10 %saved again\n0 obj\n<<${head}/Length ${data.length}>>stream\n${data.toString("latin1")}\nendstream`);
+    const { pictures } = await read(file);
+    expect(pictures.map((png) => inflateSync(png.subarray(41, 41 + png.readUInt32BE(33)))[1])).toEqual([0x80, 0x80, 0x80]);
+  });
+
+  it("reads a matte's mask at the size that was counted", async () => {
+    const mask: Part = [`/Subtype/Image/Width 12 0 R/Height 12 0 R${GREY}/Matte[0]/Filter/FlateDecode`, pack(440 * 440, 255)];
+    const file = pdf([draws([11])], [mask, image(220, "/SMask 10 0 R"), "440"]);
+    expect((await read(plus(file, "12 0 obj\n110"))).sent).toEqual(["440 x 440"]);
+  });
+
   it.each([[NaN, false], [-1, false], [Infinity, false], [101, false], [100, true], [0, true]])("a count of %d bytes fits 100: %s", (bytes, fits) => {
     expect(fitsBudget(bytes, 100)).toBe(fits);
   });
