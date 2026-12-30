@@ -43,7 +43,8 @@ export type AssumedPrincipalTuple = { userId: string; roles: string[]; departmen
  * caller's failed assistant message; the server re-runs the saved user message
  * and ignores any `question` or `conversationId` sent with it.
  * `repeatOfMessageId` is an answered message of `conversationId`: its saved
- * question is asked again as a new turn, read against the turns before it.
+ * question is asked again as a new turn, read against the turns before it. It
+ * keeps its document until the caller's request for it is answered.
  */
 export type TurnRequestBody = {
   question?: string;
