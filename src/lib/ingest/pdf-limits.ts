@@ -14,8 +14,12 @@ import { PAGE_MAX_SIDE } from "./vision";
 export const MAX_IMAGE_PIXELS = 12_200_000;
 /** The most a page's images may add up to when they're read. */
 export const MAX_PAGE_PIXELS = 2 * MAX_IMAGE_PIXELS;
-/** What a page's images may take at once: a Worker's 128 MB, less 24 for everything else in it and the file itself. */
-export const imageBudget = (fileBytes: number) => 104 * 1024 * 1024 - fileBytes;
+/**
+ * What a page's images may take at once: a Worker's 128 MB, less the file itself and 22 for everything else, of which pdf.js
+ * and the rest of the code take about 11. Measured on the staging Worker (30 December 2026): a page that holds 111 million
+ * bytes with its file, a 12 megapixel photo at full colour resolution, is read there.
+ */
+export const imageBudget = (fileBytes: number) => 106 * 1024 * 1024 - fileBytes;
 /** The text of one document is at most 1 MB, so a longer file is pages of next to nothing. */
 export const MAX_PDF_PAGES = 2_000;
 /** One page's drawing or one font, unpacked. pdf.js holds it whole. */

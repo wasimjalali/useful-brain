@@ -158,8 +158,8 @@ describe("a page's picture limit", () => {
   });
 
   it("counts a matte's mask, also when another page's picture of that size has none", async () => {
-    const [matte, own] = [image(2_900, "/Matte[0]"), image(2_900, "/SMask 10 0 R")];
-    expect((await read(pdf([draws([11])], [matte, own]))).sent).toEqual(["1450 x 1450"]);
+    const [matte, own] = [image(2_950, "/Matte[0]"), image(2_950, "/SMask 10 0 R")];
+    expect((await read(pdf([draws([11])], [matte, own]))).sent).toEqual(["1475 x 1475"]);
     expect(await read(pdf([draws([11, 12])], [matte, own, own]))).toMatchObject({ answer: "PAGE_TOO_HEAVY", sent: [] });
     expect(await read(masked(image(LARGE, "/Matte[0]")))).toMatchObject({ answer: "PAGE_TOO_HEAVY", sent: [] });
     // Its size can't be known, so neither can what it takes.
@@ -272,6 +272,35 @@ describe("a page's picture limit", () => {
     const data = pack(100_000_000, 0).toString("latin1");
     const page = { content: `q 612 0 0 792 0 0 cm BI /W 220 /H 220 /CS /G /BPC 8 /F /Fl ID ${data} EI Q`, resources: "" };
     expect(await read(pdf([page], []))).toMatchObject({ answer: "ARCHIVE_TOO_LARGE", sent: [] });
+  });
+});
+
+/** A plain grey JPEG with every colour at full resolution: each block of 8 x 8 is two bits, both 0. */
+function jpeg(width: number, height: number, colours: number): Part {
+  const segment = (marker: number, ...body: number[]) => Buffer.from([0xff, marker, 0, body.length + 2, ...body]);
+  const each = (of: (colour: number) => number[]) => Array.from({ length: colours }, (_, colour) => of(colour + 1)).flat();
+  /** One code, a single bit long, for the value 0. */
+  const codes = (table: number) => segment(0xc4, table, 1, ...Array<number>(15).fill(0), 0);
+  const data = Buffer.concat([
+    Buffer.from([0xff, 0xd8]),
+    segment(0xdb, 0, ...Array<number>(64).fill(1)),
+    segment(0xc0, 8, height >> 8, height & 255, width >> 8, width & 255, colours, ...each((colour) => [colour, 0x11, 0])),
+    codes(0x00),
+    codes(0x10),
+    segment(0xda, colours, ...each((colour) => [colour, 0]), 0, 63, 0),
+    Buffer.alloc(Math.ceil((Math.ceil(width / 8) * Math.ceil(height / 8) * colours) / 4)),
+    Buffer.from([0xff, 0xd9]),
+  ]);
+  return [`/Subtype/Image/Width ${width}/Height ${height}/ColorSpace/${colours === 4 ? "DeviceCMYK" : "DeviceRGB"}/BitsPerComponent 8/Filter/DCTDecode`, data];
+}
+
+describe("the room for one page's pictures", () => {
+  it.each<[string, () => Uint8Array, object]>([
+    ["reads a 12 megapixel phone photo at full colour resolution, as the Worker can", () => pdf([draws([10])], [jpeg(4_032, 3_024, 3)]), { answer: "READ", sent: ["2016 x 1512"] }],
+    ["refuses it in a file 2 MB larger", () => pdf([draws([10])], [jpeg(4_032, 3_024, 3), ["", Buffer.alloc(2_000_000, 32)]]), { answer: "PAGE_TOO_HEAVY", sent: [] }],
+    ["refuses it in four colours", () => pdf([draws([10])], [jpeg(4_032, 3_024, 4)]), { answer: "PAGE_TOO_HEAVY", sent: [] }],
+  ])("%s", async (_, build, expected) => {
+    expect(await read(build())).toMatchObject(expected);
   });
 });
 
