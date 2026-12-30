@@ -40,13 +40,15 @@ function card(draft: DraftGenerationView | null, extra: Partial<Parameters<typeo
 }
 
 describe("GenerationCard", () => {
-  it("without a draft, says everything is live and shows the active generation facts", () => {
+  it("without a draft, says how many documents are live and folds the generation's facts into Details", () => {
     card(null);
+    expect(screen.getByRole("heading", { name: /^\d+ documents live, updated / })).toBeInTheDocument();
+    expect(screen.queryByText("g-c305cf57")).not.toBeInTheDocument();
+    expect(screen.queryByText("787")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
     expect(screen.getByText("g-c305cf57")).toBeInTheDocument();
     expect(screen.getByText("787")).toBeInTheDocument();
     expect(screen.getByText("Hybrid")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "All documents are live" })).toBeInTheDocument();
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("building: its kind, progress, percent and a disabled Promote draft", () => {
@@ -87,7 +89,7 @@ describe("GenerationCard", () => {
     card({ state: "checks_failed", id: "g-2", summary: "ACL leaks 1", canRerun: false });
     expect(screen.getByRole("heading", { name: "The draft can't go live" })).toBeInTheDocument();
     expect(screen.getByText("ACL leaks 1")).toBeInTheDocument();
-    expect(screen.getByText("Readers still see the active generation. Discard the draft, or change it and the checks run again.")).toBeInTheDocument();
+    expect(screen.getByText("Readers still see the live documents. Discard the draft, or change it and the checks run again.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Promote draft" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Discard" })).toBeEnabled();
   });
@@ -294,5 +296,12 @@ describe("SourcesView", () => {
     const p = view();
     fireEvent.change(screen.getByRole("searchbox", { name: "Search documents and file names" }), { target: { value: "leave" } });
     expect(p.onQueryChange).toHaveBeenCalledWith("leave");
+  });
+});
+
+describe("GenerationCard with a draft", () => {
+  it.each(["building", "checking", "paused"] as const)("says readers keep the live documents while %s", (state) => {
+    card({ state, id: "g-1", label: "Draft", embeddedChunks: 0, totalChunks: 0, summary: "s" } as DraftGenerationView);
+    expect(document.body.textContent).not.toMatch(/active generation/i);
   });
 });

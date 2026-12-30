@@ -1,5 +1,5 @@
 import { activityHref } from "@/app/(app)/admin/activity/mappers";
-import type { CardState, EvalsSummaryView, SystemRowView } from "@/lib/contracts/admin-insights-view";
+import type { CardState, EvalsSummaryView, SystemRowView, ToFixSummaryView } from "@/lib/contracts/admin-insights-view";
 import type { OverviewDay } from "@/lib/contracts/admin-metrics";
 
 /** Answers that failed over the last 7 days, whatever the page's period: the status is about now. */
@@ -14,7 +14,8 @@ export type ProblemView = {
   href: string | null;
 };
 
-export type StatusView = { headline: string; note: string | null; problems: ProblemView[] };
+/** `href`: where the headline leads, when it counts what there is to fix. */
+export type StatusView = { headline: string; href: string | null; note: string | null; problems: ProblemView[] };
 
 const RECENT_DAYS = 7;
 
@@ -29,13 +30,14 @@ export function mapRecentAnswers(daily: OverviewDay[]): RecentAnswers {
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 /**
- * The page's answer. It only says everything is healthy when every check it speaks for came back: a part that
+ * The page's answer. What there is to fix leads; it only says everything is healthy when every check it speaks for came back: a part that
  * couldn't load is never counted as fine.
  */
 export function mapStatus(
   system: CardState<SystemRowView[]>,
   answers: CardState<RecentAnswers>,
   evals: CardState<EvalsSummaryView>,
+  toFix: CardState<ToFixSummaryView>,
 ): StatusView {
   const problems: ProblemView[] = [];
   if (system.ok) {
@@ -75,20 +77,29 @@ export function mapStatus(
   problems.sort((a, b) => Number(b.tone === "danger") - Number(a.tone === "danger"));
 
   const unknown = !system.ok || !answers.ok || !evals.ok;
+  const more = "Some checks couldn't load, so there may be more.";
+  if (toFix.ok && toFix.data.total > 0) {
+    const { headline, detail } = toFix.data;
+    return { headline, href: "/admin/to-fix", note: unknown ? `${detail}. ${more}` : detail, problems };
+  }
   if (problems.length > 0) {
     return {
       headline: problems.length === 1 ? "1 thing needs a look" : `${problems.length} things need a look`,
-      note: unknown ? "Some checks couldn't load, so there may be more." : null,
+      href: null,
+      note: unknown || !toFix.ok ? more : null,
       problems,
     };
   }
-  if (unknown) return { headline: "Some checks couldn't load", note: "Nothing else needs a look.", problems };
+  if (unknown || !toFix.ok) {
+    return { headline: "Some checks couldn't load", href: null, note: toFix.ok ? "Nothing else needs a look." : null, problems };
+  }
   return {
     headline: "Everything is healthy",
+    href: null,
     note:
       answers.data.questions === 0
         ? `No questions in the last ${RECENT_DAYS} days`
-        : `No failed answers in the last ${RECENT_DAYS} days`,
+        : `No failed questions in the last ${RECENT_DAYS} days`,
     problems,
   };
 }

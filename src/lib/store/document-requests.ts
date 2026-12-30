@@ -206,6 +206,10 @@ export type OpenRequestRow = {
   createdAt: number;
   /** What was asked just before it in its chat: what a follow-up like "And for Dublin?" is about. */
   askedAfter: string | null;
+  /** The chat it was asked in, null for one from the Library or from a deleted chat. */
+  chat: string | null;
+  /** The one document it was asked about. */
+  scopeDocumentId: string | null;
 };
 
 /**
@@ -216,7 +220,8 @@ export async function listOpenRequestRows(db: OperationsDatabase, owner: string 
   const { results } = await db
     .prepare(
       `SELECT id, principal_id AS principalId, COALESCE(question, question_normalized) AS wording, created_at AS createdAt,
-              question_normalized AS normalized, ${EARLIER} AS earlier
+              question_normalized AS normalized, ${EARLIER} AS earlier, scope_document_id AS scopeDocumentId,
+              (SELECT conversation_id FROM messages WHERE id = document_requests.message_id) AS chat
        FROM document_requests
        WHERE status = 'open' AND (? IS NULL OR principal_id = ?)
        ORDER BY created_at, id LIMIT ?`,

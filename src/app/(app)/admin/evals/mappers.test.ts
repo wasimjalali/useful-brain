@@ -175,7 +175,6 @@ describe("mapRunDetail", () => {
     expect(view.passed.map((c) => c.id)).toEqual(["eval-01"]);
     expect(view.change).toEqual({ previousAt: 500, text: "1 newly failing and 1 newly passing since the run of", tone: "danger" });
     expect(view.passed[0]).toMatchObject({ meta: "One document · Answered · cited Refund Policy", latency: "1.5 s", reason: null });
-    expect(view.versions).toBe("p-3 · real-stack-v2");
   });
 
   it.each([

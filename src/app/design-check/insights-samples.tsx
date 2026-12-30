@@ -2,7 +2,7 @@
 
 import { mapFeedbackFilters, mapFilters, mapRows, mapTrace } from "@/app/(app)/admin/activity/mappers";
 import { mapChanges } from "@/app/(app)/admin/activity/changes";
-import { mapEvalsSummary, mapFacts, mapHealth, mapKpis, mapToFixSummary } from "@/app/(app)/admin/overview/mappers";
+import { mapEvalsSummary, mapHealth, mapKpis, mapToFixSummary } from "@/app/(app)/admin/overview/mappers";
 import { mapRecentAnswers, mapStatus } from "@/app/(app)/admin/overview/status-mapper";
 import { ActivityEmpty } from "@/components/admin/activity/activity-empty";
 import { ActivityError } from "@/components/admin/activity/activity-error";
@@ -126,13 +126,8 @@ export function OverviewSamples() {
     <div className="flex flex-col gap-10">
       <OverviewView
         evals={EVALS}
-        facts={ok(
-          mapFacts({
-            active: { id: GENERATION, promotedAt: NOW - 3 * DAY, documents: 91, chunks: 988, retrieval: "hybrid" },
-          }),
-        )}
         kpis={ok(mapKpis(OVERVIEW))}
-        status={mapStatus(system(SYNC_FAILED), ok(mapRecentAnswers(WEEK)), EVALS)}
+        status={mapStatus(system(SYNC_FAILED), ok(mapRecentAnswers(WEEK)), EVALS, ok(mapToFixSummary({ questions: 6, documents: 3, conflicts: 0 })))}
         system={system(SYNC_FAILED)}
         tokens={ok({
           rows: [
@@ -143,7 +138,7 @@ export function OverviewSamples() {
         })}
         toFix={ok(mapToFixSummary({ questions: 6, documents: 3, conflicts: 0 }))}
       />
-      <StatusPanel status={mapStatus(system(HEALTHY), QUIET_WEEK, EVALS)} system={system(HEALTHY)} />
+      <StatusPanel status={mapStatus(system(HEALTHY), QUIET_WEEK, EVALS, ok(mapToFixSummary({ questions: 0, documents: 0, conflicts: 0 })))} system={system(HEALTHY)} />
     </div>
   );
 }
@@ -151,20 +146,24 @@ export function OverviewSamples() {
 const TO_FIX: ToFixItem[] = [
   {
     kind: "question", id: "q-1", wordings: ["What's the company match on our 401(k)?"], askedAfter: [], people: 6, noAnswer: 6,
-    requestIds: ["dr-1", "dr-2"], votes: [], lastAt: NOW - 3_600_000, document: null, rewritten: false, waiting: false,
+    requestIds: ["dr-1", "dr-2"], votes: [], lastAt: NOW - 3_600_000, document: null, rewritten: false, waiting: false, answeredSince: false,
   },
   {
     kind: "question", id: "q-2", wordings: ["And in Dublin?"], askedAfter: ["What's the daily meal limit when I travel?"], people: 4, noAnswer: 0,
     requestIds: [], votes: [{ reason: "outdated", people: 3 }, { reason: null, people: 1 }], lastAt: NOW - DAY,
-    document: { id: "d-1", title: "Travel and Expenses Policy", fileName: "travel.md", synced: false, inDraft: false }, rewritten: false, waiting: false,
+    document: { id: "d-1", title: "Travel and Expenses Policy", fileName: "travel.md", synced: false, inDraft: false }, rewritten: false, waiting: false, answeredSince: false,
   },
   {
     kind: "overdue", id: "d-2", reviewBy: "2026-09-01", people: 3,
     document: { id: "d-2", title: "Vendor Security Checklist", fileName: "vendor.md", synced: false, inDraft: false },
   },
   {
+    kind: "question", id: "q-4", wordings: ["Can I keep my laptop when I leave?"], askedAfter: [], people: 1, noAnswer: 1,
+    requestIds: ["dr-3"], votes: [], lastAt: NOW - 3 * DAY, document: null, rewritten: false, waiting: false, answeredSince: true,
+  },
+  {
     kind: "question", id: "q-3", wordings: ["Can contractors join the wellbeing programme?"], askedAfter: [], people: 2, noAnswer: 2,
-    requestIds: [], votes: [], lastAt: NOW - 2 * DAY, document: null, rewritten: false, waiting: true,
+    requestIds: [], votes: [], lastAt: NOW - 2 * DAY, document: null, rewritten: false, waiting: true, answeredSince: false,
   },
 ];
 
@@ -351,7 +350,7 @@ export function ActivitySamples() {
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-4">
-        <ActivitySummary feedback="any" filters={FILTERS} value="all" />
+        <ActivitySummary feedback="any" filters={FILTERS} toFix={6} value="all" />
         <ActivityFilters
           feedback="any"
           feedbackFilters={mapFeedbackFilters({ up: 22, down: 3, wrong: 0, outdated: 0, incomplete: 0, missing_source: 0 })}

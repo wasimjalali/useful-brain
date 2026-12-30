@@ -234,7 +234,6 @@ describe("RunReport", () => {
     modelId: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
     generation: "g-c305cf57",
     generationId: "g-c305cf57-1",
-    versions: null,
     failed: [item("eval-04", { reason: "Found no evidence to answer from.", flipped: true })],
     newlyPassing: [],
     unchecked: [],

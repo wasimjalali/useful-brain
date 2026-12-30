@@ -115,7 +115,7 @@ describe("SourcesWorkspace rendering", () => {
   it("shows the state, counts and rows from the server data", () => {
     mount(sources(), actions());
     expect(screen.getByRole("heading", { name: "Sources" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "All documents are live" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /^62 documents live, updated / })).toBeInTheDocument();
     expect(screen.getByText("Leave Policy")).toBeInTheDocument();
   });
 
