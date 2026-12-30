@@ -37,7 +37,7 @@ export function SettingsRow({
   const beside = stack && media !== undefined;
   const body = (
     <>
-      <ItemContent className={cn("min-w-0 gap-0.5", stack && "basis-32")}>
+      <ItemContent className={cn("min-w-0 gap-0.5", stack ? "basis-32" : "max-md:basis-32")}>
         <ItemTitle
           className={cn(
             "w-auto max-w-full text-[13px] leading-5 font-medium text-foreground",
@@ -48,7 +48,10 @@ export function SettingsRow({
         </ItemTitle>
         {description ? (
           <ItemDescription
-            className={cn("text-xs leading-4 text-muted-foreground", wrap ? "line-clamp-none wrap-anywhere" : "line-clamp-1")}
+            className={cn(
+              "text-xs leading-4 text-muted-foreground",
+              wrap ? "line-clamp-none wrap-anywhere" : "line-clamp-1 max-md:line-clamp-none max-md:wrap-anywhere",
+            )}
           >
             {description}
           </ItemDescription>
@@ -63,7 +66,7 @@ export function SettingsRow({
     <Item
       className={cn(
         "gap-4 rounded-none border-0 px-4 py-3 [&+&]:border-t [&+&]:border-border",
-        stack && !beside ? "flex-wrap gap-y-2" : "flex-nowrap",
+        stack && !beside ? "flex-wrap gap-y-2" : beside ? "flex-nowrap" : "flex-nowrap max-md:flex-wrap max-md:gap-y-2",
       )}
       role="listitem"
       size="sm"

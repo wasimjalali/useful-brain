@@ -11,7 +11,7 @@ Shell: open the workspace
             load doesn't fail hydration when the two days differ (just after local midnight east of UTC, say). On either
             side of UTC, a header can change just after load when the two days differ. A render a few seconds either side of UTC midnight
             can still differ.
-            Desktop only (decision 0004): the rail is drawn as the base Sidebar (rail-parts.tsx), docked at every width with no menu button, and
+            The rail is drawn as the base Sidebar (rail-parts.tsx), docked from 768px with no menu button (narrower: the next entry), and
             every rail control is a native link or button in reading order. From 1200px the side panel (evidence or a
             document) is a second stage beside the page, 560px wide to start; its grip (separator "Resize panel") resizes
             it by pointer or by the arrow keys (Left widens, Right narrows, 24px a press) between 380px and 900px, never
@@ -32,6 +32,20 @@ Shell: open the workspace
   Covered:  src/components/shell/app-shell.test.tsx, src/components/shell/rail.test.tsx, src/components/shell/rail-parts.test.tsx, src/lib/chat/groups.test.ts, src/components/shell/panel-grip.test.ts,
             src/components/shell/lazy-overlays.test.tsx, src/app/shell-data.test.ts, src/proxy.test.ts, src/app/error.test.tsx, src/components/chat/chat-view.test.tsx, src/components/chat/evidence/document-panel.test.tsx, src/components/library/library-client.test.tsx,
             e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
+
+Shell: the menu on a phone
+  Path:     any workspace page under 768px wide (decision 0027)
+  Selector: button "Open menu", dialog "Menu" (holds complementary "Workspace"), button "Close"
+  Expected: the rail isn't beside the page. A bar over it has the menu button and the product's name, from the first
+            paint, and the page has the whole width. The button opens the same rail as a left sheet, admin pages
+            included, with rows 44px high, no shortcut hints and each chat's menu button always shown. Focus stays in
+            the sheet. Escape, a tap beside it or Close closes it and gives focus back to the button; so does picking a
+            page or a chat, New chat, or the browser's Back. Search and Settings close it and open in its place, and
+            closing them gives focus to the button. Deleting or renaming a chat keeps it open, and so does Undo, unless
+            the open chat was deleted. Widening the window to 768px docks the rail again.
+            A field's text is 16px there, so Safari on iOS doesn't zoom into it. Admin pages open but aren't laid out
+            for a phone.
+  Covered:  src/components/shell/app-shell.test.tsx, e2e/workspace-phone.spec.ts
 
 Shell: fast first paint and instant switching
   Path:     open any workspace page cold, or switch pages and chats in the rail

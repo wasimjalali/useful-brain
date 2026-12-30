@@ -1,6 +1,7 @@
 /* App shell: flat rail on the canvas, white stage, optional second stage.
-   Tokens only. Desktop only (decision 0004): the rail is always docked; from
-   1200px the evidence panel is a second stage, narrower it's a right sheet.
+   Tokens only. From 1200px the evidence panel is a second stage, narrower it's
+   a right sheet. Under 768px (decision 0027) the rail is a left sheet behind the
+   menu button of a bar over the stage; the last block here has all of it.
    The rail and stage are drawn as the base Sidebar's parts (rail-parts.tsx, copied
    from src/components/ui/sidebar.tsx); these rules keep the app look over the base
    classes. */
@@ -402,10 +403,112 @@
   align-items: center;
   gap: 8px;
 }
-/* Beside the rail there's no room for both: the actions go under the text instead of squeezing it. */
+.ub-bar {
+  display: none;
+}
 @media (max-width: 767px) {
+  .ub-shell {
+    flex-direction: column;
+  }
+  /* The server doesn't know the width, so its HTML holds the docked rail until the page hydrates. */
+  .ub-shell > [data-slot="sidebar"] {
+    display: none;
+  }
+  .ub-bar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    height: 52px;
+    padding: 0 16px 0 6px;
+  }
+  .ub-bar > .ub-rail-wordmark {
+    min-width: 0;
+    overflow: hidden;
+    /* The line box is the capitals' height: room for what hangs below them, which the clip would cut. */
+    padding-block: 4px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .ub-bar-menu {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius);
+    color: var(--foreground);
+    outline-color: transparent;
+  }
+  .ub-bar-menu:active {
+    background: var(--fill-hover);
+  }
+  .ub-stage {
+    margin: 0;
+    border-radius: var(--app-radius-stage) var(--app-radius-stage) 0 0;
+  }
+
+  /* The rail in its sheet: rows a finger can hit, no key hints, and each chat's menu button always shown. */
+  .ub-menu {
+    width: min(320px, calc(100vw - 56px));
+    gap: 0;
+    border: 0;
+    background: var(--background);
+  }
+  .ub-menu[data-state="closed"],
+  [data-slot="sheet-overlay"]:has(+ .ub-menu[data-state="closed"]) {
+    animation: none;
+  }
+  .ub-menu > [data-slot="sidebar"] {
+    height: 100%;
+  }
+  .ub-menu [data-slot="sidebar-gap"],
+  .ub-menu .ub-row-kbd {
+    display: none;
+  }
+  .ub-menu .ub-rail {
+    position: static;
+    width: 100%;
+    height: 100%;
+  }
+  /* The sheet's own Close, level with the name. */
+  .ub-menu > button {
+    top: 8px;
+    right: 8px;
+    width: 44px;
+    height: 44px;
+  }
+  .ub-menu .ub-rail-logo {
+    padding-right: 48px;
+  }
+  .ub-menu .ub-row {
+    height: 44px;
+    font-size: 15px;
+  }
+  .ub-menu .ub-chat-more {
+    top: 0;
+    right: 0;
+    display: grid;
+    width: 44px;
+    height: 44px;
+  }
+  .ub-menu .ub-chat-wrap .ub-chat-row {
+    padding-right: 44px;
+  }
+  .ub-menu .ub-rail-profile button {
+    width: 44px;
+    height: 44px;
+  }
+
+  /* Safari on iOS zooms the page into a field whose text is under 16px, and it stays zoomed. */
+  .ub-shell :is(input, textarea),
+  [role="dialog"] :is(input, textarea) {
+    font-size: 16px;
+  }
+
   .ub-page-header {
     flex-wrap: wrap;
+    padding: 24px 20px 0;
   }
 }
 

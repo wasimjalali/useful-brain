@@ -6,6 +6,7 @@ import {
   CornerDownLeftIcon,
   FileTextIcon,
   MessageSquareIcon,
+  XIcon,
 } from "@/components/icons";
 import { Markdown, type MarkRenderers } from "@/components/markdown/markdown";
 import { SEARCH_WINDOW } from "@/components/shell/overlay-windows";
@@ -19,7 +20,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import { Button } from "@/ui/button";
+import { Button, iconButtonClass } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { EmptyState } from "@/ui/empty-state";
 import { Kbd, KeyCombo } from "@/ui/kbd";
@@ -361,7 +362,7 @@ export function SearchDialog({
             placeholder="Search chats, documents and pages"
             value={query}
           />
-          <span className="pointer-events-none absolute top-[18.5px] right-4 flex">
+          <span className="pointer-events-none absolute top-[18.5px] right-4 flex max-md:hidden">
             <Kbd>esc</Kbd>
           </span>
         </div>
@@ -377,7 +378,7 @@ export function SearchDialog({
               aria-controls="search-panel"
               aria-selected={each === tab}
               className={cn(
-                "h-6 rounded-md px-2 text-xs leading-4 transition-[background-color,color,scale] duration-(--app-dur-tone) not-disabled:active:scale-(--app-press)",
+                "h-6 rounded-md px-2 max-md:h-9 max-md:px-3 text-xs leading-4 transition-[background-color,color,scale] duration-(--app-dur-tone) not-disabled:active:scale-(--app-press)",
                 each === tab ? "bg-fill font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
               )}
               id={`search-tab-${each}`}
@@ -430,17 +431,22 @@ export function SearchDialog({
             />
           </div>
         </div>
-        <div className="flex h-10 items-center gap-4 border-t border-border px-4 text-xs leading-4 text-muted-foreground">
-          <span className="flex items-center gap-1.5">
+        <div
+          className={cn(
+            "flex h-10 items-center gap-4 border-t border-border px-4 text-xs leading-4 text-muted-foreground max-md:*:data-key-hint:hidden",
+            !typed && "max-md:hidden",
+          )}
+        >
+          <span className="flex items-center gap-1.5" data-key-hint="">
             <Kbd>↑↓</Kbd> Move
           </span>
-          <span className="flex items-center gap-1.5">
+          <span className="flex items-center gap-1.5" data-key-hint="">
             <Kbd>↵</Kbd> Open
           </span>
-          <span className="flex items-center gap-1.5">
+          <span className="flex items-center gap-1.5" data-key-hint="">
             <KeyCombo keys={shortcutKeys(isMac, "↵")} /> Ask about this
           </span>
-          <span className="flex items-center gap-1.5">
+          <span className="flex items-center gap-1.5" data-key-hint="">
             <Kbd>tab</Kbd> Filter
           </span>
           {typed ? (
@@ -450,6 +456,15 @@ export function SearchDialog({
         {/* Last, so cmdk has written the rows' values by the time it looks for one. */}
         <ActiveRowName active={active} rows={values.join("\n")} tab={tab} />
       </Command>
+      {/* A phone has no Escape. Outside the Command, whose key handler would take Enter on it for the picked row. */}
+      <button
+        aria-label="Close search"
+        className={cn(iconButtonClass, "ub-ring absolute top-1.5 right-1.5 size-11 md:hidden")}
+        onClick={onClose}
+        type="button"
+      >
+        <XIcon className="size-4" />
+      </button>
     </Dialog>
   );
 }

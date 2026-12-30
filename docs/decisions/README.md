@@ -9,7 +9,7 @@ Decisions made before these records live in the master plan (`docs/useful-brain-
 | [0001](0001-adopt-agent-foundation.md) | Adopt the Useful-Build agent foundation (root guides, docs layout, CI gates) |
 | [0002](0002-adopt-ui-base.md) | Build the UI on `Useful-Build/ui-base`, with Useful Brain's look as app overrides |
 | [0003](0003-web-app-only.md) | The web app is the only product: the macOS app and the Phase 0 spike are removed |
-| [0004](0004-shadcn-ai-elements-desktop-playwright.md) | Every component on shadcn (through ui-base) or AI Elements copied in as source, without the `ai` package; desktop only from 1024px; Playwright screenshots and axe as the visual proof |
+| [0004](0004-shadcn-ai-elements-desktop-playwright.md) | Every component on shadcn (through ui-base) or AI Elements copied in as source, without the `ai` package; desktop only from 1024px (amended by 0027); Playwright screenshots and axe as the visual proof |
 | [0005](0005-deploy-from-ci.md) | Deploy from CI, never from a laptop, with a shared preview environment for fleets (never turned on; no new fleets since 0021) |
 | [0006](0006-github-connector-token-storage.md) | The GitHub connector's fine-grained token is stored envelope-encrypted in D1; only Ingestion can decrypt it (accepted) |
 | [0007](0007-coordinate-from-roadmap-themes.md) | Work is coordinated from the Roadmap's `theme` issues, not the execution tracker (built as separate PRs since 0021) |
@@ -31,3 +31,4 @@ Decisions made before these records live in the master plan (`docs/useful-brain-
 | [0023](0023-claude-and-chatgpt-read-access.md) | Claude and ChatGPT can search and read documents as the signed-in person, through a read-only MCP server and OAuth in Brain; off by default, D1 decides whether a connection is live, KV only holds tokens (#446) |
 | [0024](0024-a-sum-from-cited-figures.md) | An answer may state a figure no document states, when code works it out from two figures it cites: the model only points at them, the host checks them, does the maths and writes the sentence (#442) |
 | [0025](0025-dictation-on-the-persons-computer.md) | Dictation runs on the person's own computer: Cohere Transcribe 2 Nano on ONNX Runtime Web, served from our own bucket to signed-in people, never on the demo; the app's pages are isolated so it gets threads |
+| [0027](0027-phones-for-four-areas.md) | Chat, Library, search and Settings work on phones again, from 390px, with the rail in a sheet behind a menu button; admin pages stay desktop (amends 0004) |

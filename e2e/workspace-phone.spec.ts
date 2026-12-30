@@ -1,0 +1,162 @@
+// Chat, Library, search and Settings on a 390px phone (decision 0027), on the model-free demo stack: the rail opens as
+// a sheet from the bar's menu button, and everything is reached by touch. Pictures in both themes, no baselines.
+// Runs after visual.spec.ts by name and on a visitor of its own, since it adds a chat.
+import { expect, test, type Page } from "@playwright/test";
+
+import { checkAxe, findStarter, settle, THEMES } from "./support";
+
+test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, storageState: { cookies: [], origins: [] } });
+
+const menuButton = (page: Page) => page.getByRole("button", { name: "Open menu" });
+const menu = (page: Page) => page.getByRole("dialog", { name: "Menu" });
+
+async function openMenu(page: Page) {
+  await menuButton(page).tap();
+  await expect(menu(page)).toBeVisible();
+}
+
+/** Nothing a person reads or taps is past the screen's edge, where the shell would cut it without a scrollbar. */
+async function expectNothingCut(page: Page) {
+  const past = await page.evaluate(() =>
+    [...document.querySelectorAll("button, a, input, textarea, h1, h2, h3, p, table, [data-slot=item]")]
+      .filter((el) => el.checkVisibility() && !el.closest(".sr-only, [data-md-table]"))
+      .filter((el) => {
+        const { left, right, width } = el.getBoundingClientRect();
+        return width > 0 && (left < 0 || right > window.innerWidth + 0.5);
+      })
+      .map((el) => `${el.tagName} ${el.getAttribute("aria-label") ?? el.textContent?.slice(0, 40)}`),
+  );
+  expect(past).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+}
+
+/** Checks the screen as it is and keeps its picture, light and dark. */
+async function look(page: Page, name: string) {
+  await expectNothingCut(page);
+  for (const theme of THEMES) {
+    await page.emulateMedia({ colorScheme: theme });
+    // A finished turn keeps a request open, so the tests wait on each screen's own controls instead of the network.
+    await settle(page, theme, { networkIdle: false });
+    await checkAxe(page, `phone-${name}-${theme}`, {});
+    const path = test.info().outputPath(`${theme}-phone-${name}.png`);
+    const body = await page.screenshot({ path, animations: "disabled", caret: "hide" });
+    await test.info().attach(`${theme}-phone-${name}.png`, { body, contentType: "image/png" });
+  }
+}
+
+test("chat: a question is asked and its source read, and the menu holds every page and starts a new chat", async ({ page }) => {
+  await page.goto("/chat");
+  await expect(page.getByRole("heading", { name: "Ask about Brightwell", exact: true })).toBeVisible();
+  await look(page, "chat-empty");
+  await (await findStarter(page, "How much parental leave do I get, and when am I eligible?")).tap();
+  await page.getByRole("button", { name: "Send" }).tap();
+  const thread = page.getByRole("log");
+  await expect(thread.getByRole("button", { name: "Copy" })).toBeVisible({ timeout: 30_000 });
+  // The stage has the whole width.
+  expect((await page.getByRole("main").boundingBox())!.width).toBe(390);
+  await look(page, "chat");
+
+  await thread.getByRole("button", { name: "Citation 1" }).first().tap();
+  const reader = page.getByRole("dialog", { name: "Document" });
+  await expect(reader.getByRole("heading", { level: 2 })).toBeVisible();
+  await look(page, "reader");
+  await reader.getByRole("button", { name: "Close" }).tap();
+  await expect(reader).toHaveCount(0);
+
+  await openMenu(page);
+  // The demo visitor is an admin: every page is in the menu, and each control is big enough for a finger.
+  for (const name of ["New chat", "Library", "Overview", "To fix", "Sources", "People", "Evals", "Activity"]) {
+    await expect(menu(page).getByRole("link", { name, exact: true })).toBeVisible();
+  }
+  await look(page, "menu");
+  const controls = [menuButton(page), ...(await menu(page).locator("a, button").all())];
+  for (const control of controls) {
+    const box = (await control.boundingBox())!;
+    expect(Math.min(box.width, box.height), await control.evaluate((el) => el.outerHTML.slice(0, 120))).toBeGreaterThanOrEqual(44);
+  }
+  // Focus stays in the menu, all the way round.
+  for (let press = 0; press <= controls.length; press += 1) {
+    await page.keyboard.press("Tab");
+    expect(await menu(page).evaluate((el) => el.contains(document.activeElement))).toBe(true);
+  }
+  await page.keyboard.press("Escape");
+  await expect(menu(page)).toHaveCount(0);
+  await expect(menuButton(page)).toBeFocused();
+
+  await openMenu(page);
+  await menu(page).getByRole("link", { name: "New chat" }).tap();
+  await expect(menu(page)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Ask about Brightwell", exact: true })).toBeVisible();
+
+  // From 768px the rail is docked and there's no menu button.
+  await page.setViewportSize({ width: 768, height: 844 });
+  await expect(page.getByRole("complementary", { name: "Workspace" })).toBeVisible();
+  await expect(menuButton(page)).toBeHidden();
+});
+
+test("Library: the menu goes there and closes, the list filters, and a row opens its document", async ({ page }) => {
+  await page.goto("/chat");
+  await openMenu(page);
+  await menu(page).getByRole("link", { name: "Library", exact: true }).tap();
+  await expect(menu(page)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Library", exact: true })).toBeVisible();
+  await look(page, "library");
+
+  await page.getByRole("searchbox", { name: "Search titles and sections" }).fill("parental");
+  await page.getByRole("button", { name: "Parental Leave Policy", exact: true }).tap();
+  const reader = page.getByRole("dialog", { name: "Document" });
+  await expect(reader.getByRole("heading", { level: 2, name: "Parental Leave Policy" })).toBeVisible();
+  await expectNothingCut(page);
+});
+
+test("search: it opens from the menu, takes the whole width, and a tap opens a result", async ({ page }) => {
+  await page.goto("/chat");
+  await openMenu(page);
+  await menu(page).getByRole("button", { name: "Search", exact: true }).tap();
+  const search = page.getByRole("dialog", { name: "Search" });
+  await expect(search.getByRole("combobox")).toBeFocused();
+  await search.getByRole("combobox").fill("parental leave");
+  const found = search.getByRole("option", { name: /Parental Leave Policy/ }).first();
+  await expect(found).toBeVisible();
+  await look(page, "search");
+
+  await search.getByRole("button", { name: "Close search" }).tap();
+  await expect(search).toHaveCount(0);
+  await expect(menuButton(page)).toBeFocused();
+
+  await openMenu(page);
+  await menu(page).getByRole("button", { name: "Search", exact: true }).tap();
+  await search.getByRole("combobox").fill("parental leave");
+  await found.tap();
+  await expect(page).toHaveURL(/[?&]doc=/);
+  await expect(page.getByRole("dialog", { name: "Document" }).getByRole("heading", { level: 2 })).toBeVisible();
+});
+
+test("Settings: it opens from the menu, and every section reads in one column", async ({ page }) => {
+  await page.goto("/chat");
+  await openMenu(page);
+  await menu(page).getByRole("button", { name: "Settings" }).tap();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  const nav = settings.getByRole("navigation", { name: "Settings sections" });
+  for (const name of ["General", "Account", "Model and retrieval", "Connectors"]) {
+    const tab = nav.getByRole("button", { name });
+    await tab.tap();
+    await expect(settings.getByRole("heading", { name, exact: true })).toBeVisible();
+    await expect(settings.locator('[data-slot="item"]').first()).toBeVisible();
+    expect((await tab.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    // The sections sit over the content, which has the window's whole width.
+    const body = settings.locator("[data-settings-body]");
+    expect((await body.boundingBox())!.width).toBe((await settings.boundingBox())!.width);
+    // No row's title or note is squeezed to a few letters or cut.
+    const squeezed = await settings.locator('[data-slot="item-content"], [data-slot="item-description"]').evaluateAll((parts) =>
+      parts
+        .filter((el) => el.clientWidth < 120 || el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight + 1)
+        .map((el) => el.textContent),
+    );
+    expect(squeezed, name).toEqual([]);
+    await look(page, `settings-${name.split(" ")[0].toLowerCase()}`);
+  }
+  await settings.getByRole("button", { name: "Close settings" }).tap();
+  await expect(settings).toHaveCount(0);
+  await expect(menuButton(page)).toBeFocused();
+});

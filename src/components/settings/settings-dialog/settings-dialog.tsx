@@ -393,10 +393,10 @@ export function SettingsPanel(props: SettingsProps) {
   function renderNav(item: NavItem) {
     const on = item.id === section;
     return (
-      <SidebarMenuItem key={item.id}>
+      <SidebarMenuItem className="max-md:flex-auto" key={item.id}>
         <SidebarMenuButton
           aria-current={on ? "page" : undefined}
-          className="ub-ring h-[34px] gap-2.5 px-2.5 text-[13px] text-foreground transition-[background-color,color,scale] duration-(--app-dur-tone) not-disabled:active:scale-(--app-press) hover:bg-hover focus-visible:outline-transparent data-active:bg-fill-picked data-active:font-medium data-active:shadow-picked [&_svg]:text-foreground-3"
+          className="ub-ring h-[34px] max-md:h-11 gap-2.5 px-2.5 text-[13px] text-foreground transition-[background-color,color,scale] duration-(--app-dur-tone) not-disabled:active:scale-(--app-press) hover:bg-hover focus-visible:outline-transparent data-active:bg-fill-picked data-active:font-medium data-active:shadow-picked [&_svg]:text-foreground-3"
           isActive={on}
           onClick={() => setSection(item.id)}
           type="button"
@@ -410,30 +410,30 @@ export function SettingsPanel(props: SettingsProps) {
 
   return (
     <SidebarProvider
-      className="h-full min-h-0 items-stretch overflow-hidden rounded-2xl"
+      className="h-full min-h-0 items-stretch overflow-hidden rounded-2xl max-md:flex-col"
       cookieName={null}
       keyboardShortcut={null}
       mobileBreakpoint={null}
     >
-      <Sidebar aria-label="Settings sections" className="h-auto w-52 shrink-0 self-stretch bg-sidebar py-3" collapsible="none" role="navigation">
+      <Sidebar aria-label="Settings sections" className="h-auto w-52 shrink-0 self-stretch bg-sidebar py-3 max-md:w-full max-md:border-b max-md:border-border max-md:py-1" collapsible="none" role="navigation">
         <SidebarContent>
           <SidebarGroup className="px-2.5 py-1">
             <SidebarGroupContent>
-              <SidebarMenu className="gap-px">{GENERAL_NAV.map(renderNav)}</SidebarMenu>
+              <SidebarMenu className="gap-px max-md:flex-row">{GENERAL_NAV.map(renderNav)}</SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
           {isAdmin ? (
             <SidebarGroup className="px-2.5 py-1">
-              <SidebarGroupLabel className="h-7 px-2.5 text-xs leading-4 font-medium text-muted-foreground">Admin</SidebarGroupLabel>
+              <SidebarGroupLabel className="h-7 px-2.5 text-xs leading-4 font-medium text-muted-foreground max-md:hidden">Admin</SidebarGroupLabel>
               <SidebarGroupContent>
-                <SidebarMenu className="gap-px">{ADMIN_NAV.map(renderNav)}</SidebarMenu>
+                <SidebarMenu className="gap-px max-md:flex-row">{ADMIN_NAV.map(renderNav)}</SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
           ) : null}
         </SidebarContent>
       </Sidebar>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center gap-3 pl-6 pr-3">
+        <header className="flex h-14 shrink-0 items-center gap-3 pl-6 pr-3 max-md:pl-4 max-md:[&>button]:size-11">
           <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
             <ol className="flex items-center gap-1.5 text-[13px] leading-5 text-muted-foreground">
               <li>Settings</li>
@@ -458,7 +458,7 @@ export function SettingsPanel(props: SettingsProps) {
           </IconButton>
         </header>
         <div
-          className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 pb-6"
+          className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 pb-6 max-md:px-4 max-md:pt-4"
           data-settings-body=""
           onScroll={(event) => scrolled.current.set(section, event.currentTarget.scrollTop)}
           ref={body}

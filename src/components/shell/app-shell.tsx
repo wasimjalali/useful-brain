@@ -15,6 +15,7 @@ import {
 
 import type { WorkspaceIdentity } from "@/app/actions";
 import { saveWorkspaceAction } from "@/app/settings-actions";
+import { MenuIcon } from "@/components/icons";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { cleanChatTitle } from "@/lib/chat/chat-title";
@@ -86,6 +87,12 @@ const noSubscription = () => () => {};
 
 const railLinks = () => [...document.querySelectorAll<HTMLElement>("#app-rail a")];
 
+/** Only a press on the scrim dismisses a sheet. */
+function keepUnlessScrim(event: CustomEvent<{ originalEvent: PointerEvent }>) {
+  const target = event.detail.originalEvent.target as Element;
+  if (!target.closest('[data-slot="sheet-overlay"]')) event.preventDefault();
+}
+
 export type AppShellProps = {
   children: ReactNode;
   /** Defaults to DELETE /api/conversations/<id>. */
@@ -144,9 +151,18 @@ export function AppShell({
   /** Chat deletes on their way to Brain. */
   const deleting = useRef(new Set<Promise<void>>());
 
-  // Desktop only (decision 0004): the rail is always docked. From 1200px the evidence panel is a 380px second
-  // stage; narrower, it's a right sheet over the page. Desktop is the default until the client reads the viewport.
+  // From 1200px the evidence panel is a second stage; narrower, it's a right sheet over the page. Desktop is the
+  // default until the client reads the viewport.
   const narrow = useMediaQuery("(max-width: 1199px)");
+
+  // Under 768px the rail doesn't fit beside the page (decision 0027): it's a left sheet behind the bar's menu button.
+  // Until the client reads the viewport, shell.css hides the docked rail there and shows the bar.
+  const phone = useMediaQuery("(max-width: 767px)");
+  const [menuOpen, setMenuOpen] = useState(false);
+  if (menuOpen && !phone) setMenuOpen(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  // Search or Settings, picked in the menu: it opens once the menu is gone, so closing it gives focus to the button.
+  const afterMenu = useRef<(() => void) | null>(null);
 
   const [panel, setPanel] = useState<PanelRegistration | null>(null);
   const [panelHost, setPanelHost] = useState<HTMLElement | null>(null);
@@ -196,6 +212,7 @@ export function AppShell({
   // The browser's Back before /chat arrives returns to that same path, so the path never changes here either.
   useEffect(() => {
     const onPopState = () => {
+      setMenuOpen(false);
       if (window.location.pathname !== "/chat") setFreshFromPath(null);
     };
     window.addEventListener("popstate", onPopState);
@@ -212,6 +229,7 @@ export function AppShell({
     (href: string) => {
       setTarget(href);
       setSlowTarget(null);
+      setMenuOpen(false);
       startSwitch(() => {
         // Back to the same chat before /chat arrives (Undo, or its row): the path never changes, so the marker goes here.
         if (href.split("?")[0] !== "/chat") setFreshFromPath(null);
@@ -552,27 +570,50 @@ export function AppShell({
 
   const family = routeFamily(pathname);
 
+  function fromRail(open: () => void) {
+    if (!menuOpen) return open();
+    afterMenu.current = open;
+    setMenuOpen(false);
+  }
+  const rail = (
+    <Rail
+      conversationError={conversationError}
+      conversations={conversations}
+      identity={identity}
+      now={now}
+      onDeleteConversation={removeConversation}
+      newOutcome={unseenOutcomeAt !== null && unseenOutcomeAt > outcomesSeenThrough}
+      onNavigate={navigate}
+      onMenuFailed={() =>
+        showToast({ key: "chat-menu-failed", text: "Couldn't open the menu. Try again.", tone: "error" })
+      }
+      onNewChat={() => newChat({ chosen: true })}
+      onRenameConversation={rename}
+      onSearch={() => fromRail(openSearch)}
+      onSettings={() => fromRail(openSettings)}
+      pathname={activePath}
+    />
+  );
+
   return (
     <ShellContext.Provider value={context}>
       <WorkspaceBrandingProvider value={workspace}>
         <SidebarProvider className="ub-shell" data-panel={panelMode}>
-          <Rail
-            conversationError={conversationError}
-            conversations={conversations}
-            identity={identity}
-            now={now}
-            onDeleteConversation={removeConversation}
-            newOutcome={unseenOutcomeAt !== null && unseenOutcomeAt > outcomesSeenThrough}
-            onNavigate={navigate}
-            onMenuFailed={() =>
-              showToast({ key: "chat-menu-failed", text: "Couldn't open the menu. Try again.", tone: "error" })
-            }
-            onNewChat={() => newChat({ chosen: true })}
-            onRenameConversation={rename}
-            onSearch={openSearch}
-            onSettings={openSettings}
-            pathname={activePath}
-          />
+          {phone ? null : rail}
+          <header className="ub-bar">
+            <button
+              aria-expanded={menuOpen}
+              aria-haspopup="dialog"
+              aria-label="Open menu"
+              className="ub-bar-menu ub-ring"
+              onClick={() => setMenuOpen(true)}
+              ref={menuButton}
+              type="button"
+            >
+              <MenuIcon className="size-5" />
+            </button>
+            <span className="ub-rail-wordmark">{workspace.productName}</span>
+          </header>
           {/* Expanded, the panel takes the stage's place: the page beside it is hidden and out of the tab order. */}
           <SidebarInset aria-hidden={panelMode === "expanded" || undefined} className="ub-stage" inert={panelMode === "expanded"}>
             {slowPath ? <PageSkeleton path={slowPath} /> : null}
@@ -604,12 +645,9 @@ export function AppShell({
           <SheetContent
             aria-describedby={undefined}
             className="ub-sheet-right"
-            // Only a press on the scrim dismisses. The panel is portaled here from the page's React tree, so Radix
-            // takes its menus and popovers for outside the sheet, and a pick in one would close it.
-            onPointerDownOutside={(event) => {
-              const target = event.detail.originalEvent.target as Element;
-              if (!target.closest('[data-slot="sheet-overlay"]')) event.preventDefault();
-            }}
+            // The panel is portaled here from the page's React tree, so Radix takes its menus and popovers for outside
+            // the sheet, and a pick in one would close it.
+            onPointerDownOutside={keepUnlessScrim}
             onCloseAutoFocus={(event) => {
               const opener = fallbackOpener.current?.();
               if (!opener?.isConnected) return;
@@ -621,6 +659,24 @@ export function AppShell({
           >
             <SheetTitle className="sr-only">{panel?.label}</SheetTitle>
             <div className="ub-panel-body" ref={attachPanelHost} />
+          </SheetContent>
+        </Sheet>
+
+        <Sheet onOpenChange={setMenuOpen} open={menuOpen && phone}>
+          <SheetContent
+            aria-describedby={undefined}
+            className="ub-menu"
+            onCloseAutoFocus={() => {
+              menuButton.current?.focus();
+              afterMenu.current?.();
+              afterMenu.current = null;
+            }}
+            // A press on a toast (Undo) isn't a press outside.
+            onPointerDownOutside={keepUnlessScrim}
+            side="left"
+          >
+            <SheetTitle className="sr-only">Menu</SheetTitle>
+            {rail}
           </SheetContent>
         </Sheet>
 

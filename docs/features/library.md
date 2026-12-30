@@ -8,10 +8,11 @@ Library: browse readable documents
   Expected: only documents the person can read, one line each (the title, who can read it and the effective date, right-aligned) in proportional columns that start on the page's left edge, filtered by department and as they type, and in the chosen order. Documents are by title A to Z by default; the Document header flips between A to Z and Z to A, and the Effective header sorts newest first then oldest first, with "Not set" always last. The active column says its order with aria-sort and a small arrow that leaves the labels in place, and the order stays through filtering and searching without going in the URL.
             The effective date is the catalog's, read by the same ACL'd query as the list: a seeded document's own date, the date an upload was given, "Not set" for one given none and for a GitHub-synced file (it carries none).
             The table follows its own width, not the window's: beside the docked reader (under 42rem of table) Who can read leaves and the title takes its room. A title too long for its column shows whole in a hint on hover; the count matches the readable count. The department chips are one radio group: arrows move to a chip and pick it (the radio pattern), a click picks one, and the picked chip stays picked. A hovered chip's count keeps at least 4.5:1.
+            On a phone the page has smaller margins and the table shows the title and the effective date.
   Covered:  src/components/library/library-client.test.tsx, src/components/library/library-body.test.tsx,
             src/lib/library/mappers.test.ts, workers/brain/test/library.test.ts,
             workers/brain/test/document-catalog.test.ts, workers/ingestion/test/workflow.test.ts,
-            workers/ingestion/test/connector-sync.test.ts, e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
+            workers/ingestion/test/connector-sync.test.ts, e2e/workspace-member-flows.spec.ts, e2e/workspace-phone.spec.ts, e2e/visual.spec.ts
 
 Library: read a document
   Path:     /library?doc=<document id>

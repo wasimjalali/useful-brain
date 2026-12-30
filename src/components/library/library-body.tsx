@@ -115,7 +115,7 @@ export function LibraryBody({
   const empty = rows.length === 0;
   const hasQuery = query.trim() !== "";
   return (
-    <div className="flex flex-col gap-4 px-12 pb-8 pt-5">
+    <div className="flex flex-col gap-4 px-12 pb-8 pt-5 max-md:px-5">
       <SearchField
         label="Search titles and sections"
         onChange={onQueryChange}
