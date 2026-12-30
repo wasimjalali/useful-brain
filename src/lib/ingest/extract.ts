@@ -3,12 +3,14 @@ import { extractDocxText, MAX_EXTRACTED_TEXT_BYTES } from "./docx";
 import { UploadFailure } from "./error-codes";
 import { csvRecords, extractXlsxText } from "./tabular";
 import {
+  AS_FOUR_COLOURS,
   checkDecodedSize,
   checkImageSizes,
   dropMasks,
   fitsBudget,
   HEIGHTS,
   imageBudget,
+  mostOf,
   pageBytes,
   pdfImages,
   MAX_IMAGE_PIXELS,
@@ -186,11 +188,12 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null): Pr
     throw new UploadFailure("PAGE_TOO_HEAVY");
   }
   // A picture keeps its mask, which says what's see-through, unless its page would go over the budget with it.
-  const { takes, masked, masks } = await checkImageSizes(bytes);
+  const { takes, masked, masks, unsized } = await checkImageSizes(bytes);
   dropMasks(bytes, masks);
-  // One whose size isn't in the file's plain bytes counts as an 8-bit image in four colours.
-  const bytesOf = (sizes: Size[]) =>
-    pageBytes(sizes.map((size) => ({ ...size, ...(masked.get(sizeKey(size)) ?? takes.get(sizeKey(size)) ?? { kept: 4 * size.width * size.height, most: 8 * size.width * size.height, left: 4 * size.width * size.height }) })));
+  // One whose size isn't in the file's plain bytes counts as an 8-bit image in four colours. Any picture may be one of those,
+  // also when another has the same size, so then it counts as the one that takes most.
+  const takesOf = (size: Size) => mostOf([masked.get(sizeKey(size)) ?? takes.get(sizeKey(size)) ?? AS_FOUR_COLOURS(size.width * size.height), ...unsized.map((at) => at(size.width * size.height))]);
+  const bytesOf = (sizes: Size[]) => pageBytes(sizes.map((size) => ({ ...size, ...takesOf(size) })));
   const { hasOversize, hasUnsized, sizes, markHeight } = measureImages(bytes);
   // pdf.js leaves an oversize image out of its page without a word. One drawn inline, or whose size isn't in
   // the file's plain bytes, can't be placed, so a page with nothing on it may have lost it.

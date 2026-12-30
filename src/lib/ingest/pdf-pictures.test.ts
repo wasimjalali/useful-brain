@@ -234,10 +234,45 @@ describe("a page's picture limit", () => {
     expect(pictures.map((png) => inflateSync(png.subarray(41, 41 + png.readUInt32BE(33)))[1])).toEqual([0x80, 0x80, 0x80]);
   });
 
-  it("reads a matte's mask at the size that was counted", async () => {
-    const mask: Part = [`/Subtype/Image/Width 12 0 R/Height 12 0 R${GREY}/Matte[0]/Filter/FlateDecode`, pack(440 * 440, 255)];
+  it("reads a matte's mask at the size that was saved last", async () => {
+    const mask: Part = [`/Subtype/Image/Width 12 0 R/Height 12 0 R${GREY}/Matte[0]/Filter/FlateDecode`, pack(220 * 220, 255)];
     const file = pdf([draws([11])], [mask, image(220, "/SMask 10 0 R"), "440"]);
-    expect((await read(plus(file, "12 0 obj\n110"))).sent).toEqual(["440 x 440"]);
+    expect((await read(plus(file, "12 0 obj\n220"))).sent).toEqual(["220 x 220"]);
+  });
+
+  /** Eight pictures, each `size` in its dictionary. */
+  const eight = (size: string, ...more: Part[]) =>
+    pdf([draws([10, 11, 12, 13, 14, 15, 16, 17])], [...Array.from({ length: 8 }, (): Part => [`/Subtype/Image${size}${GREY}/Filter/FlateDecode`, pack(220 * 220, 0x80)]), ...more]);
+  it("reads a picture whose size is written elsewhere at the size that was saved last", async () => {
+    const file = eight("/Width 18 0 R/Height 220", "440");
+    expect((await read(plus(file, "18 0 obj\n220"))).sent).toEqual(Array(8).fill("220 x 220"));
+  });
+
+  it("counts a picture at the size it gives itself, not at one given for how it's packed", async () => {
+    const file = eight(`/Width +${LARGE}/Height +${LARGE}/DecodeParms<</Width 220/Height 220>>`);
+    expect(await read(file)).toMatchObject({ answer: "PAGE_TOO_HEAVY", sent: [] });
+    expect(opened).toEqual([]);
+  });
+
+  it("counts a picture whose size isn't found by its own kind, not as another of that size", async () => {
+    // Its size is in a packed object, as newer files have it.
+    const numbers = Buffer.from(`20 0 ${LARGE}`);
+    const colour: Part = [`/Subtype/Image/Width 20 0 R/Height 20 0 R${rgb}/Filter/FlateDecode`, pack(3 * LARGE * LARGE, 0)];
+    const parts: Part[] = [image(LARGE, "", "/ColorSpace/DeviceGray/BitsPerComponent 1", Math.ceil(LARGE / 8) * LARGE), ...Array.from({ length: 4 }, () => colour), ["/Type/ObjStm/N 1/First 5", numbers]];
+    const file = Buffer.from(pdf([draws([10, 11, 12, 13, 14])], parts));
+    const table = Buffer.alloc(21 * 7);
+    for (const { 1: id, index } of file.toString("latin1").matchAll(/(\d+) 0 obj\n/g)) if (Number(id) < 20) [table[7 * Number(id)], table[7 * Number(id) + 3], table[7 * Number(id) + 4]] = [1, 0, 0], table.writeUInt32BE(index, 7 * Number(id) + 1);
+    table[7 * 20] = 2;
+    table.writeUInt32BE(15, 7 * 20 + 1);
+    const packedFile = Buffer.concat([file.subarray(0, file.lastIndexOf("trailer")), Buffer.from(`30 0 obj\n<</Type/XRef/Size 21/W[1 4 2]/Root 1 0 R/Length ${table.length}>>stream\n`), table, Buffer.from(`\nendstream\nendobj\nstartxref\n${file.lastIndexOf("trailer")}\n%%EOF`)]);
+    expect(await read(new Uint8Array(packedFile))).toMatchObject({ answer: "PAGE_TOO_HEAVY", sent: [] });
+    expect(opened).toEqual([]);
+  });
+
+  it("reads pictures without their masks in a file with a part that can't be identified", async () => {
+    const file = plus(masked(image(220, "", GREY, 220 * 220, 0x40)), "x 0 obj\n<</Width 1>>stream\n\nendstream");
+    const { pictures } = await read(file);
+    expect(pictures.map((png) => inflateSync(png.subarray(41, 41 + png.readUInt32BE(33)))[1])).toEqual([0x80, 0x80, 0x80]);
   });
 
   it.each([[NaN, false], [-1, false], [Infinity, false], [101, false], [100, true], [0, true]])("a count of %d bytes fits 100: %s", (bytes, fits) => {
