@@ -42,7 +42,7 @@ For adding and subtracting, both sentences stand in one paragraph or list, in th
 - No sum when the question is about another step of the same paragraph or list: "until it reaches the VP Engineering", when the two figures only reach the manager.
 - None after a failed search or beside a ticket.
 
-**Only the prompt prevents these:** a step the question needs that stands outside the paragraph, or that it names in other words than the document. A total that only holds for some people when the sentence doesn't open with them ("Staff abroad wait for an additional 5 days"), a rate for one person that the document doesn't say is for one, a count that doesn't apply to the asker, and a sum that is right but isn't what was asked. The reader sees both quoted sentences above it.
+**Only the prompt prevents these:** a step the question needs that stands outside the paragraph, or that it names in other words than the document. A total that only holds for some people when the sentence doesn't open with them ("Staff abroad wait for an additional 5 days"), a total that only holds in some cases when the first sentence says nothing of them ("A request takes 30 days. When the request is complex, it takes a further 60 days" gives 90 days to someone with a plain request), a rate for one person that the document doesn't say is for one, a count that doesn't apply to the asker, and a sum that is right but isn't what was asked. The reader sees both quoted sentences above it.
 
 ## What it gives
 
