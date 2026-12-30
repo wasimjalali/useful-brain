@@ -31,6 +31,7 @@ export function ShellSkeleton() {
           ))}
         </span>
       </div>
+      <div className="ub-bar" />
       <div className="ub-stage" />
     </div>
   );

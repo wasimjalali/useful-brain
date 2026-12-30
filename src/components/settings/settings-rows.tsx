@@ -34,10 +34,10 @@ export function SettingsRow({
   children?: ReactNode;
 }) {
   // Beside a logo, a control that moves under the text lines up with the text, not with the logo.
-  const beside = stack && media !== undefined;
+  const beside = media !== undefined;
   const body = (
     <>
-      <ItemContent className={cn("min-w-0 gap-0.5", stack && "basis-32")}>
+      <ItemContent className={cn("min-w-0 gap-0.5", stack ? "basis-32" : "max-md:basis-32")}>
         <ItemTitle
           className={cn(
             "w-auto max-w-full text-[13px] leading-5 font-medium text-foreground",
@@ -48,14 +48,20 @@ export function SettingsRow({
         </ItemTitle>
         {description ? (
           <ItemDescription
-            className={cn("text-xs leading-4 text-muted-foreground", wrap ? "line-clamp-none wrap-anywhere" : "line-clamp-1")}
+            className={cn(
+              "text-xs leading-4 text-muted-foreground",
+              wrap ? "line-clamp-none wrap-anywhere" : "line-clamp-1 max-md:line-clamp-none max-md:wrap-anywhere",
+            )}
           >
             {description}
           </ItemDescription>
         ) : null}
       </ItemContent>
       {children === undefined ? null : (
-        <ItemActions className="min-w-0 shrink-0 justify-end text-right text-[13px] text-foreground">{children}</ItemActions>
+        // On a phone a text field takes the row under its title.
+        <ItemActions className="min-w-0 shrink-0 justify-end text-right text-[13px] text-foreground max-md:has-[input]:w-full">
+          {children}
+        </ItemActions>
       )}
     </>
   );
@@ -64,12 +70,17 @@ export function SettingsRow({
       className={cn(
         "gap-4 rounded-none border-0 px-4 py-3 [&+&]:border-t [&+&]:border-border",
         stack && !beside ? "flex-wrap gap-y-2" : "flex-nowrap",
+        !stack && !beside && "max-md:flex-wrap max-md:gap-y-2",
       )}
       role="listitem"
       size="sm"
     >
       {media ? <ItemMedia>{media}</ItemMedia> : null}
-      {beside ? <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">{body}</div> : body}
+      {beside ? (
+        <div className={cn("flex min-w-0 flex-1 items-center gap-x-4 gap-y-2", stack ? "flex-wrap" : "max-md:flex-wrap")}>
+          {body}
+        </div>
+      ) : body}
     </Item>
   );
 }

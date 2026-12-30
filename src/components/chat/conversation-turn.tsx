@@ -13,6 +13,7 @@ import { NoEvidence } from "./answer/late-no-evidence";
 import { groupSources } from "./answer/sources-row";
 import { approvalCardView } from "./approval-card-view";
 import { liveParagraphViews, paragraphDisplayViews, sourceRefs } from "./answer-view";
+import { RecordAnswerText } from "./record-answer-text";
 import type { LiveParagraph } from "./live-turn";
 import { readersPhrase } from "./reader-view";
 import type { ChatTurnState } from "./turn-model";
@@ -155,7 +156,12 @@ function AssistantBody({
   const card = turn.approval ? approvalCardView(turn.approval, now) : null;
   return (
     <>
-      <AnswerText alreadyShown={turn.shownEarly?.length} paragraphs={paragraphDisplayViews(answer)} reveal={reveal} />
+      <RecordAnswerText
+        alreadyShown={turn.shownEarly?.length}
+        answer={answer}
+        paragraphs={paragraphDisplayViews(answer)}
+        reveal={reveal}
+      />
       {card ? (
         <ApprovalCard
           approval={card}
