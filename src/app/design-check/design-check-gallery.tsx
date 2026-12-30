@@ -13,7 +13,6 @@ import {
   AnswerText,
   EmptyState,
   ErrorAlert,
-  NoEvidence,
   RestrictedNote,
   SourceChanged,
   SourcesRow,
@@ -22,6 +21,7 @@ import {
   ViewAsBanner,
 } from "@/components/chat/answer";
 import { ApprovalCard } from "@/components/chat/answer/approval-card";
+import { NoEvidence } from "@/components/chat/answer/no-evidence";
 import { YourRequests } from "@/components/library/your-requests";
 import { GroupsTable } from "@/components/admin/people/groups-table";
 import { InviteDialog } from "@/components/admin/people/invite-dialog";
