@@ -270,6 +270,101 @@ describe("Word files from any writer", () => {
   });
 });
 
+const wordFile = (body: string) => storedZip({ "word/document.xml": `<w:document><w:body>${body}</w:body></w:document>` });
+const wordText = async (body: string) => (await extractUploadText("a.docx", wordFile(body), null)).text;
+const p = (text: string, properties = "") => `<w:p>${properties}<w:r><w:t>${text}</w:t></w:r></w:p>`;
+const cell = (content: string, properties = "") => `<w:tc><w:tcPr>${properties}</w:tcPr>${content}</w:tc>`;
+const tableOf = (...rows: string[][]) => `<w:tbl>${rows.map((cells) => `<w:tr w:rsidR="1">${cells.join("")}</w:tr>`).join("")}</w:tbl>`;
+const HEADER = [cell(p("Plan")), cell(p("Price"))];
+
+describe("a Word file's tables", () => {
+  it.each<[string, string, string]>([
+    [
+      "are pipe tables between the paragraphs around them",
+      p("Before") + tableOf(HEADER, [cell(p("Relay")), cell(p("$70"))]) + p("After"),
+      "Before\n\n| Plan | Price |\n| --- | --- |\n| Relay | $70 |\n\nAfter",
+    ],
+    [
+      "keep an empty cell in its place",
+      tableOf([cell("<w:p/>"), cell(p("Price"))], [cell(p("Relay")), cell("<w:p></w:p>")], [cell("<w:p/>"), cell(p("$9"))]),
+      "|  | Price |\n| --- | --- |\n| Relay |  |\n|  | $9 |",
+    ],
+    [
+      "join a cell's paragraphs, line breaks and tabs with a space",
+      tableOf(HEADER, [cell(p("Relay") + "<w:p/>" + p("Premium")), cell("<w:p><w:r><w:t>$70</w:t><w:br/><w:t>a</w:t><w:tab/><w:t>month</w:t></w:r></w:p>")]),
+      "| Plan | Price |\n| --- | --- |\n| Relay Premium | $70 a month |",
+    ],
+    [
+      "escape pipes, also after a backslash",
+      tableOf(HEADER, [cell(p("a|b")), cell(p("c\\|d\\"))]),
+      "| Plan | Price |\n| --- | --- |\n| a\\|b | c\\\\\\|d\\ |",
+    ],
+    [
+      "leave out deleted text and rows, and keep inserted ones",
+      tableOf(
+        HEADER,
+        [cell("<w:p><w:del><w:r><w:delText>Old</w:delText></w:r></w:del></w:p>"), cell("<w:p><w:del><w:r><w:delText>$1</w:delText></w:r></w:del></w:p>")],
+        [cell("<w:p><w:del><w:r><w:delText>Old</w:delText></w:r></w:del><w:ins><w:r><w:t>New</w:t></w:r></w:ins></w:p>"), cell(p("$2"))],
+      ),
+      "| Plan | Price |\n| --- | --- |\n| New | $2 |",
+    ],
+    [
+      "are read inside a content control, and a span of one column is no merge",
+      `<w:sdt><w:sdtContent>${tableOf([cell(p("Plan"), '<w:gridSpan w:val="1"/>'), cell(p("Price"))], [`<w:sdt><w:sdtContent>${cell(p("Relay"))}</w:sdtContent></w:sdt>`, cell(p("$70"))])}</w:sdtContent></w:sdt>`,
+      "| Plan | Price |\n| --- | --- |\n| Relay | $70 |",
+    ],
+  ])("%s", async (_name, body, expected) => {
+    expect(await wordText(body)).toBe(expected);
+  });
+
+  const plain = [cell(p("Relay")), cell(p("$70"))];
+  it.each<[string, string, string]>([
+    ["a cell merged across", tableOf([cell(p("Plans"), '<w:gridSpan w:val="2"/>')], plain), "Plans\n\nRelay\n\n$70"],
+    ["cells merged down", tableOf([cell(p("A"), '<w:vMerge w:val="restart"/>'), cell(p("B"))], [cell("<w:p/>", "<w:vMerge/>"), cell(p("C"))]), "A\n\nB\n\nC"],
+    ["rows of different lengths", tableOf(HEADER, [cell(p("Relay"))]), "Plan\n\nPrice\n\nRelay"],
+    [
+      "rows that start in different columns",
+      tableOf(HEADER, plain).replace('<w:tr w:rsidR="1">', "$&<w:trPr><w:gridBefore w:val=\"1\"/></w:trPr>"),
+      "Plan\n\nPrice\n\nRelay\n\n$70",
+    ],
+    [
+      "a table in a cell",
+      tableOf(HEADER, [cell(p("Relay") + tableOf(HEADER, plain) + p("end")), cell(p("$70"))]) + p("After"),
+      "Plan\n\nPrice\n\nRelay\n\nPlan\n\nPrice\n\nRelay\n\n$70\n\nend\n\n$70\n\nAfter",
+    ],
+    ["one row", tableOf(HEADER), "Plan\n\nPrice"],
+    ["one column", tableOf([cell(p("Note"))], [cell(p("Text"))]), "Note\n\nText"],
+    ["a heading in a cell", tableOf([cell(p("Fees", '<w:pPr><w:pStyle w:val="Heading2"/></w:pPr>')), cell(p("x"))], plain), "## Fees\n\nx\n\nRelay\n\n$70"],
+    ["a table in a text box", `<w:p><w:r><w:t>Out</w:t><w:txbxContent>${tableOf(HEADER, plain)}</w:txbxContent></w:r></w:p>`, "OutPlan\n\nPrice\n\nRelay\n\n$70"],
+    ["a table the file breaks off in", `<w:tbl><w:tr>${HEADER.join("")}</w:tr><w:tr>${plain.join("")}`, "Plan\n\nPrice\n\nRelay\n\n$70"],
+  ])("stay a line per paragraph with %s", async (_name, body, expected) => {
+    expect(await wordText(body)).toBe(expected);
+  });
+
+  it("hold every cell of the Brightwell files, in the row it stands in", async () => {
+    const { text } = await extractUploadText("nda-policy.docx", corpusFile("legal/nda-policy.docx"), null);
+    expect(text).toContain(
+      "\n\n| Template | When it is used |\n| --- | --- |\n| Mutual NDA, version 4 | Prospects, where both sides share information |\n" +
+        "| One-way NDA | Vendors, where Brightwell discloses information and the vendor does not share its own |\n\n",
+    );
+  });
+
+  it("count their pipes toward the text limit, and crafted ones don't grow or slow the reader", async () => {
+    const long = "x".repeat(499_000);
+    const near = tableOf([cell(p(long)), cell(p(long))], ...Array.from({ length: 400 }, () => [cell(p("a")), cell("<w:p/>")]));
+    expect(await failureOf(() => wordText(near))).toBe("TEXT_TOO_LARGE");
+    const empty = tableOf(HEADER, plain, ["<w:tc><w:p></w:p></w:tc>".repeat(400_000)]);
+    expect(await wordText(empty)).toBe("Plan\n\nPrice\n\nRelay\n\n$70");
+    // A long run of backslashes is escaped in one pass.
+    const slashes = "\\".repeat(200_000);
+    expect(await wordText(tableOf(HEADER, [cell(p(slashes)), cell(p("|"))]))).toContain(`| ${slashes} | \\| |`);
+    // Text tags that never end don't each read on to the end of the paragraph.
+    expect(await wordText(`${"<w:t ".repeat(400_000)}${p("a")}`)).toBe("a");
+    // Tables opened inside each other and never closed cost one pass.
+    expect(await wordText(`<w:tbl><w:tr><w:tc>${p("a")}`.repeat(20_000))).toBe(Array(20_000).fill("a").join("\n\n"));
+  });
+});
+
 describe("images and scanned pages go through the vision model", () => {
   it("reads each Brightwell image with the model, sending its real type", async () => {
     const { ai, calls } = fakeVision();
