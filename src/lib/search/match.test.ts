@@ -61,6 +61,27 @@ describe("withoutMarks", () => {
   });
 });
 
+describe("list items in a snippet", () => {
+  const snippet = (text: string, terms: string[] = [], length?: number) =>
+    snippetAround(withoutMarks(text), terms, "prefix", length).text;
+
+  it("keeps them apart, bulleted or numbered, with nothing before the first or after a paragraph", () => {
+    expect(snippet("Three parts:\n\n- One\n- Two\n  wrapped\n\n* Three\n\nThen:\n1. Four\n2) Five\nDone.")).toBe(
+      "Three parts: One · Two wrapped · Three Then: Four · Five Done.",
+    );
+  });
+
+  it("never doubles a separator, even past an item that was only a citation number", () => {
+    expect(snippet("- One\n- [2]\n- Three")).toBe("One · Three");
+  });
+
+  it("never starts or ends a cut snippet with one", () => {
+    const list = "- alpha\n- bravo\n- charlie";
+    expect(snippet(list, [], "alpha ·".length + 1)).toBe("alpha…");
+    expect(snippet(`- ${"x".repeat(38)}\n- zulu`, ["zulu"])).not.toMatch(/^…?\s*·/);
+  });
+});
+
 describe("findMatches", () => {
   it("matches a word prefix in prefix mode and anywhere in substring mode, case-insensitively", () => {
     expect(findMatches("Leave policy, parental LEAVE", ["leave"], "prefix")).toEqual([[0, 5], [23, 28]]);

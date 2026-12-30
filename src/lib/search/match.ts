@@ -168,16 +168,38 @@ export function plainText(text: string): string {
   return out.join("\n");
 }
 
+/** A bulleted or numbered list item's marker. */
+const LIST_MARKER = /^\s*(?:[-*+]|\d{1,3}[.)])(?:\s+|$)/;
+
+/** Items of one list separated by " · ": their markers go, and a line that isn't indented ends the list. */
+function joinListItems(text: string): string {
+  let inList = false;
+  return text
+    .split("\n")
+    .map((line) => {
+      const marker = LIST_MARKER.exec(line)?.[0];
+      if (marker !== undefined) {
+        const item = `${inList ? "· " : ""}${line.slice(marker.length)}`;
+        inList = true;
+        return item;
+      }
+      if (/^\S/.test(line)) inList = false;
+      return line;
+    })
+    .join("\n");
+}
+
 /**
  * A chat message or a passage as plain words: no citation numbers, heading, list, bold or code marks, and a link as
- * its label. A bracket number stuck to a word stays ("items[0]").
+ * its label. A bracket number stuck to a word stays ("items[0]"). List items are kept apart with " · ".
  */
 export function withoutMarks(text: string): string {
-  return text
+  const plain = text
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/(?: |(?<![\p{L}\p{N}_]))\[\d+(?:\s*,\s*\d+)*\]/gu, "")
-    .replace(/^\s*(?:#{1,6}|[-*+])\s+/gm, "")
+    .replace(/^\s*#{1,6}\s+/gm, "")
     .replace(/\*\*|`/g, "");
+  return joinListItems(plain);
 }
 
 export const SNIPPET_LENGTH = 160;
@@ -196,7 +218,8 @@ function wordStart(text: string, at: number, limit: number): number {
  * matches.
  */
 export function snippetAround(text: string, terms: string[], mode: MatchMode, length = SNIPPET_LENGTH): SearchSnippet {
-  const flat = plainText(text).replace(/\s+/g, " ").trim();
+  // An item left empty by the cleaning would double its separator.
+  const flat = plainText(text).replace(/\s+/g, " ").replace(/·(?: ·)+/g, "·").trim();
   const first = findMatches(flat, terms, mode)[0];
   let from = 0;
   if (first && first[0] > SNIPPET_LEAD) {
@@ -210,6 +233,8 @@ export function snippetAround(text: string, terms: string[], mode: MatchMode, le
     const space = flat.lastIndexOf(" ", to);
     if (space > from) to = space;
   }
-  const excerpt = `${from > 0 ? "…" : ""}${flat.slice(from, to).trim()}${to < flat.length ? "…" : ""}`;
+  // A cut can land beside a list separator, which must not open or close the excerpt.
+  const body = flat.slice(from, to).replace(/^[\s·]+|[\s·]+$/g, "");
+  const excerpt = `${from > 0 ? "…" : ""}${body}${to < flat.length ? "…" : ""}`;
   return { text: excerpt, matches: findMatches(excerpt, terms, mode) };
 }
