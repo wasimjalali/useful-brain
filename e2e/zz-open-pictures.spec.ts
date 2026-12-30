@@ -234,7 +234,7 @@ for (const theme of THEMES) {
         // Asked in a wide window, where the composer has room, then cut down to the picture's width.
         await page.setViewportSize({ width: 1300, height: 900 });
         await ask(page, () => page.getByRole("textbox", { name: "Question" }).fill(TUITION), theme);
-        const request = page.getByRole("button", { name: "Request this document" });
+        const request = page.getByRole("button", { name: /^Request (this|a missing) document$/ });
         const requested = page.getByRole("log").getByText("Requested", { exact: true });
         // The stored turn loads after the answer, bringing the time and whether this question is already requested.
         const searched = page.getByRole("log").getByText(/^Searched /);
