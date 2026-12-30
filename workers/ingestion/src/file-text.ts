@@ -3,42 +3,40 @@ import type { WorkersAiRunner } from "../../../src/lib/embeddings/workers-ai-emb
 import type { FileTextAnswer, FileToRead } from "../../../src/lib/ingest/chat-file";
 import { errorSummary, UploadFailure } from "../../../src/lib/ingest/error-codes";
 import { extractUploadText, type ReadLimits } from "../../../src/lib/ingest/extract";
+import { PictureCutOff } from "../../../src/lib/ingest/vision";
+import { holdForArrival, holdForReading } from "./memory";
 
-/** Half of what an upload's page may take: this Worker may be reading an upload at the same time. */
+/** Its pictures get half of what an upload's page may take, so other chats' files can arrive meanwhile (memory.ts). */
 const LIMITS: ReadLimits = {
   scannedPages: CHAT_FILE_MAX_SCANNED_PAGES,
   pictureBytes: 53 * 1024 * 1024,
   textChars: CHAT_FILE_MAX_CHARS,
+  // A stamp or a page number on every page of a scan is less than this. A page with this much says something itself.
+  sparsePageChars: 200,
+  everyPicture: true,
 };
 /** How long a file may take to arrive, and then to be read: someone is waiting for it. */
 const ARRIVE_MS = 60_000;
 const READ_MS = 60_000;
-/** How long a file waits for the one before it. */
-const TURN_MS = 20_000;
-
-/**
- * Until when this Worker is taken by a chat's file. One at a time, or a few people's files together would run it out of
- * memory, with the uploads it's reading. A time, not a flag: a reader that's cut off never says it's done.
- */
-let takenUntil = 0;
+/** How long a file waits for room, and then for its turn. */
+const WAIT_MS = 20_000;
 
 /**
  * The text of a file someone added to a chat (decision 0028). The file is held in memory only and nothing is stored here.
  * Every failure is a fixed code, and the log never holds a word of the file.
  */
 export async function readFileText(ai: WorkersAiRunner, file: FileToRead): Promise<FileTextAnswer> {
-  const giveUpAt = Date.now() + TURN_MS;
-  while (Date.now() < takenUntil) {
-    if (Date.now() >= giveUpAt) return { ok: false, code: "BUSY" };
-    await scheduler.wait(250);
-  }
-  const until = Date.now() + ARRIVE_MS + READ_MS;
-  takenUntil = until;
+  const leave = await holdForArrival(file.size, { waitMs: WAIT_MS, holdMs: ARRIVE_MS + WAIT_MS + READ_MS });
+  if (!leave) return { ok: false, code: "BUSY" };
+  let endTurn: (() => void) | null = null;
   try {
     const bytes = await within(ARRIVE_MS, "NOT_RECEIVED", wholeBody(file));
+    endTurn = await holdForReading({ waitMs: WAIT_MS, holdMs: READ_MS });
+    if (!endTurn) return { ok: false, code: "BUSY" };
     const { text } = await within(READ_MS, "TIMED_OUT", extractUploadText(`file.${file.type}`, bytes, ai, LIMITS));
     return { ok: true, text };
   } catch (error) {
+    if (error instanceof PictureCutOff) return { ok: false, code: "PICTURE_TOO_FULL" };
     if (error instanceof UploadFailure) {
       if (error.cause) console.error("chat file refused", errorSummary(error));
       return { ok: false, code: error.code };
@@ -46,7 +44,8 @@ export async function readFileText(ai: WorkersAiRunner, file: FileToRead): Promi
     console.error("chat file failed", errorSummary(error));
     return { ok: false, code: "READ_FAILED" };
   } finally {
-    if (takenUntil === until) takenUntil = 0;
+    endTurn?.();
+    leave();
   }
 }
 

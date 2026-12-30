@@ -15,7 +15,7 @@ import { uploadErrorMessage } from "./error-codes";
 
 /** What Brain hands to Ingestion: no name, no person and no chat. `body` must hold exactly `size` bytes. */
 export type FileToRead = { type: ChatFileType; size: number; body: ReadableStream<Uint8Array> };
-export type FileTextAnswer = { ok: true; text: string } | { ok: false; code: UploadErrorCode | "BUSY" };
+export type FileTextAnswer = { ok: true; text: string } | { ok: false; code: UploadErrorCode | "PICTURE_TOO_FULL" | "BUSY" };
 
 /** Reading a chat's file, over Brain's private binding to Ingestion (workers/ingestion/src/file-text.ts). */
 export type FileTextPort = { readFile(file: FileToRead): Promise<FileTextAnswer> };
@@ -26,9 +26,10 @@ const MESSAGES: Partial<Record<ChatFileReason, string>> = {
   FILE_TOO_LARGE: `This file is over the ${CHAT_FILE_MAX_BYTES / 1024 / 1024} MB limit.`,
   TOO_MANY_PAGES: `This PDF has more than ${CHAT_FILE_MAX_SCANNED_PAGES} scanned pages. Add only the pages you need.`,
   TEXT_TOO_LARGE: `This file has more text than can be read here (${CHAT_FILE_MAX_CHARS.toLocaleString("en-US")} characters). Add only the pages you need.`,
+  PICTURE_TOO_FULL: "A picture or scanned page in this file holds more text than can be read at once. Cut it into smaller pictures, or add only the part you need.",
   BAD_NAME: "This file's name is too long or has characters that can't be used. Rename it and add it again.",
   CHAT_HAS_FILE: "This chat already has a file. Remove it first, or start a new chat.",
-  STILL_READING: "Another file of yours is still being added. Try again when it's done.",
+  STILL_READING: "A file of yours is still being added. Try again when it's done.",
   DAILY_LIMIT: `You can add ${CHAT_FILES_PER_DAY} files a day. Try again tomorrow.`,
   BUSY: "Too many files are being read right now. Try again in a minute.",
 };

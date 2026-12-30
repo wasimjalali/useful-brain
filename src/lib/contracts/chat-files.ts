@@ -12,7 +12,7 @@ export const CHAT_FILES_PER_DAY = 20;
 /** From when it was added, not when it was last used. */
 export const CHAT_FILE_LIFETIME_MS = 24 * 60 * 60 * 1000;
 
-/** The body of `POST /api/chat-files`. The same `requestId` again is the same file. */
+/** The body of `POST /api/chat-files`. The same `requestId` again is the same file, also one that failed. */
 export type ChatFileRequest = { requestId: string; name: string; size: number; conversationId: string | null };
 
 /** A person's own file, as they see it. Never its text. */
@@ -22,16 +22,21 @@ export type ChatFile = {
   conversationId: string | null;
   name: string;
   size: number;
-  /** `waiting` for its bytes, being read, or ready. */
-  state: "waiting" | "reading" | "ready";
+  /** `waiting` for its bytes, being read, ready, or failed: then `failure` says why, and another file can take its place. */
+  state: "waiting" | "reading" | "ready" | "failed";
+  failure: { reason: ChatFileReason; message: string } | null;
   addedAt: number;
-  /** When its text is deleted. Null until it's ready. */
+  /** When it's deleted. Null until it's read, or couldn't be. */
   expiresAt: number | null;
 };
+
+/** `GET /api/chat-files?conversationId=<id>`: the file of one of the person's own chats, null when it has none. */
+export type ChatFileOfChat = { file: ChatFile | null };
 
 export type ChatFileReason =
   | UploadErrorCode
   | "BAD_NAME"
+  | "PICTURE_TOO_FULL"
   | "CHAT_HAS_FILE"
   | "STILL_READING"
   | "DAILY_LIMIT"

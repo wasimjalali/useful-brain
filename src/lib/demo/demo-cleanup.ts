@@ -39,7 +39,7 @@ export const DEMO_CLEANUP_STATEMENTS: ReadonlyArray<{ table: string; sql: string
   { table: "agent_runs", sql: `DELETE FROM agent_runs WHERE id IN (${RUNS})` },
   { table: "messages", sql: `DELETE FROM messages WHERE id IN (${MESSAGES})` },
   { table: "chat_files", sql: `DELETE FROM chat_files WHERE owner_principal_id IN (${VISITORS})` },
-  { table: "chat_file_days", sql: `DELETE FROM chat_file_days WHERE principal_id IN (${VISITORS})` },
+  { table: "chat_file_people", sql: `DELETE FROM chat_file_people WHERE principal_id IN (${VISITORS})` },
   { table: "conversations", sql: `DELETE FROM conversations WHERE id IN (${CONVERSATIONS})` },
   { table: "request_id_claims", sql: `DELETE FROM request_id_claims WHERE owner_principal_id IN (${VISITORS})` },
   { table: "eval_runs", sql: `DELETE FROM eval_runs WHERE owner_principal_id IN (${VISITORS})` },

@@ -8,6 +8,7 @@ import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import worker from "../src";
+import { holdForArrival } from "../src/memory";
 import { IndexFailure } from "../../../src/lib/ingest/error-codes";
 import { readersToAcl } from "../../../src/lib/ingest/upload-validation";
 import { activeGenerationId, rollbackGeneration } from "../../../src/lib/store/corpus-d1";
@@ -221,6 +222,17 @@ describe("upload pipeline", () => {
       .bind(s.draft.generationId, row!.document_id)
       .first<{ title: string; access_scope: string }>();
     expect(catalog).toEqual({ title: "Expense Policy", access_scope: "public" });
+  });
+
+  it("isn't read while a chat's file is in memory", async () => {
+    const s = await setup([{ name: "Leave Policy.md", bytes: enc("# Leave Policy\n\nSixteen weeks of paid leave.") }]);
+    const leave = await holdForArrival(1, { waitMs: 0, holdMs: 60_000 });
+    const run = runDraftThenFiles(s);
+    await scheduler.wait(1_000);
+    expect((await stageOf(s.batch.files[0].id))?.stage).toBe("parsing");
+    leave!();
+    await run;
+    expect((await stageOf(s.batch.files[0].id))?.stage).toBe("ready");
   });
 
   it("a missing R2 object fails the file instead of hanging it", async () => {

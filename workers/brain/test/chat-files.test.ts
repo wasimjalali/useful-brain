@@ -7,6 +7,7 @@ import type { FileTextAnswer, FileToRead } from "../../../src/lib/ingest/chat-fi
 import { ADDING_MS } from "../../../src/lib/store/chat-files";
 import type { OperationsDatabase } from "../../../src/lib/store/conversations";
 import worker from "../src";
+import { generateSigning, signToken } from "./jwt";
 import { seedCorpus, seedPersonas, seedPrincipals, type PersonaId } from "./seed";
 
 /** Stand in for what the file and its name say: found anywhere else, something leaked. */
@@ -77,6 +78,11 @@ const turn = (status: "active" | "revoked") =>
     .prepare(`UPDATE connector_states SET status = ?1, revoked_at = ?2, revoked_by = ?3 WHERE connector_id = 'chat-files'`)
     .bind(status, status === "active" ? null : 1, status === "active" ? null : "test")
     .run();
+/** Files counted against someone's day. */
+const counted = async (who: PersonaId = "member-maya") =>
+  (await db.prepare("SELECT files FROM chat_file_people WHERE principal_id = ?").bind(who).first<number>("files")) ?? 0;
+/** The chat's file, found without its id. */
+const current = (conversationId: string, who?: PersonaId) => send(`/chat-files?conversationId=${conversationId}`, {}, who);
 const rows = async () => (await db.prepare(`SELECT * FROM chat_files`).all<Record<string, unknown>>()).results;
 const newChat = async (id: string, owner: PersonaId = "member-maya") => {
   await db.prepare(`INSERT INTO conversations (id, owner_principal_id, title, created_at, updated_at) VALUES (?, ?, 'Supplier', 1, 1)`).bind(id, owner).run();
@@ -95,7 +101,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await db.batch([db.prepare("DELETE FROM chat_files"), db.prepare("DELETE FROM chat_file_days"), db.prepare("DELETE FROM conversations")]);
+  await db.batch([db.prepare("DELETE FROM chat_files"), db.prepare("DELETE FROM chat_file_people"), db.prepare("DELETE FROM conversations")]);
   await turn("active");
   reads = [];
   printed = [];
@@ -159,7 +165,7 @@ describe("adding a file", () => {
     const conversationId = await newChat("conv-a");
     const file = await attach({ conversationId });
     expect(file).toEqual({
-      id: file.id, conversationId, name: NAME, size: BYTES.byteLength, state: "ready", addedAt: file.addedAt, expiresAt: file.addedAt + CHAT_FILE_LIFETIME_MS,
+      id: file.id, conversationId, name: NAME, size: BYTES.byteLength, state: "ready", failure: null, addedAt: file.addedAt, expiresAt: file.addedAt + CHAT_FILE_LIFETIME_MS,
     });
     expect((await show(file.id)).json()).toEqual(file);
     expect(await rows()).toMatchObject([{ text: TEXT, conversation_id: conversationId, owner_principal_id: "member-maya" }]);
@@ -180,7 +186,7 @@ describe("adding a file", () => {
     expect(outcome(refused)).toEqual([422, reason]);
     expect(refused.json().message).toMatch(message);
     expect(await rows()).toEqual([]);
-    expect(await db.prepare("SELECT * FROM chat_file_days").first()).toBeNull();
+    expect(await db.prepare("SELECT * FROM chat_file_people").first()).toBeNull();
   });
 
   it.each<[ChatFileReason, RegExp]>([
@@ -188,13 +194,49 @@ describe("adding a file", () => {
     ["TEXT_TOO_LARGE", /100,000 characters/],
     ["CORRUPT_FILE", /damaged/],
     ["TIMED_OUT", /too long/],
-    ["BUSY", /Try again in a minute/],
-  ])("says why a file couldn't be read (%s) and leaves nothing of it", async (code, message) => {
+    ["PICTURE_TOO_FULL", /more text than can be read at once/],
+  ])("says why a file couldn't be read (%s), as often as it's asked, and keeps no text", async (code, message) => {
+    const conversationId = await newChat("conv-a");
     answer = async () => ({ ok: false, code }) as FileTextAnswer;
+    const requestId = crypto.randomUUID();
+    const { id } = (await add({ conversationId, requestId })).json();
+    // The answer to the first may be lost, so a retry must say the same, without reading again.
+    for (const failed of [await put(id), await put(id)]) {
+      expect(failed.status).toBe(422);
+      expect(failed.json()).toMatchObject({ code: "FILE_REFUSED", reason: code, message: expect.stringMatching(message) });
+    }
+    expect(reads).toHaveLength(1);
+    const failure = { reason: code, message: expect.stringMatching(message) };
+    expect((await add({ conversationId, requestId })).json()).toMatchObject({ id, state: "failed", failure });
+    expect(JSON.parse((await current(conversationId)).body)).toMatchObject({ file: { id, name: NAME, state: "failed", failure } });
+    expect(await rows()).toMatchObject([{ state: "failed", text: null }]);
+    // Another file takes its place.
+    answer = async () => ({ ok: true, text: TEXT });
+    const next = await attach({ conversationId });
+    expect(await rows()).toMatchObject([{ id: next.id, state: "ready" }]);
+  });
+
+  it("counts nothing when nothing was read because others were first, and reads the same file on the next try", async () => {
     const { id } = (await add()).json();
-    const failed = await put(id);
-    expect(failed.json()).toMatchObject({ code: "FILE_REFUSED", reason: code, message: expect.stringMatching(message) });
-    expect(await rows()).toEqual([]);
+    answer = async () => ({ ok: false, code: "BUSY" });
+    for (let n = 0; n < CHAT_FILES_PER_DAY; n += 1) {
+      const busy = await put(id);
+      expect(outcome(busy)).toEqual([503, "BUSY"]);
+      expect(busy.json().message).toMatch(/Try again in a minute/);
+    }
+    expect(await counted()).toBe(0);
+    answer = async () => ({ ok: true, text: TEXT });
+    expect((await put(id)).json()).toMatchObject({ id, state: "ready" });
+    expect(await counted()).toBe(1);
+  });
+
+  it("ends a loop of files that are turned away: from the 21st on, each counts", async () => {
+    answer = async () => ({ ok: false, code: "BUSY" });
+    const { id } = (await add()).json();
+    const answers: unknown[] = [];
+    for (let n = 0; n < 2 * CHAT_FILES_PER_DAY + 1; n += 1) answers.push((await put(id)).json().reason);
+    expect(answers.slice(-2)).toEqual(["BUSY", "DAILY_LIMIT"]);
+    expect(reads).toHaveLength(2 * CHAT_FILES_PER_DAY);
   });
 
   it("leaves nothing when the reader is cut off or the text can't be stored", async () => {
@@ -205,7 +247,7 @@ describe("adding a file", () => {
     // Past the limit the table itself refuses it, whatever the reader let through.
     answer = async () => ({ ok: true, text: "x".repeat(100_001) });
     expect((await put((await add()).json().id)).status).toBe(500);
-    expect(await rows()).toEqual([]);
+    expect((await rows()).map(({ state, reason, text }) => [state, reason, text])).toEqual([["failed", "READ_FAILED", null], ["failed", "INTERNAL", null]]);
     expect(printed.join("\n")).not.toContain("Zanzibarquartz");
   });
 
@@ -215,13 +257,15 @@ describe("adding a file", () => {
     expect(reads).toEqual([]);
   });
 
-  it("counts 20 a person a day, also ones that were removed or failed, and starts again the next day", async () => {
+  it("counts 20 a person a day, also ones that failed or were removed, and starts again the next day", async () => {
     answer = async () => ({ ok: false, code: "NO_TEXT" });
     for (let n = 0; n < CHAT_FILES_PER_DAY; n += 1) {
       const { id } = (await add()).json();
-      await (n % 2 ? put(id) : remove(id));
+      await put(id);
+      await remove(id);
     }
     expect(await rows()).toEqual([]);
+    expect(await counted()).toBe(20);
     const refused = await add();
     expect(outcome(refused)).toEqual([429, "DAILY_LIMIT"]);
     expect(refused.json().message).toBe("You can add 20 files a day. Try again tomorrow.");
@@ -242,7 +286,58 @@ describe("two at once and retries", () => {
     await put(id);
     expect(outcome(await add({ conversationId }))).toEqual([409, "CHAT_HAS_FILE"]);
     expect(await rows()).toHaveLength(1);
-    expect(await db.prepare("SELECT files FROM chat_file_days").first("files")).toBe(1);
+    expect(await counted()).toBe(1);
+  });
+
+  it("doesn't blame the day when another add ends at the wrong moment", async () => {
+    const { id } = (await add()).json();
+    // Someone's other add is there when the new one is refused, and gone when Brain looks for the reason.
+    const racing = {
+      prepare: (sql: string) => db.prepare(sql),
+      batch: async (statements: D1PreparedStatement[]) => {
+        const done = await db.batch(statements);
+        await db.prepare("DELETE FROM chat_files WHERE id = ?").bind(id).run();
+        return done;
+      },
+    };
+    const refused = await add({}, undefined, { ...sessionEnv, OPERATIONS_DB: racing } as unknown as typeof env);
+    expect(outcome(refused)).toEqual([409, "STILL_READING"]);
+  });
+
+  it("reads one file of a person at a time, also when they remove the one being read", async () => {
+    let finish = () => {};
+    const begun = new Promise<void>((begin) => {
+      answer = () => (begin(), new Promise((resolve) => (finish = () => resolve({ ok: true, text: TEXT }))));
+    });
+    const { id } = (await add()).json();
+    const first = put(id);
+    await begun;
+    expect((await remove(id)).status).toBe(200);
+    expect(await rows()).toEqual([]);
+    expect(outcome(await add())).toEqual([409, "STILL_READING"]);
+    expect((await add({}, "member-priya")).status).toBe(200);
+    finish();
+    expect((await first).status).toBe(404);
+    expect((await add()).status).toBe(200);
+  });
+
+  it("lets a file into a chat whose last one ran out, before the clean-up came by", async () => {
+    const conversationId = await newChat("conv-a");
+    const old = await attach({ conversationId });
+    await db.prepare("UPDATE chat_files SET expires_at = 1 WHERE id = ?").bind(old.id).run();
+    expect((await attach({ conversationId })).id).not.toBe(old.id);
+  });
+
+  it("answers a late retry of an add with its file, once that's tied to its chat", async () => {
+    const requestId = crypto.randomUUID();
+    const { id } = await (async () => {
+      const added = (await add({ requestId })).json();
+      return (await put(added.id)).json();
+    })();
+    // As the first question of a new chat will.
+    await db.prepare("UPDATE chat_files SET conversation_id = ? WHERE id = ?").bind(await newChat("conv-a"), id).run();
+    expect((await add({ requestId })).json()).toMatchObject({ id, conversationId: "conv-a", state: "ready" });
+    expect((await add({ requestId, conversationId: await newChat("conv-b") })).status).toBe(400);
   });
 
   it("gives a retry the same file, reads and counts it once", async () => {
@@ -255,7 +350,7 @@ describe("two at once and retries", () => {
     expect(ready.state).toBe("ready");
     expect((await add({ requestId })).json()).toEqual(ready);
     expect(reads).toHaveLength(1);
-    expect(await db.prepare("SELECT files FROM chat_file_days").first("files")).toBe(1);
+    expect(await counted()).toBe(1);
     expect((await add({ requestId, name: "other.pdf" })).status).toBe(400);
     expect((await add({ requestId, conversationId: await newChat("conv-b") })).status).toBe(400);
   });
@@ -305,6 +400,49 @@ describe("what deletes a file", () => {
 });
 
 describe("who can reach a file", () => {
+  it("finds a chat's file without its id for its owner alone, whatever state it's in", async () => {
+    const conversationId = await newChat("conv-a");
+    expect(JSON.parse((await current(conversationId)).body)).toEqual({ file: null });
+    const waiting = (await add({ conversationId })).json();
+    expect(JSON.parse((await current(conversationId)).body)).toEqual({ file: waiting });
+    const ready = (await put(waiting.id)).json();
+    const found = await current(conversationId);
+    expect(JSON.parse(found.body)).toEqual({ file: ready });
+    expect(found.body).not.toContain("Zanzibarquartz");
+    expect(JSON.parse((await current(await newChat("conv-b"))).body)).toEqual({ file: null });
+    for (const who of ["member-jordan", "member-priya"] as const) {
+      const [theirs, unknown] = [await current(conversationId, who), await current("conv-unknown", who)];
+      expect([theirs.status, theirs.json().message]).toEqual([404, unknown.json().message]);
+    }
+    expect((await send("/chat-files")).status).toBe(400);
+    await turn("revoked");
+    expect(await current(conversationId)).toMatchObject({ status: 404, body: "not found" });
+  });
+
+  it("is an unknown address to a service, which is no person", async () => {
+    const signing = await generateSigning();
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async (input, init) =>
+      String(input).includes("/cdn-cgi/access/certs") ? Response.json({ keys: [signing.jwk] }) : realFetch(input, init);
+    try {
+      const token = await signToken(signing.privateKey, signing.kid, { common_name: "ci-bot.access", email: null, sub: "", identity_nonce: null });
+      const accessEnv = { ...env, DRIVE_ACCESS } as unknown as typeof env;
+      const ask = async (path: string, init: RequestInit = {}) => {
+        const response = await worker.fetch(
+          new Request(`https://brain.internal${path}`, { ...init, headers: { "cf-access-jwt-assertion": token } }) as never,
+          accessEnv,
+          createExecutionContext(),
+        );
+        return [response.status, await response.text()];
+      };
+      expect((await ask("/whoami"))[0]).toBe(200);
+      const body = JSON.stringify({ requestId: "r-1", name: NAME, size: 5 });
+      expect(await ask("/chat-files", { method: "POST", body })).toEqual([404, "not found"]);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
   it("is its owner alone: anyone else, an admin too, gets what an unknown id gets", async () => {
     const waiting = (await add()).json();
     const status = async (id: string, who: PersonaId) =>

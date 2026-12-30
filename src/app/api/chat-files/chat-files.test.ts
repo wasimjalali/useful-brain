@@ -9,7 +9,7 @@ vi.mock("next/headers", () => ({ headers: async () => new Headers({ cookie: "use
 
 import { PUT } from "./[id]/content/route";
 import { DELETE, GET } from "./[id]/route";
-import { POST } from "./route";
+import { GET as FIND, POST } from "./route";
 
 const NAME = "Supplier contract.pdf";
 const context = (id = "cf-1") => ({ params: Promise.resolve({ id }) });
@@ -34,6 +34,7 @@ describe("/api/chat-files", () => {
       ["POST", "/chat-files", () => POST(request("POST", { body: JSON.stringify(json) }))],
       ["PUT", "/chat-files/cf-1/content", () => PUT(bytes(), context())],
       ["GET", "/chat-files/cf-1", () => GET(request("GET"), context())],
+      ["GET", "/chat-files?conversationId=c-1%26x", () => FIND(new Request("https://app.example/api/chat-files?conversationId=c-1%26x"))],
       ["DELETE", "/chat-files/cf-1", () => DELETE(request("DELETE"), context())],
     ];
     for (const [method, path, call] of calls) {
@@ -42,7 +43,7 @@ describe("/api/chat-files", () => {
       expect([response.status, await response.text()]).toEqual([404, "not found"]);
       expect(Object.fromEntries(response.headers)).toMatchObject({ "cache-control": "no-store", "x-request-id": "r-1" });
       expect(response.headers.get("set-cookie")).toBeNull();
-      expect([sent().method, new URL(sent().url).pathname]).toEqual([method, path]);
+      expect([sent().method, new URL(sent().url).pathname + new URL(sent().url).search]).toEqual([method, path]);
       expect(sent().headers.get("cookie")).toBe("usefulbrain.session=abc");
       expect(JSON.stringify([sent().url, ...sent().headers])).not.toContain("Supplier");
       if (method === "POST") expect(await sent().json()).toEqual(json);

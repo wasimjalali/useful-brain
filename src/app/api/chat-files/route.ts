@@ -22,3 +22,9 @@ export async function POST(request: Request): Promise<Response> {
   }
   return brainReply(await brainFetch("/chat-files", { json }));
 }
+
+/** GET /api/chat-files?conversationId=<id> (`ChatFileOfChat`): the file of one of the person's own chats, without its text. */
+export async function GET(request: Request): Promise<Response> {
+  const conversationId = new URL(request.url).searchParams.get("conversationId") ?? "";
+  return brainReply(await brainFetch(`/chat-files?conversationId=${encodeURIComponent(conversationId)}`));
+}

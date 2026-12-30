@@ -42,8 +42,18 @@ export type ReadLimits = {
   pictureBytes: number;
   /** Characters of text, when that's less than MAX_EXTRACTED_TEXT_BYTES. */
   textChars: number;
+  /** A page with fewer visible characters than this is read from its pictures too. */
+  sparsePageChars: number;
+  /** Refuse the file when such a page's pictures can't all be read, also when it has a few words to go by. */
+  everyPicture: boolean;
 };
-const UPLOAD_LIMITS: ReadLimits = { scannedPages: MAX_SCANNED_PAGES, pictureBytes: Infinity, textChars: Infinity };
+const UPLOAD_LIMITS: ReadLimits = {
+  scannedPages: MAX_SCANNED_PAGES,
+  pictureBytes: Infinity,
+  textChars: Infinity,
+  sparsePageChars: MIN_PAGE_CHARS,
+  everyPicture: false,
+};
 
 type Unpdf = {
   getDocumentProxy(data: Uint8Array, options: { maxImageSize: number }): Promise<PdfDocument>;
@@ -133,7 +143,8 @@ async function pageImageLimit(
  * this way fails the file as IMAGE_TOO_LARGE, or PAGE_TOO_HEAVY when they're too much together, before any model call. A page with a few characters (a captioned photo
  * slide) keeps them instead, and a file left with no text at all that holds an oversize image fails the same way.
  * A page with no text whose scan can't be decoded fails the file as PAGE_UNREADABLE: text from the other pages alone
- * would pass for the whole document.
+ * would pass for the whole document. With `limits.everyPicture` a page with a few characters is held to the same: its
+ * picture counts, and is read or fails the file.
  * The file is held once while its images are decoded, so `bytes` is handed over and empty afterwards.
  */
 async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null, limits: ReadLimits): Promise<string> {
@@ -168,7 +179,9 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null, lim
     await typed.destroy();
   }
   const visible = (text: string) => text.replace(/\s/g, "").length;
-  const blank = pages.flatMap((text, index) => (visible(text) < MIN_PAGE_CHARS ? [index] : []));
+  const blank = pages.flatMap((text, index) => (visible(text) < limits.sparsePageChars ? [index] : []));
+  /** Whether the file can't do without a page's pictures. */
+  const needsPictures = (index: number) => limits.everyPicture || visible(pages[index]!) === 0;
   if (!ai || blank.length === 0) {
     return pages.join("\n\n");
   }
@@ -223,7 +236,7 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null, lim
       const kept: number[] = [];
       for (const index of blank) {
         const limit = await pageImageLimit(undecodable, index + 1, OPS, markHeight, neededOf, budget);
-        if (typeof limit === "string" && visible(pages[index]!) === 0) {
+        if (typeof limit === "string" && needsPictures(index)) {
           throw new UploadFailure(limit === "over budget" ? "PAGE_TOO_HEAVY" : "IMAGE_TOO_LARGE");
         }
         if (limit === "over budget") continue;
@@ -241,8 +254,8 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null, lim
     // a typed cover sheet) is refused rather than half indexed. Blank filler pages carry nothing to read.
     const scans: number[] = [];
     await onUndecodable(undefined, async (undecodable) => {
-      for (const index of blank.filter((page) => visible(pages[page]!) === 0)) {
-        if (await paintsImage(undecodable, index + 1, OPS)) scans.push(index);
+      for (const index of blank.filter(needsPictures)) {
+        if (await paintsImage(undecodable, index + 1, OPS, limits.everyPicture)) scans.push(index);
         else if (mayLoseImage) throw new UploadFailure("IMAGE_TOO_LARGE");
         if (scans.length > limits.scannedPages) {
           throw new UploadFailure("TOO_MANY_PAGES");
@@ -262,7 +275,7 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null, lim
   };
   if (toRead.length > 0) {
     await onUndecodable(undefined, async (undecodable) => {
-      const [empty, captioned] = [toRead.filter((index) => visible(pages[index]!) === 0), toRead.filter((index) => visible(pages[index]!) > 0)];
+      const [empty, captioned] = [toRead.filter(needsPictures), toRead.filter((index) => !needsPictures(index))];
       const roomLeft = async (join: GridJoin) => {
         let room = maxPicturesRead;
         for (const index of empty) room -= await pictureCount(undecodable, index + 1, OPS, join);
@@ -307,7 +320,7 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null, lim
           await pdf!.cleanup();
         }
       });
-      const isEmpty = visible(pages[index]!) === 0;
+      const isEmpty = needsPictures(index);
       if (isEmpty && scans.length === 0 && mayLoseImage) {
         throw new UploadFailure("IMAGE_TOO_LARGE");
       }

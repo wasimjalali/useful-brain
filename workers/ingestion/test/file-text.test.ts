@@ -7,9 +7,11 @@ import type { FileTextPort } from "../../../src/lib/ingest/chat-file";
 import { imagePdf } from "../../../src/test/pdf-fixtures";
 import { seededRandom } from "../../../src/test/seeded-random";
 import { readFileText } from "../src/file-text";
+import { holdForUpload } from "../src/memory";
 import { buildZip, docxBytes } from "./helpers";
 
 const SECRET = "Zanzibarquartz";
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 let printed: string[];
 let asked: number;
 const vision: WorkersAiRunner = {
@@ -62,6 +64,37 @@ describe("reading a chat's file", () => {
     expect(asked).toBe(5);
   });
 
+  it.each([
+    ["a page number", "Page 1"],
+    ["a stamp longer than a line", "Signed electronically by both sides, reference 3F2A-88C1-90D4, Brightwell copy"],
+  ])("never passes off scanned pages as read for the few words on them: %s", async (_what, caption) => {
+    // Nothing but the stamps would be kept, and an answer would go by those.
+    expect(await read("pdf", imagePdf(6, { caption }))).toEqual({ ok: false, code: "TOO_MANY_PAGES" });
+    expect(asked).toBe(0);
+    const answer = await read("pdf", imagePdf(5, { caption }));
+    expect(asked).toBe(5);
+    expect(answer.ok && answer.text.split(SECRET)).toHaveLength(6);
+    // A page with nothing on it isn't a scan.
+    expect(await read("pdf", imagePdf(9, { caption, blankPages: 5 }))).toMatchObject({ ok: true });
+  });
+
+  it("refuses a stamped page whose picture is too large to read, instead of leaving it out", async () => {
+    expect(await read("pdf", imagePdf(1, { side: 3_484, caption: "Page 1" }))).toEqual({ ok: false, code: "PAGE_TOO_HEAVY" });
+    expect(await read("pdf", imagePdf(1, { side: 3_600, caption: "Page 1" }))).toEqual({ ok: false, code: "IMAGE_TOO_LARGE" });
+    expect(asked).toBe(0);
+  });
+
+  it("gives a page's pictures half of what an upload's may take", async () => {
+    expect(await read("pdf", imagePdf(1, { side: 3_484 }))).toEqual({ ok: false, code: "PAGE_TOO_HEAVY" });
+    expect(await read("pdf", imagePdf(1, { side: 2_950 }))).toMatchObject({ ok: true });
+  });
+
+  it("says a picture is too full when the model's reply was cut off", async () => {
+    const cut: WorkersAiRunner = { run: async () => ({ response: "partial", usage: { completion_tokens: 4_096 } }) };
+    expect(await read("png", PNG, { ai: cut })).toEqual({ ok: false, code: "PICTURE_TOO_FULL" });
+    expect(await read("pdf", imagePdf(1), { ai: cut })).toEqual({ ok: false, code: "PICTURE_TOO_FULL" });
+  });
+
   it("takes 100,000 characters and not one more", async () => {
     // Different letters, or it packs so small that it's refused as a zip bomb.
     const random = seededRandom(29);
@@ -77,9 +110,8 @@ describe("reading a chat's file", () => {
     for (const type of ["docx", "pdf", "png", "jpg", "webp"] as const) {
       expect([type, await read(type, junk)]).toEqual([type, { ok: false, code: "CORRUPT_FILE" }]);
     }
-    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
     const broken: WorkersAiRunner = { run: async () => Promise.reject(new Error(`3030: ${SECRET}`)) };
-    expect(await read("png", png, { ai: broken })).toEqual({ ok: false, code: "READ_FAILED" });
+    expect(await read("png", PNG, { ai: broken })).toEqual({ ok: false, code: "READ_FAILED" });
     expect(printed.join("\n")).toContain("chat file failed");
     expect(printed.join("\n")).not.toContain(SECRET);
   });
@@ -101,8 +133,7 @@ describe("reading a chat's file", () => {
 
     let isAsked = () => {};
     const waiting = new Promise<void>((resolve) => (isAsked = resolve));
-    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-    const slow = read("png", png, { ai: { run: () => (isAsked(), new Promise(() => {})) } });
+    const slow = read("png", PNG, { ai: { run: () => (isAsked(), new Promise(() => {})) } });
     await waiting;
     await vi.advanceTimersByTimeAsync(60_000);
     expect(await slow).toEqual({ ok: false, code: "TIMED_OUT" });
@@ -110,28 +141,77 @@ describe("reading a chat's file", () => {
     expect(await read("docx", await docxBytes(["Next."]))).toEqual({ ok: true, text: "Next." });
   });
 
-  it("holds one file at a time: the next waits, and is told it's busy when that takes too long", async () => {
+  /** A model that answers when it's told to. */
+  function heldVision() {
     let finish = () => {};
-    let isAsked = () => {};
-    const started = new Promise<void>((resolve) => (isAsked = resolve));
-    const held: WorkersAiRunner = {
-      run: () => (isAsked(), new Promise((resolve) => (finish = () => resolve({ response: "First", usage: { completion_tokens: 1 } })))),
+    let begin = () => {};
+    const begun = new Promise<void>((resolve) => (begin = resolve));
+    const ai: WorkersAiRunner = {
+      run: () => (begin(), new Promise((resolve) => (finish = () => resolve({ response: "First", usage: { completion_tokens: 1 } })))),
     };
-    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-    const first = read("png", png, { ai: held });
-    await started;
+    return { ai, begun, finish: () => finish() };
+  }
+
+  it("reads one file at a time: the next waits, and is told it's busy when that takes too long", async () => {
+    const held = heldVision();
+    const first = read("png", PNG, { ai: held.ai });
+    await held.begun;
     const now = Date.now();
     const clock = vi.spyOn(Date, "now").mockReturnValue(now);
-    // Its body isn't touched while it waits.
+    const late = read("png", PNG);
+    await scheduler.wait(50);
+    clock.mockReturnValue(now + 20_000);
+    expect(await late).toEqual({ ok: false, code: "BUSY" });
+    clock.mockRestore();
+    const next = read("png", PNG);
+    held.finish();
+    expect(await first).toEqual({ ok: true, text: "First" });
+    expect(await next).toMatchObject({ ok: true });
+  });
+
+  it("isn't held up by someone who never sends their file, and takes no more in than there's memory for", async () => {
+    const controllers: ReadableStreamDefaultController<Uint8Array>[] = [];
+    const stalled = Array.from({ length: 4 }, (_, index) =>
+      readFileText(vision, { type: "png", size: index ? 10 * 1024 * 1024 : 9, body: new ReadableStream({ start: (controller) => void controllers.push(controller) }) }),
+    );
+    expect(await read("docx", await docxBytes(["Quick."]))).toEqual({ ok: true, text: "Quick." });
+    // 30 MB is on its way. This one would make it more than 40, so not a byte of it is taken.
     const pull = vi.fn();
-    const late = readFileText(vision, { type: "png", size: 8, body: new ReadableStream({ pull }, { highWaterMark: 0 }) });
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    const late = readFileText(vision, { type: "png", size: 10 * 1024 * 1024, body: new ReadableStream({ pull }, { highWaterMark: 0 }) });
+    await scheduler.wait(50);
     clock.mockReturnValue(now + 20_000);
     expect(await late).toEqual({ ok: false, code: "BUSY" });
     expect(pull).not.toHaveBeenCalled();
     clock.mockRestore();
-    const next = read("png", png);
-    finish();
-    expect(await first).toEqual({ ok: true, text: "First" });
+    controllers.forEach((controller) => controller.error(new Error("gone")));
+    expect(await Promise.all(stalled)).toEqual(Array(4).fill({ ok: false, code: "NOT_RECEIVED" }));
+  });
+
+  it("is never in memory beside an upload: the upload waits for it, and then goes first", async () => {
+    const held = heldVision();
+    const first = read("png", PNG, { ai: held.ai });
+    await held.begun;
+    let isUploading = false;
+    const upload = holdForUpload().then((release) => ((isUploading = true), release));
+    await scheduler.wait(300);
+    expect(isUploading).toBe(false);
+    const next = read("png", PNG);
+    held.finish();
+    expect(await first).toMatchObject({ ok: true });
+    const release = await upload;
+    asked = 0;
+    await scheduler.wait(300);
+    expect(asked).toBe(0);
+    release();
     expect(await next).toMatchObject({ ok: true });
+  });
+
+  it("lets uploads read beside each other, at once, as before", async () => {
+    const wait = vi.spyOn(scheduler, "wait");
+    const releases = [await holdForUpload(), await holdForUpload()];
+    expect(wait).not.toHaveBeenCalled();
+    releases.forEach((release) => release());
   });
 });
