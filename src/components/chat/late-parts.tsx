@@ -2,6 +2,7 @@
 
 import { lazy, Suspense, useState, type ComponentProps, type ComponentType } from "react";
 
+import { fetchRemend } from "../markdown/streamdown-remend";
 import { fetchApprovalCard } from "./answer/late-approval-card";
 import { loadQuoteCard } from "./answer/late-quote-card";
 import type { AssistantTurn as AssistantTurnType, LiveAnswer as LiveAnswerType } from "./conversation-turn";
@@ -86,6 +87,8 @@ export async function warmLateParts(): Promise<void> {
       import("./answer-copy"),
       fetchApprovalCard(),
       loadQuoteCard(),
+      // Finishes the Markdown of an answer still revealing.
+      fetchRemend(),
     ]);
   } catch (error) {
     console.warn("Useful Brain: fetching the answer view early failed; it loads again when it's needed.", error);
