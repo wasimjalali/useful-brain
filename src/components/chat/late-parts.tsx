@@ -4,6 +4,7 @@ import { lazy, Suspense, useState, type ComponentProps, type ComponentType } fro
 
 import { fetchApprovalCard } from "./answer/late-approval-card";
 import { loadQuoteCard } from "./answer/late-quote-card";
+import { loadRecordRows } from "./late-record-rows";
 import type { AssistantTurn as AssistantTurnType, LiveAnswer as LiveAnswerType } from "./conversation-turn";
 import type { AnswerEvidence as AnswerEvidenceType } from "./evidence/answer-evidence";
 import type { DocumentReader as DocumentReaderType } from "./evidence/document-reader";
@@ -86,6 +87,7 @@ export async function warmLateParts(): Promise<void> {
       import("./answer-copy"),
       fetchApprovalCard(),
       loadQuoteCard(),
+      loadRecordRows(),
     ]);
   } catch (error) {
     console.warn("Useful Brain: fetching the answer view early failed; it loads again when it's needed.", error);
