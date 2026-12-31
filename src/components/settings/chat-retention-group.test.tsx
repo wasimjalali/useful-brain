@@ -55,7 +55,7 @@ describe("ChatRetentionGroup", () => {
     expect(field).toHaveTextContent("3 months");
     expect(field).toBeEnabled();
     expect(field).toHaveFocus();
-    expect(screen.getByRole("status")).toHaveTextContent("Counted from the last message. Document requests too, from when they're asked or answered.");
+    expect(screen.getByRole("status")).toHaveTextContent("Document requests go after the same time.");
     expect(screen.getByRole("alert")).toHaveTextContent("Couldn't change how long chats are kept. Try again.");
   });
 

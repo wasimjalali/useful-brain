@@ -19,8 +19,8 @@ describe("adminChangeSentence", () => {
     ["person.remove", "Priya", {}, "Wasim removed Priya"],
     ["person.reenable", "Priya", {}, "Wasim let Priya sign in again"],
     ["person.reset_link", "Priya", {}, "Wasim made a password reset link for Priya"],
-    ["person.reset_used", "Priya", {}, "The password reset link Wasim made for Priya was used"],
-    ["person.reset_used", null, {}, "The password reset link Wasim made for someone was used"],
+    ["person.reset_used", "Priya", {}, "A password reset link for Priya was used. Wasim made it."],
+    ["person.reset_used", null, {}, "A password reset link for someone was used. Wasim made it."],
     ["invite.first_admin", "ana@brightwell.example", {}, "Wasim made the first admin's link for ana@brightwell.example"],
     ["person.role", null, { role: "member" }, "Wasim changed someone's role to member"],
     ["invite.create", "lee@brightwell.example", { access: { roles: ["standard"], departments: ["sales"] } }, "Wasim invited lee@brightwell.example as Standard in Sales"],
@@ -83,6 +83,6 @@ describe("adminChangeSentence", () => {
       expect(say(action)).toBe("Wasim made a change this page can't describe yet");
     }
     expect(say("person.remove", "Priya", {}, null)).toBe("An admin removed Priya");
-    expect(say("person.reset_used", "Priya", {}, null)).toBe("The password reset link an admin made for Priya was used");
+    expect(say("person.reset_used", "Priya", {}, null)).toBe("A password reset link for Priya was used. An admin made it.");
   });
 });

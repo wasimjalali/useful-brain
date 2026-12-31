@@ -20,6 +20,10 @@ export function isShorterRetention(next: ChatRetention, current: ChatRetention):
   return next !== null && (current === null || next < current);
 }
 
+/** The rule as people read it over their own requests. */
+export const requestRetentionLine = (months: NonNullable<ChatRetention>) =>
+  `Requests are deleted ${months} months after they were asked, answered or declined.`;
+
 /** The rule as people read it beside their chats. */
 export const chatRetentionLine = (months: NonNullable<ChatRetention>) =>
   `Chats are deleted ${months} months after their last message, document requests after their last change.`;

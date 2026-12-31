@@ -178,6 +178,22 @@ describe("erasing a removed person", () => {
     expect(await countOf(`SELECT COUNT(*) AS n FROM pragma_foreign_key_check`)).toBe(0);
   });
 
+  it("leaves none of their words when the rule for chats had deleted their chats and requests first", async () => {
+    const person = await newPerson("Zebulon O'Quartz");
+    await leaveTraces(person);
+    await run(`UPDATE question_marks SET status = 'live', settled_at = 1 WHERE id = ?`, `mark-${person.id}`);
+    await run(`INSERT INTO chat_retention VALUES (1, 3, 1, 'member-jordan')`);
+    await runSchedule();
+    await run(`DELETE FROM chat_retention`);
+    expect(await countOf(`SELECT COUNT(*) AS n FROM document_requests WHERE principal_id = ?`, person.id)).toBe(0);
+    await remove(person.id);
+    expect(await (await erase(person.id)).json()).toEqual({ changed: true, finished: true });
+    const left = await everything(db);
+    for (const words of ["zebulon", person.email]) {
+      expect(left.filter(({ row }) => row.includes(words))).toEqual([]);
+    }
+  });
+
   it("is gone from People, and reads as a removed person in Activity and Sources history", async () => {
     const person = await newPerson();
     await leaveTraces(person);

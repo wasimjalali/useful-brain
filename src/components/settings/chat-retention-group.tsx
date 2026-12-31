@@ -90,7 +90,7 @@ export function ChatRetentionGroup({ chats, onSet }: { chats: ChatRetentionView;
     <div className="flex flex-col gap-3">
       <SettingsGroup label="Chats">
         <SettingsRow
-          description={<span role="status">{saving ? "Saving" : "Counted from the last message. Document requests too, from when they're asked or answered."}</span>}
+          description={<span role="status">{saving ? "Saving" : "Document requests go after the same time."}</span>}
           title={<label htmlFor="keep-chats">Keep chats for</label>}
           wrap
         >

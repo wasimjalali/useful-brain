@@ -81,6 +81,15 @@ describe("an invite nobody used", () => {
     expect(JSON.parse(results[0].after_json)).toEqual({ role: "standard", department: "sales", expiresAt: at(7) });
   });
 
+  it("counts from the end of the last invite to the address, not of an earlier one", async () => {
+    await revokeInvite(db, (await invite()).id, by(1));
+    await revokeInvite(db, (await invite(EMAIL, 30)).id, by(31));
+    await prune(40);
+    expect(await held()).toEqual([0, 4]);
+    await prune(61);
+    expect(await held()).toEqual([0, 0]);
+  });
+
   it("counts from the newest link's expiry when it was renewed", async () => {
     const { id } = await invite();
     await renewInvite(db, id, by(6));
@@ -126,12 +135,34 @@ describe("an address that stays", () => {
     expect(await held()).toEqual(before);
   });
 
+  it("one with an open invite, even when the log only knows of one that ended long ago", async () => {
+    await invite();
+    await db.prepare(`UPDATE invites SET expires_at = ?`).bind(at(201)).run();
+    await prune(200);
+    expect(await held()).toEqual([1, 1]);
+  });
+
   it("one whose account never came from an invite", async () => {
     await revokeInvite(db, (await invite()).id, by(1));
     await seedSessionUser({ id: "seeded", email: EMAIL, name: "Quillon", roles: ["standard"], departments: [] });
     await prune(200);
     expect(await held()).toEqual([0, 2]);
   });
+});
+
+it("takes a bounded number of addresses out of the log a run", async () => {
+  await db
+    .prepare(
+      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+       INSERT INTO admin_audit SELECT 'aa-' || i, 'member-jordan', 'invite.revoke', 'invite', 'i' || i, json_object('email', 'gone' || i || '@brightwell.example'), 'null', 'r', ? FROM n`,
+    )
+    .bind(ENDED_INVITES_PER_RUN + 1, START)
+    .run();
+  const left = async () => (await db.prepare(`SELECT COUNT(*) AS n FROM admin_audit WHERE before_json LIKE '%@%'`).first<{ n: number }>())!.n;
+  await prune(38);
+  expect(await left()).toBe(1);
+  await prune(38);
+  expect(await left()).toBe(0);
 });
 
 it("works through a backlog in bounded runs", async () => {

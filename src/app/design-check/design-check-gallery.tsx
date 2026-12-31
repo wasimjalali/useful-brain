@@ -686,8 +686,8 @@ export function DesignCheckGallery() {
           rows={[]}
           sort={{ key: "title", direction: "asc" }}
         />
-        <YourRequests onAskAgain={noop} requests={OWN_REQUESTS} />
-        <YourRequests onAskAgain={noop} requests={[]} />
+        <YourRequests keptFor={6} onAskAgain={noop} requests={OWN_REQUESTS} />
+        <YourRequests keptFor={null} onAskAgain={noop} requests={[]} />
       </Group>
 
       <Group title="Evidence loading and member view">

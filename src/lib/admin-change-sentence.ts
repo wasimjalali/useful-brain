@@ -140,7 +140,7 @@ export function adminChangeSentence({ actor, action, target, details }: Omit<Adm
   }
   // Nobody is signed in when a link is used, so it only says whose link it was.
   if (action === "person.reset_used") {
-    return `The password reset link ${actor ?? "an admin"} made for ${target ?? "someone"} was used`;
+    return `A password reset link for ${target ?? "someone"} was used. ${who} made it.`;
   }
   const said = Object.hasOwn(ACTIONS, action) ? ACTIONS[action](target, details) : "made a change this page can't describe yet";
   return `${who} ${said}`;

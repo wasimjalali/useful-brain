@@ -308,7 +308,7 @@ describe("POST /auth/reset/accept", () => {
     await accept(token);
     expect(await used()).toBe(1);
     expect(await said(person.id)).toEqual([
-      `The password reset link Jordan Ellis made for ${name} was used`,
+      `A password reset link for ${name} was used. Jordan Ellis made it.`,
       `Jordan Ellis made a password reset link for ${name}`,
     ]);
     const row = await one<Record<string, unknown>>(`SELECT * FROM admin_audit WHERE action = 'person.reset_used' AND target_id = ?`, person.id);
@@ -331,6 +331,8 @@ describe("POST /auth/reset/accept", () => {
     const link = await createAdminResetLink(db, { email: person.email, requestId: "r-script" });
     expect((await accept(link!.url.split("/").pop())).status).toBe(200);
     expect(await one(`SELECT admin_principal_id AS maker FROM admin_audit WHERE action = 'person.reset_used' AND target_id = ?`, person.id)).toEqual({ maker: "operator-script" });
+    const { changes } = (await (await send("GET", `/admin/changes?person=${person.id}`, cookies["member-jordan"])).json()) as AdminChangesResponse;
+    expect(adminChangeSentence(changes[0])).toMatch(/^A password reset link for .+ was used\. Operator script made it\.$/);
   });
 
   it("works once, also when two uses arrive together", async () => {

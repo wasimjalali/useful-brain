@@ -43,7 +43,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  for (const table of ["chat_file_quotes", "chat_files", "message_feedback", "document_requests", "evidence_snapshots", "approvals", "agent_runs", "messages", "conversations", "chat_retention"]) {
+  for (const table of ["chat_file_quotes", "chat_files", "message_feedback", "document_requests", "evidence_snapshots", "approvals", "agent_runs", "messages", "conversations", "chat_retention", "question_fixes", "question_marks", "dismissed_problems"]) {
     await db.prepare(`DELETE FROM ${table}`).run();
   }
 });
@@ -125,39 +125,98 @@ describe("how long chats are kept", () => {
     expect(chat.turns[0].requestOutcome).toBeUndefined();
   });
 
-  it("deletes at most 500 requests a run, and none once an admin picked a longer time", async () => {
-    await db
+  const settled = (id: string, table: "question_fixes" | "question_marks", days: number | null) =>
+    db
       .prepare(
-        `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 501)
-         INSERT INTO document_requests (id, principal_id, question_normalized, created_at) SELECT 'r-' || i, 'member-maya', 'q' || i, ? FROM n`,
+        `INSERT INTO ${table} (id, ${table === "question_marks" ? "file_id, " : ""}question_normalized, generation_id, document_id, status, created_by, created_at, settled_at)
+         VALUES (?1, ${table === "question_marks" ? "'f', " : ""}?1, 'g', 'd', ?2, 'member-jordan', 1, ?3)`,
       )
-      .bind(NOW - 200 * DAY)
-      .run();
-    const left = async () => (await db.prepare(`SELECT COUNT(*) AS n FROM document_requests`).first<{ n: number }>())!.n;
+      .bind(id, days === null ? "waiting" : "live", days === null ? null : NOW - days * DAY);
+  const dismissed = (kind: "question" | "conflict", key: string, days: number) =>
+    db.prepare(`INSERT INTO dismissed_problems VALUES (?, ?, ?, 'member-jordan', ?)`).bind(kind, key, NOW - days * DAY, NOW);
+  const idsIn = async (table: string, id = "id") =>
+    (await db.prepare(`SELECT ${id} AS id FROM ${table} ORDER BY 1`).all<{ id: string }>()).results.map((row) => row.id);
+
+  it("deletes the words To fix kept of settled and dismissed questions by the same rule, never a fix that waits", async () => {
+    await db.batch([
+      settled("fix-old", "question_fixes", 100),
+      settled("fix-new", "question_fixes", 80),
+      settled("fix-waiting", "question_fixes", null),
+      settled("mark-old", "question_marks", 100),
+      settled("mark-waiting", "question_marks", null),
+      dismissed("question", "aside-old", 100),
+      dismissed("question", "aside-new", 80),
+      dismissed("conflict", "pair-old", 100),
+    ]);
+    await deleteQuietChats(db, NOW);
+    expect(await idsIn("question_fixes")).toHaveLength(3);
+    await keepFor(3);
+    await deleteQuietChats(db, NOW);
+    expect(await idsIn("question_fixes")).toEqual(["fix-new", "fix-waiting"]);
+    expect(await idsIn("question_marks")).toEqual(["mark-waiting"]);
+    expect(await idsIn("dismissed_problems", "problem_key")).toEqual(["aside-new", "pair-old"]);
+  });
+
+  it.each(["question_fixes", "question_marks"] as const)("keeps an open request while a fix in %s waits, in the count too, and lets it go once that's settled", async (table) => {
+    const old = NOW - 200 * DAY;
+    await db.batch([
+      settled("waits?", table, null),
+      db.prepare(`INSERT INTO document_requests (id, principal_id, question_normalized, created_at) VALUES ('dr-waits', 'member-maya', 'waits?', ?1), ('dr-not', 'member-maya', 'not?', ?1)`).bind(old),
+    ]);
+    const config = (await (await send("GET", "/config")).json()) as BrainConfig;
+    expect(config.chats?.wouldDelete[3]).toEqual({ chats: 0, requests: 1 });
+    await keepFor(3);
+    await deleteQuietChats(db, NOW);
+    expect(await idsIn("document_requests")).toEqual(["dr-waits"]);
+    // Dropped with its draft: nobody was told anything, and nothing is on its way any more.
+    await db.prepare(`UPDATE ${table} SET status = 'dropped', settled_at = ?`).bind(NOW).run();
+    await deleteQuietChats(db, NOW);
+    expect(await idsIn("document_requests")).toEqual([]);
+  });
+
+  it("counts an open request from when it was last asked, in the Library or in a chat", async () => {
+    await seedTurn({ id: "refused", question: "Asked in a chat?", answerType: "insufficient_evidence", at: NOW - DAY });
+    await db.batch(
+      ["asked in the library?", "asked in a chat?", "asked once?"].map((question, at) =>
+        db.prepare(`INSERT INTO document_requests (id, principal_id, question_normalized, created_at) VALUES (?, 'member-maya', ?, ?)`).bind(`dr-${at}`, question, NOW - 200 * DAY),
+      ),
+    );
+    expect((await send("POST", "/document-requests", { question: "Asked in the Library?" }, "member-maya")).status).toBe(200);
+    expect((await send("POST", "/messages/refused/request-document", {}, "member-maya")).status).toBe(200);
+    await keepFor(3);
+    await deleteQuietChats(db, NOW);
+    // The same requests: an admin's open page can still resolve them.
+    expect(await idsIn("document_requests")).toEqual(["dr-0", "dr-1"]);
+  });
+
+  it("deletes at most 500 of each a run, and none once an admin picked a longer time", async () => {
+    const numbers = `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 501)`;
+    const old = NOW - 200 * DAY;
+    const tables = ["document_requests", "question_fixes", "question_marks", "dismissed_problems"];
+    await db.batch([
+      db.prepare(`${numbers} INSERT INTO document_requests (id, principal_id, question_normalized, created_at) SELECT 'r-' || i, 'member-maya', 'q' || i, ? FROM n`).bind(old),
+      db.prepare(`${numbers} INSERT INTO question_fixes SELECT 'f-' || i, 'q' || i, 'g', 'd', 'live', 'member-jordan', 1, ? FROM n`).bind(old),
+      db.prepare(`${numbers} INSERT INTO question_marks SELECT 'm-' || i, 'f', 'q' || i, 'g', 'd', 'dropped', 'member-jordan', 1, ? FROM n`).bind(old),
+      db.prepare(`${numbers} INSERT INTO dismissed_problems SELECT 'question', 'q' || i, ?, 'member-jordan', 1 FROM n`).bind(old),
+    ]);
+    const left = () =>
+      Promise.all(tables.map(async (table) => (await db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first<{ n: number }>())!.n));
     await keepFor(3);
     // The rule changes after the job read it.
     const interrupted = {
-      prepare: (sql: string) => {
-        const statement = db.prepare(sql);
-        if (!sql.includes("DELETE FROM document_requests")) return statement;
-        return {
-          bind: (...values: unknown[]) => ({
-            run: async () => {
-              await db.prepare(`UPDATE chat_retention SET months = 12`).run();
-              return statement.bind(...values).run();
-            },
-          }),
-        };
+      prepare: (sql: string) => db.prepare(sql),
+      batch: async (statements: D1PreparedStatement[]) => {
+        await db.prepare(`UPDATE chat_retention SET months = 12`).run();
+        return db.batch(statements);
       },
-      batch: (statements: D1PreparedStatement[]) => db.batch(statements),
     } as unknown as Parameters<typeof deleteQuietChats>[0];
     await deleteQuietChats(interrupted, NOW);
-    expect(await left()).toBe(501);
+    expect(await left()).toEqual([501, 501, 501, 501]);
     await keepFor(3);
     await deleteQuietChats(db, NOW);
-    expect(await left()).toBe(1);
+    expect(await left()).toEqual([1, 1, 1, 1]);
     await deleteQuietChats(db, NOW);
-    expect(await left()).toBe(0);
+    expect(await left()).toEqual([0, 0, 0, 0]);
   });
 
   it("keeps a chat with a new message, even one that hasn't moved the chat yet", async () => {
@@ -180,12 +239,13 @@ describe("how long chats are kept", () => {
       prepare: (sql: string) => db.prepare(sql),
       batch: async (statements: D1PreparedStatement[]) => {
         batches += 1;
-        if (batches === 1) await meanwhile();
+        // The first batch is the requests' and To fix's, the second is the chat's.
+        if (batches === 2) await meanwhile();
         return db.batch(statements);
       },
     } as unknown as Parameters<typeof deleteQuietChats>[0];
     await deleteQuietChats(interrupted, NOW);
-    expect(batches).toBeGreaterThan(0);
+    expect(batches).toBeGreaterThan(1);
     expect(await chatIds()).toEqual(["conv-old"]);
     expect((await db.prepare(`SELECT COUNT(*) AS n FROM messages WHERE id IN ('old', 'old-q')`).first<{ n: number }>())?.n).toBe(2);
   });
