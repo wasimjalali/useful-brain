@@ -36,14 +36,19 @@ const wordsOf = (text: string, pattern: RegExp): Word[] =>
     end: match.index + match[0].length,
   }));
 
-/** Every place the words stand in the file, one after another, whatever signs are between them. */
-function* placesOf(words: Word[], file: Word[], end: number): Generator<Place> {
+/** Words that stand in more places than this mean none of them, and a file made to be slow isn't searched any further. */
+const MAX_PLACES = 200;
+
+/** The places the words stand in the file, one after another, whatever signs are between them. None when there are too many. */
+function placesOf(words: Word[], file: Word[], end: number): Place[] {
+  const places: Place[] = [];
   for (let at = 0; words.length > 0 && at + words.length <= file.length; at += 1) {
-    if (words.every(({ word }, offset) => file[at + offset].word === word)) {
-      const last = at + words.length - 1;
-      yield { start: file[at].start, end: file[last].end, before: file[at - 1]?.end ?? 0, after: file[last + 1]?.start ?? end };
-    }
+    if (!words.every(({ word }, offset) => file[at + offset].word === word)) continue;
+    if (places.length === MAX_PLACES) return [];
+    const last = at + words.length - 1;
+    places.push({ start: file[at].start, end: file[last].end, before: file[at - 1]?.end ?? 0, after: file[last + 1]?.start ?? end });
   }
+  return places;
 }
 
 /** Longest word a cut goes around. In a longer one it goes through. */
@@ -117,8 +122,10 @@ function fills(file: FileText, place: Place): boolean {
 function meantBy(file: FileText, places: Place[], isOneWord: boolean, rank: number): Quote[] {
   const whole = places.filter((place) => fills(file, place));
   let found: { quotes: Quote[]; says: string } | null = null;
-  // A whole sentence or line wins over the same words inside another. One word inside something says nothing.
-  for (const place of whole.length > 0 || isOneWord ? whole : places) {
+  // One word inside a line says which line was meant only when it stands in the file once.
+  const isClear = !isOneWord || new Set(places.map(({ start }) => start)).size === 1;
+  // A whole sentence or line wins over the same words inside another.
+  for (const place of whole.length > 0 || !isClear ? whole : places) {
     const quotes = quotesAt(file, place, rank);
     // The same item under two lines that are too far up to show can still mean two things.
     const missing = quotes[0].low > quotes[0].lead ? quotes[0].lead : "";
@@ -148,7 +155,7 @@ export function quotesFromFile(text: string, wanted: string[]): string[] {
   const { flat } = file;
   const byPattern = [WORDS, JOINED_WORDS].map((pattern) => ({ pattern, words: wordsOf(flat, pattern) }));
   const found = wanted.slice(0, MAX_FILE_QUOTES).flatMap((quote, rank) => {
-    const places = byPattern.flatMap(({ pattern, words }) => [...placesOf(wordsOf(quote, pattern), words, flat.length)]);
+    const places = byPattern.flatMap(({ pattern, words }) => placesOf(wordsOf(quote, pattern), words, flat.length));
     return meantBy(file, places, wordsOf(quote, WORDS).length < 2, rank);
   });
   const quotes: Quote[] = [];

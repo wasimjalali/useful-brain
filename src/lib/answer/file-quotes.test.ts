@@ -19,12 +19,13 @@ const CONTRACT = [
 
 /** Its first clause, from the title that stands above the list. */
 const TOP = "Supplier agreement\n1. Payment is due within 60 days of the invoice date. Late payments carry interest of 2.5% a month.";
+const TO_HOSTING = [TOP, ...CONTRACT.split("\n").slice(4, 5), ...CONTRACT.split("\n").slice(6, 9)].join("\n");
 
 describe("quotesFromFile", () => {
   it.each<[string, string, string]>([
     ["a whole sentence, wrapped in the file", "Late payments carry interest of 2.5% a month.", TOP],
     ["a piece that leaves out the not before it", "share customer data with third parties", `${TOP}\n2. The supplier must not share customer data with third parties.`],
-    ["a copy that lost a sign", "Hosting $1,200", "| Hosting | -$1,200 |"],
+    ["a copy that lost a sign", "Hosting $1,200", TO_HOSTING],
     ["other case and punctuation", "PAYMENT IS DUE, within 60 days", "Supplier agreement\n1. Payment is due within 60 days of the invoice date."],
     ["a sentence with an abbreviation", "approx 5 years of records", `${TOP}\n2. The supplier must not share customer data with third parties. It keeps approx. 5 years of records.`],
   ])("shows the file's own words for %s", (_what, wanted, shown) => {
@@ -34,7 +35,7 @@ describe("quotesFromFile", () => {
   it.each([
     ["a paraphrase", "Invoices are payable in two months"],
     ["words the file has, but not in a row", "Payment is due within 5 years"],
-    ["one word", "Hosting"],
+    ["one word that stands in it twice", "supplier"],
     ["nothing", ""],
   ])("shows nothing for %s", (_what, wanted) => {
     expect(quotesFromFile(CONTRACT, [wanted])).toEqual([]);
@@ -46,9 +47,10 @@ describe("quotesFromFile", () => {
   });
 
   it("keeps the file's order, joins quotes that overlap and stops at six", () => {
-    expect(quotesFromFile(CONTRACT, ["Support $300", "Payment is due within 60 days", "within 60 days of the invoice date. Late payments"])).toEqual([
+    const text = `${CONTRACT}\n\n## Support\n\nCalls are answered at night.`;
+    expect(quotesFromFile(text, ["answered at night", "Payment is due within 60 days", "within 60 days of the invoice date. Late payments"])).toEqual([
       TOP,
-      "| Support | $300 |",
+      "Calls are answered at night.",
     ]);
     const many = Array.from({ length: 9 }, (_, n) => `Rule number ${n} stands here.`);
     expect(quotesFromFile(many.join("\n\nMore text.\n\n"), many)).toHaveLength(6);
@@ -57,9 +59,11 @@ describe("quotesFromFile", () => {
 
   it("reads a file made to be slow: the same words again and again, with and without sentences, and items without a start", () => {
     const sentences = "The fee is 5 dollars. ".repeat(4_500);
-    expect(quotesFromFile(sentences, Array(6).fill("The fee is 5 dollars."))).toEqual(["The fee is 5 dollars."]);
+    expect(quotesFromFile(sentences, Array(6).fill("The fee is 5 dollars."))).toEqual([]);
+    expect(quotesFromFile("The fee is 5 dollars. ".repeat(200), ["The fee is 5 dollars."])).toEqual(["The fee is 5 dollars."]);
+    expect(quotesFromFile("a ".repeat(50_000), Array(6).fill("a ".repeat(340)))).toEqual([]);
     expect(quotesFromFile("a ".repeat(50_000), Array(6).fill("a a a"))).toEqual([]);
-    expect(quotesFromFile("(b) pay it\n".repeat(9_000), Array(6).fill("pay it"))).toEqual(["(b) pay it"]);
+    expect(quotesFromFile("(b) pay it\n".repeat(9_000), Array(6).fill("pay it"))).toEqual([]);
     expect(quotesFromFile(`Never:\n${"Pay it.\n".repeat(9_000)}`, Array(6).fill("Pay it."))).toEqual([]);
   }, 5_000);
 });
@@ -144,6 +148,8 @@ describe("a list item", () => {
     ["a clause", "- The supplier must not:", "- Payment is due in 30 days", "Payment is due in 30 days"],
     ["a clause of two sentences, from its number on", "The supplier must not:", "7. Sell the data. Lend the data", "Lend the data"],
     ["a clause under a title", "Supplier agreement", "7. Payment is due in 30 days", "Payment is due in 30 days"],
+    ["a table row", "Not reimbursed:", "| Taxi | 50 |", "Taxi 50"],
+    ["a clause after a page's footer and header", "Exclusions", "\nPage 2 of 7\n\nAcme Home Policy\n\n- lend it to others", "lend it to others"],
     ["a clause after a page number", "You must not:", "\nPage 2 of 7\n\n- lend it to others", "lend it to others"],
   ])("stands alone after an ellipsis when the line above its list is too far up: %s", (_what, lead, item, wanted) => {
     const text = [lead, ...CLAUSES, item, "- It ends in May"].join("\n");
@@ -172,10 +178,22 @@ describe("a list item", () => {
     expect(quotesFromFile(text, ["item 38 of", "item 39 of"])).toEqual(["…- item 38 of the blue folders and paper\n- item 39 of the blue folders and paper"]);
   });
 
-  it("leaves a paragraph and a table row as they are", () => {
-    const text = "Terms:\n\nThe fee is 5% of what\nis paid. It's due in May.\n\n| Fee | 5% |";
+  it("leaves a sentence of a paragraph as it is", () => {
+    const text = "Terms\n\nThe fee is 5% of what\nis paid. It's due in May.\n\nIt can go up. Not twice a year.";
     expect(quotesFromFile(text, ["It's due in May."])).toEqual(["It's due in May."]);
-    expect(quotesFromFile(text, ["Fee 5%"])).toEqual(["| Fee | 5% |"]);
+    expect(quotesFromFile(text, ["Not twice a year."])).toEqual(["Not twice a year."]);
+  });
+
+  it.each<[string, string, string]>([
+    ["a line of a list without markers, with two sentences on another", "The Supplier must not:\nAccept gifts. Take bribes.\nMove data abroad.", "Move data abroad."],
+    ["an item after a page's footer and header", "Exclusions\n- Water damage\n1\n\nAcme Home Policy\n- Theft", "Theft"],
+    ["an item after two lines that stand apart", "You must not:\n- sell it\n\nPage 2 of 7\n\nAcme Home Policy\n\n- lend it", "lend it"],
+    ["a table row", "Not reimbursed:\n\n| Kind | Limit |\n| --- | --- |\n| Taxi | 50 |", "Taxi 50"],
+    ["a paragraph right under a colon", "This isn't covered:\n\nFire damage. Theft.", "Theft."],
+    ["a sentence with a title in it", "The Tenant shall not, except as agreed with Mr. Jones, sublet the premises.", "sublet the premises"],
+    ["a later item of a file that starts with one", "- The supplier must not sell data\n- or lend it", "or lend it"],
+  ])("starts at what leads into it: %s", (_what, text, wanted) => {
+    expect(quotesFromFile(text, [wanted])).toEqual([text.replace("damage\n1", "damage 1").replaceAll("\n\n", "\n")]);
   });
 });
 
@@ -184,10 +202,11 @@ describe("words that stand in more than one place", () => {
     ["an error code on a line of its own", "The page didn't load\nERR_CONNECTION_REFUSED\nTry again", "ERR_CONNECTION_REFUSED", ["The page didn't load ERR_CONNECTION_REFUSED Try again"]],
     ["a title the text repeats", "Master Services Agreement\n\nThis Master Services Agreement starts today.", "Master Services Agreement", ["Master Services Agreement"]],
     ["a sentence that starts another", "The fee is 5% plus VAT.\n\nThe fee is 5%.", "The fee is 5%.", ["The fee is 5%."]],
-    ["a clause of one word", "1. Scope\n2. Termination\n\nTermination takes a month.", "Termination", ["2. Termination"]],
+    ["a clause of one word", "1. Scope\n2. Termination\n\nTermination takes a month.", "Termination", ["1. Scope\n2. Termination"]],
     ["a word cut at the end of a line", "They sign this agree-\nment in May.", "sign this agreement in May", ["They sign this agree- ment in May."]],
     ["a hyphen the line was cut at", "It has a non-\ncompete clause.", "a non-compete clause", ["It has a non- compete clause."]],
-    ["one word inside a sentence", "The code is E4102 today.", "E4102", []],
+    ["one word inside a line, once in the file", "It stopped.\n\nError code: ERR_CONNECTION_REFUSED\n\nTry again.", "ERR_CONNECTION_REFUSED", ["Error code: ERR_CONNECTION_REFUSED"]],
+    ["one word inside two lines", "The code is E4102 today.\n\nE4102 was yesterday's code.", "E4102", []],
     ["whole rows that differ by a sign", "| Fee | 5 |\n| Fee | -5 |", "Fee 5", []],
     ["the same item under two lines that say the opposite", "You may:\n- copy it\n\nYou must not:\n- copy it", "copy it", []],
   ])("%s", (_what, text, wanted, quotes) => {
