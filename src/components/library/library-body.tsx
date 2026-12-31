@@ -7,7 +7,8 @@ import { SESSION_ENDED, SIGN_IN } from "@/components/auth/sign-in-again";
 import { ArrowUpIcon, CheckIcon, FileTextIcon, SearchIcon } from "@/components/icons";
 import { SEARCH_SIGNED_OUT } from "@/components/search/search-client";
 import { cn } from "@/lib/utils";
-import { Button, iconButtonClass } from "@/ui/button";
+import { ADD_DOCUMENTS } from "@/lib/empty-library";
+import { Button, ButtonLink, iconButtonClass } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { FilterChips } from "@/ui/filter-chip";
 import { InlineAlert } from "@/ui/inline-alert";
@@ -97,6 +98,7 @@ export function LibraryBody({
   searching = false,
   searchError = null,
   onRetrySearch,
+  isAdmin = false,
 }: {
   rows: LibraryRowView[];
   chips: LibraryChipView[];
@@ -124,6 +126,8 @@ export function LibraryBody({
   /** Why looking inside documents failed; the title matches stay. */
   searchError?: string | null;
   onRetrySearch?: () => void;
+  /** With no documents, an admin gets the way to add them and a member who does that. */
+  isAdmin?: boolean;
 }) {
   const whyId = useId();
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -179,7 +183,7 @@ export function LibraryBody({
         <p className="m-0 text-[12.5px] text-foreground-3">Searching inside documents…</p>
       ) : empty && hasQuery && searchError ? null : empty ? (
         <EmptyState
-          description={hasQuery ? "It may not exist yet, or it may be restricted to another team." : undefined}
+          description={hasQuery ? "It may not exist yet, or it may be restricted to another team." : isAdmin ? ADD_DOCUMENTS : "Your admin adds them and picks who can read them."}
           icon={hasQuery ? <SearchIcon /> : <FileTextIcon />}
           title={hasQuery ? `Nothing you can read matches “${query}”` : "No documents you can read yet"}
         >
@@ -213,6 +217,10 @@ export function LibraryBody({
                 </p>
               ) : null}
             </>
+          ) : isAdmin ? (
+            <ButtonLink href="/admin/sources" variant="primary">
+              Open Sources
+            </ButtonLink>
           ) : null}
         </EmptyState>
       ) : (

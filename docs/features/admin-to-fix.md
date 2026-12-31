@@ -14,7 +14,8 @@ To fix: everything wrong with the knowledge, one row per problem
             Once a problem's fix is in the open draft, its row moves under "Waiting in the draft", offers no step and isn't counted. At most 100 rows show.
             In a window under 768px a row's step sits under the text instead of beside it, and so does the header's button where it doesn't fit.
             With none left it says "Nothing to fix". A list that can't load shows its error with Retry. In the demo each visitor sees their own questions, with no steps.
-  Covered:  src/components/admin/to-fix/to-fix-workspace.test.tsx, src/app/(app)/admin/to-fix/mappers.test.ts,
+            On an install with nothing live yet it says that instead, with "Open Sources" and no "Check documents".
+  Covered:  src/app/company-install.test.tsx, src/components/admin/to-fix/to-fix-workspace.test.tsx, src/app/(app)/admin/to-fix/mappers.test.ts,
             workers/brain/test/admin-to-fix.test.ts, workers/brain/test/document-request-outcomes.test.ts,
             workers/brain/test/demo-mode.test.ts, e2e/workspace-member-flows.spec.ts, e2e/admin.spec.ts, e2e/visual.spec.ts
 

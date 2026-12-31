@@ -8,7 +8,7 @@ import { ConnectorSwitch, type SetConnector } from "@/components/settings/connec
 import { SettingsGroup, SettingsRow } from "@/components/settings/settings-rows";
 import { useWorkspaceBranding } from "@/components/shell/workspace-branding";
 import type { SettingsConnector } from "@/lib/contracts/settings-view";
-import { parseWorkspaceBranding, type WorkspaceBranding } from "@/lib/workspace-branding";
+import { parseWorkspaceBranding, type WorkspaceNames as Names } from "@/lib/workspace-branding";
 import { Button } from "@/ui/button";
 import { RowInput } from "@/ui/field";
 import { Tip } from "@/ui/tip";
@@ -31,7 +31,7 @@ export function WorkspaceNames() {
   return (
     <SettingsGroup footer="Only an admin can change these." label="Workspace">
       <SettingsRow description={COMPANY_NAME_NOTE} title="Company name">
-        <NameValue name={saved.companyName} />
+        {saved.companyName === null ? "Not set yet" : <NameValue name={saved.companyName} />}
       </SettingsRow>
       <SettingsRow description={PRODUCT_NAME_NOTE} title="Product name">
         <NameValue name={saved.productName} />
@@ -41,15 +41,17 @@ export function WorkspaceNames() {
 }
 
 /** The workspace names as an admin edits them, in the same rows: checked as you type, saved with one button. */
-export function WorkspaceForm({ onSave }: { onSave: (branding: WorkspaceBranding) => Promise<string | null> }) {
+export function WorkspaceForm({ onSave }: { onSave: (names: Names) => Promise<string | null> }) {
   const saved = useWorkspaceBranding();
-  const [companyName, setCompanyName] = useState(saved.companyName);
+  const [companyName, setCompanyName] = useState(saved.companyName ?? "");
   const [productName, setProductName] = useState(saved.productName);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const parsed = parseWorkspaceBranding({ companyName, productName });
-  const fieldError = (field: keyof WorkspaceBranding) => (!parsed.ok && parsed.field === field ? parsed.message : undefined);
+  // A company that has no name yet isn't a mistake until someone types one.
+  const untouched = saved.companyName === null && companyName === "" && productName === saved.productName;
+  const fieldError = (field: keyof Names) => (!parsed.ok && !untouched && parsed.field === field ? parsed.message : undefined);
   const unchanged =
     parsed.ok && parsed.value.companyName === saved.companyName && parsed.value.productName === saved.productName;
 
@@ -78,6 +80,7 @@ export function WorkspaceForm({ onSave }: { onSave: (branding: WorkspaceBranding
               label="Company name"
               name="companyName"
               onChange={(event) => setCompanyName(event.target.value)}
+              placeholder="Your company's name"
               value={companyName}
             />
           </div>

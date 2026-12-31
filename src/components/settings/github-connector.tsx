@@ -20,6 +20,7 @@ import {
   EditableRow,
   FormEnd,
   NextButton,
+  NotSetUp,
   Step,
   StepLink,
   Steps,
@@ -64,7 +65,8 @@ type Editing = keyof typeof EDIT;
 export type GithubLive = LiveConnector<GithubConnectorResponse, GithubConnectorMutation>;
 
 const moving = ({ connector }: GithubConnectorResponse) => connector !== null && isGithubMoving(connector);
-const merge = (_: GithubConnectorResponse, change: GithubConnectorMutation): GithubConnectorResponse => ({
+const merge = (data: GithubConnectorResponse, change: GithubConnectorMutation): GithubConnectorResponse => ({
+  ...data,
   connector: change.connector,
 });
 
@@ -508,6 +510,7 @@ export function GithubView({
 export function GithubConnector({ live, onBack }: { live: GithubLive; onBack: () => void }) {
   const { data, at, busy, problem } = live;
   const connector = data?.connector ?? null;
+  const canConnect = data?.keyReady !== false;
   const connected = connector !== null && connector.status !== "revoked";
   // The open form, with the revision it was opened on: what it sends, so a change made meanwhile is never overwritten.
   // Opened to replace a refused token, its field is ready.
@@ -521,7 +524,7 @@ export function GithubConnector({ live, onBack }: { live: GithubLive; onBack: ()
 
   const summary = connector ? githubSummary(connector) : null;
   const message = problem?.message ?? null;
-  const inForm = editing !== null || (data !== null && !connected);
+  const inForm = editing !== null || (data !== null && !connected && canConnect);
 
   function edit(next: Editing | null) {
     live.clear();
@@ -573,7 +576,8 @@ export function GithubConnector({ live, onBack }: { live: GithubLive; onBack: ()
         </p>
       ) : null}
       {data === null && !problem ? <ConnectorLoading /> : null}
-      {data !== null && !connected ? (
+      {data !== null && !connected && !canConnect ? <NotSetUp id="github">{GITHUB_COPY.notSetUp}</NotSetUp> : null}
+      {data !== null && !connected && canConnect ? (
         <GithubConnectForm
           busy={busy}
           connector={connector}

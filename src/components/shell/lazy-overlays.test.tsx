@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { actionSuccess } from "@/lib/rag/app-errors";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
-import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
+import { SAMPLE_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
 const nav = vi.hoisted(() => ({ pathname: "/chat", search: "", push: vi.fn() }));
 
@@ -61,7 +61,7 @@ function shell() {
       initialConversations={[]}
       retrievalMode="keyword"
       retrievalReady
-      workspace={DEFAULT_WORKSPACE_BRANDING}
+      workspace={SAMPLE_WORKSPACE_BRANDING}
     >
       <ChatComposer onChange={() => {}} onSend={onSend} pending={false} placeholder="Ask" value="Draft question" />
     </AppShell>

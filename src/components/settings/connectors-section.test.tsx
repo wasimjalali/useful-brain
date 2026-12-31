@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -62,7 +64,7 @@ const folder = (id: string, over: Partial<DriveFolderStatus> = {}): DriveFolderS
 });
 
 function setup(connector: GithubConnectorStatus | null, folders: DriveFolderStatus[], connectors = CONNECTORS) {
-  actions.loadGithubConnectorAction.mockResolvedValue({ ok: true, data: { connector } });
+  actions.loadGithubConnectorAction.mockResolvedValue({ ok: true, data: { connector, keyReady: true } });
   actions.loadDriveConnectorAction.mockResolvedValue({ ok: true, data: { shareAddress: "drive-sync@brightwell-synthetic.iam.gserviceaccount.com", folders } });
   function Host() {
     const [panel, setPanel] = useState<PanelId | null>(null);
@@ -208,4 +210,28 @@ it("reads nothing where Brain wires no connector, as in the demo", async () => {
   expect(screen.queryByRole("button")).toBeNull();
   expect(actions.loadGithubConnectorAction).not.toHaveBeenCalled();
   expect(actions.loadDriveConnectorAction).not.toHaveBeenCalled();
+});
+
+it("says GitHub and Google Drive aren't set up, with the steps, when this install has no key for them", async () => {
+  actions.loadGithubConnectorAction.mockResolvedValue({ ok: true, data: { connector: null, keyReady: false } });
+  actions.loadDriveConnectorAction.mockResolvedValue({ ok: true, data: { shareAddress: null, folders: [] } });
+  render(<ConnectorsSection connectors={CONNECTORS.map((connector) => ({ ...connector, status: "not_connected" }))} onPanel={vi.fn()} panel={null} />);
+  expect(await screen.findByText("GitHub isn't set up yet. The operator needs to add its key.")).toBeInTheDocument();
+  expect(await screen.findByText("Google Drive isn't set up yet. The operator needs to add its key.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Connect/ })).toBeNull();
+  const runbook = readFileSync("docs/runbooks/operations.md", "utf8");
+  const headings = [...runbook.matchAll(/^## (.+)$/gm)].map(([, title]) => title.toLowerCase().replace(/[^\w\s-]/g, "").replace(/ /g, "-"));
+  for (const name of ["GitHub", "Google Drive"]) {
+    const href = screen.getByRole("link", { name: `${name} setup steps` }).getAttribute("href")!;
+    expect(headings).toContain(new URL(href).hash.slice(1));
+  }
+});
+
+it("keeps a connected repository manageable after the key is gone", async () => {
+  actions.loadGithubConnectorAction.mockResolvedValue({ ok: true, data: { connector: github(), keyReady: false } });
+  actions.loadDriveConnectorAction.mockResolvedValue({ ok: true, data: { shareAddress: null, folders: [] } });
+  render(<ConnectorsSection connectors={CONNECTORS} onPanel={vi.fn()} panel={null} />);
+  await screen.findByText("Up to date, 2 hours ago");
+  expect(await screen.findByRole("button", { name: "Manage GitHub" })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "GitHub setup steps" })).toBeNull();
 });

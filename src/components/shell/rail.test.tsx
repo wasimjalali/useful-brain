@@ -9,6 +9,8 @@ import { SidebarProvider } from "@/components/ui/sidebar";
 import { clearAnswering, markAnswering, resetAnswering } from "../chat/answering-store";
 
 import { prefetchSettings } from "./lazy-overlays";
+import { WorkspaceBrandingProvider } from "./workspace-branding";
+import { SAMPLE_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 import { Rail, type RailProps } from "./rail";
 import { admin, member, pickInChatMenu } from "./test-support";
 
@@ -29,7 +31,7 @@ const chat = (id: string, title: string, updatedAt: number) => ({
 function Provider({ children }: { children: ReactNode }) {
   return (
     <SidebarProvider cookieName={null} keyboardShortcut={null} mobileBreakpoint={null}>
-      {children}
+      <WorkspaceBrandingProvider value={SAMPLE_WORKSPACE_BRANDING}>{children}</WorkspaceBrandingProvider>
     </SidebarProvider>
   );
 }
@@ -39,6 +41,7 @@ function renderRail(props: Partial<RailProps> = {}) {
     onDeleteConversation: vi.fn(),
     onNavigate: vi.fn(),
     onMenuFailed: vi.fn(),
+    onNameCompany: vi.fn(),
     onNewChat: vi.fn(),
     onRenameConversation: vi.fn(),
     onSearch: vi.fn(),
@@ -77,6 +80,7 @@ describe("Rail", () => {
           onDeleteConversation={vi.fn()}
           onNavigate={vi.fn()}
           onMenuFailed={vi.fn()}
+          onNameCompany={vi.fn()}
           onNewChat={vi.fn()}
           onRenameConversation={vi.fn()}
           onSearch={vi.fn()}
@@ -232,6 +236,7 @@ describe("Rail", () => {
         onDeleteConversation={vi.fn()}
         onNavigate={vi.fn()}
         onMenuFailed={vi.fn()}
+        onNameCompany={vi.fn()}
         onNewChat={vi.fn()}
         onRenameConversation={vi.fn()}
         onSearch={vi.fn()}
@@ -256,6 +261,7 @@ describe("Rail", () => {
         onDeleteConversation={vi.fn()}
         onNavigate={vi.fn()}
         onMenuFailed={vi.fn()}
+        onNameCompany={vi.fn()}
         onNewChat={vi.fn()}
         onRenameConversation={vi.fn()}
         onSearch={vi.fn()}

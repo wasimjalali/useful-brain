@@ -294,19 +294,6 @@ describe("protected Worker configuration", () => {
     }
   });
 
-  it("sends public hosts to the landing page and keeps loopback on the workspace", () => {
-    const source = readFileSync(path.join(process.cwd(), "src/app/page.tsx"), "utf8");
-    expect(source).toMatch(/getCloudflareContext/);
-    expect(source).toMatch(/LOOPBACK_RUNTIME/);
-    expect(source).toMatch(/IDENTITY_MODE/);
-    expect(source).toMatch(/redirect\("\/open"\)/);
-    expect(source).toMatch(/redirect\("\/login"\)/);
-    expect(source).toMatch(/loadHomeDestination/);
-    const shellData = readFileSync(path.join(process.cwd(), "src/app/shell-data.ts"), "utf8");
-    expect(shellData).toMatch(/"\/chat"/);
-    expect(shellData).toMatch(/"\/admin\/sources"/);
-  });
-
   it("uses remote Workers AI and Vectorize in development and deployed bindings elsewhere", () => {
     const config = readJsonc("workers/brain/wrangler.jsonc");
     expect(config.ai).toEqual({ binding: "AI", remote: true });

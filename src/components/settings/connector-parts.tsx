@@ -11,6 +11,7 @@ import { CHANGE_LABEL, changeCounts } from "@/components/settings/drive-status";
 import { SettingsRow, SettingsRowsSkeleton } from "@/components/settings/settings-rows";
 import { markPagesChanged } from "@/components/shell/page-freshness";
 import type { DriveChange, DriveDraftOutcome } from "@/lib/contracts/drive-connector";
+import { CONNECTOR_SETUP_HREF } from "@/lib/open-site";
 import { Button, ButtonLink, IconButton } from "@/ui/button";
 import { StatusDot, type StatusTone } from "@/ui/status";
 
@@ -233,17 +234,29 @@ export function Step({ n, title, aside, children }: { n: number; title: string; 
 }
 
 /** A link to the maker's own site, where a step continues in a new tab. */
-export function StepLink({ href, children }: { href: string; children: ReactNode }) {
+export function StepLink({ href, label, ref, children }: { href: string; label?: string; ref?: Ref<HTMLAnchorElement>; children: ReactNode }) {
   return (
     <a
+      aria-label={label}
       className="ub-ring inline-flex shrink-0 items-center gap-1.5 rounded-sm text-[13px] leading-5 font-medium underline decoration-border underline-offset-4 hover:decoration-foreground"
       href={href}
+      ref={ref}
       rel="noopener noreferrer"
       target="_blank"
     >
       {children}
       <ExternalLinkIcon className="size-3.5" />
     </a>
+  );
+}
+
+/** A connector that has no key on this install: what that means, and the operator's steps to add it. */
+export function NotSetUp({ id, children }: { id: keyof typeof CONNECTOR_SETUP_HREF; children: ReactNode }) {
+  return (
+    <div className="flex flex-col items-start gap-3">
+      <p className="text-[13px] leading-5 text-foreground-3">{children}</p>
+      <StepLink href={CONNECTOR_SETUP_HREF[id]}>Open the setup steps</StepLink>
+    </div>
   );
 }
 

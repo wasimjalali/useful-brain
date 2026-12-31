@@ -6,7 +6,6 @@ describe("DEFAULT_USEFUL_BRAIN_CONFIG", () => {
   it("defines the client-facing Useful Brain terminology", () => {
     expect(DEFAULT_USEFUL_BRAIN_CONFIG).toEqual({
       productName: "Useful Brain",
-      companyName: "Brightwell",
       knowledgeLabel: "Sources",
     });
   });

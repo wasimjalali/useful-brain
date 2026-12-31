@@ -6,7 +6,7 @@ import { actionFailure, actionSuccess, type ActionResult } from "@/lib/rag/app-e
 import { deriveConversationTitle } from "@/lib/rag/chat-history";
 import { deriveServerConversationTitle } from "@/lib/store/conversations";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
-import { DEFAULT_WORKSPACE_BRANDING, type WorkspaceBranding } from "@/lib/workspace-branding";
+import { SAMPLE_WORKSPACE_BRANDING, type WorkspaceBranding } from "@/lib/workspace-branding";
 
 const nav = vi.hoisted(() => ({
   pathname: "/chat",
@@ -75,7 +75,7 @@ function shellElement(options: ShellOptions = {}) {
       renameConversation={options.renameConversation}
       retrievalMode="keyword"
       retrievalReady
-      workspace={options.workspace ?? DEFAULT_WORKSPACE_BRANDING}
+      workspace={options.workspace ?? SAMPLE_WORKSPACE_BRANDING}
     >
       {options.children ?? <p>page content</p>}
     </AppShell>
@@ -684,7 +684,7 @@ describe("settings and chats", () => {
   });
 
   it("shows the workspace's saved product name in the rail", () => {
-    renderShell({ workspace: { companyName: "Acme Corp", productName: "Acme Brain" } });
+    renderShell({ workspace: { companyName: "Acme Corp", productName: "Acme Brain", sample: false } });
     expect(within(document.querySelector("#app-rail") as HTMLElement).getByText("Acme Brain")).toBeInTheDocument();
   });
 

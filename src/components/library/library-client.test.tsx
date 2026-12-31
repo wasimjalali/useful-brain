@@ -40,7 +40,7 @@ import { AppShell } from "@/components/shell/app-shell";
 import { admin, clearViewport, member, setViewport } from "@/components/shell/test-support";
 import { actionSuccess } from "@/lib/rag/app-errors";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
-import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
+import { SAMPLE_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
 import { NEW_CHAT, draftAbout, draftRepeatOf, readDraft, writeDraft } from "@/components/chat/drafts";
 import { warmLateParts } from "@/components/chat/late-parts";
@@ -62,7 +62,7 @@ function inShell(ui: ReactElement, identity = member, unseenOutcomeAt: number | 
       retrievalMode="keyword"
       retrievalReady
       unseenOutcomeAt={unseenOutcomeAt}
-      workspace={DEFAULT_WORKSPACE_BRANDING}
+      workspace={SAMPLE_WORKSPACE_BRANDING}
     >
       {ui}
     </AppShell>

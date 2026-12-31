@@ -869,7 +869,7 @@ export function DesignCheckGallery() {
       <Group title="Dialogs and overlays">
         <ShellDialogs />
         <div className="rounded-2xl bg-background p-2">
-          <ProofStage />
+          <ProofStage sample />
         </div>
       </Group>
     </div>

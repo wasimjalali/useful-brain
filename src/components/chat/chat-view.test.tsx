@@ -28,7 +28,7 @@ import { actionFailure, actionSuccess, AppError } from "@/lib/rag/app-errors";
 import type { GroundedAnswerResponse } from "@/lib/rag/grounded-answer";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
 import { rememberViewedPerson } from "@/lib/chat/viewed-person";
-import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
+import { SAMPLE_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
 import { forgetTitles } from "@/lib/dictation/title-list";
 
@@ -179,7 +179,7 @@ function renderChat(options: RenderOptions = {}) {
       initialConversations={[]}
       retrievalMode="keyword"
       retrievalReady={options.retrievalReady ?? true}
-      workspace={DEFAULT_WORKSPACE_BRANDING}
+      workspace={SAMPLE_WORKSPACE_BRANDING}
     >
       <ChatSession
         actions={actions}
@@ -257,7 +257,7 @@ describe("empty chat", () => {
 
   it("shows a setup state when an admin's corpus has no active generation", () => {
     renderChat({ retrievalReady: false, identity: admin });
-    expect(screen.getByText("Chat becomes available after a ready generation is promoted.")).toBeInTheDocument();
+    expect(screen.getByText("Upload documents in Sources, then promote the draft they build. Then people can ask about them.")).toBeInTheDocument();
   });
 
   it("sends the Library scope on the first turn only", async () => {

@@ -23,7 +23,11 @@ export type GithubConnectorStatus = {
 };
 
 /** Brain `GET /admin/connectors/github`. */
-export type GithubConnectorResponse = { connector: GithubConnectorStatus | null };
+export type GithubConnectorResponse = {
+  connector: GithubConnectorStatus | null;
+  /** This deployment has the key that seals a token. Without it GitHub can't be connected. */
+  keyReady: boolean;
+};
 
 /** Every write. `stale` means someone changed the row first and nothing was written. */
 export type GithubConnectorMutation = { outcome: "updated" | "stale"; connector: GithubConnectorStatus };
@@ -67,6 +71,7 @@ export const GITHUB_COPY = {
   unavailable: "GitHub didn't answer. Try again.",
   alreadyConnected: "GitHub is already connected. Edit it or replace the token.",
   syncRunning: "Wait for the running sync to finish.",
+  notSetUp: "GitHub isn't set up yet. The operator needs to add its key.",
   keyUnavailable: "The connector key isn't set up. The operator needs to add it.",
   syncKey: "Reload the connector and try again.",
   draftBusy: "Promote or discard the current draft first.",

@@ -102,9 +102,11 @@ export function SourcesView({
       <PageHeader
         actions={
           <>
-            <Button icon={<RefreshCwIcon className="size-[15px]" />} onClick={onReindex} variant="secondary">
-              Re-index
-            </Button>
+            {active.documents > 0 ? (
+              <Button icon={<RefreshCwIcon className="size-[15px]" />} onClick={onReindex} variant="secondary">
+                Re-index
+              </Button>
+            ) : null}
             <Button icon={<UploadIcon className="size-[15px]" />} onClick={onUpload} variant="primary">
               Upload documents
             </Button>

@@ -15,6 +15,9 @@ vi.mock("@/app/admin-insights-actions", () => ({
 vi.mock("@/lib/cf/brain-client", () => ({
   brainJson: async () => ({ questions: 0, documents: 0, conflicts: 0 }),
 }));
+vi.mock("@/app/shell-data", async () => ({
+  loadShellData: async () => ({ retrievalReady: true, workspace: (await import("@/lib/workspace-branding")).SAMPLE_WORKSPACE_BRANDING }),
+}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn() }),
   useSearchParams: () => new URLSearchParams(window.location.search),

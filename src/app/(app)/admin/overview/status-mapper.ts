@@ -1,5 +1,6 @@
 import { activityHref } from "@/app/(app)/admin/activity/mappers";
 import type { CardState, EvalsSummaryView, SystemRowView, ToFixSummaryView } from "@/lib/contracts/admin-insights-view";
+import { ADD_DOCUMENTS, NOTHING_LIVE } from "@/lib/empty-library";
 import type { OverviewDay } from "@/lib/contracts/admin-metrics";
 
 /** Answers that failed over the last 7 days, whatever the page's period: the status is about now. */
@@ -19,6 +20,10 @@ export type StatusView = { headline: string; href: string | null; note: string |
 
 const RECENT_DAYS = 7;
 
+/** Rows as mapHealth names them, `<service>-<detail>`. */
+const NO_LIVE_INDEX = "vector_index-no_active_generation";
+const UNUSED_YET = new Set([NO_LIVE_INDEX, "workers_ai-no_calls_yet", "ai_gateway-no_calls_yet"]);
+
 export function mapRecentAnswers(daily: OverviewDay[]): RecentAnswers {
   const days = daily.slice(-RECENT_DAYS);
   return {
@@ -30,19 +35,22 @@ export function mapRecentAnswers(daily: OverviewDay[]): RecentAnswers {
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 /**
- * The page's answer. What there is to fix leads; it only says everything is healthy when every check it speaks for came back: a part that
+ * The page's answer. An empty library leads, then what there is to fix; it only says everything is healthy when every check it speaks for came back: a part that
  * couldn't load is never counted as fine.
  */
 export function mapStatus(
   system: CardState<SystemRowView[]>,
   answers: CardState<RecentAnswers>,
-  evals: CardState<EvalsSummaryView>,
+  /** Null where there are no evals. */
+  evals: CardState<EvalsSummaryView> | null,
   toFix: CardState<ToFixSummaryView>,
 ): StatusView {
   const problems: ProblemView[] = [];
+  const nothingLive = system.ok && system.data.some((row) => row.id === NO_LIVE_INDEX);
   if (system.ok) {
     for (const row of system.data) {
-      if (row.status === "ok") continue;
+      // With nothing live there's nothing to search or answer yet: that's where to start, not a fault.
+      if (row.status === "ok" || (nothingLive && UNUSED_YET.has(row.id))) continue;
       problems.push({
         id: row.id,
         name: row.name,
@@ -62,8 +70,8 @@ export function mapStatus(
       href: activityHref("error"),
     });
   }
-  const change = evals.ok ? evals.data.latest?.change : null;
-  if (evals.ok && evals.data.latest && change && change < 0) {
+  const change = evals?.ok ? evals.data.latest?.change : null;
+  if (evals?.ok && evals.data.latest && change && change < 0) {
     const { passed, total } = evals.data.latest;
     problems.push({
       id: "evals",
@@ -76,8 +84,11 @@ export function mapStatus(
   // The worst first; the order above otherwise.
   problems.sort((a, b) => Number(b.tone === "danger") - Number(a.tone === "danger"));
 
-  const unknown = !system.ok || !answers.ok || !evals.ok;
+  const unknown = !system.ok || !answers.ok || evals?.ok === false;
   const more = "Some checks couldn't load, so there may be more.";
+  if (nothingLive) {
+    return { headline: NOTHING_LIVE, href: "/admin/sources", note: unknown || !toFix.ok ? `${ADD_DOCUMENTS} ${more}` : ADD_DOCUMENTS, problems };
+  }
   if (toFix.ok && toFix.data.total > 0) {
     const { headline, detail } = toFix.data;
     return { headline, href: "/admin/to-fix", note: unknown ? `${detail}. ${more}` : detail, problems };

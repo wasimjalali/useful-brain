@@ -4,7 +4,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import worker from "../src";
 import { DEMO_READ_ONLY_MESSAGE } from "../../../src/lib/demo/demo-mode";
-import { DEFAULT_WORKSPACE_BRANDING } from "../../../src/lib/workspace-branding";
+import { SAMPLE_WORKSPACE_BRANDING } from "../../../src/lib/workspace-branding";
 import { seedPersonas, seedPrincipals, type PersonaId } from "./seed";
 
 const IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
@@ -15,6 +15,9 @@ const sessionEnv = {
   LOOPBACK_RUNTIME: "false",
   LOOPBACK_SUBJECT: "",
 } as typeof env;
+
+/** A company's own install. */
+const companyEnv = { ...sessionEnv, RUNTIME_ENV: "production", RESOURCES_PROVISIONED: "true" } as unknown as typeof env;
 
 const demoEnv = { ...sessionEnv, DEMO_MODE: "true" } as typeof env;
 
@@ -68,8 +71,15 @@ describe("workspace names", () => {
     const response = await call("/workspace");
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(await response.json()).toEqual(DEFAULT_WORKSPACE_BRANDING);
+    expect(await response.json()).toEqual(SAMPLE_WORKSPACE_BRANDING);
     expect((await stored()).results).toEqual([]);
+  });
+
+  it("a company's own install names nobody until its admin does, on sign-in and in the app", async () => {
+    const unnamed = { companyName: null, productName: "Useful Brain", sample: false };
+    expect(await (await call("/workspace", { workerEnv: companyEnv })).json()).toEqual(unnamed);
+    const shell = await call("/shell", { cookie: cookies["member-maya"], workerEnv: companyEnv });
+    expect(((await shell.json()) as { workspace: unknown }).workspace).toEqual(unnamed);
   });
 
   it("PUT /admin/workspace: no cookie is 401, members are 403, and nothing is stored", async () => {
@@ -99,7 +109,7 @@ describe("workspace names", () => {
     const log = vi.spyOn(console, "log");
     const response = await put({ companyName: "  Acme Corp ", productName: "Acme Brain" }, cookies["member-jordan"]);
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ companyName: "Acme Corp", productName: "Acme Brain" });
+    expect(await response.json()).toEqual({ companyName: "Acme Corp", productName: "Acme Brain", sample: true });
 
     const [row] = (await stored()).results;
     expect(row).toMatchObject({ id: 1, company_name: "Acme Corp", product_name: "Acme Brain", updated_by: "member-jordan" });
@@ -111,7 +121,7 @@ describe("workspace names", () => {
 
     for (const cookie of [undefined, cookies["member-maya"], cookies["member-jordan"]]) {
       const read = await call("/workspace", { cookie });
-      expect(await read.json()).toEqual({ companyName: "Acme Corp", productName: "Acme Brain" });
+      expect(await read.json()).toEqual({ companyName: "Acme Corp", productName: "Acme Brain", sample: true });
     }
   });
 
@@ -142,6 +152,18 @@ describe("workspace names", () => {
     await put({ companyName: "Globex", productName: "Useful Brain" }, cookies["member-jordan"]);
   });
 
+  it("the first name a company saves is recorded as its first, not as a change from ours", async () => {
+    const { results } = await stored();
+    await env.OPERATIONS_DB.prepare(`DELETE FROM workspace_settings`).run();
+    const saved = await put({ companyName: "Initech", productName: "Useful Brain" }, cookies["member-jordan"], companyEnv);
+    expect(await saved.json()).toEqual({ companyName: "Initech", productName: "Useful Brain", sample: false });
+    const audit = await env.OPERATIONS_DB.prepare(
+      `SELECT before_json FROM admin_audit WHERE action = 'workspace.rename' ORDER BY rowid DESC LIMIT 1`,
+    ).first<{ before_json: string }>();
+    expect(JSON.parse(audit!.before_json)).toEqual({ companyName: null, productName: "Useful Brain" });
+    await put({ companyName: String(results[0].company_name), productName: String(results[0].product_name) }, cookies["member-jordan"]);
+  });
+
   it("the demo serves the names and refuses a change, even from its own admin visitor", async () => {
     const before = (await stored()).results;
     const visitor = await call("/auth/demo", { method: "POST", body: "{}", workerEnv: demoEnv });
@@ -151,7 +173,7 @@ describe("workspace names", () => {
 
     const read = await call("/workspace", { workerEnv: demoEnv });
     expect(read.status).toBe(200);
-    expect(await read.json()).toEqual({ companyName: "Globex", productName: "Useful Brain" });
+    expect(await read.json()).toEqual({ companyName: "Globex", productName: "Useful Brain", sample: true });
 
     const refused = await put({ companyName: "Demo Co", productName: "Brain" }, cookie, demoEnv);
     expect(refused.status).toBe(403);

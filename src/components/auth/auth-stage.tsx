@@ -13,7 +13,7 @@ export function AuthStage({ branding, children }: { branding: WorkspaceBranding;
         <div className="flex max-w-[376px] flex-1 flex-col justify-center gap-7 py-10">{children}</div>
         <p className="text-xs leading-4 text-muted-foreground">{branding.companyName}</p>
       </div>
-      <ProofStage />
+      <ProofStage sample={branding.sample} />
     </main>
   );
 }

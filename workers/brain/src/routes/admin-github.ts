@@ -18,6 +18,7 @@ import { WorkerNotFoundError, WorkerValidationError } from "../../../../src/lib/
 import {
   GITHUB_COPY,
   type GithubConnectorMutation,
+  type GithubConnectorResponse,
   type GithubRepositoriesResponse,
 } from "../../../../src/lib/contracts/github-connector";
 import { readersToAcl } from "../../../../src/lib/ingest/upload-validation";
@@ -123,6 +124,19 @@ function parseTarget(body: Record<string, unknown>, allowBlankBranch: boolean): 
 function publicKey(env: GithubEnv): unknown {
   validatePublicJwk(env.CONNECTOR_TOKEN_PUBLIC_KEY);
   return env.CONNECTOR_TOKEN_PUBLIC_KEY;
+}
+
+/** Whether a token can be stored here. Without it Settings says GitHub isn't set up instead of asking for one. */
+function keyReady(env: GithubEnv): boolean {
+  try {
+    publicKey(env);
+    return true;
+  } catch (error) {
+    if (error instanceof TokenEnvelopeError) {
+      return false;
+    }
+    throw error;
+  }
 }
 
 /** The connect check, then the branch it resolved. */
@@ -375,7 +389,7 @@ export async function handleAdminGithubRoute(input: {
   };
   if (request.method === "GET" && path === BASE) {
     const view = await getGithubConnector(db);
-    return respond({ connector: view ? await statusOf(db, view) : null });
+    return respond({ connector: view ? await statusOf(db, view) : null, keyReady: keyReady(env) } satisfies GithubConnectorResponse);
   }
   const operation = OPERATIONS[path];
   if (request.method !== "POST" || !operation) {

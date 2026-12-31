@@ -2,9 +2,11 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it, vi } from "vitest";
 
-import { generateMetadata } from "./page";
+import OpenPage, { generateMetadata } from "./page";
 
-const request = vi.hoisted(() => ({ headers: new Headers() }));
+const request = vi.hoisted(() => ({ headers: new Headers(), env: { DEMO_MODE: "true" } as { DEMO_MODE?: string } }));
+vi.mock("next/navigation", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/navigation")>()) }));
+vi.mock("@opennextjs/cloudflare", () => ({ getCloudflareContext: async () => ({ env: request.env }) }));
 vi.mock("next/headers", () => ({ headers: async () => request.headers }));
 
 describe("the preview a shared /open link shows", () => {
@@ -27,4 +29,10 @@ describe("the preview a shared /open link shows", () => {
     const png = readFileSync("public/open/share.png");
     expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
   });
+});
+
+it.each([{}, { DEMO_MODE: "false" }])("is a 404 anywhere but the demo (%o)", async (env) => {
+  request.env = env;
+  await expect(OpenPage()).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;404");
+  await expect(generateMetadata()).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;404");
 });

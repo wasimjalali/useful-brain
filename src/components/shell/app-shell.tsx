@@ -26,7 +26,7 @@ import type { EmbeddingStorageStatus } from "@/lib/rag/storage-records";
 import type { KnowledgeInventory } from "@/lib/store/knowledge-inventory";
 import { forgetTitles } from "@/lib/dictation/title-list";
 import { fullLoad } from "@/lib/full-load";
-import type { WorkspaceBranding } from "@/lib/workspace-branding";
+import type { WorkspaceBranding, WorkspaceNames } from "@/lib/workspace-branding";
 
 import { forgetNewChatFile } from "../chat/chat-file-link";
 import { forgetChat, forgetChats } from "../chat/chat-memory";
@@ -312,6 +312,8 @@ export function AppShell({
   // useSearchParams without navigating, so a mounted chat and its in-flight
   // answer survive opening Settings.
   const writeAddress = useAddressWrite(switching);
+  /** Settings opens on Workspace, for a company that has no name yet. */
+  const [settingsAt, setSettingsAt] = useState<"workspace" | undefined>();
   const openSettings = useCallback(
     () =>
       writeAddress(() => {
@@ -325,6 +327,7 @@ export function AppShell({
   const closeSettings = useCallback(
     () =>
       writeAddress(() => {
+        setSettingsAt(undefined);
         const params = new URLSearchParams(window.location.search);
         params.delete("settings");
         const query = params.toString();
@@ -494,8 +497,8 @@ export function AppShell({
   }
 
   const saveWorkspace = useCallback(
-    async (branding: WorkspaceBranding) => {
-      const result = await saveWorkspaceAction(branding);
+    async (names: WorkspaceNames) => {
+      const result = await saveWorkspaceAction(names);
       if (!result.ok) {
         return problemText(result.error);
       }
@@ -608,6 +611,12 @@ export function AppShell({
       onNavigate={navigate}
       onMenuFailed={() =>
         showToast({ key: "chat-menu-failed", text: "Couldn't open the menu. Try again.", tone: "error" })
+      }
+      onNameCompany={() =>
+        fromRail(() => {
+          setSettingsAt("workspace");
+          openSettings();
+        })
       }
       onNewChat={() => newChat({ chosen: true })}
       onRenameConversation={rename}
@@ -741,6 +750,7 @@ export function AppShell({
                 await Promise.all(deleting.current);
               }}
               identity={identity}
+              initialSection={settingsAt}
               onClose={closeSettings}
               onSaveWorkspace={saveWorkspace}
               onSignOutFailed={() =>

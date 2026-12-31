@@ -4,13 +4,14 @@ import { useState } from "react";
 
 const drive = vi.hoisted(() => ({
   loadDriveConnectorAction: vi.fn(),
-  loadGithubConnectorAction: vi.fn(async () => ({ ok: true, data: { connector: null } })),
+  loadGithubConnectorAction: vi.fn(async () => ({ ok: true, data: { connector: null, keyReady: true } })),
 }));
 vi.mock("@/app/settings-actions", async (original) => ({ ...(await original<object>()), ...drive }));
 
 import { SETTINGS_WINDOW, SettingsDialog } from "@/components/settings/settings-dialog";
 import { WorkspaceBrandingProvider } from "@/components/shell/workspace-branding";
 import { windowProps } from "@/ui/dialog";
+import { SAMPLE_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 import packageJson from "../../../../package.json";
 import type { SettingsModelConfig } from "@/lib/contracts/settings-view";
 
@@ -40,7 +41,9 @@ function setup(over: Partial<React.ComponentProps<typeof SettingsDialog>> = {}) 
     onSignOut: vi.fn(),
     ...over,
   };
-  render(<SettingsDialog {...props} />);
+  render(<SettingsDialog {...props} />, {
+    wrapper: ({ children }) => <WorkspaceBrandingProvider value={SAMPLE_WORKSPACE_BRANDING}>{children}</WorkspaceBrandingProvider>,
+  });
   return props;
 }
 
@@ -133,7 +136,7 @@ describe("SettingsDialog", () => {
     expect(screen.getByText("Active")).toBeInTheDocument();
   });
 
-  it("opens Google Drive's panel, then shows what it saw and gives its button focus back", async () => {
+  it("opens Google Drive's panel, then shows what it saw and gives its row focus back", async () => {
     drive.loadDriveConnectorAction.mockResolvedValue({ ok: true, data: { shareAddress: null, folders: [] } });
     setup({
       isAdmin: true,
@@ -144,8 +147,7 @@ describe("SettingsDialog", () => {
     expect(screen.getByRole("heading", { name: "Google Drive" })).toHaveFocus();
     await screen.findByText(/Google Drive isn't set up yet/);
     fireEvent.click(screen.getByRole("button", { name: "Back to Connectors" }));
-    const connect = await screen.findByRole("button", { name: "Connect Google Drive" });
-    expect(connect).toHaveFocus();
+    expect(await screen.findByRole("link", { name: "Google Drive setup steps" })).toHaveFocus();
   });
 
   it("lists what brings documents in, then what acts, and leaves features to Workspace", () => {
@@ -450,7 +452,7 @@ describe("SettingsDialog", () => {
 
   it.each([true, false])("names the software and its package version in every section (admin: %s)", (isAdmin) => {
     render(
-      <WorkspaceBrandingProvider value={{ companyName: "Acme Corp", productName: "Acme Brain" }}>
+      <WorkspaceBrandingProvider value={{ companyName: "Acme Corp", productName: "Acme Brain", sample: false }}>
         <SettingsDialog account={account} config={config} connectors={[]} isAdmin={isAdmin} onClose={vi.fn()} onSignOut={vi.fn()} />
       </WorkspaceBrandingProvider>,
     );
@@ -464,7 +466,7 @@ describe("SettingsDialog", () => {
 
   it("shows a member the workspace names read-only", () => {
     render(
-      <WorkspaceBrandingProvider value={{ companyName: "Acme Corp", productName: "Acme Brain" }}>
+      <WorkspaceBrandingProvider value={{ companyName: "Acme Corp", productName: "Acme Brain", sample: false }}>
         <SettingsDialog account={account} initialSection="general" isAdmin={false} onClose={vi.fn()} onSignOut={vi.fn()} />
       </WorkspaceBrandingProvider>,
     );
