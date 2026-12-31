@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { ConfirmDialog } from "@/components/admin/sources/confirm-dialog";
 import { ProblemAlert } from "@/components/auth/problem-alert";
@@ -93,6 +93,7 @@ function Part({ on, className = "", children }: { on: boolean | null; className?
 /** The composer with the parts that are on for everyone, over their switches. One this install can't run has none. */
 export function FeaturesSection({ connectors, onSet }: { connectors: SettingsConnector[]; onSet?: SetFeature }) {
   const [problem, setProblem] = useState<string | null>(null);
+  const notes = useId();
   const on = (id: FeatureId) => {
     const connector = connectors.find((row) => row.id === id);
     return connector && isWired(connector) ? isOn(connector) : null;
@@ -139,14 +140,16 @@ export function FeaturesSection({ connectors, onSet }: { connectors: SettingsCon
             const connector = connectors.find(({ id }) => id === copy.id);
             if (!connector) return [];
             const wired = isWired(connector);
+            const noteId = `${notes}-${copy.id}`;
             return (
               <Row
                 key={copy.id}
                 note={!wired ? "Not set up here" : (!isOn(connector) && copy.offNote) || copy.note}
+                noteId={noteId}
                 tile={<ConnectorLogo id={copy.id} />}
                 title={copy.title}
               >
-                {onSet && wired ? <FeatureSwitch copy={copy} on={isOn(connector)} onProblem={setProblem} onSet={onSet} /> : null}
+                {onSet && wired ? <FeatureSwitch copy={copy} noteId={noteId} on={isOn(connector)} onProblem={setProblem} onSet={onSet} /> : null}
               </Row>
             );
           })}
@@ -160,11 +163,14 @@ export function FeaturesSection({ connectors, onSet }: { connectors: SettingsCon
 /** On at once; off asks first and says what it does. */
 function FeatureSwitch({
   copy,
+  noteId,
   on,
   onSet,
   onProblem,
 }: {
   copy: Copy;
+  /** The row's note, read out with the switch: one of them says that document text leaves. */
+  noteId: string;
   on: boolean;
   onSet: SetFeature;
   /** What went wrong, or null as a change starts. */
@@ -202,6 +208,7 @@ function FeatureSwitch({
   return (
     <>
       <Switch
+        aria-describedby={noteId}
         aria-label={copy.title}
         checked={on}
         // 44px tall for a finger, without changing how it looks.

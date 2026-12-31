@@ -51,6 +51,7 @@ export function Row({
   tile,
   title,
   note,
+  noteId,
   tone,
   onOpen,
   focusKey,
@@ -59,6 +60,8 @@ export function Row({
   tile: ReactNode;
   title: ReactNode;
   note: ReactNode;
+  /** For a control that the note describes. */
+  noteId?: string;
   tone?: StatusTone;
   onOpen?: () => void;
   /** Names the button for whoever gives it focus back. */
@@ -70,7 +73,7 @@ export function Row({
       {tile}
       <div>
         <b>{title}</b>
-        <small data-tone={tone}>{note}</small>
+        <small data-tone={tone} id={noteId}>{note}</small>
       </div>
     </>
   );

@@ -41,7 +41,7 @@ const ANOTHER: Way = {
   link: null,
 };
 
-/** One exchange as it goes in the app, over the apps this person can ask from. */
+/** One exchange as it goes in the app, over the apps this person can ask from. Grey where nobody can ask that way now. */
 export function AppsSection({
   own,
   notSetUp = false,
@@ -122,7 +122,7 @@ export function AppsSection({
   return (
     <section ref={root}>
       <Picture decorative>
-        <div className="ub-set-card ub-set-exchange ub-set-fades" data-off={own.status === "ready" && !access && onTurnOn !== undefined}>
+        <div className="ub-set-card ub-set-exchange ub-set-fades" data-off={own.status === "ready" && !access}>
           <p className="ub-set-exchange-by">
             <AppMark id="claude" />
             Claude

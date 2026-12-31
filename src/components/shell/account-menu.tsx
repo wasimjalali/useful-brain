@@ -68,7 +68,7 @@ function moveInRow(event: KeyboardEvent<HTMLElement>) {
   items[(at + step + items.length) % items.length].focus();
 }
 
-/** The same setting as in Settings, General. Picking one leaves the menu open, so its effect can be seen. */
+/** The same setting as in Settings, Look. Picking one leaves the menu open, so its effect can be seen. */
 function ThemeRow() {
   const { choice, setChoice } = useTheme();
   return (

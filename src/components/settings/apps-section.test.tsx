@@ -49,8 +49,8 @@ describe("a person's connected apps", () => {
     await open();
     expect(screen.getByText("Claude and ChatGPT are off here. An admin can turn them on where they're set up.")).toBeInTheDocument();
     expect(screen.queryByRole("button")).toBeNull();
-    // Faded is for a switch that's off, and here there's none to see.
-    expect(document.querySelector('[data-off="true"]')).toBeNull();
+    // It doesn't look as if it works, whoever sees it.
+    expect(document.querySelector('[data-off="true"]')).not.toBeNull();
   });
 
   it.each([
@@ -99,6 +99,7 @@ describe("a person's connected apps", () => {
     actions.disconnectAppAction.mockResolvedValueOnce(failed("Couldn't disconnect the app. Try again."));
     actions.disconnectAppAction.mockResolvedValueOnce(ready([app("cn-2", "ChatGPT", "chatgpt.com")]));
     await open();
+    expect(document.querySelector('[data-off="true"]')).toBeNull();
     expect(row("Claude")).toHaveTextContent("Connected, used 2 hours ago");
     expect(screen.queryByRole("button", { name: "Connect Claude" })).toBeNull();
     await press("Disconnect Claude");

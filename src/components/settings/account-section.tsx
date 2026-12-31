@@ -85,9 +85,11 @@ export function AccountSection({
           <span aria-hidden="true" className="ub-set-avatar">
             {initials(name)}
           </span>
-          <div className="min-w-32 flex-1 wrap-anywhere">
+          {/* Each on its own line, a long one cut with an ellipsis. A screen reader reads it whole. */}
+          <div className="min-w-32 flex-1 *:truncate">
             <p className="font-semibold">{name}</p>
-            <p className="text-muted-foreground">{account.email === name ? account.role : `${account.email}, ${account.role}`}</p>
+            {account.email === name ? null : <p className="text-muted-foreground">{account.email}</p>}
+            <p className="text-muted-foreground">{account.role}</p>
           </div>
           {onChangePassword && password !== "editing" ? (
             <Button data-focus-key={CHANGE} onClick={() => setPassword("editing")} size={32} touch>

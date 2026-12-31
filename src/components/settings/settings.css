@@ -832,8 +832,8 @@ button.ub-set-row:hover > svg {
     gap: 2px;
     padding: 12px 32px 4px 14px;
     overflow: auto hidden;
-    /* Its end fades wherever a word happens to stop, so it's plain that there's more. */
-    mask-image: linear-gradient(to right, transparent, black 14px, black calc(100% - 32px), transparent);
+    /* Its end fades wherever a word happens to stop, so it's plain that there's more. Only the color's opacity counts. */
+    mask-image: linear-gradient(to right, transparent, var(--foreground) 14px, var(--foreground) calc(100% - 32px), transparent);
     scroll-behavior: smooth;
     scrollbar-width: none;
   }

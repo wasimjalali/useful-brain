@@ -57,6 +57,29 @@ describe("the company's and the app's names", () => {
     expect(company()).toHaveFocus();
   });
 
+  it("keeps what's typed while a save runs, and the place it's typed in", async () => {
+    let finish: (message: string | null) => void = () => {};
+    const onSave = vi.fn(() => new Promise<string | null>((done) => (finish = done)));
+    setup(onSave);
+    const app = screen.getByLabelText("App name");
+    type(" Acme Corp ");
+    fireEvent.click(screen.getByRole("button", { name: "Save names" }));
+    app.focus();
+    fireEvent.change(app, { target: { value: "Acme Brain" } });
+    await act(async () => finish(null));
+    expect(company()).toHaveValue("Acme Corp");
+    expect(app).toHaveValue("Acme Brain");
+    expect(app).toHaveFocus();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save names" }));
+    expect(onSave).toHaveBeenLastCalledWith({ companyName: "Acme Corp", productName: "Acme Brain" });
+    // The field that was just saved, typed in again.
+    fireEvent.change(app, { target: { value: "Acme Brain 2" } });
+    await act(async () => finish(null));
+    expect(app).toHaveValue("Acme Brain 2");
+    expect(screen.getByRole("button", { name: "Save names" })).toBeEnabled();
+  });
+
   it("draws the sign-in page with the names as they're typed", () => {
     setup(vi.fn());
     type("Acme Corp");

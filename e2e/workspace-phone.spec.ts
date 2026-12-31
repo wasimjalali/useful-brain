@@ -242,9 +242,14 @@ test("Settings: it opens from the account menu, whose items are big enough for a
       parts.filter((part) => part.clientWidth < 120).map((part) => part.textContent),
     );
     expect(squeezed, name).toEqual([]);
-    // A finger can hit every control. The picture of a theme is its radio.
-    for (const control of await body.getByRole("button").or(body.getByRole("radio")).all()) {
-      expect((await control.boundingBox())!.height, `${name}: ${await control.innerText()}`).toBeGreaterThanOrEqual(44);
+    // A finger can hit every control. The picture of a theme is its radio, and a small control's touch area is its ::after.
+    for (const control of await body.getByRole("button").or(body.getByRole("radio")).or(body.getByRole("switch")).all()) {
+      const height = await control.evaluate((element) => {
+        const { content, position, height: reach } = getComputedStyle(element, "::after");
+        const drawn = element.getBoundingClientRect().height;
+        return content !== "none" && position === "absolute" ? Math.max(drawn, parseFloat(reach)) : drawn;
+      });
+      expect(height, `${name}: ${await control.innerText()}`).toBeGreaterThanOrEqual(44);
     }
     await look(page, `settings-${name.toLowerCase().replace(" ", "-")}`);
   }

@@ -82,10 +82,15 @@ describe("Features", () => {
     expect(faded()).toEqual(["New ticket"]);
   });
 
-  it("says where document text goes, and what tickets do while they're off", () => {
+  it("each switch says its note: where document text goes, and what tickets do while they're off", () => {
     setup(features("on", "off", "revoked"));
-    expect(screen.getByText("With their own account. The text of documents they open goes to that app's company.")).toBeInTheDocument();
-    expect(screen.getByText("Approving a ticket turns it down while this is off.")).toBeInTheDocument();
+    const says = (name: string, note: string) => {
+      expect(screen.getByText(note)).toBeInTheDocument();
+      expect(control(name)).toHaveAccessibleDescription(note);
+    };
+    says("Add files to a chat", "Only they can see them");
+    says("Use Claude and ChatGPT", "With their own account. The text of documents they open goes to that app's company.");
+    says("Send support tickets", "Approving a ticket turns it down while this is off.");
   });
 
   it("a feature this install can't run has no switch and no part in the picture, faded or not", () => {

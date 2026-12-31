@@ -191,7 +191,7 @@ export function SettingsPanel(props: SettingsProps) {
   }, [section]);
 
   function open(id: SettingsSection) {
-    // Pressed again, Documents starts over at its sources.
+    // Pressed again, Documents starts over at its sources, without what went wrong in the one that was open.
     if (id === section && view !== null) {
       setView(null);
       setVisit((value) => value + 1);

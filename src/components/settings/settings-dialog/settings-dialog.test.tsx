@@ -3,6 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const actions = vi.hoisted(() => ({
   loadDriveConnectorAction: vi.fn(async () => ({ ok: true, data: { shareAddress: "drive@brightwell.example", folders: [] } })),
+  loadSharedDriveFoldersAction: vi.fn(async () => ({
+    ok: true,
+    data: { folders: [{ name: "Handbook", url: "https://drive.google.com/drive/folders/handbook", sharedBy: null }], more: false },
+  })),
+  connectDriveAction: vi.fn(async () => ({ ok: false, error: { code: "INTERNAL_ERROR", message: "Couldn't connect the folder.", retryable: true } })),
   loadGithubConnectorAction: vi.fn(async () => ({ ok: true, data: { connector: null, keyReady: true } })),
 }));
 vi.mock("@/app/settings-actions", async (original) => ({ ...(await original<object>()), ...actions }));
@@ -145,9 +150,14 @@ describe("the sections", () => {
 
   it("opens on a source's own view for an admin, over any section, and on Look for a member", async () => {
     render(element({ admin: ADMIN, initialPanel: "google-drive", initialSection: "names" }));
-    expect(await screen.findByRole("textbox", { name: "Folder" })).toBeInTheDocument();
-    // Pressed again, Documents goes back to its sources.
+    // The only shared folder is picked by itself.
+    await screen.findByRole("radio", { name: /Handbook/ });
+    fireEvent.click(screen.getByRole("radio", { name: "Everyone" }));
+    fireEvent.click(screen.getByRole("button", { name: "Connect and sync" }));
+    expect(await screen.findByText("Couldn't connect the folder.")).toBeInTheDocument();
+    // Pressed again, Documents goes back to its sources and leaves that behind.
     open("Documents");
+    expect(screen.queryByText("Couldn't connect the folder.")).toBeNull();
     expect(screen.queryByRole("textbox", { name: "Folder" })).toBeNull();
     expect(screen.getAllByRole("listitem").some((row) => row.textContent?.includes("Google Drive"))).toBe(true);
     cleanup();

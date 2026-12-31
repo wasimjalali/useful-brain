@@ -36,11 +36,11 @@ export function NamesSection({ onSave }: { onSave: (names: WorkspaceNames) => Pr
       const failed = await onSave(value);
       setError(failed);
       if (failed === null) {
-        // As they were saved: trimmed.
-        setCompanyName(value.companyName);
-        setProductName(value.productName);
-        // Save goes with its focus, once the names are saved.
-        company.current?.querySelector("input")?.focus();
+        // As they were saved: trimmed. What was typed since then stays, with Save.
+        setCompanyName((typed) => (typed === companyName ? value.companyName : typed));
+        setProductName((typed) => (typed === productName ? value.productName : typed));
+        // Save goes with its focus. Someone who's moved on to a field or another button keeps their place.
+        if (!document.activeElement?.matches("input, button:enabled")) company.current?.querySelector("input")?.focus();
       }
     } catch (rejected) {
       console.error("workspace_names_save_rejected", rejected);

@@ -114,7 +114,6 @@ describe("what the person used and has", () => {
     expect(picture()).toHaveTextContent("1 connected app");
     expect(document.querySelector("circle[stroke-dasharray]")).toHaveAttribute("stroke-dasharray", "12 100");
     expect(screen.getByText("MC")).toBeInTheDocument();
-    expect(screen.getByText("maya.chen@brightwell.example, Engineering")).toBeInTheDocument();
   });
 
   it("leaves the questions out where nothing limits them, and the apps out while they're off", () => {
@@ -136,6 +135,13 @@ describe("what the person used and has", () => {
     expect(screen.getByRole("button", { name: "Change password" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(onRetry).toHaveBeenCalledOnce();
+  });
+
+  it("gives the email and the department a line each, whole in the page however long they are", () => {
+    const email = "maximiliana.featherstonehaugh-montgomery@brightwell.example";
+    render(<AccountSection account={{ ...account, email }} onRetry={vi.fn()} own={OWN} />);
+    expect(screen.getByText(email)).toBeInTheDocument();
+    expect(screen.getByText("Engineering")).toBeInTheDocument();
   });
 
   it("shows a name that equals the email once", () => {
