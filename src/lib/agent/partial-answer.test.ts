@@ -149,7 +149,9 @@ describe("a capped turn that found part of the question", () => {
   it("keeps one found paragraph when the coverage pass says it answers one of the asked facts", async () => {
     const { result, hostPass, cover } = await ask(`${TERM} [2]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`, { coverage: OPEN });
     expect(result).toMatchObject({ finalResponse: `${TERM} [2]`, missingPart: true, refusalReason: undefined });
-    expect(cover.mock.calls).toEqual([[expect.objectContaining({ question: THREE_PARTS, draft: `${TERM} [2]` })]]);
+    expect(cover.mock.calls).toEqual([
+      [expect.objectContaining({ question: THREE_PARTS, draft: `${TERM} [2]`, evidence: [expect.objectContaining({ citationLabel: "[2]" })] })],
+    ]);
     expect(hostPass).not.toHaveBeenCalled();
   });
 

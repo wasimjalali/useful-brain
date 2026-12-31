@@ -60,3 +60,16 @@ What it still gets wrong, since the host counts the entries and can't tell them 
 - The pass lists a part the answer or its own quote states: the line shows under a complete answer.
 - A late sum, and the pass left the total off its list but named one other open part: the line stays away.
 - A question that also asks for a ticket, and none is proposed: the pass may list the ticket, and the line shows.
+
+## Amended 2026-12-31 (#621, #623)
+
+Three ways an answer still lost a part it had found, or hid that one was missing. Read from 1,885 stored tuning turns, 260 of them on questions that must be refused.
+
+- **One found part after the cap.** "What's the nightly hotel cap in Dublin, who signs our NDA and how soon does Legal return redlines?" was refused in every run, though the answer had the cap: the word rules of #551 only know "how long" and "how much". When they can't tell, the coverage pass now gets the found paragraphs and lists which asked facts they leave open. Fewer than were asked, and they show with the line. It must have asked for two facts or more, and a failed search, a proposed action or an unreadable reply keeps the refusal. **The pass only judges:** nothing it quotes is shown after the cap.
+- **An added passage no longer takes the line away.** The model had read the same passages when it said a part is missing. In the stored turns where the pass added something and listed nothing as open, it was wrong each time: a discount limit for a commission. A total worked out from the added passage still takes the line away, since that total is the missing part.
+- **A piece of a list brings the line above its list,** when that ends in a colon and the piece isn't a whole sentence.
+- **A paragraph that cites nothing goes, and the cited ones stay** (#623), when all that's left passes the same check as before. Not when it says something that can turn the rest around ("These rates no longer apply:"). After the cap no pass looks for lost parts, so there only a lead-in that ends in a colon goes.
+
+The citation check itself is unchanged: each paragraph shown still has to pass it.
+
+**The price:** one more short model call on a capped turn that would have been refused, and a line under a complete answer when the pass did find the part the draft called missing. What was measured is in the [write-up](../../evals/system-evals/2026-12-31-whole-multi-part.md).

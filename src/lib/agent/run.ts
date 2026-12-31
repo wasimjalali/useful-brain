@@ -916,8 +916,9 @@ export async function runKnowledgeAgent(input: {
     !ticketAsk &&
     evidence.length > 0;
   // After the cap, facts found beside a missing part that no rule could match to a part of the question. The coverage
-  // pass is asked which asked facts they leave open: fewer than were asked, and they answer one. Only its count is used,
-  // never its quotes, and a reply that brings any or can't be read keeps the refusal.
+  // pass is asked which asked facts they leave open: fewer than were asked, and they answer one. It gets only the
+  // passages they cite, so it judges them and not what else was found. Only its count is used, never its quotes, and a
+  // reply that brings any or can't be read keeps the refusal.
   if (
     unsureFound &&
     input.runtime?.coverAnswerParts &&
@@ -930,10 +931,11 @@ export async function runKnowledgeAgent(input: {
     try {
       budgets.assertWithinWallTime();
       budgets.noteTurn();
+      const cited = new Set(citedMarkerIndexes(unsureFound).map((label) => `[${label}]`));
       const { additions, unsure, unanswered } = await input.runtime.coverAnswerParts({
         question: input.question,
         draft: unsureFound,
-        evidence,
+        evidence: evidence.filter(({ citationLabel }) => cited.has(citationLabel)),
         signal: toolDeadlineSignal(
           Math.min(AGENT_BUDGETS.modelTimeoutMs, budgets.remainingWallTimeMs()),
           input.abort?.signal,
