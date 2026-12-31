@@ -261,6 +261,9 @@ describe("old generations", () => {
     return oldest;
   }
 
+  /** The batch that marks a generation starts with this. */
+  const MARKING = /^UPDATE corpus_generations/;
+
   /** Runs `act` once, right before the job's first batch whose first statement matches. */
   function before(matching: RegExp, act: () => Promise<void>): IndexContext {
     let done = false;
@@ -294,10 +297,55 @@ describe("old generations", () => {
   it("leaves a generation someone rolls back to between the choice and the mark", async () => {
     const oldest = await oneTooMany();
     const whole = await contents(oldest);
-    await run({ ctx: before(/SET emptying_since/, () => rollbackGeneration(db(), oldest, now)) });
+    await run({ ctx: before(MARKING, () => rollbackGeneration(db(), oldest, now)) });
     expect(await activeGenerationId(db())).toBe(oldest);
     expect(await isMarked(oldest)).toBe(false);
     expect(await contents(oldest)).toEqual(whole);
+  });
+
+  it("a run that another one overtook changes nothing: the catalog rows kept for chats and the count stay", async () => {
+    const oldest = await oneTooMany([0, 1, 2]);
+    // The other run marks the generation and empties it between this one's choice and its mark.
+    await run({ cited: ["doc-1"], ctx: before(MARKING, () => run({ cited: ["doc-1"] })) });
+    expect(errors).toEqual([]);
+    expect(await isEmptied(oldest)).toBe(true);
+    expect(await contents(oldest)).toEqual({ ...NOTHING, documents: 1 });
+    expect(await count("SELECT document_count AS n FROM corpus_generations WHERE id = ?", oldest)).toBe(3);
+  });
+
+  it("never marks the live version nor deletes a row of it, whatever its state says", async () => {
+    const oldest = await oneTooMany();
+    const whole = await contents(oldest);
+    const makeLive = async (id: string) => void (await env.CORPUS_DB.prepare("UPDATE corpus_state SET active_generation_id = ?").bind(id).run());
+    const live = (await activeGenerationId(db()))!;
+    // By hand: no code of ours leaves the live version archived.
+    await makeLive(oldest);
+    await run();
+    expect(await isMarked(oldest)).toBe(false);
+    expect(await contents(oldest)).toEqual(whole);
+    // The same once it's marked, right before the first page goes.
+    await makeLive(live);
+    await run({ ctx: before(/INSERT INTO discarded_vectors/, () => makeLive(oldest)) });
+    expect(await isMarked(oldest)).toBe(true);
+    expect(await contents(oldest)).toEqual(whole);
+    expect(await count("SELECT COUNT(*) AS n FROM discarded_vectors")).toBe(0);
+    expect(errors).toHaveLength(1);
+  });
+
+  it("counts a failed draft's half hour from its close, when that came after the failure", async () => {
+    await publish(0);
+    const draft = await openDraft();
+    await env.CORPUS_DB.prepare("UPDATE corpus_generations SET state = 'failed', error_code = 'TEST', updated_at = ? WHERE id = ?").bind(now, draft).run();
+    now += HOUR;
+    await run();
+    expect(await isMarked(draft)).toBe(false);
+    await env.CORPUS_DB.prepare("UPDATE drafts SET closed_at = ? WHERE generation_id = ?").bind(now, draft).run();
+    now += DISCARD_GRACE_MS - 1;
+    await run();
+    expect(await isMarked(draft)).toBe(false);
+    now += 1;
+    await run();
+    expect(await isEmptied(draft)).toBe(true);
   });
 
   it("refuses a rollback once the first row may be gone, even one the app's own check missed", async () => {

@@ -16,7 +16,7 @@ Every publish copies the whole library into a new generation and archives the on
 
 **How it stays safe.**
 
-- A version is marked before its first row goes (`corpus_generations.emptying_since`), in one statement that checks every condition above again. A marked version is never whole again. Rolling back to it is refused in the same transaction that would do it, and by a `CHECK` on the column, so an older release of the app can't do it either.
+- A version is marked before its first row goes (`corpus_generations.emptying_since`), in one transaction whose every statement checks the conditions above again. A run that another one overtook changes nothing. A marked version is never whole again. Rolling back to it is refused in the same transaction that would do it, and by a `CHECK` on the column, so an older release of the app can't do it either.
 - Every page of deletes repeats its condition in its own transaction. Any step can stop anywhere and run again. One version that fails is logged and left for the next run, and the others go on.
 - **D1 first, then Vectorize.** D1 is what counts, and the index can be rebuilt from it. A passage's index id moves to `discarded_vectors` in the transaction that deletes the passage, and leaves it only once Vectorize took the delete. So no entry is ever unknown to D1, which is what blocks a re-index (#628). The other way round, a stop halfway would leave a version that looks whole and finds nothing. An entry that's still there can't leak: every search filters on the live version's namespace and then reads D1.
 - Index deletes wait while a draft's checks run, since those list the whole index and Vectorize applies deletes a little later.
@@ -27,11 +27,15 @@ Every publish copies the whole library into a new generation and archives the on
 
 **Old chats.** Quotes are stored with the chat. Whether someone may see one is read from the catalog row of the version it came from, so the rows that chats cite stay: title, headings, dates and readers, no text. A document whose passages disagreed on who may read it stays closed. Opening the source opens today's version, or says it's gone.
 
+**Admin changes.** A deleted document is named from the newest version that still has it. Once none does, the logged deletion names it: from now on that row stores the title and readers the live version had, and only an admin those readers let in sees the name. A private document's title isn't stored.
+
 **Ids stop growing.** A copied document's version id got 9 characters longer with every publish, in every passage. It's now made from the document and the version.
 
 ## Measured
 
 On workerd's D1, `size_after` drops when rows are deleted, so it leaves out free pages and the space is used again. Cloudflare's docs don't say this for D1. The 8 GB alarm reads that number, so it still means what's in use, and it goes off again once there's room. With 25 publishes in a row the size stopped growing once 11 versions were there.
+
+Marking the oldest of 11 old versions, with 20,000 documents of 5 passages each, takes 1.6 seconds from a cold disk (local SQLite, a 5 GB database). It reads that version's passages once. Looking them up by document read them in every version and took 39 seconds, and D1 stops a transaction at 30.
 
 ## What follows
 

@@ -1571,7 +1571,7 @@ describe("changing a document through the draft", () => {
     expect(audits).toHaveLength(1);
     expect(audits[0]).toMatchObject({ action: "document.remove", target_type: "document", target_id: "doc-ops-vendors", admin_principal_id: "member-jordan" });
     expect(JSON.parse(audits[0].before_json!)).toEqual({
-      accessScope: "department", allowedRoles: [], allowedDepartments: ["operations"], effectiveDate: null, reviewBy: null,
+      title: "Vendor List", accessScope: "department", allowedRoles: [], allowedDepartments: ["operations"], effectiveDate: null, reviewBy: null,
     });
   });
 
@@ -1596,7 +1596,7 @@ describe("changing a document through the draft", () => {
     const [audit] = await auditRows(response.headers.get("x-request-id")!);
     expect(audit.action).toBe("document.readers");
     expect(JSON.parse(audit.before_json!)).toEqual({
-      accessScope: "role", allowedRoles: ["finance_manager"], allowedDepartments: [], effectiveDate: null, reviewBy: null,
+      title: "Budget Approval Policy", accessScope: "role", allowedRoles: ["finance_manager"], allowedDepartments: [], effectiveDate: null, reviewBy: null,
     });
     expect(JSON.parse(audit.after_json!)).toMatchObject({ readers: { accessScope: "department", allowedDepartments: ["executive", "finance"] } });
     // The live generation still gives the document its old readers.

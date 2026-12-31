@@ -1081,6 +1081,21 @@ describe("SourcesWorkspace admin changes", () => {
     expect(within(emptied).queryByRole("button")).not.toBeInTheDocument();
   });
 
+  it("reads the list again when a roll back is refused, so one that was emptied meanwhile loses its button", async () => {
+    const a = actions({
+      rollback: vi.fn(async () => fail("This generation is too old: its documents were deleted to save space.")),
+      loadSources: vi.fn(async () => ok(sources({ pastGenerations: [{ ...past, emptied: true, chunks: 0 }] }))),
+    });
+    mount(sources({ pastGenerations: [past] }), a);
+    const list = openPast();
+    fireEvent.click(within(list).getByRole("button", { name: "Roll back" }));
+    fireEvent.click(within(screen.getByRole("alertdialog", { name: "Roll back" })).getByRole("button", { name: "Roll back" }));
+    await tick(0);
+    expect(screen.getByRole("alert")).toHaveTextContent("This generation is too old");
+    expect(list).toHaveTextContent("Can't be rolled back to any more");
+    expect(within(list).queryByRole("button", { name: "Roll back" })).not.toBeInTheDocument();
+  });
+
   it("explains an open draft instead of rolling back", async () => {
     const a = actions();
     mount({ ...passed(), pastGenerations: [past] }, a);

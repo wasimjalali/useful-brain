@@ -36,8 +36,9 @@ export const RUN_BUDGET: Readonly<EmptyingBudget> = { rowPages: 60, vectorPages:
 /** True while a generation may be emptied: SQL over `corpus_generations`, for the generation bound as ?1. */
 type Emptiable = string;
 
+/** Marked, which the column's CHECK allows only on an archived or failed one, and not live. */
 const EMPTYING: Emptiable = `EXISTS (
-  SELECT 1 FROM corpus_generations WHERE id = ?1 AND emptying_since IS NOT NULL AND state IN ('archived', 'failed')
+  SELECT 1 FROM corpus_generations WHERE id = ?1 AND emptying_since IS NOT NULL
     AND id IS NOT (SELECT active_generation_id FROM corpus_state WHERE singleton = 1)
 )`;
 
@@ -172,6 +173,9 @@ const MAY_BE_EMPTIED = `g.emptying_since IS NULL AND g.updated_at <= ?1
  * Marks the oldest generation that may be emptied, before its text is deleted, and keeps what the history says about
  * it: how many documents it held, and which files of the drafts built on it changed a document it had. From here on it
  * can't be rolled back to. Null when there's none.
+ *
+ * The mark comes last, so all four statements ask the same question of the same rows. When another run marked the
+ * generation first, and maybe deleted its text, none of them changes anything.
  */
 async function claimNext(db: SqlExecutor, now: number): Promise<string | null> {
   const times = [now - DISCARD_GRACE_MS, now - SCAN_STALE_MS];
@@ -182,45 +186,48 @@ async function claimNext(db: SqlExecutor, now: number): Promise<string | null> {
   if (!next) {
     return null;
   }
-  const [claimed] = await db.batch([
+  const mayBeEmptied = `EXISTS (SELECT 1 FROM corpus_generations g WHERE g.id = ?3 AND ${MAY_BE_EMPTIED})`;
+  const results = await db.batch([
     db
       .prepare(
-        `UPDATE corpus_generations AS g SET emptying_since = ?3,
-           document_count = (SELECT COUNT(*) FROM document_catalog WHERE generation_id = g.id)
-         WHERE g.id = ?4 AND ${MAY_BE_EMPTIED}`,
+        `UPDATE corpus_generations SET document_count = (SELECT COUNT(*) FROM document_catalog WHERE generation_id = ?3)
+         WHERE id = ?3 AND ${mayBeEmptied}`,
       )
-      .bind(...times, now, next.id),
+      .bind(...times, next.id),
     db
       .prepare(
         `UPDATE upload_files SET in_base = EXISTS (
-           SELECT 1 FROM document_catalog k WHERE k.generation_id = ?1 AND k.document_id = upload_files.document_id
+           SELECT 1 FROM document_catalog k WHERE k.generation_id = ?3 AND k.document_id = upload_files.document_id
          )
-         WHERE in_base IS NULL AND ${EMPTYING} AND batch_id IN (
+         WHERE in_base IS NULL AND ${mayBeEmptied} AND batch_id IN (
            SELECT b.id FROM upload_batches b JOIN drafts d ON d.generation_id = b.generation_id
-           WHERE d.base_generation_id = ?1
+           WHERE d.base_generation_id = ?3
          )`,
       )
-      .bind(next.id),
-    // A document whose chunks disagree with its catalog row on who may read it is closed to everyone. Without the
-    // chunks nothing would show that, so its row never stays behind.
+      .bind(...times, next.id),
+    // Only a document with a body, whose chunks all have its catalog row's readers, may keep that row. Any other is
+    // closed to everyone, and without the chunks nothing would show that. One pass over this generation's chunks:
+    // looked up by document, each would be read in every generation.
     db
       .prepare(
-        `DELETE FROM document_catalog AS c WHERE c.generation_id = ?1 AND ${EMPTYING} AND (
-           NOT EXISTS (SELECT 1 FROM document_bodies b WHERE b.generation_id = c.generation_id AND b.document_id = c.document_id)
-           OR NOT EXISTS (SELECT 1 FROM chunks k WHERE k.generation_id = c.generation_id AND k.document_id = c.document_id)
-           OR EXISTS (
-             SELECT 1 FROM chunks k WHERE k.generation_id = c.generation_id AND k.document_id = c.document_id AND NOT (
-               k.access_scope = c.access_scope AND k.allowed_roles = c.allowed_roles
-               AND k.allowed_departments = c.allowed_departments
-               AND CASE WHEN json_valid(k.metadata) AND json_valid(c.metadata)
-                 THEN json_extract(k.metadata, '$.owner_user_id') IS json_extract(c.metadata, '$.owner_user_id') ELSE 0 END
-             )
+        `DELETE FROM document_catalog WHERE generation_id = ?3 AND ${mayBeEmptied} AND document_id NOT IN (
+           SELECT c.document_id FROM chunks k
+           JOIN document_catalog c ON c.generation_id = k.generation_id AND c.document_id = k.document_id
+           JOIN document_bodies b ON b.generation_id = k.generation_id AND b.document_id = k.document_id
+           WHERE k.generation_id = ?3
+           GROUP BY c.document_id
+           HAVING MIN(
+             k.access_scope = c.access_scope AND k.allowed_roles = c.allowed_roles
+             AND k.allowed_departments = c.allowed_departments
+             AND CASE WHEN json_valid(k.metadata) AND json_valid(c.metadata)
+               THEN json_extract(k.metadata, '$.owner_user_id') IS json_extract(c.metadata, '$.owner_user_id') ELSE 0 END
            )
          )`,
       )
-      .bind(next.id),
+      .bind(...times, next.id),
+    db.prepare(`UPDATE corpus_generations SET emptying_since = ?4 WHERE id = ?3 AND ${mayBeEmptied}`).bind(...times, next.id, now),
   ]);
-  return (claimed.meta?.changes ?? 0) > 0 ? next.id : null;
+  return (results[3].meta?.changes ?? 0) > 0 ? next.id : null;
 }
 
 /** Goes on emptying one marked generation. Every step can stop anywhere and run again. */

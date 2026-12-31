@@ -1,4 +1,4 @@
-import { readableCatalogRow, type Principal } from "../acl/access";
+import { aclFilterFor, aclSqlAndParams, readableCatalogRow, type Principal } from "../acl/access";
 import {
   CHANGE_KIND_ACTIONS,
   CHANGE_NAMES_MAX,
@@ -164,6 +164,34 @@ async function readableTitles(corpus: SqlExecutor, principal: Principal, documen
   return new Map(results.map((row) => [row.document_id, row.title]));
 }
 
+/**
+ * The titles of deleted documents whose every version was emptied (decision 0034), by the id of the row that logged
+ * the deletion. That row holds the title and the readers of the version that was live then: whoever those readers let
+ * in sees the name. While any whole version has the document, `readableTitles` alone decides.
+ */
+async function deletedTitles(corpus: SqlExecutor, principal: Principal, rowIds: string[]): Promise<Map<string, string>> {
+  if (rowIds.length === 0) {
+    return new Map();
+  }
+  const readable = aclSqlAndParams(aclFilterFor(principal), "c");
+  const { results } = await corpus
+    .prepare(
+      `SELECT c.id, c.title FROM (
+         SELECT id, target_id, json_extract(before_json, '$.title') AS title,
+           json_extract(before_json, '$.accessScope') AS access_scope, json_extract(before_json, '$.allowedRoles') AS allowed_roles,
+           json_extract(before_json, '$.allowedDepartments') AS allowed_departments, '{}' AS metadata
+         FROM admin_audit WHERE id IN (SELECT value FROM json_each(?))
+       ) c
+       WHERE c.title IS NOT NULL AND ${readable.sql} AND NOT EXISTS (
+         SELECT 1 FROM document_catalog k JOIN corpus_generations g ON g.id = k.generation_id
+         WHERE k.document_id = c.target_id AND g.emptying_since IS NULL
+       )`,
+    )
+    .bind(JSON.stringify(rowIds), ...readable.params)
+    .all<{ id: string; title: string }>();
+  return new Map(results.map((row) => [row.id, row.title]));
+}
+
 type DraftChange = "added" | "changed" | "removed";
 /** What a draft held, by document, and the Drive folder it came from. */
 type Draft = { folder?: string; documents: Map<string, DraftChange> };
@@ -292,7 +320,7 @@ function changedFields<Field extends string>(before: Json, after: Json, fields: 
   return changed;
 }
 
-type Lookups = { names: Map<string, string>; titles: Map<string, string>; drafts: Map<string, Draft> };
+type Lookups = { names: Map<string, string>; titles: Map<string, string>; deleted: Map<string, string>; drafts: Map<string, Draft> };
 
 function documentsOf(documentIds: string[], titles: Map<string, string>): ChangedDocuments {
   return {
@@ -310,7 +338,7 @@ function draftContents({ documents }: Draft, titles: Map<string, string>): Draft
 }
 
 /** Whom or what a row was about, and the details its sentence uses. A row of an unknown action gives neither. */
-function described(row: AuditRow, { names, titles, drafts }: Lookups): Pick<AdminChange, "target" | "details"> {
+function described(row: AuditRow, { names, titles, deleted, drafts }: Lookups): Pick<AdminChange, "target" | "details"> {
   const before = parsed(row.before_json);
   const after = parsed(row.after_json);
   const [family] = row.action.split(".");
@@ -356,7 +384,7 @@ function described(row: AuditRow, { names, titles, drafts }: Lookups): Pick<Admi
         after.dates !== undefined &&
         ((dates.effectiveDate ?? null) !== (before.effectiveDate ?? null) || (dates.reviewBy ?? null) !== (before.reviewBy ?? null));
       return {
-        target: titles.get(row.target_id) ?? null,
+        target: titles.get(row.target_id) ?? deleted.get(row.id) ?? null,
         details: { ...newReaders(before, after.readers), ...(datesChanged ? { dates: true as const } : {}) },
       };
     }
@@ -414,9 +442,12 @@ export async function loadAdminChanges(
     ),
     loadDrafts(corpus, page.flatMap((row) => draftId(row) ?? [])),
   ]);
-  const titles = await readableTitles(corpus, principal, [
-    ...page.flatMap((row) => (row.target_type === "document" ? [row.target_id] : uploadedIds(row))),
-    ...[...drafts.values()].flatMap((draft) => [...draft.documents.keys()]),
+  const [titles, deleted] = await Promise.all([
+    readableTitles(corpus, principal, [
+      ...page.flatMap((row) => (row.target_type === "document" ? [row.target_id] : uploadedIds(row))),
+      ...[...drafts.values()].flatMap((draft) => [...draft.documents.keys()]),
+    ]),
+    deletedTitles(corpus, principal, page.flatMap((row) => (row.action === "document.remove" ? [row.id] : []))),
   ]);
   return {
     changes: page.map((row) => ({
@@ -424,7 +455,7 @@ export async function loadAdminChanges(
       at: row.created_at,
       actor: names.get(row.admin_principal_id) ?? null,
       action: row.action,
-      ...described(row, { names, titles, drafts }),
+      ...described(row, { names, titles, deleted, drafts }),
     })),
     people,
     nextCursor: rows.length > page.length ? encodeActivityCursor(page[page.length - 1]) : null,

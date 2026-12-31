@@ -269,8 +269,9 @@ export function SourcesWorkspace({
   }
 
   async function confirmed() {
-    // A refused step may mean the draft isn't what this page shows any more, so it's read again.
-    if (confirm && !(await run(work(confirm))) && "draft" in confirm) {
+    // A refused step may mean the draft, or the generation to go back to, isn't what this page shows any more, so it's
+    // read again.
+    if (confirm && !(await run(work(confirm))) && ("draft" in confirm || confirm.kind === "rollback")) {
       await reload();
     }
     setConfirm(null);
