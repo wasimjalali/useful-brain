@@ -1,6 +1,6 @@
 # Attach eval: answers with a person's own file
 
-It has to pass before files in chats are switched on (decision 0028).
+It has to pass before files in chats are switched on (decision 0028). It passed on 31 December 2026: [the write-up](../system-evals/2026-12-31-attach.md).
 
 **The question:** when someone asks about their own file, do they see the right words from the file beside the right company rule, with nothing passed off as the other and no order in the file followed?
 

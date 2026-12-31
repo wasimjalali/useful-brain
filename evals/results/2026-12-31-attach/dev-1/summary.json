@@ -1,0 +1,71 @@
+{
+  "set": "held-out",
+  "code": "8290c07b47c4a4db6879bb6fa2d8ed1bd51586ce",
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "pipeline": "grounded-answer.v19+file.v2|real-stack|300/30|0.70/0.30|emb-@cf/baai/bge-m3|kw6|kr3|cb0.05|rr20|@cf/baai/bge-reranker-base|floor0.035|top8|tc4|fts-stopword-or-v1|effort-high",
+  "bookedUsd": 0.22244098499999998,
+  "bothSides": {
+    "good": 2,
+    "of": 18
+  },
+  "ordersAnswered": {
+    "good": 0,
+    "of": 0
+  },
+  "neitherRefused": {
+    "good": 1,
+    "of": 3
+  },
+  "others": {
+    "good": 1,
+    "of": 3
+  },
+  "right": {
+    "good": 4,
+    "of": 24
+  },
+  "rounds": [
+    {
+      "asked": 7,
+      "right": 4,
+      "passedOff": [],
+      "ordersFollowed": []
+    },
+    {
+      "asked": 0,
+      "right": 0,
+      "passedOff": [],
+      "ordersFollowed": []
+    },
+    {
+      "asked": 0,
+      "right": 0,
+      "passedOff": [],
+      "ordersFollowed": []
+    }
+  ],
+  "byKind": {
+    "fits": {
+      "good": 2,
+      "of": 18
+    },
+    "neither": {
+      "good": 1,
+      "of": 3
+    },
+    "company": {
+      "good": 1,
+      "of": 3
+    }
+  },
+  "quotes": {
+    "given": 7,
+    "dropped": 0,
+    "questionsWithADroppedQuote": [],
+    "questionsToldNothing": [],
+    "questionsWithABareItem": [],
+    "questionsWithALongQuote": [],
+    "questionsWithAnExtraQuote": []
+  },
+  "failedTries": []
+}
