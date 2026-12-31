@@ -62,7 +62,7 @@ Worker secrets come only from Environment secrets, through `wrangler deploy --se
 
 Decision 0030. The company edits no tracked file: the `production` blocks of the three Wrangler configs are generic, and its values live in the GitHub Environment `production` of its own copy of the repo.
 
-**1. Create the resources** in the company's own Cloudflare account (Workers Paid), signed in with Wrangler. Keep the names: the configs bind them, D1 by name. No id is copied anywhere.
+**1. Create the resources** in the company's own Cloudflare account (Workers Paid), signed in with Wrangler. In a new account, open Workers & Pages in the dashboard once first: that gives the account its `workers.dev` subdomain, and without one the first deploy stops partway, at Ingestion's workflow. The app is never served there. Keep the names: the configs bind them, D1 by name. No id is copied anywhere.
 
 ```bash
 CI=true npx wrangler d1 create useful-brain-corpus-production --jurisdiction eu
@@ -80,7 +80,7 @@ The bucket's `--jurisdiction eu` is fixed by the config. Create the metadata ind
 
 **2. Create a Cloudflare API token** for that account: Workers Scripts Edit, D1 Edit, Workers R2 Storage Edit, Queues Edit, Vectorize Edit and Account Settings Read; Workers Routes Edit and Zone Read on the zone of the app's domain; Workers KV Storage Read when `OAUTH_KV_ID` is set.
 
-**3. Create the GitHub Environment `production`** with deployment branches and tags limited to `main` and `v*`, and reviewers if someone should approve each deploy. In a private repository, Environments need GitHub Pro or Team. It holds:
+**3. Create the GitHub Environment `production`** with deployment branches and tags limited to `main` and `v*`. In a private repository, Environments need GitHub Pro or Team, and those plans have [no required reviewers](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments) there. So in a private copy nobody has to approve a deploy: the manual run is the gate, and anyone with write access can start one. Give write access only to people who may deploy. Where reviewers are available, add them. It holds:
 
 | Name | Kind | Needed | What it is |
 |---|---|---|---|

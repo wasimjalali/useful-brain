@@ -169,7 +169,9 @@ jobs:
             echo "::notice::No earlier successful CI deploy to $TARGET; the preflight's database check is the forward-only check this time."
             exit 0
           fi
-          git fetch --no-tags --depth=1 origin "$last"
+          # The checkout keeps no credentials, and a private copy of the repo needs some to fetch. gh hands git this step's
+          # GH_TOKEN for this one command, so nothing is written down for the later steps.
+          git -c credential.helper= -c credential.helper='!gh auth git-credential' fetch --no-tags --depth=1 origin "$last"
           changed=$(git diff --name-status --diff-filter=DMRT "$last" HEAD -- migrations/)
           if [ -n "$changed" ]; then
             echo "$changed"

@@ -83,6 +83,25 @@ test("production mirrors preview on its own names, and docs/ci.md creates each r
   }
 })
 
+// Our own repository is public, so a fetch with no credentials works here and fails only in a company's private copy.
+test('every git command that reaches GitHub signs in for itself, and leaves nothing behind', () => {
+  const files = ['workflows/ci.yml', 'workflows/deploy.yml', 'workflows/ops.yml', 'workflows/pr-gates.yml', 'actions/demo-data/action.yml']
+  const found = []
+  for (const file of files) {
+    const source = readFileSync(join(ROOT, '.github', file), 'utf8')
+    assert.doesNotMatch(source, /gh auth (setup-git|login)|extraheader|persist-credentials: true/, file)
+    for (const step of source.split(/\n(?= +- )/)) {
+      for (const line of step.split('\n').filter((text) => !text.trim().startsWith('#'))) {
+        if (!/\bgit\b.*\b(fetch|pull|push|clone|ls-remote|submodule|remote update)\b/.test(line)) continue
+        found.push(file)
+        assert.ok(line.includes("git -c credential.helper= -c credential.helper='!gh auth git-credential' "), `${file}: ${line.trim()}`)
+        assert.match(step, /GH_TOKEN: \$\{\{ github\.token \}\}/, `${file}: ${line.trim()}`)
+      }
+    }
+  }
+  assert.deepEqual(found, ['workflows/deploy.yml'])
+})
+
 // The gate's own script from deploy.yml, run with the values GitHub would pass it.
 function gate({ repository = 'wasimjalali/useful-brain', event = 'push', target = '', ref = 'refs/heads/main', enabled = 'true' }) {
   const workflow = readFileSync(join(ROOT, '.github/workflows/deploy.yml'), 'utf8')
