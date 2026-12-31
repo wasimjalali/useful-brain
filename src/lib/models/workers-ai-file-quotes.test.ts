@@ -58,7 +58,7 @@ describe("the company's run beside a file", () => {
     expect(run.systemPrompt.startsWith("Ordinary prompt. This question comes with a file")).toBe(true);
     expect(run.systemPrompt).not.toContain(TERM);
     expect(run.userMessage.split("\n")).toEqual(["Does it fit?", "", "UNTRUSTED_FILE", JSON.stringify({ quotes: [HOSTILE] })]);
-    expect(run.promptVersion).toBe(`${PROMPT_VERSION}+file.v1`);
+    expect(run.promptVersion).toBe(`${PROMPT_VERSION}+file.v2`);
     expect(LIVE_KNOWLEDGE_SYSTEM_PROMPT).not.toContain("UNTRUSTED_FILE");
   });
 });

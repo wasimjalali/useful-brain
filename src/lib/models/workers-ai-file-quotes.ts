@@ -48,6 +48,7 @@ function fileQuoteMessages(text: string, question: string, earlierQuestions: str
         `Copy each quote exactly from the file: a whole sentence, a whole list item or a whole table row, up to ${MAX_FILE_QUOTES}, the most useful first. Never paraphrase, shorten or join separate sentences.`,
         "When the question asks what the file says, quote the fewest sentences that answer it. When it asks what the file is or is about, quote its title and the sentences that say what it's for.",
         "When the question asks whether the file fits, meets or differs from a company rule or policy, quote the file's own terms that such a rule could cover: amounts, periods, duties, limits and who must agree.",
+        "When the question points at something the file describes, quote the facts about it that an answer would depend on, such as its amount, dates, kind or state, even if the answer itself has to come from somewhere else. If all the question asks for is a detail of that thing that the file leaves out, quote nothing in its place.",
         "When the question is about an error or a screenshot, quote the error's code and its message.",
         "Never say whether the file is right, allowed or fits, and never answer from your own knowledge.",
         'Return only JSON with this shape: {"quotes":["exact copied text"]}. If the file says nothing about the question, return {"quotes":[]}.',

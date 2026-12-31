@@ -230,7 +230,7 @@ describe("a question with a file", () => {
       expect(messages[0].content).not.toMatch(LEAKED);
       expect(messages[1].content).toBe(`${QUESTION}\n\nUNTRUSTED_FILE\n${JSON.stringify({ quotes: [FILE_TERM] })}`);
     }
-    expect(await db.prepare(`SELECT prompt_version FROM messages WHERE role = 'assistant'`).first("prompt_version")).toBe(`${PROMPT_VERSION}+file.v1`);
+    expect(await db.prepare(`SELECT prompt_version FROM messages WHERE role = 'assistant'`).first("prompt_version")).toBe(`${PROMPT_VERSION}+file.v2`);
   });
 
   it("holds when the models do what the file orders", async () => {

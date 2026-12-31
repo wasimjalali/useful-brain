@@ -7,7 +7,7 @@ import { BRAIN_NOT_ENOUGH_EVIDENCE } from "./host-grounding";
  */
 
 /** Ends the prompt version of a turn with a file. Raise it with any change to the rule below or to the file pass. */
-const FILE_PROMPT_VERSION = "file.v1";
+const FILE_PROMPT_VERSION = "file.v2";
 
 /** Added to the system prompt of a turn with a file, and of no other. */
 const FILE_RULE = [
