@@ -207,6 +207,40 @@ describe("when a fix goes live", () => {
   });
 });
 
+describe("someone who asked about a file of their own", () => {
+  const withFile = (turn: string, file = "cf-1") =>
+    env.OPERATIONS_DB.prepare("UPDATE messages SET chat_file_id = ? WHERE id = ?").bind(file, `${turn}-q`).run();
+  const settle = () => settleQuestionFixes(env.OPERATIONS_DB as never, env.CORPUS_DB as never, Date.now() + 1);
+
+  it("isn't told by a fix for the same words, unless they sent a request or asked without it too", async () => {
+    await withFile(await refuse("member-maya"));
+    await withFile(await refuse("member-priya"), "cf-2");
+    await call("/document-requests", cookies["member-priya"], { json: { question: QUESTION } });
+    await env.OPERATIONS_DB.prepare("UPDATE document_requests SET created_at = ?").bind(Date.now() - HOUR).run();
+    await refuse("member-jordan");
+    await withFile(await refuse("member-jordan", QUESTION, Date.now() - HOUR / 2), "cf-3");
+    await liveFix();
+    await settle();
+    expect(await own("member-maya")).toEqual([]);
+    expect(await own("member-priya")).toMatchObject([{ status: "answered" }]);
+    expect(await own("member-jordan")).toMatchObject([{ status: "answered" }]);
+    expect(await question()).toMatchObject({ people: 1, withFile: 1 });
+  });
+
+  it.each([["without the file", false], ["with it", true]])("isn't told after only a part came %s", async (_how, beside) => {
+    await refuse("member-maya", QUESTION, Date.now() - 2 * HOUR);
+    await withFile(await refuse("member-maya"));
+    await liveFix();
+    turns += 1;
+    await seedTurn({ id: `fo-${turns}`, owner: "member-maya", question: QUESTION, at: Date.now() });
+    if (beside) await withFile(`fo-${turns}`);
+    await env.OPERATIONS_DB.prepare("UPDATE messages SET structured_paragraphs_json = ? WHERE id = ? AND role = 'assistant'")
+      .bind(JSON.stringify([{ text: "Missing.", citations: [], kind: "missing_part" }]), `fo-${turns}`).run();
+    await settle();
+    expect(await own("member-maya")).toEqual([]);
+  });
+});
+
 it("leaves out someone refused again while others are being told, however they spelled the question", async () => {
   await refuse("member-maya");
   await refuse("member-priya");

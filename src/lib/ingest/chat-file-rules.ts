@@ -23,6 +23,7 @@ const MESSAGES: Partial<Record<ChatFileReason, string>> = {
   EMPTY_FILE: "This file is empty. Check it, or add another one.",
   NO_TEXT: "No readable text found in this file. Add one with text in it, or a sharper picture.",
   ARCHIVE_TOO_LARGE: "This file unpacks to far more than its size, so it wasn't read. Save it as a PDF and add that one.",
+  READ_FAILED: "We couldn't read this file. Add it again in a few minutes. If that doesn't work, save it as a new file and add that one.",
   CORRUPT_FILE: "This file is damaged or isn't what its extension says. Open it, save it as a new file and add that one.",
   TIMED_OUT: "Reading this file took too long. Try again, or add only the pages you need.",
   TOO_MANY_PAGES: `This PDF has more than ${CHAT_FILE_MAX_SCANNED_PAGES} scanned pages. Add only the pages you need.`,

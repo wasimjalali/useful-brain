@@ -67,6 +67,7 @@ function ClosestDocuments({
 
 export function NoEvidence({
   alsoInFile = false,
+  checking = false,
   closest = [],
   documentTitle,
   documentsSearched,
@@ -80,6 +81,8 @@ export function NoEvidence({
 }: {
   /** The person's own file was read too, and says nothing about it either. */
   alsoInFile?: boolean;
+  /** The question's document is being checked before the question goes back in the field. */
+  checking?: boolean;
   /** Readable documents the search came close to; without any, the card is only its next steps. */
   closest?: ClosestDocument[];
   /** The one document searched, while the person can read it. */
@@ -109,21 +112,22 @@ export function NoEvidence({
   return (
     <Alert className="flex flex-col gap-3 rounded-none border-0 bg-transparent p-0" role={undefined}>
       <div className="flex flex-col gap-1">
-        <p className="m-0 text-[15px] leading-6 text-foreground">
+        {/* Copy reads this line and the next (answer-copy.ts). */}
+        <p className="m-0 text-[15px] leading-6 text-foreground" data-look="answer">
           I couldn&apos;t find this in {alsoInFile ? "your file or " : ""}{one ? "the document you asked about" : "the documents you can read"}, so I won&apos;t guess.
         </p>
-        <span className="font-mono text-[11px] wrap-anywhere text-muted-foreground">
+        <span className="font-mono text-[11px] wrap-anywhere text-muted-foreground" data-searched="">
           Searched {one ? (documentTitle ?? "this document") : plural(documentsSearched, "document", "documents")}
           {latencyMs === undefined ? null : ` · ${formatSeconds(latencyMs)}`}
         </span>
       </div>
       {closest.length > 0 ? <ClosestDocuments documents={closest} onOpen={onOpenClosest} only={one} /> : null}
       <div className={closest.length > 0 ? "-ml-3 flex flex-wrap items-center" : "flex flex-wrap items-center gap-2"}>
-        <Button icon={<SquarePenIcon className="size-4" />} onClick={onEdit} size={32} variant={steps}>
-          {outcome === "answered" ? "Ask again" : "Edit question"}
+        <Button icon={<SquarePenIcon className="size-4" />} onClick={onEdit} size={32} touch variant={steps}>
+          {checking ? "Checking the document" : outcome === "answered" ? "Ask again" : "Edit question"}
         </Button>
         {onSearch ? (
-          <Button icon={<SearchIcon className="size-4" />} onClick={onSearch} size={32} variant={steps}>
+          <Button icon={<SearchIcon className="size-4" />} onClick={onSearch} size={32} touch variant={steps}>
             Search documents
           </Button>
         ) : null}
@@ -138,7 +142,7 @@ export function NoEvidence({
             {REQUEST_STATUS_LABEL[outcome]}
           </span>
         ) : onRequest ? (
-          <Button icon={<FilePlusIcon className="size-4" />} onClick={onRequest} size={32} variant={steps}>
+          <Button icon={<FilePlusIcon className="size-4" />} onClick={onRequest} size={32} touch variant={steps}>
             {/* Under a list, or after a question about one, "this document" would read as that one. */}
             {request ? "Request again" : one || closest.length > 0 ? "Request a missing document" : "Request this document"}
           </Button>

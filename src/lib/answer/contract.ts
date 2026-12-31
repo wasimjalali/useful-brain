@@ -45,6 +45,10 @@ export const ACTION_NOTE_TEXT = "I've prepared the ticket for the Support desk."
 export const MISSING_PART_TEXT =
   "I couldn't find part of this in the documents you can read. Try asking for that part on its own.";
 
+/** The same when the question was about one document, the only one searched. */
+export const MISSING_PART_OF_ONE_TEXT =
+  "I couldn't find part of this in the document you asked about. Try asking for that part on its own.";
+
 /** What only the asker can give for a ticket, in the order the reply asks for it. */
 export const TICKET_DETAILS = ["customer", "priority", "subject"] as const;
 export type TicketDetail = (typeof TICKET_DETAILS)[number];
@@ -171,6 +175,8 @@ export function answerFromEvidence(
     workedOut?: GroundedAnswerParagraph | null;
     actionNote?: boolean;
     missingPart?: boolean;
+    /** The question was about one document, so nothing is said of the others. */
+    oneDocument?: boolean;
     ticketDetails?: TicketDetail[];
   } = {},
 ): StructuredGroundedAnswer {
@@ -183,7 +189,8 @@ export function answerFromEvidence(
     answer.paragraphs = [...answer.paragraphs, options.workedOut];
   }
   if (options.missingPart && answer.answerType === "grounded") {
-    answer.paragraphs = [...answer.paragraphs, { text: MISSING_PART_TEXT, citations: [], kind: "missing_part" }];
+    const text = options.oneDocument ? MISSING_PART_OF_ONE_TEXT : MISSING_PART_TEXT;
+    answer.paragraphs = [...answer.paragraphs, { text, citations: [], kind: "missing_part" }];
   }
   // A proposed action, or one that waits for details: the validated grounded
   // paragraphs (if any) followed by the fixed host sentence. A refusal is

@@ -35,6 +35,8 @@ type TurnRow = {
   down_at: number | null;
   reason: FeedbackReason | null;
   cited_json: string;
+  /** The person's own file it was asked with, by id alone. */
+  file_id: string | null;
 };
 
 /** The vote of the one who asked, when it's down. `m` is the turn, `c` its conversation. */
@@ -48,9 +50,8 @@ export const BAD_TURN = `m.role = 'assistant' AND m.status = 'completed'
 export const UNSETTLED_TURN = `(${BAD_TURN} OR (m.role = 'assistant' AND m.status = 'completed' AND ${missesPart("m")}))`;
 
 /**
- * A question asked with a file of the person's own (`q`) says nothing without that file, which no admin sees, and the
- * same words from someone else are another question. So it's no problem here and settles none. What the person asks an
- * admin for still shows, as their request.
+ * A question (`q`) asked without a file of the person's own. With one, no admin sees what the file said, so a down vote on
+ * the answer can't be judged here, and the answer says nothing about the same words asked without that file.
  */
 const ABOUT_DOCUMENTS = `q.chat_file_id IS NULL`;
 
@@ -64,11 +65,12 @@ async function loadBadTurns(db: OperationsDatabase, since: number, owner: string
               (SELECT f.reason FROM ${ASKER_DOWN}) AS reason,
               (SELECT json_group_array(document_id) FROM (
                  SELECT DISTINCT e.document_id FROM evidence_snapshots e
-                 WHERE e.message_id = m.id AND e.document_id IS NOT NULL AND ${citedBy("m")})) AS cited_json
+                 WHERE e.message_id = m.id AND e.document_id IS NOT NULL AND ${citedBy("m")})) AS cited_json,
+              q.chat_file_id AS file_id
        FROM messages m
        JOIN messages q ON q.id = m.parent_user_message_id AND q.role = 'user'
        JOIN conversations c ON c.id = m.conversation_id
-       WHERE ${BAD_TURN} AND m.created_at >= ? AND ${ABOUT_DOCUMENTS}
+       WHERE ${BAD_TURN} AND m.created_at >= ? AND (${ABOUT_DOCUMENTS} OR m.answer_type = 'insufficient_evidence')
          AND ${latestAttempt("m", `AND NOT ${missesPart("n")}`)}
          AND (? IS NULL OR c.owner_principal_id = ?)
        ORDER BY m.created_at DESC, m.id DESC LIMIT ?`,
@@ -78,7 +80,7 @@ async function loadBadTurns(db: OperationsDatabase, since: number, owner: string
   return results;
 }
 
-/** By person and question, when they last got an answer they didn't vote down: a whole one, or one that only found a part. */
+/** By person, question and the file it was asked with, when they last got an answer they didn't vote down: a whole one, or one that only found a part. */
 type Answered = { whole: Map<string, number>; part: Map<string, number> };
 
 /**
@@ -88,27 +90,27 @@ type Answered = { whole: Map<string, number>; part: Map<string, number> };
 async function loadAnswered(db: OperationsDatabase, since: number, owner: string | null): Promise<Answered> {
   const { results } = await db
     .prepare(
-      `SELECT q.content AS question, c.owner_principal_id AS person, ${missesPart("m")} AS part, MAX(m.created_at) AS at
+      `SELECT q.content AS question, c.owner_principal_id AS person, q.chat_file_id AS file_id, ${missesPart("m")} AS part, MAX(m.created_at) AS at
        FROM messages m
        JOIN messages q ON q.id = m.parent_user_message_id AND q.role = 'user'
        JOIN conversations c ON c.id = m.conversation_id
-       WHERE m.role = 'assistant' AND m.status = 'completed' AND m.answer_type = 'grounded' AND m.created_at >= ? AND ${ABOUT_DOCUMENTS}
+       WHERE m.role = 'assistant' AND m.status = 'completed' AND m.answer_type = 'grounded' AND m.created_at >= ?
          AND (? IS NULL OR c.owner_principal_id = ?)
          AND NOT EXISTS (SELECT 1 FROM ${ASKER_DOWN})
          AND c.owner_principal_id IN (
            SELECT c.owner_principal_id FROM messages m JOIN conversations c ON c.id = m.conversation_id
            WHERE ${BAD_TURN} AND m.created_at >= ?
            UNION SELECT principal_id FROM document_requests WHERE status = 'open')
-       GROUP BY c.owner_principal_id, q.content, part
+       GROUP BY c.owner_principal_id, q.content, q.chat_file_id, part
        ORDER BY at DESC LIMIT ?`,
     )
     .bind(since, owner, owner, since, ANSWERED_MAX)
-    .all<{ question: string; person: string; part: number; at: number }>();
+    .all<{ question: string; person: string; file_id: string | null; part: number; at: number }>();
   const answered: Answered = { whole: new Map(), part: new Map() };
   // Newest first, so the first spelling of a question holds its latest answer.
-  for (const { question, person, part, at } of results) {
+  for (const { question, person, file_id: fileId, part, at } of results) {
     const latest = part === 1 ? answered.part : answered.whole;
-    const key = personKey(normalizeRequestQuestion(question), person);
+    const key = answerKey(normalizeRequestQuestion(question), person, fileId);
     if (!latest.has(key)) {
       latest.set(key, at);
     }
@@ -178,6 +180,8 @@ async function loadClosed(db: OperationsDatabase, since: number): Promise<Map<st
 }
 
 const personKey = (question: string, person: string) => `${person}\n${question}`;
+/** With another file, or none, the same words are another question. */
+const answerKey = (question: string, person: string, fileId: string | null) => `${fileId ?? ""}\n${personKey(question, person)}`;
 
 async function loadWaiting(db: OperationsDatabase): Promise<Set<string>> {
   const { results } = await db
@@ -211,8 +215,10 @@ export type Group = {
   key: string;
   wordings: string[];
   askedAfter: string[];
-  /** By person. Only their newest turn counts. */
+  /** By person, their turns without a file of their own. Only the newest counts. */
   turns: Map<string, AskedTurn>;
+  /** By person, their newest turn with a file of their own: another question than the same words without it. */
+  fileTurns: Map<string, { fileId: string; lastAskedAt: number }>;
   /** When someone it affects last got an answer that only found a part, with no whole one since. */
   partAt: Map<string, number>;
   noAnswer: Set<string>;
@@ -249,7 +255,7 @@ async function loadQuestions(
     }
     let group = groups.get(key);
     if (!group) {
-      group = { key, wordings: [], askedAfter: [], turns: new Map(), partAt: new Map(), noAnswer: new Set(), votes: new Map(), requestIds: [], requests: [], answeredSince: false, lastAt: at, cited: new Map() };
+      group = { key, wordings: [], askedAfter: [], turns: new Map(), fileTurns: new Map(), partAt: new Map(), noAnswer: new Set(), votes: new Map(), requestIds: [], requests: [], answeredSince: false, lastAt: at, cited: new Map() };
       groups.set(key, group);
     }
     const wording = question.trim().replace(/\s+/g, " ");
@@ -279,12 +285,20 @@ async function loadQuestions(
       continue;
     }
     const key = normalizeRequestQuestion(turn.question);
-    if ((answered.whole.get(personKey(key, turn.person)) ?? 0) > turn.created_at) {
+    if ((answered.whole.get(answerKey(key, turn.person, turn.file_id)) ?? 0) > turn.created_at) {
       continue;
     }
     const through = Math.max(closed.get(personKey(key, turn.person)) ?? 0, closed.get(personKey(key, "")) ?? 0);
     const group = at <= through ? null : groupOf(turn.question, at);
     if (!group) {
+      continue;
+    }
+    if (turn.file_id !== null) {
+      group.noAnswer.add(turn.person);
+      const newest = group.fileTurns.get(turn.person);
+      if (!newest || newest.lastAskedAt < turn.created_at) {
+        group.fileTurns.set(turn.person, { fileId: turn.file_id, lastAskedAt: turn.created_at });
+      }
       continue;
     }
     // A person's newest event speaks for them. That can be a late vote on an old answer, with a newer refusal behind it.
@@ -314,15 +328,18 @@ async function loadQuestions(
   for (const group of groups.values()) {
     group.answeredSince =
       group.turns.size === 0 &&
+      group.fileTurns.size === 0 &&
       group.requests.length > 0 &&
       group.requests.every((request) =>
         (requestAnswers.get(personKey(group.key, request.principalId)) ?? []).some((answer) => answers(answer, request)),
       );
     for (const person of peopleOf(group)) {
-      const key = personKey(group.key, person);
-      const at = answered.part.get(key);
-      if (at !== undefined && at > (answered.whole.get(key) ?? 0)) {
-        group.partAt.set(person, at);
+      for (const fileId of new Set([null, group.fileTurns.get(person)?.fileId ?? null])) {
+        const key = answerKey(group.key, person, fileId);
+        const at = answered.part.get(key);
+        if (at !== undefined && at > (answered.whole.get(key) ?? 0)) {
+          group.partAt.set(person, Math.max(at, group.partAt.get(person) ?? 0));
+        }
       }
     }
   }
@@ -397,6 +414,7 @@ async function questionItem(group: Group, documents: Map<string, CatalogDocument
     askedAfter: group.askedAfter,
     people: new Set([...group.noAnswer, ...group.votes.keys()]).size,
     noAnswer: group.noAnswer.size,
+    withFile: group.fileTurns.size,
     requestIds: group.requestIds,
     votes: [...reasons].map(([reason, people]) => ({ reason, people })).sort((a, b) => b.people - a.people),
     lastAt: group.lastAt,

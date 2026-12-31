@@ -146,11 +146,11 @@ export function OverviewSamples() {
 const TO_FIX: ToFixItem[] = [
   {
     kind: "question", id: "q-1", wordings: ["What's the company match on our 401(k)?"], askedAfter: [], people: 6, noAnswer: 6,
-    requestIds: ["dr-1", "dr-2"], votes: [], lastAt: NOW - 3_600_000, document: null, rewritten: false, waiting: false, answeredSince: false,
+    withFile: 0, requestIds: ["dr-1", "dr-2"], votes: [], lastAt: NOW - 3_600_000, document: null, rewritten: false, waiting: false, answeredSince: false,
   },
   {
     kind: "question", id: "q-2", wordings: ["And in Dublin?"], askedAfter: ["What's the daily meal limit when I travel?"], people: 4, noAnswer: 0,
-    requestIds: [], votes: [{ reason: "outdated", people: 3 }, { reason: null, people: 1 }], lastAt: NOW - DAY,
+    withFile: 0, requestIds: [], votes: [{ reason: "outdated", people: 3 }, { reason: null, people: 1 }], lastAt: NOW - DAY,
     document: { id: "d-1", title: "Travel and Expenses Policy", fileName: "travel.md", synced: false, inDraft: false }, rewritten: false, waiting: false, answeredSince: false,
   },
   {
@@ -159,11 +159,11 @@ const TO_FIX: ToFixItem[] = [
   },
   {
     kind: "question", id: "q-4", wordings: ["Can I keep my laptop when I leave?"], askedAfter: [], people: 1, noAnswer: 1,
-    requestIds: ["dr-3"], votes: [], lastAt: NOW - 3 * DAY, document: null, rewritten: false, waiting: false, answeredSince: true,
+    withFile: 0, requestIds: ["dr-3"], votes: [], lastAt: NOW - 3 * DAY, document: null, rewritten: false, waiting: false, answeredSince: true,
   },
   {
     kind: "question", id: "q-3", wordings: ["Can contractors join the wellbeing programme?"], askedAfter: [], people: 2, noAnswer: 2,
-    requestIds: [], votes: [], lastAt: NOW - 2 * DAY, document: null, rewritten: false, waiting: true, answeredSince: false,
+    withFile: 0, requestIds: [], votes: [], lastAt: NOW - 2 * DAY, document: null, rewritten: false, waiting: true, answeredSince: false,
   },
 ];
 

@@ -201,10 +201,26 @@ describe("questions to fix", () => {
     expect(await questions()).toMatchObject([{ answeredSince: true }]);
   });
 
-  it("leaves out a question asked with a person's own file, which settles no question and answers no request", async () => {
-    const withFile = (turn: string) => env.OPERATIONS_DB.prepare("UPDATE messages SET chat_file_id = 'cf-1' WHERE id = ?").bind(`${turn}-q`).run();
-    await withFile(await asked("member-maya", "Does this contract fit?"));
+  it("lists an unanswered question asked with a person's own file, which only an answer with that file settles", async () => {
+    const withFile = (turn: string, file = "cf-1") => env.OPERATIONS_DB.prepare("UPDATE messages SET chat_file_id = ? WHERE id = ?").bind(file, `${turn}-q`).run();
+    const contract = "Does this contract fit?";
+    await withFile(await asked("member-maya", contract, { at: Date.now() - 2 * DAY }));
+    expect(await questions()).toMatchObject([{ wordings: [contract], people: 1, noAnswer: 1, withFile: 1 }]);
+    await answered("member-maya", contract);
+    await withFile(await answered("member-maya", contract), "cf-2");
+    expect(await questions()).toMatchObject([{ wordings: [contract] }]);
+    await withFile(await answered("member-maya", contract));
     expect(await questions()).toEqual([]);
+    // A down vote can be about what the file said, which no admin sees.
+    const voted = await answered("member-maya", "Is this clause usual?");
+    await voteDown(voted, "member-maya", "wrong");
+    expect(await questions()).toMatchObject([{ wordings: ["Is this clause usual?"] }]);
+    await withFile(voted);
+    expect(await questions()).toEqual([]);
+  });
+
+  it("settles no other question and answers no request with an answer beside a person's own file", async () => {
+    const withFile = (turn: string) => env.OPERATIONS_DB.prepare("UPDATE messages SET chat_file_id = 'cf-1' WHERE id = ?").bind(`${turn}-q`).run();
 
     await asked("member-maya", "Is there a gym?", { at: Date.now() - 2 * DAY });
     const beside = await answered("member-maya", "Is there a gym?");

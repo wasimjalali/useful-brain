@@ -174,8 +174,8 @@ const INSUFFICIENT_SIGNAL_RES = [
   /\b(?:retrieved\s+)?(?:evidence|documents?)\s+do(?:es)?\s+not\s+(?:answer|state|mention|cover|address|support|include|contain|specify)\b/iu,
   /\bno\s+retrieved\s+(?:evidence|information|documents?)\b/iu,
   /\binsufficient[_\s]evidence\b/iu,
-  // The host's MISSING_PART_TEXT: a follow-up's history holds it, so a model may copy it.
-  /\bcouldn['\u2019]t find part of this in the documents\b/iu,
+  // The host's MISSING_PART_TEXT and MISSING_PART_OF_ONE_TEXT: a follow-up's history holds them, so a model may copy one.
+  /\bcouldn['\u2019]t find part of this in the documents?\b/iu,
 ];
 
 const MAX_REFUSAL_LENGTH = 240;

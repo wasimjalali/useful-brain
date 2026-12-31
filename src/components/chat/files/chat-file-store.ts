@@ -47,8 +47,8 @@ type Entry = {
   busy: boolean;
   /** A first question went out with it. It's that chat's from then on, not the blank chat's. */
   asked: boolean;
-  /** The blank chat's first question is running: a file added now waits for the chat that makes. */
-  asking: boolean;
+  /** The request id of the blank chat's first question while it runs: a file added now waits for the chat that makes. */
+  asking: string | null;
   /** Brain couldn't say whether the chat has a file, and hasn't since. */
   unchecked: boolean;
 };
@@ -86,7 +86,7 @@ function show(entry: Entry, view: Partial<ChatFileView>): void {
 function entryOf(key: string, chatId: string | null): Entry {
   const known = entries.get(key);
   if (known) return known;
-  const entry: Entry = { view: NONE, chatId, file: null, offered: null, requestId: "", run: 0, busy: false, asked: false, asking: false, unchecked: false };
+  const entry: Entry = { view: NONE, chatId, file: null, offered: null, requestId: "", run: 0, busy: false, asked: false, asking: null, unchecked: false };
   entries.set(key, entry);
   return entry;
 }
@@ -235,7 +235,7 @@ async function send(entry: Entry, file: File, run: number): Promise<void> {
 function start(entry: Entry, file: File, requestId = createId()): void {
   Object.assign(entry, { file, offered: null, requestId, busy: true, asked: false });
   const run = ++entry.run;
-  show(entry, { ...NONE, state: "reading", name: file.name, waiting: entry.asking || inLine > 0 });
+  show(entry, { ...NONE, state: "reading", name: file.name, waiting: entry.asking !== null || inLine > 0 });
   // asking() or move() starts it.
   if (entry.asking) return;
   inLine += 1;
@@ -418,13 +418,16 @@ export function markAsked(key: string): void {
   if (entry) entry.asked = true;
 }
 
-/** The blank chat's first question runs, or ended. One that ended without a chat leaves the file to the blank chat. */
-export function asking(key: string, on: boolean): void {
+/** The blank chat's first question runs as `requestId`, or ended (null). One that ended without a chat leaves the file to the blank chat. */
+export function asking(key: string, requestId: string | null): void {
   const entry = entryOf(key, null);
-  if (entry.asking === on) return;
-  entry.asking = on;
-  if (!on && entry.file && entry.view.waiting && !entry.view.id) start(entry, entry.file);
+  if (entry.asking === requestId) return;
+  entry.asking = requestId;
+  if (!requestId && entry.file && entry.view.waiting && !entry.view.id) start(entry, entry.file);
 }
+
+/** A file the running first question went out without: Brain ties a file to a chat only as it's added, so it's added again. */
+const isLate = ({ asked, file, view }: Entry) => !asked && file !== null && (view.state === "ready" || view.state === "reading");
 
 /** The blank chat got its id: its file goes along. */
 export function move(from: string, chatId: string): void {
@@ -435,28 +438,56 @@ export function move(from: string, chatId: string): void {
     return show(entryOf(chatId, chatId), {});
   }
   entry.chatId = chatId;
-  entry.asking = false;
+  entry.asking = null;
   entries.set(chatId, entry);
   show(entry, {});
-  // It waited for this chat, or the first question went out without it: Brain ties a file to a chat only as it's added.
-  const { file, asked, view } = entry;
-  if (!asked && file && (view.state === "ready" || view.state === "reading")) {
-    const { id } = view;
+  if (isLate(entry)) {
+    const { id } = entry.view;
     entry.run += 1;
     if (id) line = line.then(() => erase(id));
-    start(entry, file);
+    start(entry, entry.file!);
   }
+}
+
+const leftKey = (requestId: string) => `left:${requestId}`;
+
+/** Keeps a late file, also one taking another's place, for the chat its question makes, which the page won't see. Whether it did. */
+function keepForChat(key: string, entry: Entry): boolean {
+  const takesPlace = entry.offered !== null && entry.view.removing;
+  if (!entry.asking || !(takesPlace || isLate(entry))) return false;
+  entries.delete(key);
+  entries.set(leftKey(entry.asking), entry);
+  return true;
+}
+
+/**
+ * The first question of a blank chat that was left ended: a file added meanwhile goes to the chat it made. With none, gives
+ * the name of the file that goes nowhere.
+ */
+export function arrive(requestId: string, chatId: string | null): string | null {
+  const key = leftKey(requestId);
+  const entry = entries.get(key);
+  if (!entry) return null;
+  if (chatId) {
+    move(key, chatId);
+    return null;
+  }
+  const name = entry.offered?.name ?? entry.view.name;
+  entry.asking = null;
+  forget(key);
+  return name;
 }
 
 /** The blank chat is left. A file that went out with a question is that chat's, not the next blank one's. */
 export function leave(key: string): void {
-  if (entries.get(key)?.asked) entries.delete(key);
+  const entry = entries.get(key);
+  if (entry && !keepForChat(key, entry) && entry.asked) entries.delete(key);
 }
 
-/** New chat empties the blank chat: its file goes, unless a question went out with it. */
+/** New chat empties the blank chat: its file goes, unless it's the chat's that a question of it makes. */
 export function forget(key: string): void {
   const entry = entries.get(key);
-  if (!entry) return;
+  if (!entry || keepForChat(key, entry)) return;
   entries.delete(key);
   entry.offered = null;
   // Left behind, it would still go within 24 hours.

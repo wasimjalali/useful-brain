@@ -161,6 +161,14 @@ Shell: design check
             /design-check/dictation is the chat composer with its mic on a scripted engine, for e2e/dictation.spec.ts. Like the gallery it answers 404 in every deployed build.
   Covered:  src/ui/buttons.test.tsx, src/ui/controls.test.tsx, src/ui/feedback.test.tsx, src/ui/dialog.test.tsx, e2e/visual.spec.ts
 
+Shell: security headers
+  Path:     every address of the web app
+  Expected: nothing to see. Every response carries `X-Content-Type-Options: nosniff`. Everything the Worker answers
+            (pages, API, downloads, errors, redirects) also carries `Content-Security-Policy: frame-ancestors 'none'`,
+            added to the response's own policy where it has one, so no site, ours included, can show a page in a frame.
+            Static files get nosniff from public/_headers.
+  Covered:  src/lib/cf/security-headers.test.ts, src/proxy.test.ts, e2e/security-headers.spec.ts
+
 Shell: isolated pages
   Path:     every page under /chat, /library, /tickets and /admin
   Expected: nothing to see. These pages carry `Document-Isolation-Policy: isolate-and-credentialless`, so dictation's speech model can use threads (decision 0025), and `Permissions-Policy: microphone=(self)`. Sign-in, invites, /oauth, /open and the API never do. Someone whose session ended while moving around the app gets the sign-in page as a fresh load, so its bot check runs outside the isolated page.
