@@ -36,7 +36,7 @@ Chats visitors already have may cite chunks the rebuild replaced; the hourly cle
 
 ## Deploy
 
-CI deploys the demo, never a laptop (decision 0005), on every merge to `main`, right after staging passes (decision 0020). To retry one, run **Deploy** on `main` from the Actions tab. Don't re-run an old failed job once a later merge has deployed: it would put the older commit back. The job checks both databases exist, applies their migrations, loads the data if it changed, deploys Brain and then web, and checks `/api/health` (`docs/ci.md`). Nothing runs until the repository variable `DEPLOY_ENABLED` is `true`.
+CI deploys the demo, never a laptop (decision 0005), on every merge to `main`, right after staging passes (decision 0020). To retry one, run **Deploy** on `main` from the Actions tab with target `demo`. Don't re-run an old failed job once a later merge has deployed: it would put the older commit back. The job checks both databases exist, applies their migrations, loads the data if it changed, deploys Brain and then web, and checks `/api/health` (`docs/ci.md`). Nothing runs until the repository variable `DEPLOY_ENABLED` is `true`.
 
 ## Smoke
 

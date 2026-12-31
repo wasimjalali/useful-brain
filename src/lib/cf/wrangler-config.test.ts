@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { validatePublicJwk } from "../connectors/token-envelope";
 import { VERTEX_LOCATIONS } from "../models/chat-backend";
+import { assertWorkerStartup } from "./startup";
 
 const ACCESS_NAMES = /ACCESS_TEAM_DOMAIN|ACCESS_AUD/;
 
@@ -118,10 +119,6 @@ describe("protected Worker configuration", () => {
           "useful-brain-operations-preview",
         ]);
       }
-      if (name === "production") {
-        expect(vars.IDENTITY_MODE).toBe("session");
-        expect(vars.RESOURCES_PROVISIONED).toBe("false");
-      }
     }
   });
 
@@ -153,7 +150,7 @@ describe("protected Worker configuration", () => {
     }
   });
 
-  it("schedules bounded approval-resume reconciliation on loopback, staging and preview only", () => {
+  it("schedules bounded approval-resume reconciliation everywhere but the demo, which has its own hourly clean-up", () => {
     const config = readJsonc("workers/brain/wrangler.jsonc");
     const source = readFileSync(path.join(process.cwd(), "workers/brain/src/index.ts"), "utf8");
     expect(source).toMatch(/async scheduled\(/);
@@ -168,7 +165,7 @@ describe("protected Worker configuration", () => {
     inspect(environments.staging, ["*/5 * * * *"]);
     inspect(environments.preview, ["*/5 * * * *"]);
     inspect(environments.demo, ["17 * * * *"]);
-    inspect(environments.production, []);
+    inspect(environments.production, ["*/5 * * * *"]);
   });
 
   it("serves staging Web only on its custom host, keeps preview Web off public URLs, and keeps loopback off both", () => {
@@ -198,8 +195,8 @@ describe("protected Worker configuration", () => {
         { binding: "BRAIN", service: `useful-brain-brain-${name}` },
       ]);
     }
-    expect((environments.production.vars as Record<string, string>).IDENTITY_MODE).toBe("session");
-    // Only staging and the demo are public, so no block that runs loopback ever has a route.
+    // Only staging and the demo have a committed route, and production gets its own at deploy, so no block that runs
+    // loopback ever has one.
     const routed = configBlocks(config).filter(([, block]) => block.routes !== undefined || block.route !== undefined);
     expect(routed.map(([name]) => name)).toEqual(["staging", "demo"]);
     for (const [name, block] of routed) {
@@ -226,12 +223,55 @@ describe("protected Worker configuration", () => {
       const otherVars = (block.vars ?? {}) as Record<string, string>;
       expect(otherVars, name).not.toHaveProperty("TURNSTILE_SITE_KEY");
       expect(otherVars, name).not.toHaveProperty("TURNSTILE_HOSTNAMES");
+      // Production has the limit without the keys, which come at deploy: sign-in is refused, not unguarded, without them.
       const limits = (block.ratelimits ?? []) as Array<{ name: string }>;
-      expect(limits.map((limit) => limit.name), name).not.toContain("AUTH_IP_LIMIT");
+      expect(limits.some((limit) => limit.name === "AUTH_IP_LIMIT"), name).toBe(name === "production");
     }
   });
 
-  it("lets connected apps run only on staging, on the web app's own host, and never in the demo or on loopback", () => {
+  it("keeps production staging's twin, with no id, address or key of any company in it (decision 0030)", () => {
+    type Block = Record<string, unknown> & { vars: Record<string, string> };
+    for (const file of ["wrangler.jsonc", "workers/brain/wrangler.jsonc", "workers/ingestion/wrangler.jsonc"]) {
+      const { staging, production } = readJsonc(file).env as Record<string, Block>;
+      // Staging without what belongs to our own deployment. A binding or setting added to it must reach production too.
+      const generic = JSON.parse(JSON.stringify(staging).replaceAll("staging", "production")) as Block;
+      delete generic.routes;
+      delete generic.kv_namespaces;
+      delete generic.secrets;
+      for (const name of ["TURNSTILE_SITE_KEY", "TURNSTILE_HOSTNAMES", "PUBLIC_ORIGIN"]) delete generic.vars[name];
+      if ("CONNECTOR_TOKEN_PUBLIC_KEY" in generic.vars) generic.vars.CONNECTOR_TOKEN_PUBLIC_KEY = "";
+      for (const db of (generic.d1_databases ?? []) as Array<{ database_id?: string }>) delete db.database_id;
+      for (const limit of (generic.ratelimits ?? []) as Array<{ namespace_id: string }>) limit.namespace_id = "4103";
+      expect(production, file).toEqual(generic);
+      // And nothing that looks like one: a hex or UUID id, a host, an address, a Turnstile key or a JWK.
+      expect(JSON.stringify(production), file).not.toMatch(
+        /[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-|https?:|\.(com|dev|net|org|io|app|ai|co)\b|0x[0-9A-Za-z]|kty/,
+      );
+    }
+  });
+
+  it("starts Brain and Ingestion on the settings each environment commits", () => {
+    for (const [file, deployed] of [
+      ["workers/brain/wrangler.jsonc", "session"],
+      ["workers/ingestion/wrangler.jsonc", "disabled"],
+    ]) {
+      for (const [name, block] of configBlocks(readJsonc(file))) {
+        const { identityMode } = assertWorkerStartup(block.vars as Record<string, string>);
+        expect(identityMode, `${file} ${name}`).toBe(["top level", "development"].includes(name) ? "loopback" : deployed);
+      }
+    }
+  });
+
+  it("tells each deployed Web and Brain which commit it is, for the deploy's health check", () => {
+    for (const file of ["wrangler.jsonc", "workers/brain/wrangler.jsonc"]) {
+      const environments = readJsonc(file).env as Record<string, Record<string, unknown>>;
+      for (const name of ["staging", "preview", "demo", "production"]) {
+        expect(environments[name].version_metadata, `${file} ${name}`).toEqual({ binding: "CF_VERSION_METADATA" });
+      }
+    }
+  });
+
+  it("commits a token store for connected apps only for staging, on the web app's own host", () => {
     const brain = readJsonc("workers/brain/wrangler.jsonc");
     const web = (readJsonc("wrangler.jsonc").env ?? {}) as Record<string, Record<string, unknown>>;
     for (const [name, block] of configBlocks(brain)) {
@@ -288,7 +328,7 @@ describe("protected Worker configuration", () => {
     ]);
     expect(environments.production.ai).toEqual({ binding: "AI" });
     expect(environments.production.vectorize).toEqual([
-      { binding: "VECTORIZE", index_name: "useful-brain-production" },
+      { binding: "VECTORIZE", index_name: "useful-brain-production-bge-m3" },
     ]);
   });
 
@@ -336,10 +376,6 @@ describe("protected Worker configuration", () => {
         expect(vars.LOOPBACK_RUNTIME).toBe("false");
         expect(vars.RESOURCES_PROVISIONED).toBe("true");
       }
-      if (name === "production") {
-        expect(vars.IDENTITY_MODE).toBe("access");
-        expect(vars.RESOURCES_PROVISIONED).toBe("false");
-      }
     }
   });
 
@@ -368,14 +404,19 @@ describe("protected Worker configuration", () => {
     }
   });
 
-  it("makes every Ingestion block require the connector private key, plus Access where it's used", () => {
+  it("makes every Ingestion block but production's require the connector private key, plus Access where it's used", () => {
     const blocks = configBlocks(readJsonc("workers/ingestion/wrangler.jsonc"));
     expect(blocks.map(([name]) => name)).toEqual(["top level", "development", "staging", "preview", "production"]);
     for (const [name, block] of blocks) {
       const vars = block.vars as Record<string, string>;
+      expect(vars, name).not.toHaveProperty("CONNECTOR_TOKEN_PRIVATE_KEY");
+      if (name === "production") {
+        // Optional there: scripts/production-config.mjs checks the pair, and a first deploy without one goes through.
+        expect(block.secrets).toBeUndefined();
+        continue;
+      }
       const required = (block.secrets as { required?: string[] } | undefined)?.required;
       expect(required, name).toContain("CONNECTOR_TOKEN_PRIVATE_KEY");
-      expect(vars, name).not.toHaveProperty("CONNECTOR_TOKEN_PRIVATE_KEY");
       for (const access of ["ACCESS_TEAM_DOMAIN", "ACCESS_AUD"]) {
         expect(required?.includes(access), `${name} ${access}`).toBe(vars.IDENTITY_MODE === "access");
       }
@@ -387,6 +428,21 @@ describe("protected Worker configuration", () => {
         expect(required?.includes(optional), `${name} ${optional}`).toBe(local);
       }
     }
+  });
+
+  it("uploads the connector private key to Ingestion alone, never for the demo, and all secrets before the migrations", () => {
+    const deploy = readFileSync(path.join(process.cwd(), ".github/workflows/deploy.yml"), "utf8");
+    const key = "CONNECTOR_TOKEN_PRIVATE_KEY";
+    const uploads = deploy.split("\n").filter((line) => line.includes(`{${key}: env.${key}}`));
+    expect(uploads).toHaveLength(1);
+    expect(uploads[0]).toContain('env.TARGET != "demo"');
+    const ingestionFile = deploy.slice(deploy.indexOf("jq -n '(if env.VECTORIZE_API_TOKEN"), deploy.indexOf('> "$RUNNER_TEMP/ingestion-secrets.json"'));
+    expect(ingestionFile).toContain(uploads[0]);
+    // A missing value has to stop the deploy while nothing has changed.
+    const migrations = deploy.indexOf("- name: Apply D1 migrations");
+    expect(deploy.indexOf("run: node scripts/production-config.mjs")).toBeGreaterThan(0);
+    expect(deploy.indexOf("run: node scripts/production-config.mjs")).toBeLessThan(migrations);
+    expect(deploy.indexOf("- name: Worker secrets from the Environment")).toBeLessThan(migrations);
   });
 
   it("keeps the Drive key on Ingestion alone, reached by Brain through its own environment's private entrypoint", () => {
@@ -462,7 +518,7 @@ describe("protected Worker configuration", () => {
 
   it("deploys the demo with its data on every push to main, after staging", () => {
     const deploy = readFileSync(path.join(process.cwd(), ".github/workflows/deploy.yml"), "utf8");
-    expect(deploy).toContain("push:refs/heads/main) target=staging demo=true ;;");
+    expect(deploy).toContain("push::refs/heads/main) target=staging demo=true ;;");
     // On a push the demo waits for staging's deploy to pass, so one that breaks staging never reaches the public site.
     const demo = deploy.slice(deploy.indexOf("\n  deploy-demo:"));
     expect(demo).toMatch(/needs: \[gate, run-ci, deploy\]/);

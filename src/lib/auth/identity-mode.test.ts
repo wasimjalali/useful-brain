@@ -15,7 +15,7 @@ describe("identity modes", () => {
     expect(() => parseIdentityMode("asserted")).toThrow(IdentityConfigError);
   });
 
-  it("allows loopback in development and local production with the trusted runtime signal", () => {
+  it("allows loopback only in development, with the trusted runtime signal", () => {
     expect(() =>
       assertIdentityConfiguration({
         runtimeEnv: "development",
@@ -55,10 +55,18 @@ describe("identity modes", () => {
         wranglerAccessDevConfigured: false,
         loopbackRuntimeConfigured: true,
       }),
-    ).not.toThrow();
+    ).toThrow(/loopback runtime/);
+    expect(() =>
+      assertIdentityConfiguration({
+        runtimeEnv: "production",
+        identityMode: "loopback",
+        wranglerAccessDevConfigured: false,
+        loopbackRuntimeConfigured: false,
+      }),
+    ).toThrow(/not allowed on production/);
   });
 
-  it("allows staging disabled identity without loopback or Access secrets", () => {
+  it("allows staging and production disabled identity without loopback or Access secrets", () => {
     expect(() =>
       assertIdentityConfiguration({
         runtimeEnv: "staging",
@@ -82,7 +90,15 @@ describe("identity modes", () => {
         wranglerAccessDevConfigured: false,
         loopbackRuntimeConfigured: false,
       }),
-    ).toThrow(/production cannot use disabled identity/);
+    ).not.toThrow();
+    expect(() =>
+      assertIdentityConfiguration({
+        runtimeEnv: "production",
+        identityMode: "disabled",
+        wranglerAccessDevConfigured: false,
+        loopbackRuntimeConfigured: true,
+      }),
+    ).toThrow(/loopback runtime/);
   });
 
   it("allows session identity on staging and production without loopback", () => {

@@ -50,7 +50,7 @@ test('the demo checks only its two databases', () => {
 })
 
 test('every database points at a migrations folder that exists', () => {
-  for (const target of ['preview', 'staging', 'demo']) {
+  for (const target of ['preview', 'staging', 'demo', 'production']) {
     for (const resource of targetResources(target).filter((r) => r.kind === 'd1')) {
       assert.ok(existsSync(join(ROOT, resource.migrationsDir)), `${resource.name}: ${resource.migrationsDir}`)
     }
@@ -70,13 +70,21 @@ test('a KV namespace must exist by its id, and one bound without an id fails', (
   assert.equal(hasNamespace(unbound, [{ id: 'a1', title: 'tokens' }]), false)
 })
 
-test('production and unknown targets are refused', () => {
-  assert.throws(() => targetResources('production'), /unknown target/)
+test('an unknown target is refused', () => {
   assert.throws(() => targetResources('nope'), /unknown target/)
 })
 
+test("production mirrors preview on its own names, and docs/ci.md creates each resource", () => {
+  assert.deepEqual(names('production'), names('preview').map((name) => name.replace('-preview', '-production')))
+  const guide = readFileSync(join(ROOT, 'docs/ci.md'), 'utf8')
+  const create = { d1: 'd1 create', r2: 'r2 bucket create', queue: 'queues create', vectorize: 'vectorize create' }
+  for (const { kind, name } of targetResources('production')) {
+    assert.match(guide, new RegExp(`npx wrangler ${create[kind]} ${name}( |\\n)`), `docs/ci.md doesn't create ${kind} ${name}`)
+  }
+})
+
 // The gate's own script from deploy.yml, run with the values GitHub would pass it.
-function gate({ repository = 'wasimjalali/useful-brain', event = 'push', ref = 'refs/heads/main', enabled = 'true' }) {
+function gate({ repository = 'wasimjalali/useful-brain', event = 'push', target = '', ref = 'refs/heads/main', enabled = 'true' }) {
   const workflow = readFileSync(join(ROOT, '.github/workflows/deploy.yml'), 'utf8')
   const script = /- id: gate\n[\s\S]*?\n {8}run: \|\n((?: {10}.*\n|\n)+)/.exec(workflow)[1].replace(/^ {10}/gm, '')
   const dir = mkdtempSync(join(tmpdir(), 'gate-'))
@@ -85,7 +93,7 @@ function gate({ repository = 'wasimjalali/useful-brain', event = 'push', ref = '
     writeFileSync(output, '')
     const run = spawnSync('bash', ['-e', '-c', script], {
       encoding: 'utf8',
-      env: { PATH: process.env.PATH, GITHUB_OUTPUT: output, REPOSITORY: repository, EVENT: event, REF: ref, ENABLED: enabled, PREVIEW_ENABLED: '' },
+      env: { PATH: process.env.PATH, GITHUB_OUTPUT: output, REPOSITORY: repository, EVENT: event, CHOSEN: target, REF: ref, ENABLED: enabled, PREVIEW_ENABLED: '' },
     })
     return { status: run.status, outputs: readFileSync(output, 'utf8').trim().split('\n').filter(Boolean), log: run.stdout }
   } finally {
@@ -95,15 +103,34 @@ function gate({ repository = 'wasimjalali/useful-brain', event = 'push', ref = '
 
 test('our repository deploys staging and the demo on a push, and the demo by hand', () => {
   assert.deepEqual(gate({}).outputs, ['target=staging', 'demo=true', 'ci=true'])
-  assert.deepEqual(gate({ event: 'workflow_dispatch' }).outputs, ['target=', 'demo=true', 'ci=true'])
+  assert.deepEqual(gate({ event: 'workflow_dispatch', target: 'demo' }).outputs, ['target=', 'demo=true', 'ci=true'])
 })
 
-test('a copy of the repository deploys staging and never the demo', () => {
+const refused = (run) => {
+  assert.equal(run.status, 1)
+  assert.match(run.log, /::error::/)
+  assert.deepEqual(run.outputs, [])
+}
+
+test('a push to a copy of the repository runs CI and deploys nothing, and the demo is never its own', () => {
   const repository = 'someone/useful-brain'
-  assert.deepEqual(gate({ repository }).outputs, ['target=staging', 'demo=false', 'ci=true'])
-  const manual = gate({ repository, event: 'workflow_dispatch' })
-  assert.equal(manual.status, 1)
-  assert.deepEqual(manual.outputs, [])
+  assert.deepEqual(gate({ repository }).outputs, ['target=', 'demo=false', 'ci=true'])
+  refused(gate({ repository, event: 'workflow_dispatch', target: 'demo' }))
+})
+
+test('production deploys only by hand, from main or a version tag, in any repository', () => {
+  for (const repository of ['wasimjalali/useful-brain', 'someone/useful-brain']) {
+    const run = (ref) => gate({ repository, event: 'workflow_dispatch', target: 'production', ref })
+    for (const ref of ['refs/heads/main', 'refs/tags/v1.0.0']) {
+      assert.deepEqual(run(ref).outputs, ['target=production', 'demo=false', 'ci=true'])
+    }
+    for (const ref of ['refs/heads/feat/x', 'refs/heads/v1.0.0', 'refs/tags/nightly']) refused(run(ref))
+    refused(gate({ repository, ref: 'refs/tags/v1.0.0' }))
+  }
+})
+
+test('a run by hand with deploys off fails instead of passing with nothing deployed', () => {
+  for (const target of ['demo', 'production']) refused(gate({ event: 'workflow_dispatch', target, enabled: '' }))
 })
 
 test('with deploys off, a push still runs CI and deploys nothing', () => {

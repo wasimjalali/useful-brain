@@ -165,6 +165,7 @@ describe("Web-to-Brain identity", () => {
       RESOURCES_PROVISIONED: "true",
       LOOPBACK_RUNTIME: "false",
       LOOPBACK_SUBJECT: "",
+      CF_VERSION_METADATA: { tag: "0123456789ab" },
     };
     const health = await fetchWorker(
       new IncomingRequest("https://brain.internal/health"),
@@ -176,6 +177,7 @@ describe("Web-to-Brain identity", () => {
     );
     expect(health.status).toBe(200);
     expect(await health.text()).toBe("ok");
+    expect(health.headers.get("x-useful-brain-version")).toBe("0123456789ab");
     expect(whoami.status).toBe(500);
     expect(await whoami.json()).toMatchObject({ code: "INTERNAL_ERROR" });
   });
