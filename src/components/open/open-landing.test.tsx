@@ -5,7 +5,6 @@ import { gunzipSync } from "node:zlib";
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { BRIGHTWELL_LOCKED_FILE, loadBrightwellQuestions } from "@/lib/eval/brightwell-questions";
 import { FULL_CHECK } from "@/lib/eval/full-check";
 import {
   OPEN_BOOK_HREF,
@@ -96,7 +95,7 @@ describe("OpenLanding", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        `This run missed ${misses.length}: it answered one of those with a related fact, refused ${refused.length} it could have answered and left out part of a job title. Nobody was shown a document they may not read.`,
+        `This run missed ${misses.length}: it answered one question it had to refuse with a related fact, refused ${refused.length} it could have answered and left out part of a job title. Nobody was shown a document they may not read.`,
       ),
     ).toBeInTheDocument();
   });

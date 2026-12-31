@@ -187,7 +187,7 @@ export function OpenLanding() {
                 to say so.
               </p>
               <p className={LEAD}>
-                This run missed {BRIGHTWELL_SCORE.questions - BRIGHTWELL_SCORE.passed}: it answered one of those with a related fact,
+                This run missed {BRIGHTWELL_SCORE.questions - BRIGHTWELL_SCORE.passed}: it answered one question it had to refuse with a related fact,
                 refused 2 it could have answered and left out part of a job title. Nobody was shown a document they may not read.
               </p>
               <p className="text-base text-foreground-3">
