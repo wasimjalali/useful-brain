@@ -12,7 +12,7 @@ export const LIBRARY_SCANS_PER_DAY = 5;
 /** Tries at one draft's documents. A failed one can be asked for again. */
 const DRAFT_SCAN_TRIES = 3;
 /** A scan still running after this lost its workflow. */
-const SCAN_STALE_MS = 2 * 60 * 60 * 1000;
+export const SCAN_STALE_MS = 2 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type ConflictScanStatus = "running" | "done" | "failed";

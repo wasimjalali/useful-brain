@@ -235,6 +235,22 @@ export function readableCatalogRow(principal: Principal): { sql: string; params:
   };
 }
 
+/**
+ * `readableCatalogRow` for the version a stored answer cites, which may have been emptied since: then its catalog row is
+ * all that's left. Such a row only stayed if every chunk had its readers when the emptying began (`claimNext` in
+ * src/lib/ingest/old-generations.ts), so its own readers are the whole answer. For stored quotes and dates only: an
+ * emptied version has no text to open.
+ */
+export function readableCitedRow(principal: Principal): { sql: string; params: string[] } {
+  const whole = readableCatalogRow(principal);
+  const catalogAcl = aclSqlAndParams(aclFilterFor(principal), "c");
+  return {
+    sql: `((${whole.sql}) OR (${catalogAcl.sql} AND EXISTS (
+      SELECT 1 FROM corpus_generations g0 WHERE g0.id = c.generation_id AND g0.emptying_since IS NOT NULL)))`,
+    params: [...whole.params, ...catalogAcl.params],
+  };
+}
+
 const FTS_CANDIDATE_OVERFETCH = 4;
 
 const FTS_STOPWORDS = new Set([

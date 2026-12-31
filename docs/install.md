@@ -18,10 +18,12 @@ The examples use the address `https://brain.example.com`, the GitHub owner `acme
 | Cloudflare Workers Paid | [$5 a month](https://developers.cloudflare.com/workers/platform/pricing/) | Needed. The answer model [doesn't run on the free plan](https://developers.cloudflare.com/workers-ai/platform/pricing/), and a free database stops at 500 MB |
 | Answers | about $0.0022 each | What the answer model cost in [our last test](../evals/system-evals/2026-12-31-combined-eval.md) of 120 questions, on made-up documents. 100 questions a day is about $7 a month. The daily limit of 2,000 is about $4.40 a day |
 | Reading documents | cents | Indexing 91 documents costs well under a cent. Scans and pictures cost more, since a model reads each one |
-| Storage | usually nothing extra | Workers Paid includes [5 GB of database](https://developers.cloudflare.com/d1/platform/pricing/), and the [first 10 GB of files](https://developers.cloudflare.com/r2/pricing/) are free |
+| Storage | usually nothing extra | Workers Paid includes [5 GB of database](https://developers.cloudflare.com/d1/platform/pricing/), and the [first 10 GB of files](https://developers.cloudflare.com/r2/pricing/) are free. See how large a library can get, below |
 | Turnstile, the check for bots at sign-in | [free](https://developers.cloudflare.com/turnstile/plans/) | |
 | GitHub | $0, or [$4 a person a month](https://github.com/pricing) | A public copy is free. A private copy needs GitHub Pro or Team (step 2) |
 | GitHub's build minutes | $0, or cents | Free for a public copy. In a private one a deploy uses about 25 minutes, about $0.15, out of the [$18 a month](https://docs.github.com/en/billing/reference/product-usage-included) that Pro and Team include. Alerts (step 12) use about $9 of it |
+
+**How large a library can get:** a database holds [10 GB at most](https://developers.cloudflare.com/d1/platform/limits/), and about 12 copies of the library are in it: the live version, the 10 before it and a draft. 5,000 documents of three pages take about 1.8 GB. About 20,000 reach 8 GB, where the health check starts to warn.
 
 Set a [budget alert](https://developers.cloudflare.com/billing/manage/budget-alerts/) in Cloudflare on the first day: **Manage Account**, **Billing**, **Billable Usage**, **Create budget alert**. It emails you and stops nothing. A Workers spending limit [doesn't cover the AI models](https://developers.cloudflare.com/billing/manage/spend-management/).
 

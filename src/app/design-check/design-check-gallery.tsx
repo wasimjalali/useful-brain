@@ -245,7 +245,7 @@ const DRAFT_BUILDING: DraftGenerationView = {
 };
 
 const PAST_GENERATIONS: PastGenerationView[] = [
-  { id: "g-1", liveLabel: "Live 1 Sep 2026 to 6 Oct 2026", documents: 60, chunks: 1290, promotedBy: "Jordan Ellis", comesBack: 0, readersChanged: 0 },
+  { id: "g-1", liveLabel: "Live 1 Sep 2026 to 6 Oct 2026", emptied: false, documents: 60, chunks: 1290, promotedBy: "Jordan Ellis", comesBack: 0, readersChanged: 0 },
 ];
 
 const SOURCE_ROWS: SourceRowView[] = [

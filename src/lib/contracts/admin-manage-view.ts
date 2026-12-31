@@ -65,6 +65,8 @@ export type PastGenerationView = {
   id: string;
   /** "Live 3 Dec 2026 to 9 Dec 2026", or "Replaced 9 Dec 2026" when when it went live wasn't recorded. */
   liveLabel: string;
+  /** Its documents were deleted to save space, so there's nothing to roll back to. */
+  emptied: boolean;
   documents: number;
   chunks: number;
   promotedBy: string | null;

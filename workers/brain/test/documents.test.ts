@@ -402,6 +402,13 @@ describe("GET /documents/:id?message= spans", () => {
       reviewBy: "2027-01-01",
       citedDates: { effectiveDate: "2024-05-01", reviewBy: "2025-05-01" },
     });
+    // Once that version was emptied (decision 0034) its catalog row is all that's left, and it still says.
+    await env.CORPUS_DB.batch([
+      env.CORPUS_DB.prepare("UPDATE corpus_generations SET state = 'archived', emptying_since = 1 WHERE id = ?").bind(older.generationId),
+      env.CORPUS_DB.prepare("DELETE FROM chunks WHERE generation_id = ?").bind(older.generationId),
+      env.CORPUS_DB.prepare("DELETE FROM document_bodies WHERE generation_id = ?").bind(older.generationId),
+    ]);
+    expect((await open("/documents/doc-public-handbook?message=msg-maya-dates")).citedDates).toEqual({ effectiveDate: "2024-05-01", reviewBy: "2025-05-01" });
     // Without the message, or for a document it didn't cite, there is no cited version.
     expect((await open("/documents/doc-public-handbook")).citedDates).toBeUndefined();
     expect((await open("/documents/doc-eng-runbook?message=msg-maya-dates")).citedDates).toBeUndefined();

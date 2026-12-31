@@ -70,7 +70,7 @@ A question sent with `chatFileId` gets two separate steps (`src/lib/brain/execut
 
 ## Corpus generations
 
-Uploads stream to R2 and land in one open draft generation. The draft passes reconciliation (D1 against the Vectorize inventory) and the retrieval and ACL guard (0 leaks) before an admin can promote it. Promotion and rollback move a pointer; a failed draft never changes the active generation. Runbooks: [runbooks/operations.md](runbooks/operations.md), [runbooks/rollback.md](runbooks/rollback.md).
+Uploads stream to R2 and land in one open draft generation. The draft passes reconciliation (D1 against the Vectorize inventory) and the retrieval and ACL guard (0 leaks) before an admin can promote it. Promotion and rollback move a pointer; a failed draft never changes the active generation. The 10 generations that were live last are kept to roll back to; Brain's scheduled job empties older ones and failed drafts ([decision 0034](decisions/0034-old-versions-are-deleted.md)). Runbooks: [runbooks/operations.md](runbooks/operations.md), [runbooks/rollback.md](runbooks/rollback.md).
 
 ## Approved packages
 

@@ -1,6 +1,7 @@
 import type { Principal } from "../acl/access";
 import type { CitedRetrievalResult, GroundedAnswerParagraph } from "../answer/contract";
 import type { ChatEvidenceRow, ChatTurnExtras } from "../contracts/chat";
+import type { OperationsDatabase } from "./conversations";
 import type { SqlExecutor } from "./corpus-d1";
 import { loadEvidenceDates, readableTitles, type EvidenceDates } from "./library-queries";
 
@@ -22,6 +23,18 @@ export async function loadReadableSources(
     console.error("source_access_check_failed", error instanceof Error ? error.name : "unknown");
     return null;
   }
+}
+
+/**
+ * The documents stored answers cite from a generation. When it's emptied their catalog rows stay, or every quote from
+ * it would be hidden: `loadReadableSources` reads there who may see it.
+ */
+export async function citedDocumentIds(operations: OperationsDatabase, generationId: string): Promise<string[]> {
+  const { results } = await operations
+    .prepare(`SELECT DISTINCT document_id FROM evidence_snapshots WHERE generation_id = ? AND document_id IS NOT NULL`)
+    .bind(generationId)
+    .all<{ document_id: string }>();
+  return results.map((row) => row.document_id);
 }
 
 /**
