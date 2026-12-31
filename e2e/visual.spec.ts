@@ -85,6 +85,15 @@ const SCREENS: Screen[] = [
       await expect(settings.getByText("Loading settings")).toHaveCount(0);
     },
   },
+  {
+    name: "settings-workspace",
+    path: "/chat?settings=1",
+    ready: async (page) => {
+      const settings = page.getByRole("dialog", { name: "Settings" });
+      await settings.getByRole("button", { name: "Workspace" }).click();
+      await expect(settings.getByText("Features", { exact: true })).toBeVisible();
+    },
+  },
   { name: "admin-overview", path: "/admin/overview", ready: (page) => heading(page, "Overview") },
   { name: "admin-to-fix", path: "/admin/to-fix", ready: (page) => heading(page, "To fix") },
   { name: "admin-sources", path: "/admin/sources", ready: (page) => heading(page, "Sources") },

@@ -15,6 +15,7 @@ import {
 
 import type { WorkspaceIdentity } from "@/app/actions";
 import { saveWorkspaceAction } from "@/app/settings-actions";
+import { problemText } from "@/components/auth/sign-in-again";
 import { MenuIcon } from "@/components/icons";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useMediaQuery } from "@/lib/use-media-query";
@@ -496,7 +497,7 @@ export function AppShell({
     async (branding: WorkspaceBranding) => {
       const result = await saveWorkspaceAction(branding);
       if (!result.ok) {
-        return result.error.message;
+        return problemText(result.error);
       }
       setWorkspace(result.data);
       markPagesChanged();
