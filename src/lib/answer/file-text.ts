@@ -10,6 +10,10 @@ type Segment = Range & {
   item: number;
   /** Where what leads into it starts: "The supplier must not:" above "(b) share data". Its own start when nothing does. */
   lead: number;
+  /** Where the nearest line that leads in starts, when others stand above it. */
+  near: number;
+  /** Whether it's in a list item or a table row. */
+  isListed: boolean;
 };
 export type FileText = {
   /** The file with its wrapped lines joined and single spaces. Every range points in here. */
@@ -21,12 +25,13 @@ export type FileText = {
 
 /** What stands in front of a list item. */
 const MARKER = /^(?:[-*+•]|\([a-z\d]{1,5}\)|(?:\d{1,3}(?:\.\d+)*|[a-z]|[ivx]{2,5})[.)])(?:\s+|$)/iu;
-/** The end of a sentence. Not before a small letter or a figure, so "approx. 5" stays whole. */
-const SENTENCE_END = /[.!?]["'”’)\]]*(?=\s+["'“‘([]*\p{Lu})/gu;
+/**
+ * The end of a sentence. Not before a small letter or a figure ("approx. 5"), and not after a short word with a capital
+ * ("Mr. Jones", "Contract No. ABC"), unless it's a "No." or "Yes." that starts one: a sentence too many is better than half of one.
+ */
+const SENTENCE_END = /(?<!(?<!\p{L})(?!(?<=(?:^|[.!?:]["'”’)\]]*\s))(?:No|Yes)[.!?])\p{Lu}\p{L}{0,3})[.!?]["'”’)\]]*(?=\s+["'“‘([]*\p{Lu})/gu;
 /** A line that ends like this isn't wrapped, so what's under it stays on a line of its own. */
 const LINE_END = /[.!?:：;]["'”’)\]]*$/u;
-/** In a longer paragraph above a list, only the last sentence is taken as leading into it. */
-const LONG_PARAGRAPH = 300;
 
 function kindOf(line: string): Kind {
   if (line.includes("|")) return "row";
@@ -52,47 +57,49 @@ export function readFileText(text: string): FileText {
   }
   const flat = raw.map(({ lines }) => lines.map((line, n) => (n === 0 ? line : `${LINE_END.test(lines[n - 1]) ? "\n" : " "}${line}`)).join("")).join("\n");
   const file: FileText = { flat, segments: [], lines: [] };
-  /** Where the lead-in of the list that's open starts, and whether a colon says it is one. */
-  let list = null as { start: number; hasColon: boolean } | null;
-  /** The same for short lines without a marker: a list whose bullets were lost, or one that never had any. */
-  let shortLines: number | null = null;
-  let above = null as { kind: Kind; hasColon: boolean } | null;
+  /** Where what leads into the next item or row starts, the nearest such line, and whether one of its items or rows has come. */
+  let [lead, near] = [0, 0];
+  let isInList = false;
+  let isAfterColon = false;
+  /** From a line with a colon on, while every line is one sentence at most: a list without markers looks like that. */
+  let isUnderColon = false;
   let at = 0;
   for (const { kind, lines } of raw) {
     const start = at;
-    const [starts, ends] = [new Set<number>(), new Set<number>()];
     for (const line of lines) {
       file.lines.push({ start: at, end: at + line.length });
-      starts.add(at);
-      ends.add(at + line.length);
       at += line.length + 1;
     }
     const end = at - 1;
     const body = flat.slice(start, end);
+    const isListed = kind === "item" || kind === "row";
+    const hasColon = /[:：]$/u.test(body);
+    if (isListed) {
+      isInList = true;
+    } else if (!isAfterColon && (hasColon || kind === "heading" || !(isInList || isUnderColon))) {
+      // Any other line can be a page's footer in the middle of a list. What stands right under a colon is led into itself.
+      near = start;
+      if (!isUnderColon || kind === "heading") lead = start;
+      isInList = false;
+    }
     const words = start + (kind === "item" ? MARKER.exec(body)![0].length : 0);
     // A row's cells can hold sentences, and a piece of a row would lose its label. "4." in front of its clause is no sentence.
     const cuts = kind === "row" ? [] : [...body.matchAll(SENTENCE_END)].map((match) => start + match.index + match[0].length).filter((cut) => cut >= words);
+    /** In a paragraph, everything after a line with a colon: a list whose bullets were lost, or one that never had any. */
+    let colonLine: number | null = isUnderColon && kind === "text" ? lead : null;
+    let nearest = near;
     let from = start;
     for (const to of [...cuts, end]) {
-      const isShortLine = kind === "text" && starts.has(from) && ends.has(to);
-      const segment = { start: from, end: to, body: Math.max(from, words), item: from, lead: from };
-      if (kind === "item") Object.assign(segment, { item: start, lead: list?.start ?? start });
-      else if (isShortLine) segment.lead = shortLines ?? from;
-      file.segments.push(segment);
-      if (!isShortLine) shortLines = null;
-      // A colon is no end of a sentence, so the line that leads in can be one with the first entry.
-      if (kind === "text" && ends.has(to) && /[:：]$/mu.test(flat.slice(from, to))) shortLines ??= from;
+      const above = isListed ? { lead, near } : { lead: colonLine ?? from, near: colonLine === null ? from : nearest };
+      file.segments.push({ start: from, end: to, body: Math.max(from, words), item: isListed ? start : from, ...above, isListed });
+      if (kind === "text" && /[:：]$/mu.test(flat.slice(from, to))) {
+        colonLine ??= from;
+        nearest = from;
+      }
       from = to + 1;
     }
-    const hasColon = /[:：]$/u.test(body);
-    if (kind === "item" && hasColon) {
-      list = { start: list?.start ?? start, hasColon };
-    } else if (kind === "text" || kind === "heading") {
-      // A page number or a line between can stand in a list that a colon opened. A heading, or text under text, ends it.
-      const isInside = list?.hasColon && (above?.hasColon || (kind === "text" && (above?.kind === "item" || above?.kind === "row")));
-      if (!isInside || (hasColon && !above?.hasColon)) list = { start: end - start > LONG_PARAGRAPH ? file.segments.at(-1)!.start : start, hasColon };
-    }
-    above = { kind, hasColon };
+    isAfterColon = hasColon;
+    isUnderColon = hasColon || (kind === "text" && colonLine !== null && cuts.every((cut) => flat[cut] === "\n"));
   }
   return file;
 }
