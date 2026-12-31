@@ -28,7 +28,7 @@ import {
   type DriveSyncInput,
 } from "@/lib/contracts/drive-connector";
 import type { UploadReaders } from "@/lib/contracts/sources";
-import { parseWorkspaceBranding, type WorkspaceBranding } from "@/lib/workspace-branding";
+import { parseWorkspaceBranding, type WorkspaceBranding, type WorkspaceNames } from "@/lib/workspace-branding";
 import {
   GITHUB_COPY,
   type GithubConnectInput,
@@ -167,7 +167,7 @@ export async function disconnectAppAction(id: string): Promise<ActionResult<Conn
 }
 
 /** Admin only: renames the company or product. Checked here and again in Brain, which refuses anyone but an admin. */
-export async function saveWorkspaceAction(input: WorkspaceBranding): Promise<ActionResult<WorkspaceBranding>> {
+export async function saveWorkspaceAction(input: WorkspaceNames): Promise<ActionResult<WorkspaceBranding>> {
   const parsed = parseWorkspaceBranding({ companyName: input.companyName, productName: input.productName });
   if (!parsed.ok) {
     return { ok: false, error: { code: "VALIDATION_FAILED", message: parsed.message, retryable: false } };

@@ -6,6 +6,9 @@ import { AppError } from "@/lib/rag/app-errors";
 
 const brainJson = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/cf/brain-client", () => ({ brainJson }));
+vi.mock("@/app/shell-data", async () => ({
+  loadShellData: async () => ({ retrievalReady: true, workspace: (await import("@/lib/workspace-branding")).SAMPLE_WORKSPACE_BRANDING }),
+}));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/admin/evals",
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),

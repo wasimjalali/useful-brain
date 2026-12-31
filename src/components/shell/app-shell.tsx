@@ -26,7 +26,7 @@ import type { EmbeddingStorageStatus } from "@/lib/rag/storage-records";
 import type { KnowledgeInventory } from "@/lib/store/knowledge-inventory";
 import { forgetTitles } from "@/lib/dictation/title-list";
 import { fullLoad } from "@/lib/full-load";
-import type { WorkspaceBranding } from "@/lib/workspace-branding";
+import type { WorkspaceBranding, WorkspaceNames } from "@/lib/workspace-branding";
 
 import { forgetNewChatFile } from "../chat/chat-file-link";
 import { forgetChat, forgetChats } from "../chat/chat-memory";
@@ -117,6 +117,7 @@ export function AppShell({
   chatFiles = false,
   children,
   deleteConversation = deleteChat,
+  embeddingStorageStatus,
   identity,
   initialConversations,
   renameConversation = renameChat,
@@ -125,6 +126,8 @@ export function AppShell({
   unseenOutcomeAt = null,
   workspace: initialWorkspace,
 }: AppShellProps) {
+  // Ready with none stored is a library emptied by deletes.
+  const documentsLive = identity?.isAdmin === true && retrievalReady && embeddingStorageStatus.storedDocuments > 0;
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -312,11 +315,14 @@ export function AppShell({
   // useSearchParams without navigating, so a mounted chat and its in-flight
   // answer survive opening Settings.
   const writeAddress = useAddressWrite(switching);
+  /** The section Settings was last opened on; General when left out. */
+  const [settingsAt, setSettingsAt] = useState<"workspace" | undefined>();
   const openSettings = useCallback(
-    () =>
+    (section?: "workspace") =>
       writeAddress(() => {
         const params = new URLSearchParams(window.location.search);
         if (params.get("settings") === "1") return;
+        setSettingsAt(section);
         params.set("settings", "1");
         window.history.pushState(null, "", `${window.location.pathname}?${params}`);
       }),
@@ -494,8 +500,8 @@ export function AppShell({
   }
 
   const saveWorkspace = useCallback(
-    async (branding: WorkspaceBranding) => {
-      const result = await saveWorkspaceAction(branding);
+    async (names: WorkspaceNames) => {
+      const result = await saveWorkspaceAction(names);
       if (!result.ok) {
         return problemText(result.error);
       }
@@ -535,6 +541,7 @@ export function AppShell({
       identity,
       conversations,
       retrievalReady,
+      documentsLive,
       upsertConversation,
       removeConversation,
       deletedChats,
@@ -561,6 +568,7 @@ export function AppShell({
     }),
     [
       chatFiles,
+      documentsLive,
       freshFromPath,
       newChatComing,
       narrow,
@@ -609,10 +617,11 @@ export function AppShell({
       onMenuFailed={() =>
         showToast({ key: "chat-menu-failed", text: "Couldn't open the menu. Try again.", tone: "error" })
       }
+      onNameCompany={() => fromRail(() => openSettings("workspace"))}
       onNewChat={() => newChat({ chosen: true })}
       onRenameConversation={rename}
       onSearch={() => fromRail(openSearch)}
-      onSettings={() => fromRail(openSettings)}
+      onSettings={() => fromRail(() => openSettings())}
       pathname={activePath}
     />
   );
@@ -741,6 +750,7 @@ export function AppShell({
                 await Promise.all(deleting.current);
               }}
               identity={identity}
+              initialSection={settingsAt}
               onClose={closeSettings}
               onSaveWorkspace={saveWorkspace}
               onSignOutFailed={() =>

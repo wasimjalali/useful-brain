@@ -30,7 +30,7 @@ export const PRIMARY_NAV: NavItem[] = [
   { id: "library", label: "Library", href: "/library", icon: LibraryIcon },
 ];
 
-export const ADMIN_NAV: NavItem[] = [
+const ADMIN_NAV: NavItem[] = [
   { id: "overview", label: "Overview", href: "/admin/overview", icon: LayoutDashboardIcon },
   { id: "to-fix", label: "To fix", href: "/admin/to-fix", icon: WrenchIcon },
   { id: "sources", label: "Sources", href: "/admin/sources", icon: DatabaseIcon },
@@ -38,6 +38,9 @@ export const ADMIN_NAV: NavItem[] = [
   { id: "evals", label: "Evals", href: "/admin/evals", icon: ClipboardCheckIcon },
   { id: "activity", label: "Activity", href: "/admin/activity", icon: ActivityIcon },
 ];
+
+/** The admin pages here. Evals ask about our made-up company, so a company's own install has none. */
+export const adminNav = (sample: boolean): NavItem[] => (sample ? ADMIN_NAV : ADMIN_NAV.filter((item) => item.id !== "evals"));
 
 /** Pages that share one mounted view. `/chat` and `/chat/[id]` are one chat. */
 export function routeFamily(pathname: string): string {

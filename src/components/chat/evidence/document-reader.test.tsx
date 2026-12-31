@@ -8,7 +8,7 @@ import { ShellPanel } from "@/components/shell/shell-context";
 import { member } from "@/components/shell/test-support";
 import { actionSuccess } from "@/lib/rag/app-errors";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
-import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
+import { SAMPLE_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 import type { ReaderDocumentView } from "@/lib/contracts/chat-view";
 
 import { DocumentReader } from "./document-reader";
@@ -88,7 +88,7 @@ async function openSheet(onAsk = () => {}) {
       initialConversations={[]}
       retrievalMode="keyword"
       retrievalReady
-      workspace={DEFAULT_WORKSPACE_BRANDING}
+      workspace={SAMPLE_WORKSPACE_BRANDING}
     >
       <Reader onAsk={onAsk} />
     </AppShell>,

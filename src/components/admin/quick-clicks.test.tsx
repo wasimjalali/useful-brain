@@ -16,7 +16,7 @@ import { TestApp, testRouter, travel } from "@/components/shell/test-router";
 import { admin, clearViewport } from "@/components/shell/test-support";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
 import { actionSuccess } from "@/lib/rag/app-errors";
-import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
+import { SAMPLE_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
 import { ActivitySwitch } from "./activity/activity-switch";
 import { ActivityView } from "./activity/activity-view";
@@ -59,7 +59,7 @@ function open(start: string, page: ReactNode) {
           initialConversations={[]}
           retrievalMode="keyword"
           retrievalReady
-          workspace={DEFAULT_WORKSPACE_BRANDING}
+          workspace={SAMPLE_WORKSPACE_BRANDING}
         >
           {children}
         </AppShell>

@@ -18,7 +18,7 @@ import { AppShell } from "@/components/shell/app-shell";
 import { member } from "@/components/shell/test-support";
 import { actionSuccess } from "@/lib/rag/app-errors";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
-import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
+import { SAMPLE_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
 import { DocumentPanel } from "./document-panel";
 
@@ -35,7 +35,7 @@ it("closes only the panel, with a toast, when the reader's code can't be fetched
       initialConversations={[]}
       retrievalMode="keyword"
       retrievalReady
-      workspace={DEFAULT_WORKSPACE_BRANDING}
+      workspace={SAMPLE_WORKSPACE_BRANDING}
     >
       <p>The page beside it</p>
       <DocumentPanel documentId="d1" onClose={onClose} title="Employee Handbook" />

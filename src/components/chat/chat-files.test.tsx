@@ -18,7 +18,7 @@ import { chatFileMessage } from "@/lib/ingest/chat-file-rules";
 import { actionFailure, actionSuccess, AppError } from "@/lib/rag/app-errors";
 import type { GroundedAnswerResponse } from "@/lib/rag/grounded-answer";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
-import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
+import { SAMPLE_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
 import { resetAnswering } from "./answering-store";
 import { loadChatFiles } from "./chat-file-link";
@@ -79,7 +79,7 @@ function chat({ on = true, turns, ask = vi.fn<AskAction>(async () => actionSucce
       initialConversations={[]}
       retrievalMode="keyword"
       retrievalReady
-      workspace={DEFAULT_WORKSPACE_BRANDING}
+      workspace={SAMPLE_WORKSPACE_BRANDING}
     >
       <ChatSession askAction={ask} initialConversation={turns ? { id: CHAT, title: "Saved chat", turns } : null} />
     </AppShell>,

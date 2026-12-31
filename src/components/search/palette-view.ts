@@ -1,6 +1,6 @@
 // What the Cmd+K palette lists for a tab and a query: which groups, in which order, and the empty text. Pure, so the
 // rules are tested without a browser (palette-view.test.ts); search-dialog.tsx draws it, search-host.tsx fills it.
-import { ADMIN_NAV, PRIMARY_NAV, type NavItem } from "@/components/shell/nav";
+import { adminNav, PRIMARY_NAV, type NavItem } from "@/components/shell/nav";
 import { findMatches } from "@/lib/search/match";
 
 export const TABS = ["all", "chats", "documents", "pages"] as const;
@@ -99,8 +99,8 @@ const PAGE_KEYWORDS: Record<string, string[]> = {
 };
 
 /** The pages a person can open: Library, then the admin pages for an admin. */
-export function palettePages(isAdmin: boolean): PalettePage[] {
-  const pages = [...PRIMARY_NAV.filter((item) => item.href !== "" && item.id !== "new"), ...(isAdmin ? ADMIN_NAV : [])];
+export function palettePages(isAdmin: boolean, sample: boolean): PalettePage[] {
+  const pages = [...PRIMARY_NAV.filter((item) => item.href !== "" && item.id !== "new"), ...(isAdmin ? adminNav(sample) : [])];
   return pages.map(({ id, label, href, icon }) => ({
     id,
     label,

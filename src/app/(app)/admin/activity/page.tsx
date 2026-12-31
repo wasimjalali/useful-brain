@@ -1,4 +1,6 @@
 import { loadActivityAction, loadChangesAction } from "@/app/admin-insights-actions";
+import { loadShellData } from "@/app/shell-data";
+import { NothingLive } from "@/components/admin/nothing-live";
 import { ActivitySwitch } from "@/components/admin/activity/activity-switch";
 import { ActivityView } from "@/components/admin/activity/activity-view";
 import { ChangesView } from "@/components/admin/activity/changes-view";
@@ -46,7 +48,15 @@ async function questions(query: Query) {
   const outcome = parseOutcome(query.outcome);
   const feedback = parseFeedbackFilter(query.feedback);
   const range = parseAdminRange(typeof query.range === "string" ? query.range : null) ?? "7d";
-  const [initial, toFix] = await Promise.all([loadActivityAction({ outcome, feedback, range }), toFixTotal()]);
+  const [initial, toFix, { retrievalReady }] = await Promise.all([
+    loadActivityAction({ outcome, feedback, range }),
+    toFixTotal(),
+    loadShellData(),
+  ]);
+  // Nobody can have asked yet. A question from before the library was emptied still shows.
+  if (!retrievalReady && toFix === 0 && initial.ok && initial.data.filters.every((filter) => filter.count === 0)) {
+    return <NothingLive />;
+  }
   return (
     <ActivityView
       initial={initial.ok ? initial.data : null}

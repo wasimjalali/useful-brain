@@ -4,6 +4,7 @@ import { ChevronRightIcon, CircleCheckIcon, CircleXIcon, ClockIcon } from "@/com
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Spinner } from "@/components/ui/spinner";
 import type { ActiveGenerationView, DraftGenerationView, PastGenerationView } from "@/lib/contracts/admin-manage-view";
+import { NOTHING_LIVE } from "@/lib/empty-library";
 import { shortGenerationId } from "@/lib/labels";
 import { Button } from "@/ui/button";
 import { Meter } from "@/ui/meter";
@@ -36,7 +37,7 @@ function liveLine({ documents, promotedLabel }: ActiveGenerationView): string {
 function leadFor(active: ActiveGenerationView, draft: DraftGenerationView | null): Lead {
   if (!draft) {
     return active.documents === 0
-      ? { headline: "No documents are live yet", next: "Upload documents, then promote the draft they build." }
+      ? { headline: NOTHING_LIVE, next: "Upload documents, then promote the draft they build." }
       : { headline: liveLine(active) };
   }
   switch (draft.state) {

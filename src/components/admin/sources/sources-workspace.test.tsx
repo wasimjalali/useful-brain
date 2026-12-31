@@ -527,7 +527,7 @@ describe("SourcesWorkspace upload", () => {
     cleanup();
     mount(sources(), actions(), { initialUploadOpen: true });
     expect(screen.getByRole("dialog", { name: "Upload documents" })).toBeInTheDocument();
-    expect(screen.getByText("All 148 people at Brightwell.")).toBeInTheDocument();
+    expect(screen.getByText("All 148 people at your company.")).toBeInTheDocument();
   });
 
   it("creates the batch, then sends each file in order, then polls stages to Ready", async () => {

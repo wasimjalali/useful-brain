@@ -22,7 +22,7 @@ import { AppShell } from "@/components/shell/app-shell";
 import { admin, clearViewport, member, setViewport } from "@/components/shell/test-support";
 import { actionSuccess } from "@/lib/rag/app-errors";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
-import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
+import { SAMPLE_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
 import { DocumentPanel } from "./document-panel";
 
@@ -48,7 +48,7 @@ function renderPanel(identity = member, onClose = vi.fn(), readDraft?: Component
       initialConversations={[]}
       retrievalMode="keyword"
       retrievalReady
-      workspace={DEFAULT_WORKSPACE_BRANDING}
+      workspace={SAMPLE_WORKSPACE_BRANDING}
     >
       <DocumentPanel documentId="d1" onClose={onClose} readDraft={readDraft} title="Employee Handbook" />
     </AppShell>,
@@ -78,7 +78,7 @@ function renderOpener() {
       initialConversations={[]}
       retrievalMode="keyword"
       retrievalReady
-      workspace={DEFAULT_WORKSPACE_BRANDING}
+      workspace={SAMPLE_WORKSPACE_BRANDING}
     >
       <Opener />
     </AppShell>,

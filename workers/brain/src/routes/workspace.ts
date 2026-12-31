@@ -15,12 +15,12 @@ function brandingResponse(branding: WorkspaceBranding, requestId: string): Respo
 
 /**
  * `GET /workspace`: the company and product name. Served before sign-in, like `/health`, because the sign-in and
- * invite pages show them. It returns those two names only, never who saved them or when.
+ * invite pages show them. It returns those two names and whether this is our made-up company, never who saved them or when.
  */
 export async function handleWorkspaceRoute(input: {
   request: Request;
   path: string;
-  env: { OPERATIONS_DB: unknown };
+  env: { OPERATIONS_DB: unknown; RUNTIME_ENV?: string };
   requestId: string;
   started: number;
 }): Promise<Response | null> {
@@ -28,7 +28,7 @@ export async function handleWorkspaceRoute(input: {
   if (request.method !== "GET" || path !== "/workspace") {
     return null;
   }
-  const branding = await loadWorkspaceBranding(env.OPERATIONS_DB as OperationsDatabase);
+  const branding = await loadWorkspaceBranding(env.OPERATIONS_DB as OperationsDatabase, env);
   writeOperationalLog({ requestId, operation: "workspace", status: "ok", durationMs: Date.now() - started });
   return brandingResponse(branding, requestId);
 }
@@ -40,7 +40,7 @@ export async function handleWorkspaceRoute(input: {
 export async function handleAdminWorkspaceRoute(input: {
   request: Request;
   path: string;
-  env: { OPERATIONS_DB: unknown };
+  env: { OPERATIONS_DB: unknown; RUNTIME_ENV?: string };
   principal: DirectoryRecord;
   requestId: string;
   started: number;
@@ -64,7 +64,7 @@ export async function handleAdminWorkspaceRoute(input: {
   if (!parsed.ok) {
     throw new WorkerValidationError();
   }
-  const saved = await saveWorkspaceBranding(env.OPERATIONS_DB as OperationsDatabase, {
+  const saved = await saveWorkspaceBranding(env.OPERATIONS_DB as OperationsDatabase, env, {
     ...parsed.value,
     principalId: principal.id,
     requestId,

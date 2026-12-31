@@ -65,6 +65,14 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("connecting", () => {
+  it("offers no form without Brain's key, only the steps to add it", async () => {
+    actions.loadGithubConnectorAction.mockResolvedValue({ ok: true, data: { connector: null, keyReady: false } });
+    render(<Panel />);
+    expect(await screen.findByText("GitHub isn't set up yet. The operator needs to add its key.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open the setup steps" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Fine-grained token")).toBeNull();
+  });
+
   it("lists what the token can read, picks the only one with its default branch, and shows the first sync", async () => {
     actions.listGithubRepositoriesAction.mockResolvedValue(listed([HANDBOOK]));
     actions.connectGithubAction.mockResolvedValue(updated(QUEUED));

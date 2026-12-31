@@ -39,6 +39,8 @@ export type ShellContextValue = {
   conversations: ConversationSummary[];
   /** False only for an admin whose corpus has no active generation. */
   retrievalReady: boolean;
+  /** Admins only: at least one document is live, whether or not they can read it. False for a member. */
+  documentsLive: boolean;
   /** The person can add a file to a chat. False while an admin has it off, and on the public demo. */
   chatFiles: boolean;
   /** How the active generation is searched: keyword and vector, or keyword alone. */
@@ -81,7 +83,8 @@ export type ShellContextValue = {
   openSearch: () => void;
   /** Opens Search on its Documents tab with `question` already searched for. */
   searchDocuments: (question: string) => void;
-  openSettings: () => void;
+  /** Opens Settings, on General unless told otherwise. */
+  openSettings: (section?: "workspace") => void;
   panelHost: HTMLElement | null;
   /** True when the panel is a stage beside the page (from 1200px), false when it's a sheet over it. */
   panelDocked: boolean;

@@ -48,12 +48,12 @@ import { signInPathTo } from "@/lib/auth/return-path";
 import { workerErrorResponse } from "@/lib/cf/worker-errors";
 import { actionSuccess } from "@/lib/rag/app-errors";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
-import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
+import { SAMPLE_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 import { proxy } from "@/proxy";
 
 const signedOutBrain = async (request: Request) =>
   new URL(request.url).pathname === "/workspace"
-    ? Response.json(DEFAULT_WORKSPACE_BRANDING)
+    ? Response.json(SAMPLE_WORKSPACE_BRANDING)
     : workerErrorResponse(new SessionRequiredError(), "request-1");
 
 beforeAll(warmLateParts);
@@ -288,7 +288,7 @@ describe("Copy link", () => {
         initialConversations={[]}
         retrievalMode="keyword"
         retrievalReady
-        workspace={DEFAULT_WORKSPACE_BRANDING}
+        workspace={SAMPLE_WORKSPACE_BRANDING}
       >
         {page}
       </AppShell>,

@@ -8,6 +8,7 @@ import {
 import { startEvalRun, type EvalRunQueue } from "../../../../src/lib/brain/eval-run";
 import { ANSWER_KEY, answerKeyOf, EXPECTED_DOCUMENT_IDS, questionsFor } from "../../../../src/lib/eval/asked-questions";
 import { FULL_CHECK } from "../../../../src/lib/eval/full-check";
+import { holdsSampleCompany } from "../../../../src/lib/sample-company";
 import { withApprovalStatus } from "../../../../src/lib/brain/turn-trace";
 import {
   caseDocumentIds,
@@ -61,6 +62,8 @@ type MetricsEnv = ChatBackendEnv & {
   CORPUS_DB?: unknown;
   OPERATIONS_DB: unknown;
   DEMO_MODE?: string;
+  /** Evals exist only where our made-up company does: their questions are about its documents. */
+  RUNTIME_ENV?: string;
   /** `vertex-gateway` adds the AI Gateway row: the answer model's calls go through it. */
   CHAT_BACKEND?: string;
   /** Names the model an eval run starts with; its steps do the calls. */
@@ -281,6 +284,9 @@ export async function handleAdminMetricsRoute(input: {
     path === "/admin/evals/runs" ||
     traceMatch !== null ||
     runMatch !== null;
+  if (path.startsWith("/admin/evals/") && !holdsSampleCompany(env)) {
+    return null;
+  }
   if (!owned || (request.method !== "GET" && !startRun)) {
     return null;
   }

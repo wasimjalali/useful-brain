@@ -41,8 +41,8 @@ describe("emptyText", () => {
 
 describe("pages", () => {
   it("lists Library for everyone and the admin pages only for an admin", () => {
-    expect(palettePages(false).map((page) => page.href)).toEqual(["/library"]);
-    expect(palettePages(true).map((page) => page.href)).toEqual([
+    expect(palettePages(false, true).map((page) => page.href)).toEqual(["/library"]);
+    expect(palettePages(true, true).map((page) => page.href)).toEqual([
       "/library",
       "/admin/overview",
       "/admin/to-fix",
@@ -51,17 +51,18 @@ describe("pages", () => {
       "/admin/evals",
       "/admin/activity",
     ]);
+    expect(palettePages(true, false).map((page) => page.id)).not.toContain("evals");
   });
 
   it("says what every page is for and finds it by other words", () => {
-    for (const page of palettePages(true)) {
+    for (const page of palettePages(true, true)) {
       expect(page.description, page.id).not.toBe("");
       expect(page.keywords, page.id).not.toEqual([]);
     }
   });
 
   it("matches a page when every word starts a word of its label or keywords", () => {
-    const sources = palettePages(true).find((page) => page.id === "sources")!;
+    const sources = palettePages(true, true).find((page) => page.id === "sources")!;
     const fields = [sources.label, ...sources.keywords];
     expect(matchesEvery(fields, ["upl"])).toBe(true);
     expect(matchesEvery(fields, ["sources", "draft"])).toBe(true);

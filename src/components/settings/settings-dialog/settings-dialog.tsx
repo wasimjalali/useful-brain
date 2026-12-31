@@ -47,7 +47,7 @@ import type {
 import { modelDisplayName } from "@/lib/labels";
 import { useTheme, type ThemeChoice } from "@/lib/theme";
 import { SOFTWARE_VERSION } from "@/lib/version";
-import type { WorkspaceBranding } from "@/lib/workspace-branding";
+import type { WorkspaceNames as Names } from "@/lib/workspace-branding";
 
 export { SETTINGS_WINDOW };
 
@@ -103,7 +103,7 @@ type SettingsProps = {
   /** Reads the admin data again after a failure. Left out when asking again can't help. */
   onRetryAdmin?: () => void;
   /** Admins only: saves the workspace names and resolves to an error message, or null once saved. */
-  onSaveWorkspace?: (branding: WorkspaceBranding) => Promise<string | null>;
+  onSaveWorkspace?: (names: Names) => Promise<string | null>;
   /** Admins only: revokes or restores Support desk and resolves to an error message, or null once its row shows the change. */
   onSetSupportDesk?: SetConnector;
   /** Admins only: turns Claude and ChatGPT on or off, the same way. */

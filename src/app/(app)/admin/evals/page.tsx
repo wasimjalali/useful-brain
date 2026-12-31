@@ -1,3 +1,6 @@
+import { notFound } from "next/navigation";
+
+import { loadShellData } from "@/app/shell-data";
 import { EvalRuns } from "@/components/admin/evals/eval-runs";
 import { FullCheck } from "@/components/admin/evals/full-check";
 import { RunEvalsButton } from "@/components/admin/evals/run-evals-button";
@@ -13,6 +16,7 @@ import {
 } from "@/lib/contracts/admin-metrics";
 import { FULL_CHECK } from "@/lib/eval/full-check";
 import { AppError } from "@/lib/rag/app-errors";
+import { SAMPLE_COMPANY_NAME } from "@/lib/sample-company";
 import { PageHeader } from "@/ui/page-header";
 import { Panel, PANEL_TITLE } from "@/ui/panel";
 import { RetryAlert } from "@/ui/retry-alert";
@@ -48,10 +52,15 @@ export default async function EvalsPage({ searchParams }: { searchParams: Promis
   const { run } = await searchParams;
   // The open run is asked for beside the list, not after it: each read in a row makes a first visit slower.
   const asked = run || LATEST_EVAL_RUN;
-  const [runs, opened] = await Promise.all([
+  const [{ workspace }, runs, opened] = await Promise.all([
+    loadShellData(),
     settle(() => brainJson<EvalRunsResponse>("/admin/evals/runs")),
     settle(() => readRunIfAny(asked)),
   ]);
+  // The questions are about our made-up company's documents: a company's own install has no such page.
+  if (!workspace.sample) {
+    notFound();
+  }
   const list = runs.ok ? runs.data.runs : [];
   const askable = runs.ok ? runs.data.askable : 0;
   const rows = mapRunRows(list);
@@ -76,7 +85,7 @@ export default async function EvalsPage({ searchParams }: { searchParams: Promis
     <ScrollPane className="flex-1">
       <PageHeader
         actions={<RunEvalsButton questions={askable} running={running} unavailable={!runs.ok} />}
-        subtitle={`${FULL_CHECK.questions} test questions about Brightwell, checked against the documents each answer must cite`}
+        subtitle={`${FULL_CHECK.questions} test questions about ${SAMPLE_COMPANY_NAME}, checked against the documents each answer must cite`}
         title="Evals"
       />
       <div className="flex flex-col gap-5 px-12 pt-6 pb-10">
