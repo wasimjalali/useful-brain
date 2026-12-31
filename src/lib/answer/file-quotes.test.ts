@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { seededRandom } from "../../test/seeded-random";
 import { modelSignalsInsufficientEvidence } from "../agent/host-grounding";
-import { besideFileQuotes, MAX_FILE_QUOTE_CHARS, NO_COMPANY_DOCUMENT_TEXT, quotesFromFile } from "./file-quotes";
+import { besideFileQuotes, MAX_FILE_QUOTE_CHARS, NO_ASKED_DOCUMENT_TEXT, NO_COMPANY_DOCUMENT_TEXT, quotesFromFile } from "./file-quotes";
 
 const CONTRACT = [
   "Supplier agreement",
@@ -285,11 +285,12 @@ describe("besideFileQuotes", () => {
       answerType: "grounded",
       paragraphs: [{ text: NO_COMPANY_DOCUMENT_TEXT, citations: [], kind: "missing_part" }],
     });
+    expect(besideFileQuotes(refusal, ["Payment is due."], true).paragraphs).toEqual([{ text: NO_ASKED_DOCUMENT_TEXT, citations: [], kind: "missing_part" }]);
     expect(besideFileQuotes(refusal, [])).toBe(refusal);
     expect(besideFileQuotes(answer, ["Payment is due."])).toBe(answer);
   });
 
-  it("uses words a later turn's refusal check knows, since it reads them as history", () => {
-    expect(modelSignalsInsufficientEvidence(NO_COMPANY_DOCUMENT_TEXT)).toBe(true);
+  it.each([NO_COMPANY_DOCUMENT_TEXT, NO_ASKED_DOCUMENT_TEXT])("uses words a later turn's refusal check knows, since it reads them as history: %s", (text) => {
+    expect(modelSignalsInsufficientEvidence(text)).toBe(true);
   });
 });
