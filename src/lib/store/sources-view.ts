@@ -40,6 +40,8 @@ type CheckRow = {
   reconciled: number;
   acl_leaks: number | null;
   live_recall: number | null;
+  titles_searched: number | null;
+  titles_missed: number | null;
   error_code: string | null;
 };
 
@@ -148,7 +150,7 @@ async function loadDraftSummary(db: SqlExecutor, draft: DraftRow): Promise<Sourc
   const [check, files, reindexCounts, actions] = await Promise.all([
     db
       .prepare(
-        `SELECT status, reconciled, acl_leaks, live_recall, error_code FROM draft_checks WHERE generation_id = ?`,
+        `SELECT status, reconciled, acl_leaks, live_recall, titles_searched, titles_missed, error_code FROM draft_checks WHERE generation_id = ?`,
       )
       .bind(draft.generation_id)
       .first<CheckRow>(),
@@ -213,6 +215,10 @@ async function loadDraftSummary(db: SqlExecutor, draft: DraftRow): Promise<Sourc
             reconciled: check.reconciled === 1,
             aclLeaks: check.acl_leaks ?? 0,
             liveRecall: check.live_recall,
+            titleSearch:
+              check.titles_searched === null || check.titles_missed === null
+                ? null
+                : { searched: check.titles_searched, missed: check.titles_missed },
             errorCode: check.error_code,
           },
         }

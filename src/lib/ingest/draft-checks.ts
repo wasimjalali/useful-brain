@@ -5,6 +5,7 @@ import {
   type Principal,
 } from "../acl/access";
 import { aclGroupKey, type AccessScope } from "../acl/acl-group";
+import type { RuntimeEnv } from "../auth/identity-mode";
 import type { WorkersAiRunner } from "../embeddings/workers-ai-embed";
 import { generationNamespace } from "./digests";
 import { DRAFT_LIVE_RECALL_FLOOR } from "./draft-floors";
@@ -22,8 +23,19 @@ import { loadExpectedVectorIds, recordAudit, type SqlExecutor } from "../store/c
 import type { VectorPort } from "./draft-index";
 import type { VectorInventory } from "./vector-inventory";
 
-/** Draft checks per UTC day. Above it a draft waits as "paused". */
+/** Draft checks per UTC day where each asks the 120 Brightwell questions. Above it a draft waits as "paused". */
 export const DRAFT_CHECKS_PER_DAY = 10;
+/**
+ * The same for a company's own install (decision 0029), where a run is at most 20 searches, well under a cent. One draft
+ * is checked at a time and takes minutes, so this is a full day of loading a library without a break, and still ends a
+ * loop that never stops by itself.
+ */
+export const INSTALL_CHECKS_PER_DAY = 100;
+
+export function draftChecksPerDay(runtimeEnv: RuntimeEnv): number {
+  return runtimeEnv === "production" ? INSTALL_CHECKS_PER_DAY : DRAFT_CHECKS_PER_DAY;
+}
+
 /** From this many check runs in a UTC day, a sync reads no old PDF again: the rest of the day's are for people and real edits. */
 export const REREAD_CHECKS_PER_DAY = 6;
 export { DRAFT_LIVE_RECALL_FLOOR };
@@ -572,7 +584,7 @@ export async function hasRereadBudget(db: SqlExecutor, now = Date.now()): Promis
 
 /**
  * Starts (or resumes) the check row for a draft. A draft gets one run each time it finishes building; once
- * DRAFT_CHECKS_PER_DAY runs have started in the UTC day, of any draft, it waits as paused.
+ * `limit` runs have started in the UTC day, of any draft, it waits as paused.
  * "superseded" when the draft was reopened since `owner` claimed it: another run checks it.
  */
 export async function reserveCheckRun(
@@ -580,6 +592,7 @@ export async function reserveCheckRun(
   generationId: string,
   owner: string,
   now = Date.now(),
+  limit = DRAFT_CHECKS_PER_DAY,
 ): Promise<"started" | "paused" | "existing" | "superseded"> {
   const since = startOfUtcDay(now);
   // Counted and written in one statement, so two drafts finishing together can't both take the day's last run.
@@ -592,7 +605,7 @@ export async function reserveCheckRun(
          WHERE draft_checks.status = 'paused'
        RETURNING status`,
     )
-    .bind(generationId, since, since, DRAFT_CHECKS_PER_DAY, now, generationId, owner)
+    .bind(generationId, since, since, limit, now, generationId, owner)
     .first<{ status: "running" | "paused" }>();
   if (reserved) {
     return reserved.status === "paused" ? "paused" : "started";
@@ -622,6 +635,8 @@ export async function finishCheckRun(
     aclLeaks: number;
     liveRecall: number | null;
     questionsRun: number;
+    /** Null when no document was searched for by its title. */
+    titleSearch: { searched: number; missed: number } | null;
     errorCode: string | null;
   },
   now = Date.now(),
@@ -630,7 +645,7 @@ export async function finishCheckRun(
     .prepare(
       `UPDATE draft_checks SET status = ?, reconciled = ?, reconcile_mode = ?, inventory_checked = ?,
          orphan_vectors = ?, orphan_vectors_in_draft = ?, acl_leaks = ?,
-         live_recall = ?, questions_run = ?, error_code = ?, finished_at = ?
+         live_recall = ?, questions_run = ?, titles_searched = ?, titles_missed = ?, error_code = ?, finished_at = ?
        WHERE generation_id = ?
          AND EXISTS (SELECT 1 FROM drafts d WHERE d.generation_id = draft_checks.generation_id AND d.finalize_owner = ?)`,
     )
@@ -644,6 +659,8 @@ export async function finishCheckRun(
       result.aclLeaks,
       result.liveRecall,
       result.questionsRun,
+      result.titleSearch?.searched ?? null,
+      result.titleSearch?.missed ?? null,
       result.errorCode,
       now,
       generationId,
@@ -657,7 +674,8 @@ export function decideChecks(input: {
   reconciled: boolean;
   aclLeaks: number;
   parityErrors: number;
-  liveRecall: number | null;
+  /** "not_applicable" only where the Brightwell questions aren't asked. Null is a missing result, and fails. */
+  liveRecall: number | null | "not_applicable";
   retrievalAvailable: boolean;
   /** Null for a draft that isn't an upload draft: it has nothing to add. */
   documentsAdded: number | null;
@@ -676,7 +694,7 @@ export function decideChecks(input: {
   if (!input.retrievalAvailable || input.liveRecall === null) {
     return { status: "failed", errorCode: "RETRIEVAL_UNAVAILABLE" };
   }
-  if (input.liveRecall < DRAFT_LIVE_RECALL_FLOOR) {
+  if (input.liveRecall !== "not_applicable" && input.liveRecall < DRAFT_LIVE_RECALL_FLOOR) {
     return { status: "failed", errorCode: "RECALL_BELOW_FLOOR" };
   }
   if (input.documentsAdded === 0 && !input.documentsRemoved) {

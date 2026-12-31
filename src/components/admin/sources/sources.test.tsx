@@ -85,6 +85,12 @@ describe("GenerationCard", () => {
     expect(onPromote).toHaveBeenCalledOnce();
   });
 
+  it("checks passed with a warning: says it and still promotes", () => {
+    card({ state: "checks_passed", id: "g-7d19a4e0", summary: "10 documents, 58 chunks", warning: "Searching by title missed one." });
+    expect(screen.getByText("Searching by title missed one.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Promote draft" })).toBeEnabled();
+  });
+
   it("checks failed: the reason in full and the way on; promote is disabled", () => {
     card({ state: "checks_failed", id: "g-2", summary: "ACL leaks 1", canRerun: false });
     expect(screen.getByRole("heading", { name: "The draft can't go live" })).toBeInTheDocument();

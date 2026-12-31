@@ -919,7 +919,10 @@ describe("GET /admin/sources", () => {
     await setGeneration("ready");
     const passed = await stateOf();
     expect(passed.state).toBe("checks_passed");
-    expect(passed.checks).toMatchObject({ reconciled: true, aclLeaks: 0, liveRecall: 0.995 });
+    // No title was searched for: an older check, or one that asked the Brightwell questions.
+    expect(passed.checks).toMatchObject({ reconciled: true, aclLeaks: 0, liveRecall: 0.995, titleSearch: null });
+    await env.CORPUS_DB.prepare("UPDATE draft_checks SET live_recall = NULL, titles_searched = 10, titles_missed = 1 WHERE generation_id = ?").bind(id).run();
+    expect((await stateOf()).checks).toMatchObject({ liveRecall: null, titleSearch: { searched: 10, missed: 1 } });
   });
 });
 
@@ -1901,6 +1904,15 @@ describe("re-running a draft's checks", () => {
     expect(((await response.json()) as { message: string }).message).toMatch(/used up/);
     expect((await env.CORPUS_DB.prepare("SELECT status FROM draft_checks WHERE generation_id = ?").bind(id).first<{ status: string }>())?.status).toBe("failed");
     expect(sent).toEqual([]);
+    // A company's own install has more in a day.
+    const settings = sessionEnv as unknown as Record<string, unknown>;
+    const { RUNTIME_ENV, RESOURCES_PROVISIONED } = settings;
+    Object.assign(settings, { RUNTIME_ENV: "production", RESOURCES_PROVISIONED: "true" });
+    try {
+      expect((await recheck(id)).status).toBe(200);
+    } finally {
+      Object.assign(settings, { RUNTIME_ENV, RESOURCES_PROVISIONED });
+    }
   });
 });
 

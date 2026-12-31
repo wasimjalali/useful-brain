@@ -29,7 +29,8 @@ export type DraftGenerationView =
     }
   /** Embedded and now being checked: nothing to promote until the checks finish. */
   | { state: "checking"; id: string; summary: string }
-  | { state: "checks_passed"; id: string; summary: string }
+  /** `warning`: something the checks noticed that doesn't stop it going live. */
+  | { state: "checks_passed"; id: string; summary: string; warning?: string }
   /** `canRerun`: the checks failed on the search index lagging and can run again without rebuilding. */
   | { state: "checks_failed"; id: string; summary: string; canRerun: boolean }
   | { state: "paused"; id: string; summary: string };

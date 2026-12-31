@@ -322,6 +322,7 @@ describe("finalization claim", () => {
       aclLeaks: 0,
       liveRecall: 1,
       questionsRun: 1,
+      titleSearch: null,
       errorCode: null,
     };
     const row = () =>
@@ -1236,6 +1237,7 @@ describe("reconciliation", () => {
         aclLeaks: 0,
         liveRecall: 1,
         questionsRun: 1,
+        titleSearch: null,
         errorCode: null,
       });
       const row = await env.CORPUS_DB.prepare(
@@ -1255,6 +1257,7 @@ describe("reconciliation", () => {
         aclLeaks: 0,
         liveRecall: 1,
         questionsRun: 1,
+        titleSearch: null,
         errorCode: null,
       });
       const bare = await env.CORPUS_DB.prepare(

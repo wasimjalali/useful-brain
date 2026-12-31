@@ -1,5 +1,6 @@
 import { requireAdmin } from "../../../../src/lib/auth/admin";
 import { readableCatalogRow } from "../../../../src/lib/acl/access";
+import { parseRuntimeEnv } from "../../../../src/lib/auth/identity-mode";
 import type { DirectoryRecord } from "../../../../src/lib/auth/principal";
 import { BoundedIdError, parseBoundedId } from "../../../../src/lib/cf/bounded-id";
 import { writeOperationalLog } from "../../../../src/lib/cf/operational-log";
@@ -17,7 +18,7 @@ import type {
   UploadReaders,
 } from "../../../../src/lib/contracts/sources";
 import { isReviewOverdue } from "../../../../src/lib/document-dates";
-import { DRAFT_CHECKS_PER_DAY, startOfUtcDay } from "../../../../src/lib/ingest/draft-checks";
+import { draftChecksPerDay, startOfUtcDay } from "../../../../src/lib/ingest/draft-checks";
 import { generationNamespace } from "../../../../src/lib/ingest/digests";
 import { purgeDiscardedDraft, type IndexContext, type VectorPort } from "../../../../src/lib/ingest/draft-index";
 import {
@@ -71,6 +72,7 @@ import {
 import { enqueueJob, publishPendingJobs, r2KeyFor, republishFileJobs, type BucketLike, type QueueLike } from "../draft-files";
 
 export type SourcesEnv = {
+  RUNTIME_ENV?: string;
   CORPUS_DB?: unknown;
   /** Names the admins in the Sources history. */
   OPERATIONS_DB?: unknown;
@@ -695,7 +697,7 @@ export async function handleAdminSourcesRoute(input: {
     const outcome = await requestRecheck(corpus, {
       generationId,
       by,
-      budget: { since: startOfUtcDay(now), limit: DRAFT_CHECKS_PER_DAY },
+      budget: { since: startOfUtcDay(now), limit: draftChecksPerDay(parseRuntimeEnv(env.RUNTIME_ENV)) },
       now,
     });
     if (outcome.status === "refused") {
