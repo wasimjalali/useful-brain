@@ -9,7 +9,7 @@ Everything lives in **your** Cloudflare account. The app sends nothing to us: no
 | What | Where | Kept in the EU? |
 |---|---|---|
 | The original files you upload or sync | R2 bucket `useful-brain-sources-production` | Yes, always |
-| The documents' text, who may read them, every version that was live, and who changed what in Sources | D1 `useful-brain-corpus-production` | If you made it with `--jurisdiction eu` |
+| The documents' text, who may read them, the live version and the 10 before it, and who changed what in Sources | D1 `useful-brain-corpus-production` | If you made it with `--jurisdiction eu` |
 | Names, emails, passwords (hashed), sessions (hashed), chats with the passages each answer used, tickets, settings, the log of admin changes | D1 `useful-brain-operations-production` | If you made it with `--jurisdiction eu` |
 | The search index: each passage as a list of numbers, with who may read it. No text | Vectorize | No region is set |
 | A running answer's live steps, with document titles and checked paragraphs, for about 20 minutes | Durable Objects | No region is set |
@@ -78,11 +78,12 @@ Passwords can't be read by anyone. Cloudflare as a company has the access its ag
 | A person is removed | They can't sign in from then on. Their chats and name stay |
 | **Erase data**, on a removed person | Their chats, requests, name, email and sign-in are deleted. Tickets and the log of changes stay, without their name. A private document of theirs stays stored, closed to everyone. What documents or other people's chats say about them stays too |
 | An invite nobody used | It works for 7 days. 30 days after it expired or was revoked, the address is deleted, also from the log of changes, which then says "someone" |
-| **A document is deleted in Sources** | Once that draft is promoted, nobody finds, opens or gets answers from it. **But its text stays in the versions that were live before, so an admin can roll back, and its original file stays in the bucket.** Old answers keep the passages they used, hidden from people who may not read them. Sentences from a check for documents that disagree go within a day of that check |
+| **A document is deleted in Sources** | Once that draft is promoted, nobody finds, opens or gets answers from it. **But its text and its original file stay with the versions that were live before, so an admin can roll back.** Only the last 10 of those are kept: after 10 more publishes both are deleted by themselves, usually within the hour. Its file name stays in the history, and its title in Activity's **Admin changes**. Old answers keep the passages they used, hidden from people who may not read them. Sentences from a check for documents that disagree go within a day of that check |
+| **An old version**, once 10 newer ones were live | Its text, its search entries and the files only it used are deleted. When it was live, how many documents it had and who promoted it stay, and so do the title, headings and readers of documents that chats quote from it. The same goes for a draft that failed, half an hour after it closed |
 | A file added to a chat | Its text goes after 24 hours at most. The file itself is never stored. The words an answer quoted go with it |
 | A connector is disconnected | Its documents stay until you delete them. GitHub's stored token is cleared, but works until you delete it on GitHub |
 
-**Not possible in the app today: wiping every copy of one document.** If you must, for example because it should never have been uploaded, delete the file in the R2 bucket by hand. Its text in older versions can only be removed in the database, and we have no tested steps for that. So check what you upload. The open issue: [#650](https://github.com/wasimjalali/useful-brain/issues/650).
+**Not possible in the app today: wiping every copy of one document at once.** If you must, for example because it should never have been uploaded, delete the file in the R2 bucket by hand. Its text in the 10 older versions goes only as new ones are published. Any change counts, such as a **Re-index** you promote. We have no tested steps to remove it sooner. So check what you upload. The open issue: [#650](https://github.com/wasimjalali/useful-brain/issues/650).
 
 **The last 30 days.** [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) can bring both databases back to any minute of the last 30 days, and it can't be switched off. So whatever was deleted can still be brought back for 30 days, by whoever manages the Cloudflare account. A restore brings it back, erased people included, so [delete it again right after](runbooks/restore.md#restore-the-databases). For that, note the date and id of everyone you erase, outside the app.
 

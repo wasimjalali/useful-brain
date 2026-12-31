@@ -48,9 +48,10 @@ export function promote(activeId: string | null, ready: GenerationRecord): { pre
 
 /**
  * Rollback moves the active pointer back to a retained previous generation: one
- * that was active before and was archived when another was promoted. Its rows
- * and its Vectorize namespace were never deleted, so pointing at it again is
- * enough. A draft that is open (being built, checked or mid-promotion) blocks
+ * that was active before and was archived when another was promoted. Until the
+ * scheduled job starts to empty it (src/lib/ingest/old-generations.ts, checked in
+ * SQL by `rollbackGeneration`) its rows and its Vectorize namespace are all
+ * there, so pointing at it again is enough. A draft that is open (being built, checked or mid-promotion) blocks
  * it, so a rollback never races a promotion or strands a draft on a base that
  * is no longer live. This is a pointer move, not a state transition: the
  * transition table above has no edge out of `archived`.

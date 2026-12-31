@@ -11,7 +11,7 @@ Getting lost or damaged data back on a company's own install. For a bad release,
 | Documents' text, who may read them, versions, connectors | D1 `useful-brain-corpus-production` | To any minute of the last 30 days on Workers Paid, 7 on Free ([Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/)). Always on, no extra cost |
 | People, chats, tickets, settings, the log of changes | D1 `useful-brain-operations-production` | The same |
 | The search index | Vectorize `useful-brain-production-bge-m3` | It has no backup and needs none: it's rebuilt from the documents in D1 |
-| The original files | R2 `useful-brain-sources-production` | **No.** R2 [keeps no older versions](https://developers.cloudflare.com/r2/api/s3/api/). Without them, search and answers still work, and only **Download original** stops. Keep your own copies |
+| The original files | R2 `useful-brain-sources-production` | **No.** R2 [keeps no older versions](https://developers.cloudflare.com/r2/api/s3/api/), and the app deletes a file once none of the last 10 versions uses it. Without them, search and answers still work, and only **Download original** stops. Keep your own copies |
 | The speech model for dictation | the same bucket | Yes, the next deploy copies it again |
 | Claude's and ChatGPT's sign-ins | KV | No. People connect again |
 | Secrets | GitHub and the Workers | Neither shows them again. Take them from your password manager, or make new ones |
@@ -32,7 +32,7 @@ Find what went wrong. The first three don't need a restore:
 
 | What went wrong | What to do |
 |---|---|
-| A draft went live that shouldn't have, with wrong readers or documents deleted | **Sources**, **Past generations**, **Roll back** to the one before. Readers that came from a Drive folder or GitHub: correct them in **Settings**, **Connectors** first |
+| A draft went live that shouldn't have, with wrong readers or documents deleted | **Sources**, **Past generations**, **Roll back** to the one before. The last 10 are kept. Readers that came from a Drive folder or GitHub: correct them in **Settings**, **Connectors** first |
 | Someone was removed, or has the wrong role or departments | **People:** **Re-enable**, **Make admin** or **Edit access** |
 | Someone was erased by mistake | Invite them again. Only to get their chats back: **operations**, and in step 8 **Re-enable** them instead of erasing them again, and make them a reset link |
 | A wrong **Keep chats for** deleted chats or document requests | **operations**, to a minute before the rule changed, and set the right one in step 8 |
@@ -245,6 +245,8 @@ gh workflow run deploy.yml --ref "${VERSION:?}" -f target=production
 **After corpus.**
 
 1. Go through the list of step 5. Delete each `deleted since`. For `more readers since` and `other readers since`, read the old text and then set the readers. One that came from GitHub or Drive has no buttons: the next sync puts it right (part 2). The first change opens a fresh draft, copied from what's live now. When it's ready, **Promote draft**. If the list only has `fewer readers since`, use **Re-index** and promote that: until then, search finds those documents by their words only.
+
+   **More than 10 versions went live since `MINUTE`?** Count the promotions in `~/useful-brain-restore/changes.json`. Then the one that's live again lost its search entries, and search finds less. The draft you promote here makes them again. With nothing to change, use **Re-index** and promote that. **Download original** can fail for documents that were replaced or deleted since: upload the file again.
 2. In **Settings**, **Connectors**, look at each Drive folder's readers, then **Resume**. The next sync takes out what was deleted in Drive since.
 3. `~/useful-brain-restore/changes.json` lists what admins changed since that minute. Changes they still want have to be done again, and so do uploads, also those in the discarded draft.
 4. Don't roll back in Sources to a version from before the restore: those have the old readers and the deleted documents.
@@ -259,13 +261,13 @@ npx wrangler d1 execute useful-brain-corpus-production --remote --command="DROP 
 
 ### To undo it
 
-**Before step 7:** restore to the bookmark from step 3, with `--bookmark=<it>` in place of `--timestamp` and without the second half of the operations command. Then step 7. Everything is as it was, so there's nothing to close. If you closed the corpus (step 5) more than 30 minutes ago, the discarded draft is gone from the search index. Had it gone live, search now finds less: **Re-index** in Sources and promote that.
+**Before step 7:** restore to the bookmark from step 3, with `--bookmark=<it>` in place of `--timestamp` and without the second half of the operations command. Then step 7. Everything is as it was, so there's nothing to close. If you closed the corpus (step 5) more than 30 minutes ago, the discarded draft is gone from the search index, and so are its original files. Had it gone live, search now finds less: **Re-index** in Sources and promote that, and upload those files again if you need their originals.
 
 **After step 7,** people have used the app again, so it's a new restore: every step, with the time you did step 3 as `MINUTE`.
 
 ## The search index
 
-Usually there's nothing to do after a restore: the versions that were live before keep their entries in the index.
+Usually there's nothing to do after a restore: the live version and the 10 before it keep their entries in the index. Older ones lose them ([decision 0034](../decisions/0034-old-versions-are-deleted.md)), so after going back more than 10 publishes, **Re-index** and promote that. It reads the text from D1 and makes every entry again. Until then, answers search by words alone. **Roll back** checks this and refuses a version whose entries are gone.
 
 Rebuild it when the index was deleted or damaged, or when a draft after a restore fails because "the search index hadn't caught up" and running its checks again doesn't help. That second case only happens with `VECTORIZE_API_TOKEN` set: the index then holds more than 2,000 entries the restored database doesn't know.
 

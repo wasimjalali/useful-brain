@@ -111,9 +111,10 @@ export async function requestDocumentChange(
       action: change.kind === "remove" ? "document.remove" : "document.readers",
       targetType: "document",
       targetId: documentId,
-      // The readers and dates the live generation gives the document, read inside the batch.
+      // The title, readers and dates the live generation gives the document, read inside the batch. The title names a
+      // deleted one in Admin changes once every version that had it was emptied. A private document's isn't kept.
       before: new AuditSql(
-        `SELECT json_object('accessScope', access_scope, 'allowedRoles', json(allowed_roles),
+        `SELECT json_object('title', CASE WHEN access_scope <> 'private' THEN title END, 'accessScope', access_scope, 'allowedRoles', json(allowed_roles),
                             'allowedDepartments', json(allowed_departments),
                             'effectiveDate', effective_date, 'reviewBy', review_by)
          FROM document_catalog

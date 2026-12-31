@@ -3,7 +3,7 @@ import { readableCatalogRow } from "../../../../src/lib/acl/access";
 import { parseRuntimeEnv } from "../../../../src/lib/auth/identity-mode";
 import type { DirectoryRecord } from "../../../../src/lib/auth/principal";
 import { BoundedIdError, parseBoundedId } from "../../../../src/lib/cf/bounded-id";
-import { writeOperationalLog } from "../../../../src/lib/cf/operational-log";
+import { errorCause, writeOperationalLog } from "../../../../src/lib/cf/operational-log";
 import { withRequestId } from "../../../../src/lib/cf/request-id";
 import { WorkerNotFoundError, WorkerValidationError } from "../../../../src/lib/cf/worker-errors";
 import type {
@@ -21,6 +21,7 @@ import { isReviewOverdue } from "../../../../src/lib/document-dates";
 import { draftChecksPerDay, startOfUtcDay } from "../../../../src/lib/ingest/draft-checks";
 import { generationNamespace } from "../../../../src/lib/ingest/digests";
 import { purgeDiscardedDraft, type IndexContext, type VectorPort } from "../../../../src/lib/ingest/draft-index";
+import { deleteUnusedFiles, emptyOldGenerations, RUN_BUDGET } from "../../../../src/lib/ingest/old-generations";
 import {
   parseDocumentDates,
   parseUploadRequest,
@@ -31,6 +32,7 @@ import {
 import {
   activeGenerationId,
   draftIsOpen,
+  generationIsEmptied,
   getGeneration,
   promoteGeneration,
   rollbackGeneration,
@@ -55,6 +57,7 @@ import {
 import { settleQuestionFixes } from "../../../../src/lib/store/settle-fixes";
 import { GenerationTransitionError } from "../../../../src/lib/store/generations";
 import { markSyncPublished, reapExpiredSyncs, unpublishedSyncIds } from "../../../../src/lib/store/connector-syncs";
+import { citedDocumentIds } from "../../../../src/lib/store/readable-sources";
 import { buildSourcesSummary, buildSourcesView } from "../../../../src/lib/store/sources-view";
 import type { OperationsDatabase } from "../../../../src/lib/store/conversations";
 import type { DatesRow } from "../../../../src/lib/store/document-catalog";
@@ -160,7 +163,8 @@ export async function settleFixes(env: SourcesEnv, corpus: SqlExecutor, requestI
  * that never reached the queue (a batch expiry job above all, or a never-PUT
  * batch would hold the draft open for ever), and empties discarded drafts,
  * including what a writer that was in flight at the discard added afterwards. It also settles the fixes of questions
- * whose draft went live or whose file failed.
+ * whose draft went live or whose file failed. Last, it empties generations too old to roll back to and drafts that
+ * failed, and deletes stored files nothing uses any more.
  * Idempotent; each run does a bounded amount of work.
  */
 export async function runSourcesMaintenance(env: SourcesEnv, now = Date.now()): Promise<void> {
@@ -212,9 +216,10 @@ export async function runSourcesMaintenance(env: SourcesEnv, now = Date.now()): 
     }
   }
   await settleFixes(env, corpus, requestId);
+  const budget = { ...RUN_BUDGET };
   for (const generationId of await discardedDraftsToPurge(corpus)) {
     try {
-      await purgeDiscardedDraft(vectorContext(corpus, env), generationId, { now });
+      await purgeDiscardedDraft(vectorContext(corpus, env), generationId, { now, budget });
     } catch {
       // One stuck draft must not starve the others; the next run tries again.
       writeOperationalLog({
@@ -225,6 +230,24 @@ export async function runSourcesMaintenance(env: SourcesEnv, now = Date.now()): 
         errorCode: "PURGE_FAILED",
       });
     }
+  }
+  const failed = (operation: string) => (error: unknown) =>
+    writeOperationalLog({
+      requestId,
+      operation,
+      status: "error",
+      durationMs: Date.now() - now,
+      errorCode: "PURGE_FAILED",
+      cause: errorCause(error),
+    });
+  await emptyOldGenerations(vectorContext(corpus, env), {
+    now,
+    budget,
+    citedDocuments: (generationId) => citedDocumentIds(env.OPERATIONS_DB as OperationsDatabase, generationId),
+    onError: failed("old-generation-empty"),
+  }).catch(failed("old-generation-empty"));
+  if (env.SOURCES) {
+    await deleteUnusedFiles(corpus, env.SOURCES, now).catch(failed("unused-files-delete"));
   }
 }
 
@@ -540,6 +563,9 @@ export async function handleAdminSourcesRoute(input: {
     }
     if (target.state !== "archived") {
       return refuse("Only a past generation can be rolled back to.", requestId);
+    }
+    if (await generationIsEmptied(corpus, generationId)) {
+      return refuse("This generation is too old: its documents were deleted to save space.", requestId);
     }
     if (!(await vectorsRetained(corpus, env, generationId))) {
       return refuse("This generation's search index is gone, so it can't serve readers. Re-index instead.", requestId);
