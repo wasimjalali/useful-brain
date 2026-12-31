@@ -1,7 +1,7 @@
 // @vitest-environment node
 // Runs the scripts of .github/workflows/health.yml as GitHub would, with curl, gh and sleep faked on the PATH.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -92,8 +92,9 @@ describe("Check", () => {
     expect(problems()).toBe(`${today} staging UPLOAD_STUCK\n${today} staging DRAFT_STUCK\n${today} production NOT_SET_UP\n`);
   });
 
-  it("refuses an environment it doesn't know", () => {
-    expect(run("Check", { ...STAGING, HEALTH_CHECKS: "prod" }).status).toBe(1);
+  it("lists a misspelled environment like any other problem, so it's reported once a day", () => {
+    expect(run("Check", { ...STAGING, HEALTH_CHECKS: "prod" })).toEqual({ status: 0, output: "prod: NOT_SET_UP\n" });
+    expect(problems()).toBe(`${today} prod NOT_SET_UP\n`);
   });
 });
 
@@ -126,8 +127,17 @@ describe("Read what the last run found", () => {
     ["the last run left no list", '[ "$1 $2" = "run list" ] && echo 42 || exit 1'],
   ])("compares with an empty list when %s", (_name, gh) => {
     fake("gh", gh);
-    expect(run("Read what the last run found").status).toBe(0);
-    expect(existsSync(join(dir, "last/problems"))).toBe(true);
+    expect(run("Read what the last run found", { EVENT: "schedule" }).status).toBe(0);
+    expect(readFileSync(join(dir, "last/problems"), "utf8")).toBe("");
+  });
+
+  it("gives a scheduled run the last scheduled run's list, and a manual run none, so its green means healthy", () => {
+    fake("gh", `[ "$1 $2" = "run list" ] && { case "$*" in *"--event schedule"*) echo 42 ;; esac; exit; }
+mkdir -p last && echo "$3" > last/problems`);
+    run("Read what the last run found", { EVENT: "workflow_dispatch" });
+    expect(readFileSync(join(dir, "last/problems"), "utf8")).toBe("");
+    run("Read what the last run found", { EVENT: "schedule" });
+    expect(readFileSync(join(dir, "last/problems"), "utf8")).toBe("42\n");
   });
 });
 

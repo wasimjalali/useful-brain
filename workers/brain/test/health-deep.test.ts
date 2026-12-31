@@ -1,6 +1,9 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { resultStep } from "../../../src/lib/brain/turn-trace";
+import type { TurnReason } from "../../../src/lib/turn-reasons";
+import { recordTurnSteps } from "../../../src/lib/store/turn-steps";
 import worker from "../src";
 import { seedTurn } from "./admin-helpers";
 import { seedPersonas, seedPrincipals } from "./seed";
@@ -89,9 +92,19 @@ async function search(id: string, mode: string, at: number): Promise<void> {
     .run();
 }
 
+/** Finished questions, oldest first: how each ended, and why. */
+async function questions(...endings: [answerType: string, reason?: TurnReason][]): Promise<void> {
+  for (const [answerType, reason] of endings) {
+    const id = `q-${asked++}`;
+    await seedTurn({ id, question: "How long is leave?", at: now - 60_000 + asked });
+    await recordTurnSteps(operations as never, id, [resultStep(answerType, reason)]);
+  }
+}
+let asked = 0;
+
 beforeEach(async () => {
   await corpus.batch(
-    ["draft_checks", "draft_actions", "upload_files", "upload_batches", "drive_syncs", "drive_folders", "drafts", "chunks", "corpus_state", "corpus_generations", "sources"].map((table) =>
+    ["draft_checks", "draft_actions", "upload_files", "upload_batches", "connector_syncs", "connectors", "drive_syncs", "drive_folders", "drafts", "chunks", "corpus_state", "corpus_generations", "sources"].map((table) =>
       corpus.prepare(`DELETE FROM ${table}`),
     ),
   );
@@ -177,7 +190,37 @@ describe("GET /health/deep: what it finds", () => {
     expect(await ask()).toEqual(expected);
   });
 
-  it("flags a sync still open an hour after its deadline", async () => {
+  it("doesn't call a draft stuck while an admin's re-run of its checks is new", async () => {
+    await draft("reconciling", LONG_AGO);
+    await check("running", LONG_AGO);
+    await corpus
+      .prepare(`INSERT INTO draft_actions (id, generation_id, kind, status, requested_by, created_at) VALUES ('da-1', 'gen-draft', 'recheck', 'pending', 'member-jordan', ?)`)
+      .bind(now)
+      .run();
+    expect(await ask()).toEqual(healthy);
+    await corpus.prepare(`UPDATE draft_actions SET created_at = ?`).bind(LONG_AGO).run();
+    expect(await ask()).toEqual(failing("DRAFT_STUCK"));
+  });
+
+  it("flags a GitHub sync still open an hour after its deadline", async () => {
+    await corpus.prepare(`INSERT INTO sources (id, kind, display_name, config_json, created_at) VALUES ('src-g', 'github', 'Handbook', '{}', 1)`).run();
+    await corpus
+      .prepare(
+        `INSERT INTO connectors (id, kind, source_id, owner, repo, branch, access_scope, status, created_by, updated_by, created_at, updated_at)
+         VALUES ('conn-1', 'github', 'src-g', 'brightwell-synthetic', 'handbook', 'main', 'public', 'needs_token', 'member-jordan', 'member-jordan', 1, 1)`,
+      )
+      .run();
+    await corpus
+      .prepare(
+        `INSERT INTO connector_syncs (id, connector_id, idempotency_key, status, owner, repo, branch, path_prefix, access_scope, requested_by, deadline_at, created_at, updated_at)
+         VALUES ('cs-1', 'conn-1', 'k', 'queued', 'brightwell-synthetic', 'handbook', 'main', '', 'public', 'member-jordan', ?, 1, 1)`,
+      )
+      .bind(now - 2 * HOUR)
+      .run();
+    expect(await ask()).toEqual(failing("SYNC_STUCK"));
+  });
+
+  it("flags a Drive sync still open an hour after its deadline", async () => {
     await corpus.prepare(`INSERT INTO sources (id, kind, display_name, config_json, created_at) VALUES ('src-d', 'http', 'Handbook', '{}', 1)`).run();
     await corpus
       .prepare(
@@ -218,6 +261,29 @@ describe("GET /health/deep: what it finds", () => {
 
   it("doesn't count model failures from hours ago", async () => {
     await aiCalls("workers_ai", ["error", "error", "error"], LONG_AGO);
+    expect(await ask()).toEqual(healthy);
+  });
+
+  it("flags three failed questions in a row, when the reranker alone is down and other model calls work", async () => {
+    await aiCalls("workers_ai", ["ok", "error", "ok", "error", "ok", "error"]);
+    await questions(["grounded"], ["unavailable", "search_failed"], ["unavailable", "model_error"]);
+    expect(await ask()).toEqual(healthy);
+    await questions(["unavailable", "wall_time"]);
+    expect(await ask()).toEqual(failing("QUESTIONS_FAILING"));
+    // What a person did says nothing either way.
+    await questions(["unavailable", "stopped"], ["unavailable", "busy"], ["unavailable", "file_gone"]);
+    expect(await ask()).toEqual(failing("QUESTIONS_FAILING"));
+    await questions(["grounded"]);
+    expect(await ask()).toEqual(healthy);
+  });
+
+  it.each([
+    ["refused for lack of evidence", "insufficient_evidence", "model_abstained"],
+    ["refused after a budget ran out", "insufficient_evidence", "wall_time"],
+    ["stopped by the person", "unavailable", "stopped"],
+    ["too long for the search limit", "unavailable", "search_limit"],
+  ] as const)("doesn't call questions failing that were %s", async (_name, answerType, reason) => {
+    await questions([answerType, reason], [answerType, reason], [answerType, reason]);
     expect(await ask()).toEqual(healthy);
   });
 

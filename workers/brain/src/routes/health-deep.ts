@@ -15,6 +15,7 @@ type HealthCode =
   | "OPERATIONS_DB_DOWN"
   | "OPERATIONS_DB_NEARLY_FULL"
   | "APPROVAL_STUCK"
+  | "QUESTIONS_FAILING"
   | "WORKERS_AI_FAILING"
   | "AI_GATEWAY_FAILING"
   | "VECTORIZE_FAILING";
@@ -83,13 +84,25 @@ const lastCallsFailed = (service: string) => `(
 
 /**
  * An approval nobody decided on isn't stuck, an approved one that never ran is. Vectorize has no health events of its
- * own: a search it fails runs on keywords, and the turn's steps say so. Binds ?1 as above.
+ * own: a search it fails runs on keywords, and the turn's steps say so. Questions are read by how they ended, as one
+ * failing model hides among another's good calls. Only failures of the app or its services count, and a question
+ * that ended by what a person did is left out. Binds ?1 as above.
  */
 const OPERATIONS_SQL = `SELECT
   EXISTS (
     SELECT 1 FROM approvals a JOIN agent_runs r ON r.id = a.run_id
     WHERE a.status = 'approved' AND r.status = 'pending_approval' AND a.expires_at < ?1
   ) AS APPROVAL_STUCK,
+  (
+    SELECT COUNT(*) = 3 AND MIN(outage) FROM (
+      SELECT json_extract(s.detail_json, '$.answerType') = 'unavailable'
+        AND COALESCE(json_extract(s.detail_json, '$.reason'), '') IN ('search_failed', 'model_error', 'wall_time', 'internal_error') AS outage
+      FROM messages m JOIN turn_steps s ON s.message_id = m.id AND s.step = 'result'
+      WHERE m.role = 'assistant' AND m.status IN ('completed', 'failed') AND m.created_at >= ?1
+        AND COALESCE(json_extract(s.detail_json, '$.reason'), '') NOT IN ('stopped', 'busy', 'file_gone')
+      ORDER BY m.created_at DESC LIMIT 3
+    )
+  ) AS QUESTIONS_FAILING,
   ${lastCallsFailed(WORKERS_AI_SERVICE)} AS WORKERS_AI_FAILING,
   ${lastCallsFailed(AI_GATEWAY_SERVICE)} AS AI_GATEWAY_FAILING,
   (

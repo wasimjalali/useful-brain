@@ -52,7 +52,7 @@ jobs:
             case "$target" in
               staging) url=$STAGING_URL ;;
               production) url=$PRODUCTION_URL ;;
-              *) echo "::error::HEALTH_CHECKS can only name staging and production."; exit 1 ;;
+              *) url='' ;; # misspelled: NOT_SET_UP
             esac
             if [ -z "$url" ] || [ -z "$TOKEN" ]; then
               codes=NOT_SET_UP
@@ -69,14 +69,15 @@ jobs:
             echo "$target: ${codes//$'\n'/ }"
           done
       # The same problem fails one run a day, not 48: each line starts with its date, so a new day makes it new again.
-      # When the last run's list can't be read, every problem counts as new.
+      # When the last run's list can't be read, every problem counts as new. So it does in a manual run: green is healthy.
       - name: Read what the last run found
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
         run: |
-          last=$(gh run list --workflow health.yml --status completed --limit 1 --json databaseId --jq '.[].databaseId') || last=''
-          if [ -z "$last" ] || ! gh run download "$last" --name problems --dir last; then
+          last=$(gh run list --workflow health.yml --event schedule --status completed --limit 1 --json databaseId --jq '.[].databaseId') || last=''
+          if [ "$EVENT" = workflow_dispatch ] || [ -z "$last" ] || ! gh run download "$last" --name problems --dir last; then
             echo "Nothing to compare with."
             mkdir -p last
             touch last/problems
