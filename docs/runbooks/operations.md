@@ -23,10 +23,10 @@ One script makes a one-time link: for the first admin of an install that has non
 
 ```sh
 npm ci
-npx wrangler login    # the Cloudflare account the install runs in
+npx wrangler login
 ```
 
-If your login reaches more than one Cloudflare account, put `CLOUDFLARE_ACCOUNT_ID=<the install's account id>` in front of the commands below.
+Sign in to the Cloudflare account the install runs in. If your login reaches more than one Cloudflare account, put `CLOUDFLARE_ACCOUNT_ID=<the install's account id>` in front of the commands below.
 
 **The first admin of an empty install:**
 

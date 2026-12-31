@@ -1,6 +1,6 @@
 # Restore runbook
 
-Getting lost or damaged data back on a company's own install. For a bad release, go back a version instead ([updating.md](../updating.md#go-back-to-the-version-before)). For documents that turned out wrong, roll back in Sources ([rollback.md](rollback.md#corpus)). Neither loses anything.
+Getting lost or damaged data back on a company's own install. For a bad release, go back a version instead ([updating.md](../updating.md#go-back-to-the-version-before)): that loses nothing.
 
 **No restore has ever been run, on staging or anywhere else** (31 December 2026). The steps are checked against the code, Wrangler 4.171.0 and Cloudflare's docs. The SQL has tests on a local database, and the commands that save the lists have read our staging. The [drill](#the-drill) at the end records what has been run.
 
@@ -28,11 +28,24 @@ A restore brings back more than what you lost: people you removed, their session
 
 ### 1. Decide
 
-Lost documents or readers: **corpus**. Lost people, chats or settings: **operations**. Not sure, or both: both, to the same minute. Where a step has a part for each, do only yours.
+Find what went wrong. The first three don't need a restore:
+
+| What went wrong | What to do |
+|---|---|
+| A draft went live that shouldn't have, with wrong readers or documents deleted | **Sources**, **Past generations**, **Roll back** to the one before. Readers that came from a Drive folder or GitHub: correct them in **Settings**, **Connectors** first |
+| Someone was removed, or has the wrong role or departments | **People:** **Re-enable**, **Make admin** or **Edit access** |
+| Someone was erased by mistake | Invite them again. Only to get their chats back: **operations**, and in step 8 **Re-enable** them instead of erasing them again |
+| A wrong **Keep chats for** deleted chats | **operations**, to a minute before the rule changed, and leave the rule alone in step 8 |
+| Roles or departments of many people are lost or wrong | **operations**, and answer **yes** in step 5 |
+| People, chats or settings are lost | **operations**, and answer **no** in step 5 |
+| Documents or their readers are lost or wrong, and rolling back doesn't help | **corpus**, and name those documents in step 5 |
+| Several of these, or you aren't sure | Both, to the same minute |
+
+Where a step has a part for each database, do only yours. `MINUTE` is a minute before the damage, in UTC. `VERSION` is what the bottom of Settings shows, or `main` if you deploy from `main`.
 
 ```bash
-MINUTE='2026-12-31T09:00:00Z'       # a minute before the damage, in UTC
-VERSION='v1.0.0'                    # what the bottom of Settings shows (or main, if you deploy from main)
+MINUTE='2026-12-31T09:00:00Z'
+VERSION='v1.0.0'
 APP='https://brain.example.com'
 ```
 
@@ -81,14 +94,15 @@ save() {
   ```
 
   **You should see** a number at least one higher than the number of live documents.
-- **Operations:** who is removed or erased, and everyone's role and departments. The second command shows the rule for keeping chats. Write it down:
+- **Operations:** who is removed or erased, then everyone's role and departments. The last command keeps the log of what admins changed since that minute:
 
   ```bash
   save operations people
-  npx wrangler d1 execute useful-brain-operations-production --remote --command="SELECT months, datetime(updated_at / 1000, 'unixepoch') AS changed FROM chat_retention"
+  save operations roles
+  npx wrangler d1 execute useful-brain-operations-production --remote --json --command="SELECT datetime(a.created_at / 1000, 'unixepoch') AS at, a.action, COALESCE(u.email, a.target_id) AS about, a.before_json, a.after_json FROM admin_audit a LEFT JOIN auth_users u ON u.id = a.target_id WHERE a.created_at > unixepoch('$MINUTE') * 1000 ORDER BY a.created_at" > ~/useful-brain-restore/people-changes.json
   ```
 
-  **You should see** a number higher than the number of people. No row for the rule means chats are kept until deleted.
+  **You should see** at least 1 for `people.sql`. For `roles.sql`, the number of people who weren't erased.
 
 **If a file has 0 lines,** the database didn't answer, and the error is above it. **Don't go on without the lists.** Restore to the last minute it still worked (step 4, with that minute), save there, and then restore to the minute you want.
 
@@ -105,16 +119,38 @@ npx wrangler d1 time-travel restore useful-brain-operations-production --timesta
 
 ### 5. Close what came back
 
-**Operations.** The first command ends every session, reset link, open invite and connected app. The second removes again who was removed, and gives everyone the role and departments they had just before the restore:
+**Operations.** The first command ends every session, reset link, open invite and connected app. The rest removes again who was removed:
 
 ```bash
 npx wrangler d1 execute useful-brain-operations-production --remote --command="$(cat scripts/restore/people-close.sql)"
 echo "-- $(date)" >> ~/useful-brain-restore/people.sql
 npx wrangler d1 execute useful-brain-operations-production --remote --file="$HOME/useful-brain-restore/people.sql"
-npx wrangler d1 execute useful-brain-operations-production --remote --command="SELECT (SELECT COUNT(*) FROM auth_sessions) AS sessions, (SELECT COUNT(*) FROM password_resets) AS reset_links, (SELECT COUNT(*) FROM invites WHERE accepted_at IS NULL) AS open_invites, (SELECT COUNT(*) FROM auth_users WHERE disabled_at IS NOT NULL) AS removed"
 ```
 
-**You should see** 0 sessions, 0 reset links, 0 open invites, and as many removed people as before the restore. (The `echo` makes the file new, so Cloudflare runs it again if you repeat this.)
+(The `echo` makes the file new, so Cloudflare runs it again if you repeat this.) Then one question: **are roles or departments themselves what went wrong?**
+
+- **No, or you aren't sure:** run this. Everyone gets the role and departments they had just before the restore, so nobody gets back what was taken from them since:
+
+  ```bash
+  echo "-- $(date)" >> ~/useful-brain-restore/roles.sql
+  npx wrangler d1 execute useful-brain-operations-production --remote --file="$HOME/useful-brain-restore/roles.sql"
+  ```
+- **Yes:** leave it out, or it brings the damage back. Everyone keeps what they had at that minute, also those who were given less since: step 8 corrects them.
+
+Then check:
+
+```bash
+npx wrangler d1 execute useful-brain-operations-production --remote --command="SELECT (SELECT COUNT(*) FROM auth_users u JOIN roles r ON r.principal_id = u.id WHERE r.role = 'admin' AND u.disabled_at IS NULL) AS admins, (SELECT COUNT(*) FROM auth_sessions) AS sessions, (SELECT COUNT(*) FROM password_resets) AS reset_links, (SELECT COUNT(*) FROM invites WHERE accepted_at IS NULL) AS open_invites, (SELECT COUNT(*) FROM auth_users WHERE disabled_at IS NOT NULL) AS removed"
+```
+
+**You should see** at least 1 admin, 0 sessions, 0 reset links, 0 open invites, and at least as many removed people as before the restore.
+
+**If it shows 0 admins:**
+
+- *You answered no:* roles were the damage after all. Do step 4 again for operations, then this step with a **yes**.
+- *You answered yes:* there was no admin at that minute either. Take an earlier one, or make a new admin with an email that has no account: `npm run admin:link -- first <email> --url "$APP"`.
+
+An admin is there but can't sign in? `npm run admin:link -- reset <their email> --url "$APP"`. Either link opens once step 7 is done, and works for 24 hours.
 
 **Corpus.** The first commands load the list and pause every Drive folder. The last one shows what's live again and wasn't, or had other readers:
 
@@ -124,13 +160,16 @@ npx wrangler d1 execute useful-brain-corpus-production --remote --file="$HOME/us
 npx wrangler d1 execute useful-brain-corpus-production --remote --command="$(cat scripts/restore/documents-compare.sql)"
 ```
 
-Read that list. **Everything on it gets closed again**: a document deleted since is closed to everyone, and one with other readers gets the readers it had just before the restore. If you restored to get some of them back as they were, name them first. Leave this out otherwise:
+Read that list. **Everything on it gets closed again**: a document deleted since is closed to everyone, and one with other readers gets the readers it had just before the restore. If you restored for some of them, name those first, and leave this out otherwise:
 
 ```bash
-npx wrangler d1 execute useful-brain-corpus-production --remote --command="INSERT OR REPLACE INTO restore_readers SELECT k.document_id, k.access_scope, k.allowed_roles, k.allowed_departments, (SELECT c.acl_group FROM chunks c WHERE c.generation_id = k.generation_id AND c.document_id = k.document_id LIMIT 1) FROM document_catalog k WHERE k.generation_id = (SELECT active_generation_id FROM corpus_state) AND k.document_id IN ('<document_id>', '<document_id>')"
+WHICH="'<document_id>', '<document_id>'"
+npx wrangler d1 execute useful-brain-corpus-production --remote --command="INSERT OR REPLACE INTO restore_readers SELECT k.document_id, k.access_scope, k.allowed_roles, k.allowed_departments, (SELECT c.acl_group FROM chunks c WHERE c.generation_id = k.generation_id AND c.document_id = k.document_id LIMIT 1) FROM document_catalog k WHERE k.generation_id = (SELECT active_generation_id FROM corpus_state) AND k.document_id IN ($WHICH)"
 ```
 
-Then close the rest:
+Too many to name? For every document with other readers, the first line is `WHICH="SELECT document_id FROM restore_readers"`. For every one that was gone, it's `WHICH="SELECT document_id FROM document_catalog EXCEPT SELECT document_id FROM restore_readers"`.
+
+Then close the rest. This also discards the draft that was open at that minute, ready or not, and ends every sync: they hold the old readers.
 
 ```bash
 npx wrangler d1 execute useful-brain-corpus-production --remote --command="$(cat scripts/restore/documents-close.sql)"
@@ -143,11 +182,11 @@ npx wrangler d1 execute useful-brain-corpus-production --remote --command="$(cat
 These only read:
 
 ```bash
-npx wrangler d1 execute useful-brain-corpus-production --remote --command="SELECT COUNT(*) AS live_documents, (SELECT active_generation_id FROM corpus_state) AS live_version FROM document_catalog WHERE generation_id = (SELECT active_generation_id FROM corpus_state)"
+npx wrangler d1 execute useful-brain-corpus-production --remote --command="SELECT COUNT(*) AS live_documents, (SELECT active_generation_id FROM corpus_state) AS live_version, (SELECT COUNT(*) FROM drafts WHERE closed_at IS NULL) AS open_drafts FROM document_catalog WHERE generation_id = (SELECT active_generation_id FROM corpus_state)"
 npx wrangler d1 execute useful-brain-operations-production --remote --command="SELECT (SELECT COUNT(*) FROM auth_users) AS people, (SELECT COUNT(*) FROM conversations) AS chats, (SELECT datetime(MAX(created_at) / 1000, 'unixepoch') FROM messages) AS newest_message"
 ```
 
-The numbers should fit that day, and `newest_message` should be just before the minute you chose. Wrong minute? Go back to step 4 with another one, earlier or later, and do step 5 again. That's allowed up to 10 times in 10 minutes. Keep the files from step 3: don't save again.
+The numbers should fit that day, `open_drafts` should be 0, and `newest_message` should be just before the minute you chose. Wrong minute? Go back to step 4 with another one, earlier or later, and do step 5 again. That's allowed up to 10 times in 10 minutes. Keep the files from step 3: don't save again. For corpus, do it within 30 minutes of step 5, or **Re-index** at the end ([why](#to-undo-it)).
 
 ### 7. Back online
 
@@ -171,18 +210,17 @@ gh workflow run deploy.yml --ref "$VERSION" -f target=production
   ```
 
   For each: **People**, **More**, **Erase data**. Run it again: it should find nobody.
-- **Set Keep chats for again** if step 3 showed another rule than **Settings**, **Workspace**. The chats it had deleted are back, and go again by themselves: up to 500 every 5 minutes.
+- **`~/useful-brain-restore/people-changes.json`** lists what admins changed since that minute. Do again what should still hold. **If you answered yes in step 5, do this before anything else**, starting with everyone who was given less. `workspace.chat_retention` is **Keep chats for**: once it's set again, the chats it had deleted go by themselves, up to 500 every 5 minutes.
 - **Chats people deleted themselves since then are back.** Nothing lists those, so tell people to delete theirs again.
 - **Passwords** changed since are the old ones again. Where one was changed because someone else knew it, make a reset link: **People**, **More**, **Make reset link**.
 - **Invites and reset links** that were open are gone: make new ones. People who joined since need a new invite too. Claude and ChatGPT have to be connected again.
 
 **After corpus.**
 
-1. In **Sources**, discard a draft that was being built at that minute. Its work stopped.
-2. Delete the documents that step 5 closed. They're in the list with nobody under who can read them. One that came from GitHub or Drive has no **Delete**: the next sync takes it out (part 3). Then **Promote draft**. If there's nothing to delete but some readers changed, use **Re-index** and promote that: until then, search finds those documents by their words only.
-3. In **Settings**, **Connectors**, look at each Drive folder's readers, then **Resume**. The next sync takes out what was deleted in Drive since. A sync that was running at that minute ends by itself within about 2 hours.
-4. `~/useful-brain-restore/changes.json` lists what admins changed since that minute. Changes they still want, uploads included, have to be done again.
-5. Don't roll back in Sources to a version from before the restore: those have the old readers and the deleted documents.
+1. Delete the documents that step 5 closed. They're in the list with nobody under who can read them. One that came from GitHub or Drive has no **Delete**: the next sync takes it out (part 2). The first delete opens a fresh draft, copied from what's live now. When it's ready, **Promote draft**. If there's nothing to delete but some readers changed, use **Re-index** and promote that: until then, search finds those documents by their words only.
+2. In **Settings**, **Connectors**, look at each Drive folder's readers, then **Resume**. The next sync takes out what was deleted in Drive since.
+3. `~/useful-brain-restore/changes.json` lists what admins changed since that minute. Changes they still want have to be done again, and so do uploads, also those in the discarded draft.
+4. Don't roll back in Sources to a version from before the restore: those have the old readers and the deleted documents.
 
 ### 9. Check it
 
@@ -190,7 +228,7 @@ Run the **Health** workflow, open a document in **Library**, and ask a question 
 
 ### To undo it
 
-Do step 2, then restore to the bookmark from step 3 with `--bookmark=<it>` in place of `--timestamp`, then step 7. Everything is as it was before the restore, so there's nothing to close. What people did in between is lost.
+Do step 2, then restore to the bookmark from step 3 with `--bookmark=<it>` in place of `--timestamp`, then step 7. Everything is as it was before the restore, so there's nothing to close. What people did in between is lost. If you closed the corpus (step 5) more than 30 minutes ago, the discarded draft is gone from the search index. Had it gone live, search now finds less: **Re-index** in Sources and promote that.
 
 ## The search index
 
@@ -225,7 +263,7 @@ Nothing is kept for longer by itself.
 
 ## The drill
 
-Run it on an install with made-up data. Before you start, write down the number of people, chats and documents, then note the time. After it: add a chat, remove one person and erase another, delete one document and give another fewer readers. Restore to the noted time. The chat should be gone, both people still shut out, and both documents still closed.
+Run it on an install with made-up data. Before you start, write down the number of people, chats and documents, and leave a draft that's ready to promote. Then note the time. After it: promote the draft, add a chat, remove one person, erase another and take admin from a third, delete one document and give another fewer readers. Restore both to the noted time and answer **no** in step 5. The chat should be gone, the first two people shut out, the third no admin, both documents closed, and no draft open. Then do step 4 and 5 again for operations and answer **yes**: the third is an admin again.
 
 | Step | Last run | Took | What happened |
 |---|---|---|---|
