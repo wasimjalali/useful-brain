@@ -10,7 +10,11 @@
     "ip": "127.0.0.1"
   },
   "observability": {
-    "enabled": false
+    "redact_query_string": true,
+    "logs": {
+      "enabled": false,
+      "invocation_logs": false
+    }
   },
   "vars": {
     "RUNTIME_ENV": "development",
@@ -207,8 +211,12 @@
       "preview_urls": false,
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
       "observability": {
-        "enabled": true,
-        "head_sampling_rate": 0.1
+        "redact_query_string": true,
+        "logs": {
+          "enabled": true,
+          "head_sampling_rate": 0.1,
+          "invocation_logs": false
+        }
       },
       "vars": {
         "RUNTIME_ENV": "staging",
@@ -296,8 +304,12 @@
       "preview_urls": false,
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
       "observability": {
-        "enabled": true,
-        "head_sampling_rate": 0.1
+        "redact_query_string": true,
+        "logs": {
+          "enabled": true,
+          "head_sampling_rate": 0.1,
+          "invocation_logs": false
+        }
       },
       "vars": {
         "RUNTIME_ENV": "staging",
@@ -384,8 +396,12 @@
         "region": "aws:eu-central-1"
       },
       "observability": {
-        "enabled": true,
-        "head_sampling_rate": 0.1
+        "redact_query_string": true,
+        "logs": {
+          "enabled": true,
+          "head_sampling_rate": 0.1,
+          "invocation_logs": false
+        }
       },
       "vars": {
         "RUNTIME_ENV": "staging",
@@ -428,8 +444,12 @@
       "preview_urls": false,
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
       "observability": {
-        "enabled": true,
-        "head_sampling_rate": 0.1
+        "redact_query_string": true,
+        "logs": {
+          "enabled": true,
+          "head_sampling_rate": 0.1,
+          "invocation_logs": false
+        }
       },
       "vars": {
         "RUNTIME_ENV": "production",

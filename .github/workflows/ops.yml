@@ -26,7 +26,7 @@ on:
         options: [staging, preview, demo, production]
         required: true
       worker:
-        description: 'rollback: the Worker. Roll back several in reverse deploy order: web, Ingestion, Brain'
+        description: 'rollback: the Worker. Roll back several in reverse deploy order: web, Brain, Ingestion'
         type: choice
         options: [web, ingestion, brain]
         default: web

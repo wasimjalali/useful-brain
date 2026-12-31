@@ -58,6 +58,8 @@ Set a [budget alert](https://developers.cloudflare.com/billing/manage/budget-ale
 | Someone has to approve each deploy ("required reviewers") | any plan | [Enterprise only](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#required-reviewers) |
 | Limiting deploys to `main` and version tags | any plan | Pro, Team and Enterprise |
 
+**For a team of two or three, pick private.** Everyone who can write to the repo is likely someone you'd let deploy anyway, and your app's address and its outage alerts stay between you.
+
 Neither holds your documents, and GitHub stores your secrets encrypted. In a private copy without reviewers, **anyone with write access can start a deploy**, so give write access only to people who may.
 
 Don't use GitHub's **Fork** button. A fork of a public repo can't be private, and GitHub turns off its scheduled workflows, which the alerts need.

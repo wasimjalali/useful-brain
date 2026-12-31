@@ -65,8 +65,8 @@ Passwords can't be read by anyone. Cloudflare as a company has the access its ag
 ## Logs
 
 - **Activity**, in the app, keeps admin changes and each question with its steps. There's no time limit on admin changes. A question's steps go with its chat.
-- **Cloudflare's Workers Logs** get about 1 in 10 requests from the two back-end Workers, [for 7 days](https://developers.cloudflare.com/workers/observability/logs/workers-logs/). Our own lines hold codes, times and ids, never questions, passages or names.
-- **But Cloudflare adds a line of its own for a request, with its address, and what someone types into Search is part of that address.** So some search words, from Cmd+K, the Library and the People page, can be in those logs for 7 days, readable by whoever manages the account. Questions in chat aren't: they don't travel in the address. By the docs and the code; we haven't looked at such a log yet.
+- **Cloudflare's Workers Logs** get our own lines from about 1 in 10 requests to the two back-end Workers, [for 7 days](https://developers.cloudflare.com/workers/observability/logs/workers-logs/). They hold codes, times and ids, never questions, passages or names. The web Worker keeps no logs there.
+- **What people type into Search stays out of them.** It's part of a request's address, so two settings are on in every Worker: Cloudflare writes no line of its own for a request (`invocation_logs`), and cuts the search words from any address it does log (`redact_query_string`). By its docs, read 31 December 2026. We haven't looked at a log since turning them on.
 
 ## Deleting
 
@@ -80,7 +80,7 @@ Passwords can't be read by anyone. Cloudflare as a company has the access its ag
 | A file added to a chat | Its text goes after 24 hours at most. The file itself is never stored. The words an answer quoted go with it |
 | A connector is disconnected | Its documents stay until you delete them. GitHub's stored token is cleared, but works until you delete it on GitHub |
 
-**Not possible in the app today: wiping every copy of one document.** If you must, for example because it should never have been uploaded, delete the file in the R2 bucket by hand. Its text in older versions can only be removed in the database, and we have no tested steps for that. So check what you upload.
+**Not possible in the app today: wiping every copy of one document.** If you must, for example because it should never have been uploaded, delete the file in the R2 bucket by hand. Its text in older versions can only be removed in the database, and we have no tested steps for that. So check what you upload. The open issue: [#650](https://github.com/wasimjalali/useful-brain/issues/650).
 
 **The last 30 days.** [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) can bring both databases back to any minute of the last 30 days, and it can't be switched off. So whatever was deleted can still be brought back for 30 days, by whoever manages the Cloudflare account. A restore brings it back, erased people included, so [delete it again right after](runbooks/restore.md#restore-the-databases). For that, note the date and id of everyone you erase, outside the app.
 

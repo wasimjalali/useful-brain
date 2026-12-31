@@ -6,31 +6,44 @@ Each version says what's new, what you must do by hand, and what stops you from 
 
 ## 1.0.0
 
-The first version a company can install in its own Cloudflare account. Before it, there was only our own staging and the public demo.
+The first version. It answers questions from a company's own documents, and a company installs it in its own Cloudflare account. This is what it does.
 
-**For everyone**
+**Answers**
 
-- Ask questions about your company's documents. Every factual sentence shows where it comes from, and the app says so when it doesn't know.
-- Browse and search the documents you may read, and ask about just one.
+- Every factual sentence shows where it comes from, and the app says so when it doesn't know.
+- Answers use only documents the person asking may read. You can also ask about just one document.
 - Speak a question instead of typing it. The recording never leaves your computer.
-- Change your own password.
-- Connect Claude or ChatGPT to search the documents you can read, if an admin turned it on.
 - Add a file of your own to a chat, if an admin turned it on.
+- Connect Claude or ChatGPT to search the documents you can read, if an admin turned it on.
 
-**For admins**
+**Documents**
 
-- Upload documents, or sync them from GitHub and Google Drive. Nothing goes live before it passes the checks on who may read it.
-- One unreadable file no longer stops a whole Google Drive folder.
-- Invite people, make reset links for forgotten passwords, and make the first admin from your own computer.
-- Remove people, and erase what the app holds about them.
-- Choose how long chats are kept.
-- See what needs fixing: questions without an answer, bad answers, overdue documents and documents that disagree.
-- At most 200 questions a person and 2,000 for the company each day, so costs can't run away.
+- Browse and search the documents you may read.
+- Admins upload documents, or sync them from GitHub and Google Drive, and choose who may read each one.
+- Changes wait in a draft. Nothing goes live before it passes the checks on who may read it, and an admin can go back to an earlier version.
 
-**For whoever runs it**
+**People and sign-in**
+
+- Admins invite people, give them a role and a department, and remove them.
+- Everyone can change their own password. Admins make reset links for forgotten ones, and the first admin is made from your own computer.
+
+**Keeping it right**
+
+- Admins see what needs fixing: questions without an answer, bad answers, overdue documents and documents that disagree.
+- Activity shows who changed what.
+
+**Privacy and security**
+
+- Erase what the app holds about someone who was removed.
+- Choose how long chats are kept: until deleted, or 12, 6 or 3 months.
+- Other sites can't show the app inside their own pages, and browsers are told never to guess a file's type.
+- What the app stores, where, and who can read it: [data-handling.md](data-handling.md).
+
+**Running it**
 
 - Install without editing a file, and deploy a version by hand ([install.md](install.md)).
 - An email when the app is down, stuck or nearly full.
+- At most 200 questions a person and 2,000 for the company each day, so costs can't run away.
 - The version shows at the bottom of Settings.
 
 **To do by hand:** nothing, it's the first version. Follow the install guide.
