@@ -20,6 +20,7 @@ beforeEach(() => {
     TURNSTILE_SECRET_KEY: "secret-key",
     TURNSTILE_HOSTNAMES: "brain.brightwell.example",
     AUTH_IP_LIMIT: { limit },
+    LINK_IP_LIMIT: { limit: async () => ({ success: true }) },
   };
 });
 

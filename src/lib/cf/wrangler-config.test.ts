@@ -215,6 +215,8 @@ describe("protected Worker configuration", () => {
     expect(vars).not.toHaveProperty("TURNSTILE_SECRET_KEY");
     expect(staging.ratelimits).toEqual([
       { name: "AUTH_IP_LIMIT", namespace_id: "4102", simple: { limit: 10, period: 60 } },
+      // Two uses a person, so an office of 50 can join within a minute.
+      { name: "LINK_IP_LIMIT", namespace_id: "4104", simple: { limit: 120, period: 60 } },
     ]);
     for (const [name, block] of configBlocks(config)) {
       if (name === "staging") {
@@ -225,7 +227,9 @@ describe("protected Worker configuration", () => {
       expect(otherVars, name).not.toHaveProperty("TURNSTILE_HOSTNAMES");
       // Production has the limit without the keys, which come at deploy: sign-in is refused, not unguarded, without them.
       const limits = (block.ratelimits ?? []) as Array<{ name: string }>;
-      expect(limits.some((limit) => limit.name === "AUTH_IP_LIMIT"), name).toBe(name === "production");
+      for (const wanted of ["AUTH_IP_LIMIT", "LINK_IP_LIMIT"]) {
+        expect(limits.some((limit) => limit.name === wanted), `${name} ${wanted}`).toBe(name === "production");
+      }
     }
   });
 
@@ -241,7 +245,8 @@ describe("protected Worker configuration", () => {
       for (const name of ["TURNSTILE_SITE_KEY", "TURNSTILE_HOSTNAMES", "PUBLIC_ORIGIN"]) delete generic.vars[name];
       if ("CONNECTOR_TOKEN_PUBLIC_KEY" in generic.vars) generic.vars.CONNECTOR_TOKEN_PUBLIC_KEY = "";
       for (const db of (generic.d1_databases ?? []) as Array<{ database_id?: string }>) delete db.database_id;
-      for (const limit of (generic.ratelimits ?? []) as Array<{ namespace_id: string }>) limit.namespace_id = "4103";
+      const limitIds: Record<string, string> = { "4102": "4103", "4104": "4105" };
+      for (const limit of (generic.ratelimits ?? []) as Array<{ namespace_id: string }>) limit.namespace_id = limitIds[limit.namespace_id];
       expect(production, file).toEqual(generic);
       // And nothing that looks like one: a hex or UUID id, a host, an address, a Turnstile key or a JWK.
       expect(JSON.stringify(production), file).not.toMatch(

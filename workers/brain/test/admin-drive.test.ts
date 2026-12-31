@@ -8,8 +8,10 @@ import type { DriveFolderCheck, OuterFoldersAnswer, SharedFoldersAnswer } from "
 import { DRIVE_COPY, type DriveFolderStatus } from "../../../src/lib/contracts/drive-connector";
 import { rereadChecksPerDay } from "../../../src/lib/ingest/draft-checks";
 import { PDF_READER } from "../../../src/lib/ingest/pdf-reader";
-import { ensureOpenDraft, failDraft } from "../../../src/lib/store/drafts";
-import { DRIVE_CHECK_EVERY_MS } from "../../../src/lib/store/drive-folders";
+import { syncBatchId } from "../../../src/lib/store/connector-syncs";
+import { getGeneration } from "../../../src/lib/store/corpus-d1";
+import { ensureOpenDraft, failDraft, getOpenDraft } from "../../../src/lib/store/drafts";
+import { DRIVE_CHECK_EVERY_MS, DRIVE_DRAFT_WAITS_MS } from "../../../src/lib/store/drive-folders";
 import { seedPersonas, seedPrincipals, seedSessionUser, type PersonaId } from "./seed";
 
 const IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
@@ -319,6 +321,90 @@ describe("the last draft", () => {
       await failDraft(env.CORPUS_DB as never, generationId, "TIMED_OUT");
     }
     expect((await status()).lastChange).toMatchObject({ outcome: "failed", changes: [{ kind: "added", name: "Leave policy" }] });
+  });
+});
+
+describe("a Drive sync's draft nobody looks at", () => {
+  const WAITED = Date.now() - DRIVE_DRAFT_WAITS_MS - 1_000;
+
+  /** The first folder's sync left a checked draft a day ago, and a second folder is due. */
+  async function draftOf(status: "passed" | "failed", { behind = true, finishedAt = WAITED } = {}) {
+    const folder = await connect();
+    const { draft } = await ensureOpenDraft(env.CORPUS_DB as never, { kind: "upload", createdBy: "member-jordan" });
+    const [sync] = await syncs();
+    await env.CORPUS_DB.batch([
+      env.CORPUS_DB.prepare(`UPDATE drive_syncs SET status = 'running', generation_id = ?`).bind(draft.generationId),
+      env.CORPUS_DB.prepare(
+        `INSERT INTO upload_batches (id, generation_id, created_by, access_scope, idempotency_key, job_enqueued_at, created_at) VALUES (?1, ?2, 'member-jordan', 'public', ?1, 1, 1)`,
+      ).bind(syncBatchId(sync!.id), draft.generationId),
+      env.CORPUS_DB.prepare(`UPDATE drive_syncs SET status = 'succeeded', finished_at = 5`),
+      env.CORPUS_DB.prepare(`UPDATE corpus_generations SET state = ? WHERE id = ?`).bind(status === "passed" ? "ready" : "reconciling", draft.generationId),
+      env.CORPUS_DB.prepare(`INSERT INTO draft_checks (generation_id, status, error_code, started_at, finished_at) VALUES (?, ?, ?, 1, ?)`).bind(
+        draft.generationId,
+        status,
+        status === "failed" ? "ACL_PARITY" : null,
+        finishedAt,
+      ),
+    ]);
+    if (behind) {
+      await call(BASE, { ...CONNECT, link: "https://drive.google.com/drive/folders/1BrightwellPoliciesRoot" });
+    }
+    return { folderId: folder.id, generationId: draft.generationId };
+  }
+  const isOpen = async () => (await getOpenDraft(env.CORPUS_DB as never)) !== null;
+
+  afterEach(async () => {
+    const open = await getOpenDraft(env.CORPUS_DB as never);
+    if (open) await failDraft(env.CORPUS_DB as never, open.generationId, "DISCARDED");
+    await env.CORPUS_DB.batch(["upload_files", "upload_batches", "draft_actions", "draft_checks"].map((table) => env.CORPUS_DB.prepare(`DELETE FROM ${table}`)));
+  });
+
+  it.each(["passed", "failed"] as const)("gives way after a day once its checks %s, to the folder that waits behind it", async (status) => {
+    const { folderId, generationId } = await draftOf(status);
+    const now = Date.now();
+    await maintain(now);
+    expect(await getGeneration(env.CORPUS_DB as never, generationId)).toMatchObject({ state: "failed" });
+    // The one that waited syncs now, and the draft's own folder an hour later.
+    const queued = (await syncs()).filter((row) => row.status === "queued");
+    expect(queued).toHaveLength(1);
+    expect(queued[0]!.drive_folder_id).not.toBe(folderId);
+    await env.CORPUS_DB.prepare("UPDATE drive_syncs SET status = 'no_changes', finished_at = 5 WHERE status = 'queued'").run();
+    await maintain(now + DRIVE_CHECK_EVERY_MS);
+    expect((await syncs()).filter((row) => row.status === "queued").map((row) => row.drive_folder_id)).toContain(folderId);
+  });
+
+  it("gives way when its checks failed and no other folder waits, but not when it's ready", async () => {
+    await draftOf("passed", { behind: false });
+    await maintain();
+    expect(await isOpen()).toBe(true);
+    await env.CORPUS_DB.prepare(`UPDATE draft_checks SET status = 'failed', error_code = 'ACL_PARITY'`).run();
+    await maintain();
+    expect(await isOpen()).toBe(false);
+  });
+
+  it.each([
+    ["it hasn't waited a day", async () => env.CORPUS_DB.prepare(`UPDATE draft_checks SET finished_at = ?`).bind(Date.now() - 1_000).run()],
+    [
+      "an admin added a file",
+      async (generationId: string) =>
+        env.CORPUS_DB.prepare(
+          `INSERT INTO upload_batches (id, generation_id, created_by, access_scope, idempotency_key, job_enqueued_at, created_at) VALUES ('ub-mine', ?, 'member-jordan', 'public', 'k-mine', 1, 1)`,
+        ).bind(generationId).run(),
+    ],
+    [
+      "an admin deleted a document in it",
+      async (generationId: string) =>
+        env.CORPUS_DB.prepare(
+          `INSERT INTO draft_actions (id, generation_id, kind, document_id, status, requested_by, created_at, finished_at) VALUES ('da-mine', ?, 'remove', 'doc-1', 'done', 'member-jordan', 1, 2)`,
+        ).bind(generationId).run(),
+    ],
+    ["it isn't a Drive sync's", async () => env.CORPUS_DB.prepare(`UPDATE drive_syncs SET generation_id = NULL WHERE status = 'succeeded'`).run()],
+  ] as const)("stays when %s", async (_what, change) => {
+    const { generationId } = await draftOf("failed");
+    await change(generationId);
+    await maintain();
+    expect(await isOpen()).toBe(true);
+    expect((await syncs()).filter((row) => row.status === "queued")).toEqual([]);
   });
 });
 

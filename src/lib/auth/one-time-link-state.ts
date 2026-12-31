@@ -1,6 +1,6 @@
 import { brainFetch } from "@/lib/cf/brain-client";
 
-import { allowSignInByIp, type SignInGuardEnv } from "./sign-in-guard";
+import { allowByIp, type SignInGuardEnv } from "./sign-in-guard";
 
 /** The two links someone opens without a session: `/invite/<token>` and `/reset/<token>`. */
 export type LinkKind = "invite" | "reset";
@@ -19,7 +19,7 @@ export async function checkLink(input: {
   headers: Headers;
 }): Promise<LinkCheck> {
   try {
-    if (!(await allowSignInByIp(input.env, input.headers))) {
+    if (!(await allowByIp(input.env, input.headers, "link"))) {
       return { state: "limited" };
     }
     const response = await brainFetch(`/auth/${input.kind}/check`, { method: "POST", json: { token: input.token } });

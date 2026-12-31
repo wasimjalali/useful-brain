@@ -2,6 +2,7 @@ import {
   WorkflowEntrypoint,
   type WorkflowEvent,
   type WorkflowStep,
+  type WorkflowStepConfig,
 } from "cloudflare:workers";
 import { NonRetryableError } from "cloudflare:workflows";
 
@@ -64,7 +65,7 @@ import { changedReaders, datesOfAction, finishDraftAction, getDraftAction } from
 import { datesMetadata } from "../../../src/lib/store/document-catalog";
 import { draftAcceptsWrites, failDraft, getDraft, markBaseCopied } from "../../../src/lib/store/drafts";
 import { autoPromoteDraft, getDriveSync } from "../../../src/lib/store/drive-folders";
-import { checksOwner, claimFinalize, markDraftReady, startIndexing } from "../../../src/lib/store/draft-state";
+import { checksOwner, claimFinalize, markDraftReady, RERUNNABLE_FAILURES, startIndexing } from "../../../src/lib/store/draft-state";
 import { originalKeySql } from "../../../src/lib/store/originals";
 import {
   advanceStage,
@@ -150,6 +151,27 @@ export async function withIndexWait<T extends Record<string, number>>(
 type ReconcileAttempt = { outcome: ReconcileOutcome } | { pending: string };
 
 /**
+ * Seconds before a draft's checks run again by themselves after they failed because a service didn't answer: search
+ * couldn't be tried, or the index couldn't be compared. Nothing is recorded meanwhile, so the draft stays "checking".
+ * With the first round's own waits it ends within 2 hours, before health calls the draft stuck (STUCK_AFTER_MS).
+ */
+export const CHECK_AGAIN_WAITS_S = [5 * 60, 15 * 60, 60 * 60] as const;
+
+type ChecksStep = Pick<WorkflowStep, "do" | "sleep">;
+
+/** The same steps under other names: a step that ran once under a name only replays its result. */
+function stepsOfRound(step: ChecksStep, round: number): ChecksStep {
+  if (round === 0) {
+    return step;
+  }
+  const named = (name: string) => `${name}-round-${round}`;
+  return {
+    do: (name: string, config: WorkflowStepConfig, run: () => Promise<Rpc.Serializable<unknown>>) => step.do(named(name), config, run),
+    sleep: (name: string, duration: WorkflowSleepDuration) => step.sleep(named(name), duration),
+  } as ChecksStep;
+}
+
+/**
  * Reconcile with missing vectors treated as ingestion lag: an attempt that
  * finds them pending (or can't read the index) waits and tries again, up to
  * RECONCILE_MAX_WAIT_MS. Then a final step records the audit with missing
@@ -164,6 +186,7 @@ export async function reconcileWithFinalRecord(
   step: Pick<WorkflowStep, "do" | "sleep">,
   run: ReconcileRunner,
   mode: ReconcileOutcome["mode"],
+  waits: readonly number[] = RECONCILE_WAITS_S,
 ): Promise<ReconcileOutcome> {
   for (let attempt = 0; ; attempt += 1) {
     const result = await step.do(`reconcile-${attempt}`, STEP_CONFIG, async (): Promise<ReconcileAttempt> => {
@@ -177,11 +200,11 @@ export async function reconcileWithFinalRecord(
     if ("outcome" in result) {
       return result.outcome;
     }
-    if (attempt >= RECONCILE_WAITS_S.length) {
+    if (attempt >= waits.length) {
       console.error("reconcile wait ended", result.pending);
       break;
     }
-    await step.sleep(`reconcile-wait-${attempt}`, `${RECONCILE_WAITS_S[attempt]} seconds`);
+    await step.sleep(`reconcile-wait-${attempt}`, `${waits[attempt]} seconds`);
   }
   try {
     return await step.do("reconcile-final", STEP_CONFIG, async () => run(false));
@@ -992,10 +1015,30 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
    * draft's own documents, and outside production the Brightwell questions too),
    * then the recorded verdict. `owner` holds the draft's finalize claim: if the draft was
    * reopened for another change since, the verdict is dropped.
+   *
+   * A failure that may only be a service that didn't answer starts them all over after a wait, a few times
+   * (CHECK_AGAIN_WAITS_S). A verdict always comes from one whole round.
    */
   private async runChecks(step: WorkflowStep, generationId: string, owner: string): Promise<void> {
+    for (let round = 0; ; round += 1) {
+      const status = await this.runCheckRound(stepsOfRound(step, round), generationId, owner, round);
+      if (status !== "again") {
+        return;
+      }
+      await step.sleep(`check-again-${round}`, `${CHECK_AGAIN_WAITS_S[round]} seconds`);
+    }
+  }
+
+  private async runCheckRound(
+    step: ChecksStep,
+    generationId: string,
+    owner: string,
+    round: number,
+  ): Promise<"passed" | "failed" | "superseded" | "again"> {
     const context = this.context();
     const { inventory, partlyConfigured } = this.inventorySettings();
+    // Waiting can't bring a missing setting.
+    const mayRecover = context.ai !== null && !partlyConfigured && round < CHECK_AGAIN_WAITS_S.length;
     // A MutationPendingError is thrown on purpose: the step retries until every
     // ledger vector is visible in the index.
     const reconciled = await reconcileWithFinalRecord(
@@ -1011,6 +1054,8 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
           missingIsPending,
         }),
       context.vectors ? "ledger_getbyids" : "keyword_only",
+      // The first round waited for the index to catch up with the draft's writes. There were none since.
+      round === 0 ? RECONCILE_WAITS_S : [],
     );
     const probe = await step.do("acl-parity", STEP_CONFIG, async () => {
       const documents = await this.probedAclDocuments(generationId);
@@ -1038,6 +1083,10 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         documentsRemoved: changes?.removed ?? null,
       });
       const { errorCode, status } = decision;
+      if (mayRecover && errorCode !== null && RERUNNABLE_FAILURES.includes(errorCode)) {
+        // Discarded, or reopened for a change that brings its own checks: nothing to come back for.
+        return { status: (await checksOwner(this.db(), generationId)) === owner ? ("again" as const) : ("superseded" as const) };
+      }
       const recorded = await finishCheckRun(this.db(), generationId, owner, {
         status,
         reconciled: reconciled.reconciled,
@@ -1063,6 +1112,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       // Only a Drive folder's own draft, and only where an admin turned that on; every other draft waits for a click.
       await step.do("auto-publish", STEP_CONFIG, async () => ({ published: await autoPromoteDraft(this.db(), generationId) }));
     }
+    return verdict.status;
   }
 
   /**
@@ -1071,7 +1121,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
    * still counts. The search waits while the index still returns a document the draft no longer has: reconciliation
    * only sees those where it can list the whole index.
    */
-  private async checkDocuments(step: WorkflowStep, generationId: string, reconciled: boolean): Promise<DocumentCheck> {
+  private async checkDocuments(step: ChecksStep, generationId: string, reconciled: boolean): Promise<DocumentCheck> {
     const { db, ai } = this.context();
     const orNull = async <T>(what: string, run: Promise<T>): Promise<T | null> => {
       try {
@@ -1119,7 +1169,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
   }
 
   /** What our own corpus adds: the locked Brightwell questions, asked of the draft. */
-  private async askSampleQuestions(step: WorkflowStep, generationId: string, reconciled: boolean): Promise<QuestionCheck> {
+  private async askSampleQuestions(step: ChecksStep, generationId: string, reconciled: boolean): Promise<QuestionCheck> {
     const { db, ai } = this.context();
     if (!ai || !reconciled) {
       return { ...aggregateRecall([]), available: false };

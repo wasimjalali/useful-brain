@@ -15,11 +15,14 @@ import { adminAuditStatement, audited, type SqlCondition } from "./admin-audit";
 import { DRIVE_LEDGER, failSync, SYNC_DEADLINE_MS, syncBatchId, type SyncStatus } from "./connector-syncs";
 import { newBoundedId } from "./conversations";
 import { promoteGeneration, type AdminChange, type SqlExecutor } from "./corpus-d1";
+import { claimDiscard, draftRevisionSql } from "./drafts";
 import { GenerationTransitionError } from "./generations";
 
 export const MAX_DRIVE_FOLDERS = 20;
 /** How often a folder is checked for changes. */
 export const DRIVE_CHECK_EVERY_MS = 60 * 60 * 1000;
+/** How long a Drive sync's draft waits for a person before it gives way. */
+export const DRIVE_DRAFT_WAITS_MS = 24 * 60 * 60 * 1000;
 
 type Statement = ReturnType<SqlExecutor["prepare"]>;
 type AclColumns = { access_scope: UploadAcl["accessScope"]; allowed_roles: string; allowed_departments: string };
@@ -598,6 +601,58 @@ export async function tidyDriveSyncs(db: SqlExecutor, sync: { id: string; folder
     .run();
 }
 
+// ---- a draft nobody added to ----------------------------------------------
+
+/** Nothing in the draft but what this sync put there. The folder's readers on a document whose file can't be read are its own. */
+const holdsOnlySync = (generationId: string, syncId: string): SqlCondition => ({
+  sql: `NOT EXISTS (SELECT 1 FROM upload_batches WHERE generation_id = ? AND id <> ?)
+      AND NOT EXISTS (
+        SELECT 1 FROM draft_actions a JOIN drive_syncs s ON s.id = ?
+        WHERE a.generation_id = ? AND a.kind <> 'recheck' AND NOT (
+          a.kind = 'readers' AND a.status = 'done' AND a.sets_dates = 0 AND a.access_scope = s.access_scope
+          AND a.allowed_roles = s.allowed_roles AND a.allowed_departments = s.allowed_departments
+          AND EXISTS (SELECT 1 FROM json_each(s.changes_json) WHERE value ->> 'documentId' = a.document_id)
+        )
+      )`,
+  params: [generationId, syncBatchId(syncId), syncId, generationId],
+});
+
+/**
+ * Discards the open draft when a Drive sync made it, nobody added to it and it has waited a day for a person: its checks
+ * failed, or they passed and another folder waits behind it. Nothing is lost, since its folder syncs again by itself, an
+ * hour later so that the ones that waited go first. An admin's draft never gives way, nor does a GitHub sync's: an admin
+ * starts those, and nothing would start them again. True when it gave way.
+ */
+export async function letDriveDraftGiveWay(db: SqlExecutor, now = Date.now()): Promise<boolean> {
+  const draft = await db
+    .prepare(
+      `SELECT d.generation_id, s.id AS sync_id, s.drive_folder_id, ${draftRevisionSql("d.generation_id")} AS revision
+       FROM drafts d JOIN draft_checks c ON c.generation_id = d.generation_id
+       JOIN drive_syncs s ON s.generation_id = d.generation_id AND s.status = 'succeeded'
+       WHERE d.closed_at IS NULL AND c.finished_at <= ? AND (c.status = 'failed' OR (c.status = 'passed' AND EXISTS (
+         SELECT 1 FROM drive_folders f WHERE f.id <> s.drive_folder_id AND f.state = 'connected' AND f.next_sync_at <= ?
+       )))`,
+    )
+    .bind(now - DRIVE_DRAFT_WAITS_MS, now)
+    .first<{ generation_id: string; sync_id: string; drive_folder_id: string; revision: number }>();
+  if (!draft) {
+    return false;
+  }
+  const untouched = holdsOnlySync(draft.generation_id, draft.sync_id);
+  if (!(await db.prepare(`SELECT 1 AS ok WHERE ${untouched.sql}`).bind(...(untouched.params as string[])).first())) {
+    return false;
+  }
+  // The revision was read first: what someone adds from here on keeps the draft.
+  if (!(await claimDiscard(db, draft.generation_id, now, null, draft.revision))) {
+    return false;
+  }
+  await db
+    .prepare(`UPDATE drive_folders SET next_sync_at = ? WHERE id = ?`)
+    .bind(now + DRIVE_CHECK_EVERY_MS, draft.drive_folder_id)
+    .run();
+  return true;
+}
+
 // ---- publishing without a click -------------------------------------------
 
 /** The newest change of the live documents was a rollback, so nothing publishes by itself until an admin promotes. */
@@ -616,8 +671,7 @@ export async function heldByRollback(db: SqlExecutor): Promise<boolean> {
  * from. Everything is read in the promotion's own batch: the folder still
  * connected with publishing on, under an active admin, with the readers this
  * draft carries; the draft opened by that folder's sync and holding nothing
- * else (the folder's readers on a document whose file can't be read are the
- * sync's own); every check passed with 0 leaks; the live generation still the one the
+ * else (`holdsOnlySync`); every check passed with 0 leaks; the live generation still the one the
  * draft was built on. After a rollback nothing publishes by itself until an
  * admin promotes something, or the next sync would undo it. False when it
  * isn't allowed, which is the normal case for any other draft.
@@ -634,6 +688,7 @@ export async function autoPromoteDraft(db: SqlExecutor, generationId: string, no
   if (!sync) {
     return false;
   }
+  const holdsOnly = holdsOnlySync(generationId, sync.id);
   const guard: SqlCondition = {
     sql: `EXISTS (
         SELECT 1 FROM drive_syncs s JOIN drive_folders f ON f.id = s.drive_folder_id
@@ -648,25 +703,14 @@ export async function autoPromoteDraft(db: SqlExecutor, generationId: string, no
           AND d.base_generation_id IS (SELECT active_generation_id FROM corpus_state WHERE singleton = 1)
           AND c.status = 'passed' AND c.reconciled = 1 AND c.acl_leaks = 0
       )
-      AND NOT EXISTS (SELECT 1 FROM upload_batches WHERE generation_id = ? AND id <> ?)
-      AND NOT EXISTS (
-        SELECT 1 FROM draft_actions a JOIN drive_syncs s ON s.id = ?
-        WHERE a.generation_id = ? AND a.kind <> 'recheck' AND NOT (
-          a.kind = 'readers' AND a.status = 'done' AND a.sets_dates = 0 AND a.access_scope = s.access_scope
-          AND a.allowed_roles = s.allowed_roles AND a.allowed_departments = s.allowed_departments
-          AND EXISTS (SELECT 1 FROM json_each(s.changes_json) WHERE value ->> 'documentId' = a.document_id)
-        )
-      )
+      AND ${holdsOnly.sql}
       AND NOT (${ROLLED_BACK})`,
     params: [
       sync.id,
       generationId,
       sync.auto_publish_by,
       generationId,
-      generationId,
-      syncBatchId(sync.id),
-      sync.id,
-      generationId,
+      ...holdsOnly.params,
     ],
   };
   try {
