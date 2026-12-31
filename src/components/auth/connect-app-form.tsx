@@ -6,7 +6,7 @@ import { AuthStage } from "@/components/auth/auth-stage";
 import { SettingsGroup, SettingsRow } from "@/components/settings/settings-rows";
 import type { ConnectDecision, ConnectRequest } from "@/lib/contracts/connected-apps";
 import { fullLoad } from "@/lib/full-load";
-import type { WorkspaceBranding } from "@/lib/workspace-branding";
+import { companyWords, type WorkspaceBranding } from "@/lib/workspace-branding";
 import { Button } from "@/ui/button";
 import { InlineAlert } from "@/ui/inline-alert";
 
@@ -57,7 +57,7 @@ export function ConnectAppForm({
       <div className="flex flex-col gap-1.5">
         <h1 className="text-2xl font-semibold leading-8 tracking-[-0.02em] text-foreground">Connect this app?</h1>
         <p className="text-[15px] leading-6 text-foreground-3">
-          It asks to read {branding.companyName}&apos;s documents as you.
+          It asks to read {companyWords(branding)}&apos;s documents as you.
         </p>
       </div>
       <SettingsGroup>

@@ -11,8 +11,8 @@ import { mapAccount } from "@/components/settings/settings-mapper";
 import { SETTINGS_WINDOW, SettingsDialog } from "@/components/settings/settings-dialog";
 import { fullLoad } from "@/lib/full-load";
 import type { ActionResult } from "@/lib/rag/app-errors";
-import type { SettingsConnector } from "@/lib/contracts/settings-view";
-import type { WorkspaceBranding } from "@/lib/workspace-branding";
+import type { SettingsConnector, SettingsSection } from "@/lib/contracts/settings-view";
+import type { WorkspaceNames } from "@/lib/workspace-branding";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 
@@ -30,6 +30,7 @@ type AdminState =
 export function SettingsHost({
   beforeSignOut,
   identity,
+  initialSection,
   onClose,
   onSaveWorkspace,
   onSignOutFailed,
@@ -37,10 +38,12 @@ export function SettingsHost({
   /** Finishes what still needs the session. */
   beforeSignOut: () => Promise<void>;
   identity: WorkspaceIdentity | null;
+  /** The section it opens on, General when left out. */
+  initialSection?: SettingsSection;
   onClose: () => void;
   /** The sign-out call itself failed (offline, a deploy), so the session is still open. */
   onSignOutFailed: () => void;
-  onSaveWorkspace: (branding: WorkspaceBranding) => Promise<string | null>;
+  onSaveWorkspace: (names: WorkspaceNames) => Promise<string | null>;
 }) {
   const router = useRouter();
   const isAdmin = identity?.isAdmin === true;
@@ -148,6 +151,7 @@ export function SettingsHost({
       config={data?.config}
       connectedApps={<ConnectedApps />}
       connectors={data?.connectors}
+      initialSection={initialSection}
       isAdmin={isAdmin}
       onClose={onClose}
       onRetryAdmin={

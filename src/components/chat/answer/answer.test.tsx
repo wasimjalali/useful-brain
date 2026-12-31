@@ -156,7 +156,7 @@ describe("chat states copy", () => {
         ]}
       />,
     );
-    expect(screen.getByRole("heading", { name: "Ask about Brightwell" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Ask about your company" })).toBeInTheDocument();
     expect(screen.getByText(/^Answers come from the/)).toHaveTextContent("Answers come from the documents you can read, with citations.");
     expect(screen.getByText("composer-slot")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /How long are system logs kept/ }));

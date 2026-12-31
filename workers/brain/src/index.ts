@@ -681,7 +681,7 @@ const brainWorker = {
         const [identity, conversations, workspace, corpus, unseenOutcomeAt, chatFiles] = await Promise.all([
           identityBody(env, principal),
           listRecentConversations(env.OPERATIONS_DB as OperationsDatabase, principal.id),
-          loadWorkspaceBranding(env.OPERATIONS_DB as OperationsDatabase),
+          loadWorkspaceBranding(env.OPERATIONS_DB as OperationsDatabase, env),
           // Admins only: the setup notice and the home redirect. Members never get corpus state.
           !isAdminPrincipal(principal)
             ? null

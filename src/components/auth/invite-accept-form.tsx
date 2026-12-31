@@ -9,7 +9,7 @@ import { Button } from "@/ui/button";
 import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password-rules";
 import { Field, PasswordField } from "@/ui/field";
 import { fullLoad } from "@/lib/full-load";
-import type { WorkspaceBranding } from "@/lib/workspace-branding";
+import { companyWords, type WorkspaceBranding } from "@/lib/workspace-branding";
 
 const TOO_SHORT = `Use at least ${MIN_PASSWORD_LENGTH} characters.`;
 
@@ -74,7 +74,7 @@ export function InviteAcceptForm({
           Create your account
         </h1>
         <p className="text-[15px] leading-6 text-foreground-3">
-          Set a name and password to ask about {branding.companyName}&apos;s documents.
+          Set a name and password to ask about {companyWords(branding)}&apos;s documents.
         </p>
       </div>
       <form className="flex flex-col gap-3" noValidate onSubmit={onSubmit}>

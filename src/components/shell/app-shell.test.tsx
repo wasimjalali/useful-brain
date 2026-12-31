@@ -6,7 +6,7 @@ import { actionFailure, actionSuccess, type ActionResult } from "@/lib/rag/app-e
 import { deriveConversationTitle } from "@/lib/rag/chat-history";
 import { deriveServerConversationTitle } from "@/lib/store/conversations";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
-import { DEFAULT_WORKSPACE_BRANDING, type WorkspaceBranding } from "@/lib/workspace-branding";
+import { DEFAULT_WORKSPACE_BRANDING, SAMPLE_WORKSPACE_BRANDING, type WorkspaceBranding } from "@/lib/workspace-branding";
 
 const nav = vi.hoisted(() => ({
   pathname: "/chat",
@@ -75,7 +75,7 @@ function shellElement(options: ShellOptions = {}) {
       renameConversation={options.renameConversation}
       retrievalMode="keyword"
       retrievalReady
-      workspace={options.workspace ?? DEFAULT_WORKSPACE_BRANDING}
+      workspace={options.workspace ?? SAMPLE_WORKSPACE_BRANDING}
     >
       {options.children ?? <p>page content</p>}
     </AppShell>
@@ -469,6 +469,27 @@ describe("settings and chats", () => {
     pushState.mockRestore();
   });
 
+  it("Name your company opens Settings on Workspace, and the next open after the browser's Back is on General", async () => {
+    setViewport(1400);
+    window.history.replaceState(null, "", "/chat");
+    const shell = () => shellElement({ identity: admin, workspace: DEFAULT_WORKSPACE_BRANDING });
+    const { rerender } = render(shell());
+    // What Next does with the address the shell wrote, or the one Back returned to.
+    const follow = (query: string) => {
+      nav.search = query;
+      window.history.replaceState(null, "", query ? `/chat?${query}` : "/chat");
+      rerender(shell());
+    };
+    fireEvent.click(screen.getByRole("button", { name: "Name your company" }));
+    follow("settings=1");
+    expect(await screen.findByRole("button", { name: "Workspace" })).toHaveAttribute("aria-current");
+    follow("");
+    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    follow("settings=1");
+    expect(await screen.findByRole("button", { name: "General" })).toHaveAttribute("aria-current");
+  });
+
   it("deletes a chat with Undo: it leaves the rail and its page at once, and Brain deletes it when the toast is dismissed", async () => {
     nav.pathname = "/chat/c1";
     const deleteConversation = vi.fn(async () => actionSuccess(null));
@@ -684,7 +705,7 @@ describe("settings and chats", () => {
   });
 
   it("shows the workspace's saved product name in the rail", () => {
-    renderShell({ workspace: { companyName: "Acme Corp", productName: "Acme Brain" } });
+    renderShell({ workspace: { companyName: "Acme Corp", productName: "Acme Brain", sample: false } });
     expect(within(document.querySelector("#app-rail") as HTMLElement).getByText("Acme Brain")).toBeInTheDocument();
   });
 

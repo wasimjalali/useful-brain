@@ -176,6 +176,15 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+it.each([
+  ["GET", "/admin/evals/runs"],
+  ["GET", "/admin/evals/runs/latest"],
+  ["POST", "/admin/evals/runs"],
+])("a company's own install has no evals: %s %s is a 404", async (method, path) => {
+  expect((await call(path, cookies["member-jordan"], method, { RUNTIME_ENV: "production", RESOURCES_PROVISIONED: "true" })).status).toBe(404);
+  expect(sent).toEqual([]);
+});
+
 describe("eval run routes", () => {
   it.each([
     ["GET", "/admin/evals/runs"],

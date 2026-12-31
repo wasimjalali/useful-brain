@@ -18,7 +18,7 @@ import { knownTitles, loadTitles } from "@/lib/dictation/title-list";
 import { actionFailure, actionSuccess, AppError, CHAT_UNAVAILABLE_MESSAGE, type ActionResult } from "@/lib/rag/app-errors";
 import type { GroundedAnswerResponse } from "@/lib/rag/grounded-answer";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
-import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
+import { SAMPLE_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
 import { answeringChats, markAnswering, resetAnswering, seedAnswering, watchUntilDone } from "./answering-store";
 import { forgetChats, recallChat } from "./chat-memory";
@@ -139,7 +139,7 @@ function renderApp({
           ]}
           retrievalMode="keyword"
           retrievalReady
-          workspace={DEFAULT_WORKSPACE_BRANDING}
+          workspace={SAMPLE_WORKSPACE_BRANDING}
         >
           <Shell />
           {children}

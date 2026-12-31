@@ -41,7 +41,8 @@ export function OverviewView({
   /** Whatever the period: To fix has its own. */
   toFix: CardState<ToFixSummaryView>;
   system: CardState<SystemRowView[]>;
-  evals: CardState<EvalsSummaryView>;
+  /** Null: this install has no evals, so the section stays out. */
+  evals: CardState<EvalsSummaryView> | null;
   /** Null data: no token usage this week, so the section stays out. */
   tokens: CardState<TokenUsageView | null>;
 }) {
@@ -50,7 +51,7 @@ export function OverviewView({
       <StatusPanel status={status} system={system} toFixFailed={!toFix.ok} />
       {kpis.ok ? <KpiStrip kpis={kpis.data} /> : <RetryAlert>{"Couldn't load the key numbers."}</RetryAlert>}
       <div className="grid gap-x-12 gap-y-9 pt-5 [grid-template-columns:repeat(auto-fit,minmax(--spacing(70),1fr))]">
-        {evals.ok ? (
+        {!evals ? null : evals.ok ? (
           <EvalsSummary summary={evals.data} />
         ) : (
           <FailedSection title="Evals">{"Couldn't load the latest eval run."}</FailedSection>

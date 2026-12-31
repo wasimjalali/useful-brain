@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { MoonIcon, SettingsIcon, SquarePenIcon, SunIcon } from "@/components/icons";
+import { useWorkspaceBranding } from "@/components/shell/workspace-branding";
 import { useShell } from "@/components/shell/shell-context";
 import { SEARCH_QUERY_MAX, type ChatSearchHit, type SearchResponse } from "@/lib/contracts/library";
 import type { SearchDocumentRowView } from "@/lib/contracts/library-view";
@@ -113,6 +114,7 @@ export function SearchHost({
   onClose: () => void;
 }) {
   const { conversations, identity, navigate, newChat, openSettings } = useShell();
+  const { sample } = useWorkspaceBranding();
   const { resolved, setChoice } = useTheme();
   const [query, setQuery] = useState(() => (documentsFor ?? "").trim().slice(0, SEARCH_QUERY_MAX));
   const [tab, setTab] = useState<PaletteTab>(documentsFor === undefined ? "all" : "documents");
@@ -129,7 +131,7 @@ export function SearchHost({
   const q = query.trim();
   const remote = q.length >= MIN_QUERY;
   const terms = searchTerms(q);
-  const pages = palettePages(identity?.isAdmin ?? false).filter((page) =>
+  const pages = palettePages(identity?.isAdmin ?? false, sample).filter((page) =>
     matchesEvery([page.label, ...page.keywords], terms),
   );
   const dark = resolved === "dark";

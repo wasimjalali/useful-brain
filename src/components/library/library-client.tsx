@@ -198,6 +198,8 @@ export function LibraryClient({
         <LibraryBody
           chips={chips}
           department={activeDepartment}
+          documentsLive={shell.documentsLive}
+          isAdmin={shell.identity?.isAdmin}
           onDepartmentChange={setDepartment}
           onOpen={(id) => {
             const found = rows.find((row) => row.id === id)?.why;

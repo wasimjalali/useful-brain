@@ -29,7 +29,7 @@ import { READERS_TITLE, ReadersForm, readersLabel, ReadersPicker, type ReadersCh
 import { SettingsGroup, SettingsRow } from "@/components/settings/settings-rows";
 import { SourcePicker, type SourceListing, type SourceOption } from "@/components/settings/source-picker";
 import { Switch } from "@/components/ui/switch";
-import { DRIVE_COPY, type DriveFolderStatus } from "@/lib/contracts/drive-connector";
+import type { DriveFolderStatus } from "@/lib/contracts/drive-connector";
 import type { UploadReaders } from "@/lib/contracts/sources";
 import { Button } from "@/ui/button";
 import { InlineAlert } from "@/ui/inline-alert";
@@ -368,8 +368,4 @@ export function FolderView({
       ) : null}
     </>
   );
-}
-
-export function NotSetUp() {
-  return <p className="text-[13px] leading-5 text-foreground-3">{DRIVE_COPY.notSetUp}</p>;
 }

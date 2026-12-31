@@ -12,7 +12,7 @@ import { clearViewport, member } from "@/components/shell/test-support";
 import type { LibraryDocument } from "@/lib/contracts/library";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
 import { actionSuccess } from "@/lib/rag/app-errors";
-import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
+import { SAMPLE_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
 import { LibraryClient } from "./library-client";
 
@@ -43,7 +43,7 @@ it("opening another document doesn't cancel the page on its way", async () => {
           initialConversations={[]}
           retrievalMode="keyword"
           retrievalReady
-          workspace={DEFAULT_WORKSPACE_BRANDING}
+          workspace={SAMPLE_WORKSPACE_BRANDING}
         >
           {children}
         </AppShell>

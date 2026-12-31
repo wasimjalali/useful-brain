@@ -14,7 +14,7 @@ vi.mock("@/lib/theme", () => ({ useTheme: () => ({ choice: "system", resolved: "
 import { recallChat, rememberChat } from "@/components/chat/chat-memory";
 import { actionSuccess } from "@/lib/rag/app-errors";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
-import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
+import { SAMPLE_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
 import { AppShell, SLOW_PAGE_MS } from "./app-shell";
 import { markPagesChanged, takeRefresh } from "./page-freshness";
@@ -33,7 +33,7 @@ function shellOf(identity: typeof member | null = member) {
       initialConversations={chats}
       retrievalMode="keyword"
       retrievalReady
-      workspace={DEFAULT_WORKSPACE_BRANDING}
+      workspace={SAMPLE_WORKSPACE_BRANDING}
     >
       {children}
     </AppShell>
