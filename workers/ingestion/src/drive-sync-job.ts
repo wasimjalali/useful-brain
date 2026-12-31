@@ -125,8 +125,9 @@ function logFileFailure(operation: string, errorCode: string, cause?: string) {
  * One file failing can be its own fault. When every file read failed, and more than one of them wasn't already skipped
  * last time, it's an outage: nothing changes.
  */
-function isOutage(failed: readonly string[], attempted: number, skippedBefore: readonly string[]): boolean {
-  return failed.length === attempted && failed.filter((fileId) => !skippedBefore.includes(fileId)).length > 1;
+// `skippedBefore` is missing from a listing stored before this shipped.
+function isOutage(failed: readonly string[], attempted: number, skippedBefore: readonly string[] | undefined): boolean {
+  return failed.length === attempted && failed.filter((fileId) => !skippedBefore?.includes(fileId)).length > 1;
 }
 
 function syncErrorCode(error: unknown): string {
@@ -502,6 +503,18 @@ export async function runDriveSyncJob(host: DriveSyncHost, step: WorkflowStep, s
       return null;
     }
   };
+  /** An outage changes nothing but this: its files are listed, so the next check knows them and goes on without them. */
+  const recordOutage = async (planned: PlannedFile[], failed: ReadonlyMap<string, DriveIssueCode>) => {
+    await step.do("drive-outage", STEP_CONFIG, async () => {
+      const found = planned.flatMap(({ file: { fileId, name, version } }) => {
+        const code = failed.get(fileId);
+        return code ? [{ fileId, name, version, code }] : [];
+      });
+      const rest = (await driveFileIssues(host.db, folderId)).filter(({ fileId }) => !failed.has(fileId));
+      await recordDriveResult(host.db, { syncId, folderId, changes: [], issues: [...rest, ...found], read: [] });
+      return { recorded: found.length };
+    });
+  };
   const endWithoutChanges = async ({ issues, read }: DrivePlan): Promise<string> => {
     await step.do("drive-no-changes", STEP_CONFIG, async () => {
       if ((await getDriveSync(host.db, syncId))?.status !== "no_changes") {
@@ -540,12 +553,14 @@ export async function runDriveSyncJob(host: DriveSyncHost, step: WorkflowStep, s
           fetchStep(host, syncId, files.map(({ file }) => file), attempt),
         );
         fetched.failed.forEach(({ fileId, code }) => failures.set(fileId, code));
-        fetched.moved.forEach((fileId) => moved.add(fileId));
+        // A step stored before this shipped says only whether something moved.
+        const stored = fetched.moved as string[] | boolean;
+        for (const fileId of stored === true ? [""] : stored || []) moved.add(fileId);
       }
       for (const [index, planned] of listed.plan.reread.entries()) {
         const key = rereadKey(planned.file);
         // Before the last round, anything that moved means this round's work is done again.
-        if ((moved.size > 0 && round < MAX_ROUNDS) || moved.has(planned.file.fileId) || failures.has(planned.file.fileId) || rereads.has(key)) {
+        if ((moved.size > 0 && round < MAX_ROUNDS) || failures.has(planned.file.fileId) || rereads.has(key)) {
           continue;
         }
         rereads.set(key, await reread(`drive-reread-${round}-${index}`, listed.base, planned));
@@ -553,15 +568,21 @@ export async function runDriveSyncJob(host: DriveSyncHost, step: WorkflowStep, s
       const again = await list(round);
       const isSteady = again.digest === listed.digest && again.base === listed.base;
       // The folder lists the same and a file still doesn't come: that's the file's trouble, not the folder changing.
-      if (isSteady && round === MAX_ROUNDS) {
-        for (const fileId of moved) {
-          logFileFailure("drive-file-fetch", "NOT_DELIVERED");
-          failures.set(fileId, "NOT_DELIVERED");
-          moved.delete(fileId);
-        }
+      const stuck = isSteady && round === MAX_ROUNDS ? [...moved] : [];
+      if (stuck.length > 0) {
+        await step.do("drive-not-delivered", STEP_CONFIG, async () => {
+          stuck.forEach(() => logFileFailure("drive-file-fetch", "NOT_DELIVERED"));
+          return { files: stuck.length };
+        });
+        stuck.forEach((fileId) => failures.set(fileId, "NOT_DELIVERED"));
+        moved.clear();
       }
       const undelivered = [...failures].flatMap(([fileId, code]) => (code === "NOT_DELIVERED" ? [fileId] : []));
-      if (isOutage(undelivered, listed.plan.fetch.length + listed.plan.reread.length, listed.skippedBefore)) {
+      const read = [...listed.plan.fetch, ...listed.plan.reread];
+      if (isOutage(undelivered, read.length, listed.skippedBefore)) {
+        await recordOutage(read, new Map(undelivered.map((fileId) => [fileId, "NOT_DELIVERED"])));
+        // Drive answered for one it says isn't there: name it, so the message says what to do.
+        errorItem = read.find(({ file }) => stuck.includes(file.fileId))?.file.name ?? null;
         throw new SyncStop("DRIVE_UNAVAILABLE");
       }
       if (moved.size === 0 && isSteady) {
@@ -604,7 +625,7 @@ export async function runDriveSyncJob(host: DriveSyncHost, step: WorkflowStep, s
     }
     const outcomes = new Map(settled.outcomes.map((outcome) => [outcome.path, outcome]));
     const failures = new Map<string, DriveIssueCode>();
-    const skipped: Array<{ fileId: string; name: string; code: string }> = [];
+    const skipped: Array<{ fileId: string; name: string; code: DriveIssueCode }> = [];
     for (const { file } of plan.fetch) {
       const outcome = outcomes.get(file.fileId);
       if (outcome?.status !== "ready") {
@@ -622,6 +643,7 @@ export async function runDriveSyncJob(host: DriveSyncHost, step: WorkflowStep, s
     }
     const [first] = skipped;
     if (first && isOutage(skipped.map(({ fileId }) => fileId), plan.fetch.length, listed.skippedBefore)) {
+      await recordOutage(plan.fetch, new Map(skipped.map(({ fileId, code }) => [fileId, code])));
       errorItem = first.name;
       throw new SyncStop(first.code);
     }
