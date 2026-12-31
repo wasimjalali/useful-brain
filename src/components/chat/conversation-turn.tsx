@@ -40,6 +40,13 @@ export type AssistantTurnProps = {
   onRetry: () => void;
   /** Asks this turn's question again without its document. */
   onAskEveryDocument: () => void;
+  /** Picks this turn's file again and asks once more. Left out while files in chats are off. */
+  onAddFile?: () => void;
+  /** Asks once more with the file the chat has now. */
+  onAskWithFile?: () => void;
+  onAskWithoutFile?: () => void;
+  /** The file picked for it is being read. */
+  waitsForFile?: boolean;
   /** Another question is running: Brain takes one at a time. */
   retryDisabled: boolean;
   /** Resolves to whether the answer reached the clipboard. */
@@ -99,6 +106,10 @@ function AssistantBody({
   reveal = false,
   onRetry,
   onAskEveryDocument,
+  onAddFile,
+  onAskWithFile,
+  onAskWithoutFile,
+  waitsForFile,
   retryDisabled,
   onCopy,
   onFeedback,
@@ -121,12 +132,16 @@ function AssistantBody({
         <ErrorAlert
           code={turn.errorCode}
           message={turn.error}
+          onAddFile={onAddFile}
+          onAskWithFile={onAskWithFile}
+          onAskWithoutFile={onAskWithoutFile}
           onAskEveryDocument={turn.scopeDocumentId || turn.scopeHidden ? onAskEveryDocument : undefined}
           onRetry={onRetry}
           onSignIn={onSignIn}
           retryDisabled={retryDisabled}
           retryable={turn.errorRetryable !== false}
           stopped={turn.cancelled}
+          waitsForFile={waitsForFile}
         />
       </>
     );

@@ -265,6 +265,19 @@ describe("chat states copy", () => {
     expect(onRetry).toHaveBeenCalled();
   });
 
+  it("ErrorAlert for a file that's gone always leaves a way on, and none that can't work", () => {
+    const ways = () => screen.getAllByRole("button").map((button) => button.textContent);
+    const props = { code: "FILE_GONE" as const, onRetry: vi.fn(), onAskWithoutFile: vi.fn(), retryable: false };
+    const { rerender } = render(<ErrorAlert {...props} onAddFile={vi.fn()} />);
+    expect(ways()).toEqual(["Add it again", "Ask without it"]);
+    rerender(<ErrorAlert {...props} onAddFile={vi.fn()} onAskWithFile={vi.fn()} />);
+    expect(ways()).toEqual(["Ask with this chat's file", "Ask without it"]);
+    // Files in chats are off by now.
+    rerender(<ErrorAlert {...props} />);
+    expect(ways()).toEqual(["Ask without it"]);
+    expect(screen.getByRole("alert")).not.toHaveTextContent("Add it again");
+  });
+
   it("ViewAsBanner and RestrictedNote render exact copy", () => {
     const onExit = vi.fn();
     render(

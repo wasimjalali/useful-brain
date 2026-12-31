@@ -14,6 +14,8 @@ export type ChatTurnState = ChatTurn &
     replaces?: string[];
     /** The answered message this turn asked again, for a Retry of a failure Brain never stored. */
     repeatOf?: string;
+    /** The person's own file it was sent with, for a Retry of a failure Brain never stored. */
+    chatFileId?: string;
     /** Code of the failure that replaced the answer, when the server gave one. */
     errorCode?: AppErrorCode;
     assumedPerson?: AssumedPersonEcho;
@@ -23,7 +25,7 @@ export type ChatTurnState = ChatTurn &
   };
 
 /** The question being answered, with what only this tab knows of it. `retryOf` can name a turn Brain never stored. */
-export type RunningTurn = RunningTurnView & Pick<ChatTurnState, "repeatOf" | "scopeDocumentId" | "scopeHidden">;
+export type RunningTurn = RunningTurnView & Pick<ChatTurnState, "repeatOf" | "chatFileId" | "scopeDocumentId" | "scopeHidden">;
 
 const UNSAVED = "unsaved_";
 

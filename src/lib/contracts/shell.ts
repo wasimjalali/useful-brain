@@ -35,6 +35,8 @@ export type ShellResponse = {
   conversations: RecentChat[];
   workspace: WorkspaceBranding;
   corpus: CorpusStatus | null;
+  /** Whether this person can add a file to a chat: an admin has it on, and this environment can read files (decision 0028). */
+  chatFiles: boolean;
   /** When the person's newest unseen request outcome was set: the dot on Library. Null when there's none. */
   unseenOutcomeAt: number | null;
 };

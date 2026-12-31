@@ -58,6 +58,7 @@ import type {
 import { ConnectorSamples } from "./connector-samples";
 import { ActivitySamples, DraftCheckSamples, OverviewSamples, ToFixSamples } from "./insights-samples";
 import { EvalsSamples } from "./evals-samples";
+import { ChatFileSamples } from "./chat-file-samples";
 
 const noop = () => {};
 
@@ -565,7 +566,14 @@ export function DesignCheckGallery() {
         </Sample>
       </Group>
 
+      <Group title="A file in a chat">
+        <ChatFileSamples />
+      </Group>
+
       <Group title="Status line">
+        <Sample name="reading a file">
+          <StatusLine live={{ ...EMPTY_LIVE_TURN, seq: 2, step: "file" }} startedAt={null} />
+        </Sample>
         <Sample name="searching">
           <StatusLine live={{ ...EMPTY_LIVE_TURN, seq: 2, step: "searching", documents: 148 }} startedAt={null} />
         </Sample>

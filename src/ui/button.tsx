@@ -33,16 +33,22 @@ export const appButton = cva(
   },
 );
 
+/** 44px tall for a finger, without changing how a 32px button looks. */
+export const touchTall =
+  "relative max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-1.5 pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-1.5";
+
 type ButtonProps = Omit<ComponentProps<"button">, "className"> & {
   variant?: keyof typeof BASE_VARIANT;
   size?: 32 | 34 | 36;
   icon?: ReactNode;
+  /** 44px tall for a finger (`touchTall`), for a 32px button a phone shows. */
+  touch?: boolean;
 };
 
-export function Button({ variant = "secondary", size = 34, icon, type = "button", children, ...props }: ButtonProps) {
+export function Button({ variant = "secondary", size = 34, icon, touch = false, type = "button", children, ...props }: ButtonProps) {
   return (
     <BaseButton
-      className={appButton({ variant, size, icon: Boolean(icon) })}
+      className={cn(appButton({ variant, size, icon: Boolean(icon) }), touch && touchTall)}
       type={type}
       variant={BASE_VARIANT[variant]}
       {...props}

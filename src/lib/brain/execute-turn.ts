@@ -596,10 +596,14 @@ async function executeTurnFull(
   try {
     const generateStartedAt = Date.now();
     const readableDocuments = await readableDocumentsRead;
-    if (readableDocuments !== null) {
+    const sendSearching = (): void => {
+      if (readableDocuments === null) return;
       events.emit({ kind: "searching", documents: readableDocuments });
       markStage("searching", readableDocuments);
-    }
+    };
+    // The file is read before the first search, and the line says so.
+    if (input.chatFileId === undefined) sendSearching();
+    else events.emit({ kind: "file" });
     const history = await historyRead;
     const firstSearch = await firstSearchRead;
     let file: { id: string; quotes: string[] } | undefined;
@@ -623,6 +627,7 @@ async function executeTurnFull(
         failedBecause = "model_error";
         throw new WorkerUnavailableError();
       }
+      sendSearching();
     }
     // The file's part of the prompt is added here and nowhere else, so a question without a file runs exactly as before.
     const beside = file && besideFile(runtime?.systemPrompt, input.question, file.quotes);

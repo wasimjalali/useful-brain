@@ -1,5 +1,6 @@
 import type { WorkspaceIdentity } from "@/app/actions";
 import type { BrainConfig, BrainConfigConnector } from "@/lib/contracts/brain-config";
+import { CHAT_FILE_LIFETIME_MS, CHAT_FILES_NAME, CHAT_FILES_PER_DAY } from "@/lib/contracts/chat-files";
 import { CONNECTED_APPS_NAME } from "@/lib/contracts/connected-apps";
 import type {
   SettingsAccount,
@@ -54,6 +55,13 @@ function mapConnector(connector: BrainConfigConnector, uploadedDocuments: number
         description: "Keep documents from shared folders up to date",
         status: connector.status,
         connectable: connector.connectable,
+      };
+    case "chat-files":
+      return {
+        id: connector.id,
+        name: CHAT_FILES_NAME,
+        description: `People can ask about a file of their own. Only they can see it, for up to ${CHAT_FILE_LIFETIME_MS / 3_600_000} hours. Each person can add ${CHAT_FILES_PER_DAY} a day.`,
+        status: connector.status,
       };
     case "connected-apps":
       return {

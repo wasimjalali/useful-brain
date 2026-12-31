@@ -12,6 +12,7 @@ import {
   type DraftContents,
 } from "../contracts/admin-changes";
 import { SUPPORT_DESK_CONNECTOR_ID } from "../contracts/brain-config";
+import { CHAT_FILES_ID, CHAT_FILES_NAME } from "../contracts/chat-files";
 import { CONNECTED_APPS_ID, CONNECTED_APPS_NAME } from "../contracts/connected-apps";
 import type { UploadReaders } from "../contracts/sources";
 import { aclToReaders } from "../ingest/upload-validation";
@@ -239,6 +240,7 @@ async function loadNames(operations: OperationsDatabase, principalIds: string[])
 
 const CONNECTOR_NAMES: Record<string, string> = {
   [SUPPORT_DESK_CONNECTOR_ID]: "Support desk",
+  [CHAT_FILES_ID]: CHAT_FILES_NAME,
   [CONNECTED_APPS_ID]: CONNECTED_APPS_NAME,
 };
 

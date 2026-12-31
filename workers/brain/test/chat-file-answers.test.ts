@@ -321,6 +321,15 @@ describe("what stays off beside a file", () => {
   const events = async (requestId: string) =>
     (await env.CONVERSATION.getByName(turnChannelName("member-maya", requestId)).turnEvents(0)).map(({ kind }) => kind);
 
+  it("says that the file is being read before it says what it searches", async () => {
+    const requestId = crypto.randomUUID();
+    await ask({ requestId, chatFileId: await addFile() });
+    expect((await events(requestId)).slice(0, 3)).toEqual(["started", "file", "searching"]);
+    const plain = crypto.randomUUID();
+    await ask({ requestId: plain });
+    expect(await events(plain)).not.toContain("file");
+  });
+
   it("shows no paragraph early and lets the model word the first search, whatever Brain is set to", async () => {
     const requestId = crypto.randomUUID();
     const set = { ...sessionEnv, EARLY_PARAGRAPHS: "on", FIRST_SEARCH: "host" } as typeof env;

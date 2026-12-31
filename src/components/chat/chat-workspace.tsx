@@ -15,12 +15,13 @@ import {
 import { Button } from "@/ui/button";
 import type { SuggestionView } from "@/lib/contracts/chat-view";
 import { DEFAULT_USEFUL_BRAIN_CONFIG } from "@/lib/useful-brain-config";
+import { cn } from "@/lib/utils";
 import { ScrollPane } from "@/ui/scroll-pane";
 
 import { EmptyState } from "./answer/empty-state";
 import { StatusLine } from "./answer/status-line";
 import { UserBubble } from "./answer/user-bubble";
-import { ChatComposer } from "./chat-composer";
+import { ChatComposer, type ComposerFile } from "./chat-composer";
 import type { DictationOption } from "./dictation/use-dictation";
 import type { DocumentPick } from "./document-button";
 import { draftAbout, draftRepeatOf, readDraft, typeDraft, unsentThen, writeDraft, type AboutDocument } from "./drafts";
@@ -34,6 +35,8 @@ export type QuestionField = {
   edit: (question: string, repeatOf?: string, about?: AboutDocument) => void;
   /** Puts a question that never went out back, keeping what was typed since. */
   putBack: (question: string) => void;
+  /** Puts the caret in it, for a file that was just added. */
+  focus: () => void;
 };
 
 type ChatWorkspaceProps = {
@@ -56,6 +59,10 @@ type ChatWorkspaceProps = {
   placeholder: string;
   /** Puts a plus button in the composer that picks a document to ask about. */
   documentPick?: DocumentPick;
+  /** The chat's own file, while files in chats are on. */
+  file?: ComposerFile;
+  /** Takes a file dropped on the chat. */
+  dropArea?: ReactNode;
   /** The one document the next question is about. */
   scope?: { title: string; onDrop: () => void };
   /** Starter questions: shown only in a new chat, under the composer, never under answers. */
@@ -80,6 +87,8 @@ export function ChatWorkspace({
   banner,
   field,
   draftKey = null,
+  dropArea,
+  file,
   dictation,
   documentPick,
   micOff,
@@ -168,6 +177,7 @@ export function ChatWorkspace({
       if (draftKey) writeDraft(draftKey, edited, repeatOf, about);
     },
     putBack: (unsent) => pick(unsentThen(unsent, question)),
+    focus: () => setFocusRequest((n) => n + 1),
   }));
 
   const composer = (
@@ -176,6 +186,7 @@ export function ChatWorkspace({
       disabled={!ready}
       documentPick={documentPick}
       fieldRef={fieldRef}
+      file={file}
       micOff={micOff}
       onChange={setQuestion}
       onDictating={setDictating}
@@ -209,7 +220,8 @@ export function ChatWorkspace({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className={cn("flex min-h-0 flex-1 flex-col", dropArea && "relative")}>
+      {dropArea}
       {banner}
       <header className="flex h-[52px] shrink-0 items-center gap-3 pl-6 pr-3">
         {title ? (

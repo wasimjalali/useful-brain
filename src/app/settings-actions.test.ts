@@ -201,6 +201,13 @@ describe("Support desk action", () => {
   });
 });
 
+it.each([["active", "on"], ["revoked", "off"]] as const)("sends %s for files in chats and answers that they're %s", async (status, shown) => {
+  brainFetch.mockResolvedValue(Response.json({ connectorId: "chat-files", status, revokedAt: null, updatedAt: 1 }));
+  const { setChatFilesAction } = await import("./settings-actions");
+  expect(await setChatFilesAction(status)).toEqual({ ok: true, data: { status: shown } });
+  expect(await brainFetch.mock.calls[0][0].json()).toEqual({ connectorId: "chat-files", status });
+});
+
 describe("Google Drive actions", () => {
   const readers = { kind: "departments", names: ["hr"] } as const;
 

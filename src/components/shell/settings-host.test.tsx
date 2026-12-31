@@ -10,12 +10,16 @@ vi.mock("@/lib/full-load", () => ({ fullLoad }));
 const loadAdminSettingsAction = vi.fn();
 const setSupportDeskAction = vi.fn();
 const setConnectedAppsAction = vi.fn();
+const setChatFilesAction = vi.fn();
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh }) }));
 
 vi.mock("@/app/actions", () => ({ signOutAction: () => signOutAction() }));
 vi.mock("@/app/settings-actions", () => ({
   loadAdminSettingsAction: () => loadAdminSettingsAction(),
   setSupportDeskAction: (status: string) => setSupportDeskAction(status),
   setConnectedAppsAction: (status: string) => setConnectedAppsAction(status),
+  setChatFilesAction: (status: string) => setChatFilesAction(status),
   loadConnectedAppsAction: async () => ({ ok: true, data: { access: null } }),
   loadGithubConnectorAction: vi.fn(),
   loadDriveConnectorAction: vi.fn(),
@@ -67,6 +71,26 @@ describe("SettingsHost", () => {
     window.history.replaceState(null, "", "/library?settings=1");
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(fullLoad).toHaveBeenCalledWith(`/login?${new URLSearchParams({ next: "/library?settings=1" })}`);
+  });
+
+  it("the page behind follows Files in chats at once, and only when the change was saved", async () => {
+    const row = { id: "chat-files", name: "Files in chats", description: "People can add a file of their own to a chat", status: "off" };
+    loadAdminSettingsAction.mockResolvedValue({ ok: true, data: { ...adminData, connectors: [row] } });
+    setChatFilesAction.mockResolvedValueOnce({ ok: false, error: { code: "INTERNAL_ERROR", message: "Not saved.", retryable: true } });
+    setChatFilesAction.mockResolvedValueOnce({ ok: true, data: { status: "on" } });
+    await act(async () => {
+      render(<SettingsHost beforeSignOut={async () => {}} identity={admin} onClose={vi.fn()} onSaveWorkspace={vi.fn()} onSignOutFailed={vi.fn()} />);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Connectors" }));
+    const press = async () => {
+      fireEvent.click(await screen.findByRole("button", { name: "Turn on" }));
+    };
+    await press();
+    await waitFor(() => expect(setChatFilesAction).toHaveBeenCalledTimes(1));
+    expect(refresh).not.toHaveBeenCalled();
+    await press();
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    expect(setChatFilesAction).toHaveBeenLastCalledWith("active");
   });
 
   it("shows an admin the total and the live config", async () => {
