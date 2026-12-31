@@ -162,6 +162,37 @@ describe("drafting an answer", () => {
     expect(await draft({ question: QUESTION })).toMatchObject({ body: "[Fill in: the answer]", sources: [] });
   });
 
+  it("counts as one of the admin's questions, and over the limit leaves the writing to them", async () => {
+    const day = Math.floor(Date.now() / 86_400_000);
+    const count = () => env.OPERATIONS_DB.prepare(`SELECT questions FROM question_counts WHERE principal_id = 'member-jordan' AND day >= ?`).bind(day).first("questions");
+    const suggest = async () =>
+      (await (await post("/admin/to-fix/suggest", { question: QUESTION, conflictId: null, documentId: "doc-public-handbook" })).json()) as SuggestFixResponse;
+    await env.OPERATIONS_DB.prepare(`DELETE FROM question_counts`).run();
+    try {
+      expect(await draft({ question: QUESTION })).not.toHaveProperty("overLimit");
+      expect(await suggest()).not.toHaveProperty("overLimit");
+      expect(await count()).toBe(2);
+      await env.OPERATIONS_DB.prepare(`UPDATE question_counts SET questions = 200`).run();
+      sent = [];
+      expect(await draft({ question: QUESTION })).toMatchObject({ body: "[Fill in: the answer]", sources: [], overLimit: { scope: "person", opensAt: expect.any(Number) } });
+      const { before, after, overLimit } = await suggest();
+      expect(after).toBe(before);
+      expect(overLimit).toMatchObject({ scope: "person" });
+      expect(sent).toEqual([]);
+      expect(await count()).toBe(200);
+      // A local run has no limits.
+      const local = await worker.fetch(
+        new Request("https://brain.internal/admin/to-fix/draft", { method: "POST", body: JSON.stringify({ question: QUESTION, askedAfter: null }) }),
+        { ...testEnv, IDENTITY_MODE: "loopback", LOOPBACK_RUNTIME: "true", LOOPBACK_SUBJECT: "dev@localhost" } as never,
+      );
+      expect(local.status).toBe(200);
+      expect(await local.json()).not.toHaveProperty("overLimit");
+      expect(await env.OPERATIONS_DB.prepare(`SELECT COUNT(*) AS n FROM question_counts`).first("n")).toBe(1);
+    } finally {
+      await env.OPERATIONS_DB.prepare(`DELETE FROM question_counts`).run();
+    }
+  });
+
   it("is for admins only and checks what it's asked", async () => {
     expect((await post("/admin/to-fix/draft", { question: QUESTION, askedAfter: null }, cookies["member-maya"])).status).toBe(403);
     for (const body of [{}, null, { question: " ", askedAfter: null }, { question: QUESTION }, { question: "x".repeat(5000), askedAfter: null }]) {
