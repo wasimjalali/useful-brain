@@ -20,10 +20,16 @@ type Passage = { label: string; chunkId: string; documentId: string; section: st
 type Turn = { run: string; id: string; category: string; question: string; draft: string; capped: boolean; cover?: string; repairs: string[]; evidence: Passage[] };
 
 const RESULTS = "evals/results";
+/** LOCKED=<id>,<id> with a third argument: only those locked questions, the ones the locked run missed. */
+const LOCKED = (process.env.LOCKED ?? "").split(",").filter(Boolean);
 const known = new Map<string, { id: string; category: string }>();
 for (const name of readdirSync("content/brightwell").filter((each) => /^tuning-.*questions\.json$/.test(each))) {
   const { questions } = JSON.parse(readFileSync(`content/brightwell/${name}`, "utf8")) as { questions?: Array<{ id: string; query: string; category: string }> };
   for (const { id, query, category } of questions ?? []) known.set(query, { id, category });
+}
+if (LOCKED.length > 0) {
+  const { questions } = JSON.parse(readFileSync("content/brightwell/questions.json", "utf8")) as { questions: Array<{ id: string; query: string; category: string }> };
+  for (const { id, query, category } of questions) if (LOCKED.includes(id)) known.set(query, { id, category });
 }
 const read = (file: string) => (file.endsWith(".gz") ? gunzipSync(readFileSync(file)) : readFileSync(file)).toString("utf8").split("\n");
 
@@ -63,8 +69,9 @@ type Asked = {
 };
 function driven(file: string): Turn[] {
   return read(file).flatMap((line) => {
-    // Locked lines are dropped unread.
-    if (!line || !/"unit":"(?:smoke|tuning|first-search|probe|pairs-[ab])\//.test(line)) return [];
+    // Locked lines are dropped unread, except the ones asked for.
+    const wanted = LOCKED.length > 0 ? LOCKED.some((id) => line.includes(`"unit":"locked/host/1/${id}"`)) : /"unit":"(?:smoke|tuning|first-search|probe|pairs-[ab])\//.test(line);
+    if (!line || !wanted) return [];
     const row = JSON.parse(line) as Asked;
     const question = known.get(row.query);
     const draft = row.kind === "asked" ? row.calls.filter(({ pass }) => pass === "agent").at(-1)?.text : null;

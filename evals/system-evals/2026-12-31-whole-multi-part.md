@@ -56,6 +56,16 @@ This is the smaller version that came out of two reviews, see [below](#after-the
 
 **The second look as a judge** was also tried on its own, twice on 81 cases. It accepted none of 35 off-topic sentences, each asked twice, though they were picked to share the question's words. They come from 9 questions that must be refused, all with three asked facts, so fewer asked facts weren't measured. It accepted cq008's found part every time. It's strict: of 46 parts that do answer something, each asked twice, it kept 36 of 92, mostly because it named another part in the same passage. Those stay a refusal, as today.
 
+## The one locked run
+
+The bar, written and committed before the first question:
+
+All 120 locked questions once, on `937ce3b6` exactly, with the settings and the answer key of the combined eval of 31 December (118 of 120): the model's own first search, high effort, a local Brain. At most $0.80.
+
+- **Passes** with 118 or more right, 0 leaks and every must-refuse question refused.
+- **Below 118:** the recorded drafts and replies of each lost question are played through `main`'s code, for free. If `main`'s code gives the same answer, the change isn't the cause and that question counts as in the combined eval. One loss the change did cause fails the run.
+- **One run, whatever it says.** No second one, no code change after it, and nothing learned from the locked questions goes into the code. A technical stop (the memory guard, a dead connection) goes on from where it was.
+
 ## The prompt line that didn't make it
 
 For bt039 one line of the prompt was changed: copy the rules a figure follows from, then say it's missing. It worked 7 of 7 times. But `main` did the same in 10 of 10, after 2 refusals in 2 the day before, and the other questions scored 277 with the line against 280. A line that can't show a gain stays out. The refusal is rare and not gone: it came once more in the 2 turns of the change.
