@@ -60,7 +60,7 @@ const paste = () => fireEvent.paste(field(), { clipboardData: { files: [new File
 const UNKNOWN = "Couldn't check whether this chat has a file. Until that works, questions go without it.";
 
 // In this order: once the code is here, it stays for the whole file.
-it("a saved chat says so before a question goes out without its file, and Check again finds it", async () => {
+it("a saved chat says so before a question goes out without its file, and when Check again fails too it names a reload", async () => {
   let fail!: () => void;
   code.arrives = () => new Promise((_, reject) => (fail = () => reject(new Error("chunk gone"))));
   chat(true);

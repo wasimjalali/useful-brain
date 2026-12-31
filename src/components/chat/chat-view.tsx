@@ -504,9 +504,12 @@ function ChatView({
     else void loadFiles().then((loaded) => (loaded ? pick(loaded) : filesUnavailable()));
   }
 
-  /** Once a file is gone, so is what answers quoted from it: the page shows what a reload would. */
-  async function afterRemoval(removal: Promise<boolean>) {
-    if (!(await removal)) return;
+  /**
+   * Once a file is gone, so is what answers quoted from it: the page shows what a reload would. One that was never added
+   * has no id, and nothing quoted from it.
+   */
+  async function afterRemoval(removed: string | null, removal: Promise<boolean>) {
+    if (!(await removal) || !removed) return;
     for (const turn of turns) if (turn.file && turn.file.state !== "deleted") patchTurn(turn.id, { file: { state: "deleted" } });
   }
 
@@ -536,8 +539,8 @@ function ChatView({
               onDismiss={fromSlot(() => files.dismiss(fileKey))}
               onKeep={fromSlot(() => files.keep(fileKey))}
               onRecheck={fromSlot(() => files.recheck(fileKey))}
-              onRemove={fromSlot(() => void afterRemoval(files.remove(fileKey)))}
-              onReplace={fromSlot(() => void afterRemoval(files.replace(fileKey)))}
+              onRemove={fromSlot(() => void afterRemoval(file.id, files.remove(fileKey)))}
+              onReplace={fromSlot(() => void afterRemoval(file.id, files.replace(fileKey)))}
               view={file}
             />
           ) : fileUnreachable ? (

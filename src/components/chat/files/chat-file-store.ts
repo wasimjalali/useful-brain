@@ -49,6 +49,8 @@ type Entry = {
   asked: boolean;
   /** The blank chat's first question is running: a file added now waits for the chat that makes. */
   asking: boolean;
+  /** Brain couldn't say whether the chat has a file, and hasn't since. */
+  unchecked: boolean;
 };
 
 const SLOW_MS = 1000;
@@ -62,6 +64,7 @@ const NOT_TAKEN: ReadonlySet<ChatFileReason> = new Set(["BUSY", "STILL_READING",
 const CONNECTION_LOST: Notice = { text: "The connection was lost before this file was read. Check it, then try again.", action: "again" };
 const FAILED: Notice = { text: "Something went wrong while this file was added.", action: "again" };
 const NOT_HERE: Notice = { text: "A file can't be added to this chat right now. An admin may have turned files off. Ask without it, or reload the page to check.", action: null };
+const UNCHECKED: Notice = { text: "Couldn't check whether this chat has a file. Until that works, questions go without it.", action: "recheck" };
 const SIGNED_OUT: Notice = { text: SESSION_ENDED, action: "sign_in" };
 
 const entries = new Map<string, Entry>();
@@ -83,7 +86,7 @@ function show(entry: Entry, view: Partial<ChatFileView>): void {
 function entryOf(key: string, chatId: string | null): Entry {
   const known = entries.get(key);
   if (known) return known;
-  const entry: Entry = { view: NONE, chatId, file: null, offered: null, requestId: "", run: 0, busy: false, asked: false, asking: false };
+  const entry: Entry = { view: NONE, chatId, file: null, offered: null, requestId: "", run: 0, busy: false, asked: false, asking: false, unchecked: false };
   entries.set(key, entry);
   return entry;
 }
@@ -138,6 +141,7 @@ function fail(entry: Entry, reply: Refused, sent = false): void {
 /** Shows the file as Brain has it. */
 function settle(entry: Entry, file: ChatFile): void {
   const { id, name, state, failure } = file;
+  entry.unchecked = false;
   if (state === "waiting" || state === "reading") {
     show(entry, { ...NONE, state: "reading", id, name, offer: entry.view.offer });
     void follow(entry, id);
@@ -292,7 +296,7 @@ function makeWay(entry: Entry, notice: Notice | null = null): void {
   const next = entry.offered;
   Object.assign(entry, { file: null, offered: null, busy: false, asked: false });
   if (next) start(entry, next);
-  else show(entry, { ...NONE, notice });
+  else show(entry, { ...NONE, notice: notice ?? (entry.unchecked ? UNCHECKED : null) });
 }
 
 /** Removes the chat's file. Resolves to whether it's gone, and with it what answers quoted from it. */
@@ -365,9 +369,10 @@ async function look(entry: Entry): Promise<void> {
   const said = state === "checking" ? entry.view.notice : null;
   if (!reply.ok && reply.status !== 404) {
     if (state !== "checking") return;
-    const failed: Notice = { text: "Couldn't check whether this chat has a file. Until that works, questions go without it.", action: "recheck" };
-    return show(entry, { ...NONE, notice: reply.status === 401 ? SIGNED_OUT : failed });
+    entry.unchecked = true;
+    return show(entry, { ...NONE, notice: reply.status === 401 ? SIGNED_OUT : UNCHECKED });
   }
+  entry.unchecked = false;
   const found = !reply.ok ? null : "file" in reply.body ? reply.body.file : reply.body;
   // A file of no chat yet that has one now went with a question from the blank chat, here or in another tab.
   const file = !entry.chatId && found?.conversationId ? null : found;

@@ -380,6 +380,23 @@ describe("a chat that has a file", () => {
     expect(field()).toHaveFocus();
   });
 
+  it("a wrong file put away after a failed check leaves the chat's own quotes and the warning", async () => {
+    inBrain = ready();
+    unchecked = true;
+    chat({ turns: [storedTurn({ file: quoted })] });
+    const warning = /^Couldn't check whether this chat has a file/;
+    await screen.findByText(warning);
+    paste([pdf("payroll.xlsx")]);
+    await chip("payroll.xlsx, not added");
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Remove payroll.xlsx" })));
+    expect(screen.getByText("A hamper worth $240.")).toBeInTheDocument();
+    expect(screen.getByText(warning)).toBeInTheDocument();
+    unchecked = false;
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    await chip("contract.pdf, for this whole chat");
+    expect(screen.queryByText(warning)).toBeNull();
+  });
+
   it.each([
     ["Replace file", "is pressed"],
     ["Remove contract.pdf", "is pressed while a second file is offered"],
