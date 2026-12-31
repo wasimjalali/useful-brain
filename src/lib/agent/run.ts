@@ -20,7 +20,7 @@ import { takeCalculation, workedOutParagraph } from "../answer/worked-out";
 import { structuredJsonFromGroundedProse } from "../answer/prose-to-structured";
 import { EarlyParagraphs, type ProseCheck } from "./early-paragraphs";
 import { ExtractionTruncatedError } from "./extraction-truncated";
-import { draftSaysPartMissing, foundBeforeMissingPart, statesCitedFact, withoutLastParagraph } from "./partial-answer";
+import { askedFactCount, draftSaysPartMissing, foundBeforeMissingPart, LEADS_IN_RE, statesCitedFact, withoutLastParagraph } from "./partial-answer";
 import { missingTicketDetails, TICKET_DETAILS_PREFIX } from "./ticket-details";
 import { hintedUncitedDocuments } from "./pointer-completion";
 import type { KnowledgePipeline } from "../retrieve/pipeline";
@@ -48,6 +48,7 @@ import {
   enforceBrainGrounding,
   modelSignalsInsufficientEvidence,
   salvageVerbatimQuotes,
+  withoutUncitedParagraphs,
   withFlatTablesAsLines,
   SEARCH_KNOWLEDGE_TOOL,
   sentenceSignalsInsufficientEvidence,
@@ -783,11 +784,15 @@ export async function runKnowledgeAgent(input: {
     typeof value === "string" && value.trim() === BRAIN_NOT_ENOUGH_EVIDENCE;
 
   let missingPart = false;
+  // What the draft found, when only a model can tell whether it answers a part of the question (below).
+  let unsureFound: string | null = null;
   if (grounded === BRAIN_INVALID_CITATION && refusalFinal) {
     const found = foundBeforeMissingPart(input.question, rawFinal, evidence, (paragraph) => enforce(paragraph) === paragraph);
-    if (found) {
-      grounded = found;
+    if (found?.sure) {
+      grounded = found.prose;
       missingPart = true;
+    } else {
+      unsureFound = found?.prose ?? null;
     }
   }
 
@@ -802,6 +807,21 @@ export async function runKnowledgeAgent(input: {
     const completed = completeProseCitations(partial ? withoutLastParagraph(rawFinal) : rawFinal, evidenceLedger);
     if (completed !== rawFinal) {
       grounded = enforce(completed);
+    }
+    // Only for a draft that cites something itself: a refusal beside an uncited quote stays one.
+    if (grounded === BRAIN_INVALID_CITATION && citedMarkerIndexes(rawFinal).length > 0) {
+      const cited = withoutUncitedParagraphs(completed);
+      if (cited && enforce(cited) === cited && statesCitedFact(cited, evidence)) {
+        grounded = cited;
+      }
+    }
+  }
+
+  // No pass looks for lost parts after the cap, so there only a line that leads in to the next one may go.
+  if (grounded === BRAIN_INVALID_CITATION && refusalFinal) {
+    const cited = withoutUncitedParagraphs(rawFinal, LEADS_IN_RE);
+    if (cited && enforce(cited) === cited && statesCitedFact(cited, evidence)) {
+      grounded = cited;
     }
   }
 
@@ -895,6 +915,41 @@ export async function runKnowledgeAgent(input: {
     !refusalFinal &&
     !ticketAsk &&
     evidence.length > 0;
+  // After the cap, facts found beside a missing part that no rule could match to a part of the question. The coverage
+  // pass is asked which asked facts they leave open: fewer than were asked, and they answer one. Only its count is used,
+  // never its quotes, and a reply that brings any or can't be read keeps the refusal.
+  if (
+    unsureFound &&
+    input.runtime?.coverAnswerParts &&
+    !input.abort?.signal.aborted &&
+    !wall.aborted &&
+    !searchFailed &&
+    !ticketAsk &&
+    !pendingApprovalBinding
+  ) {
+    try {
+      budgets.assertWithinWallTime();
+      budgets.noteTurn();
+      const { additions, unsure, unanswered } = await input.runtime.coverAnswerParts({
+        question: input.question,
+        draft: unsureFound,
+        evidence,
+        signal: toolDeadlineSignal(
+          Math.min(AGENT_BUDGETS.modelTimeoutMs, budgets.remainingWallTimeMs()),
+          input.abort?.signal,
+        ),
+      });
+      if (!additions && !unsure && unanswered > 0 && unanswered < askedFactCount(input.question)) {
+        grounded = unsureFound;
+        missingPart = true;
+        refusalReason = undefined;
+      }
+    } catch (error) {
+      noteExtractionFailure(error);
+      // Keep the refusal.
+    }
+  }
+
   if (grounded === BRAIN_INVALID_CITATION && canRepair()) {
     try {
       budgets.assertWithinWallTime();
@@ -1028,6 +1083,7 @@ export async function runKnowledgeAgent(input: {
   // The draft's own last words say a part is missing, and the citation passes above drop that sentence.
   missingPart ||= answerProse(grounded) && draftSaysPartMissing(rawFinal);
   let openFacts = 0;
+  let coverageUnsure = false;
   let coveredWithSum = false;
   if (covers && typeof grounded === "string") {
     try {
@@ -1046,6 +1102,7 @@ export async function runKnowledgeAgent(input: {
       });
       // Not beside a proposed action, which the pass can't see and may list as open.
       openFacts = pendingApproval ? 0 : coverage.unanswered;
+      coverageUnsure = coverage.unsure;
       coveredWithSum = workedOut !== null;
       const extra = coverage.additions?.trim();
       // enforce() passes text through unvalidated once the run counts as
@@ -1054,10 +1111,8 @@ export async function runKnowledgeAgent(input: {
       if (extra && !wall.aborted && !input.abort?.signal.aborted) {
         const candidate = `${grounded}\n\n${extra}`;
         if (enforce(candidate) === candidate) {
+          // They don't take back the draft's own word that a part is missing: the model read the same passages for it.
           grounded = candidate;
-          // The additions may be the part the draft missed.
-          // Its list counts through openFacts, except beside a proposed action.
-          missingPart &&= pendingApproval ? coverage.missing : coverage.unsure;
         }
       }
     } catch (error) {
@@ -1092,8 +1147,11 @@ export async function runKnowledgeAgent(input: {
     early.assertKept(answerParagraphs(grounded ?? "", evidence) ?? []);
   }
   const workedOut = !unavailable && !aborted && answerProse(grounded) ? workOut(grounded) : null;
-  // A sum that needed the pass's own quotes came after its list, and is one of the facts on it.
-  if (workedOut && !coveredWithSum) openFacts -= 1;
+  // A sum that needed the pass's own quotes came after its list and after the draft, and is the fact they call open.
+  if (workedOut && !coveredWithSum) {
+    openFacts -= 1;
+    missingPart &&= coverageUnsure;
+  }
 
   return {
     finalResponse:
@@ -1140,7 +1198,7 @@ function answerParagraphs(prose: string, evidence: CitedRetrievalResult[]): Grou
 
 /**
  * The final prose of a run that already showed `shown`: that prose, then the rest of the draft as it stands, with its
- * citations completed, or its verbatim quotes, whichever first passes grounding, or nothing more. The same passes a
+ * citations completed, or its cited paragraphs, or its verbatim quotes, whichever first passes grounding, or nothing more. The same passes a
  * draft with nothing shown goes through, on the rest only.
  */
 function continueReleased(
@@ -1157,7 +1215,8 @@ function continueReleased(
         .split(/\n\s*\n/u)
         .filter((paragraph) => !keys.has(paragraph.trim()))
         .join("\n\n");
-  for (const more of [rest, completeProseCitations(rest, ledger), salvageVerbatimQuotes(rest, ledger)]) {
+  const completed = completeProseCitations(rest, ledger);
+  for (const more of [rest, completed, withoutUncitedParagraphs(completed), salvageVerbatimQuotes(rest, ledger)]) {
     const whole = `${shown}\n\n${more}`;
     if (more && enforce(whole) === whole) return whole;
   }

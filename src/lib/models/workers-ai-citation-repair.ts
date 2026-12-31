@@ -381,7 +381,8 @@ const NO_FACT = /^\s*(?:none|n\/a|nothing)?\s*\.?\s*$/iu;
  * "quote [n]" paragraphs for asked facts the draft did not answer. Quotes
  * must copy an evidence Text field exactly and carry that field's label;
  * a quote the draft already states under the same label is dropped, and so is
- * one from a passage about something else (`passageAboutQuestion`). `unanswered`
+ * one from a passage about something else (`passageAboutQuestion`). A piece of
+ * a list brings the line that leads in to it (`lineAboveList`). `unanswered`
  * counts the model's own list of what is still open, without filler such as
  * "none"; its wording never leaves this function. `unsure` is true when the
  * reply can't be read or one of its quotes was dropped as inexact or off
@@ -432,6 +433,7 @@ export function createWorkersAiCoveragePass(
       labels: new Set(paragraph.match(/\[\d{1,2}\]/g) ?? []),
     }));
     const seen = new Set<string>();
+    const shown = [draft, ...usable.map(({ quote }) => quote)].map(normalizeSupportText);
     const additions = usable
       .filter((item) => {
         // The model can return the same new quote twice; keep it once.
@@ -450,9 +452,31 @@ export function createWorkersAiCoveragePass(
               paragraph.text.includes(normalizeSupportText(item.quote)),
           ),
       )
-      .map((item) => `${item.quote} ${item.citation}`);
+      .flatMap((item) => {
+        const above = lineAboveList(item.quote, byLabel.get(item.citation)!.text);
+        const isShown = !above || shown.some((text) => text.includes(normalizeSupportText(above)));
+        if (!isShown) shown.push(normalizeSupportText(above));
+        return [...(isShown ? [] : [`${above} ${item.citation}`]), `${item.quote} ${item.citation}`];
+      });
     return { additions: additions.length > 0 ? additions.join("\n\n") : null, missing, unsure, unanswered };
   };
+}
+
+const LIST_ITEM = /^\s*(?:[-*+•]|\d{1,2}[.)])\s/u;
+
+/**
+ * The sentence that leads in to the list a quote is an item of, when it ends in a colon. Alone, "up to 10%: account
+ * executive" reads as a commission. Under "the discount approval rules:" it doesn't. A whole sentence needs no such line.
+ */
+function lineAboveList(quote: string, passage: string): string | null {
+  if (/[.!?]["'”’*_]*$/u.test(quote)) return null;
+  const lines = passage.split("\n");
+  const first = normalizeSupportText(quote.trim().split("\n")[0]);
+  let at = lines.findIndex((line) => LIST_ITEM.test(line) && normalizeSupportText(line).includes(first));
+  if (at < 0) return null;
+  while (at >= 0 && (LIST_ITEM.test(lines[at]) || lines[at].trim() === "")) at -= 1;
+  const sentence = lines[at]?.trim().split(/(?<=[.!?])\s+/u).at(-1) ?? "";
+  return sentence.endsWith(":") ? sentence : null;
 }
 
 const POINTER_HINTS: Record<PointerReason, (label: string, source: string) => string> = {

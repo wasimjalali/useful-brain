@@ -40,7 +40,7 @@ const hits: SearchHit[] = PASSAGES.map((content, index) => ({
   },
 }));
 
-async function ask(draft: string, options: { question?: string; searches?: number; failAt?: number; queries?: string[]; early?: string[]; coverage?: AnswerCoverage; tools?: AgentTool[]; propose?: boolean; history?: string[]; firstSearch?: "host" } = {}) {
+async function ask(draft: string, options: { question?: string; searches?: number; failAt?: number; queries?: string[]; early?: string[]; coverage?: AnswerCoverage; tools?: AgentTool[]; propose?: boolean; history?: string[]; firstSearch?: "host"; hits?: SearchHit[] } = {}) {
   const faux = fauxProvider({ provider: "partial-answer-faux" });
   faux.setResponses([
     ...Array.from({ length: options.searches ?? AGENT_BUDGETS.maxSearchKnowledge + 1 }, (_, index) =>
@@ -60,7 +60,7 @@ async function ask(draft: string, options: { question?: string; searches?: numbe
         searched += 1;
         if (searched === options.failAt) throw new Error("search is down");
         return {
-          hits,
+          hits: options.hits ?? hits,
           trace: { query, finalChunkIds: [], vectorScores: {}, keywordScores: {}, fusedScores: {}, rerankScores: {}, fingerprint: "test" },
         };
       },
@@ -141,7 +141,35 @@ describe("a capped turn that found part of the question", () => {
     expect(result.finalResponse).toBe(BRAIN_NOT_ENOUGH_EVIDENCE);
     expect(result.missingPart).toBe(false);
     expect(hostPass).not.toHaveBeenCalled();
-    expect(cover).not.toHaveBeenCalled();
+    // Two found facts need no second look, and without one there is nothing to look at.
+    expect(cover.mock.calls.length).toBeLessThanOrEqual(1);
+  });
+
+  const OPEN: AnswerCoverage = { additions: null, missing: true, unsure: false, unanswered: 2 };
+  it("keeps one found paragraph when the coverage pass says it answers one of the asked facts", async () => {
+    const { result, hostPass, cover } = await ask(`${TERM} [2]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`, { coverage: OPEN });
+    expect(result).toMatchObject({ finalResponse: `${TERM} [2]`, missingPart: true, refusalReason: undefined });
+    expect(cover.mock.calls).toEqual([[expect.objectContaining({ question: THREE_PARTS, draft: `${TERM} [2]` })]]);
+    expect(hostPass).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["lists every asked fact as open", { ...OPEN, unanswered: 3 }],
+    ["lists none, so its reply doesn't fit the draft", { ...OPEN, unanswered: 0 }],
+    ["brings a quote of its own", { ...OPEN, additions: `${NDA} [1]` }],
+    ["can't be relied on", { ...OPEN, unsure: true }],
+  ])("refuses one found paragraph when the coverage pass %s", async (_label, coverage) => {
+    const { result } = await ask(`${TERM} [2]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`, { coverage });
+    expect(result).toMatchObject({ finalResponse: BRAIN_NOT_ENOUGH_EVIDENCE, missingPart: false, refusalReason: "search_cap_invalid_draft" });
+  });
+
+  it("doesn't ask the coverage pass about one found paragraph after a failed search, or for one asked fact", async () => {
+    const draft = `${TERM} [2]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`;
+    const failed = await ask(draft, { coverage: OPEN, failAt: 2 });
+    expect(failed.result.finalResponse).toBe(BRAIN_KNOWLEDGE_UNAVAILABLE);
+    const single = await ask(draft, { coverage: OPEN, question: "How quickly does Legal answer on the press release?" });
+    expect(single.result.finalResponse).toBe(BRAIN_NOT_ENOUGH_EVIDENCE);
+    for (const { cover } of [failed, single]) expect(cover).not.toHaveBeenCalled();
   });
 
   it("still refuses when the question asks fewer than three facts", async () => {
@@ -180,13 +208,15 @@ describe("a capped turn that found one paragraph", () => {
       .flatMap((file) => loadBrightwellQuestions(file).questions)
       .map((question) => [question.questionId, question.query]),
   );
+  /** Null when only the coverage pass could tell, too. */
   const keeps = (question: string, documentId: string, quote: string) => {
     const text = (documents.get(documentId) ?? "").split(/\n\s*\n/u).find((block) => block.includes(quote));
     expect(text, `${documentId} holds the quote`).toBeDefined();
     const evidence = [
       { rank: 1, score: 1, chunkId: "a__000", source: documentId, section: "", text: text!, tokenEstimate: 1, citationLabel: "[1]", documentId },
     ];
-    return foundBeforeMissingPart(question, `${quote} [1]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`, evidence, () => true);
+    const found = foundBeforeMissingPart(question, `${quote} [1]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`, evidence, () => true);
+    return found?.sure ? found.prose : null;
   };
   const LEGAL = "Legal aims to respond within 5 business days.";
   const PRESS = "A company wants to announce a joint press release with us.";
@@ -261,7 +291,7 @@ describe("a turn with searches left that found part of the question", () => {
 
   it("says a part is missing when the draft does, though the citation passes drop that sentence", async () => {
     const { result, hostPass } = await ask(PARTIAL, { question: TWO_PARTS, searches: 1 });
-    expect(result.finalResponse).toBe(`${NDA}[1][3]`);
+    expect(result.finalResponse).toBe(`${NDA} [1][3]`);
     expect(result.missingPart).toBe(true);
     expect(result.refusalReason).toBeUndefined();
     expect(hostPass).not.toHaveBeenCalled();
@@ -275,14 +305,14 @@ describe("a turn with searches left that found part of the question", () => {
   });
 
   it.each([
-    ["doesn't once the coverage pass found the part", { additions: `${TERM} [2]`, missing: false, unsure: false, unanswered: 0 }, TERM, false],
-    ["still does when the coverage pass added something else", { additions: `${TERM} [2]`, missing: true, unsure: false, unanswered: 1 }, TERM, true],
-    ["still does when what the coverage pass found fails grounding", { additions: "Legal answers in a day. [2]", missing: false, unsure: false, unanswered: 0 }, NDA, true],
-  ])("%s", async (_label, coverage, shown, missingPart) => {
+    ["added a passage and lists nothing", { additions: `${TERM} [2]`, missing: false, unsure: false, unanswered: 0 }, TERM],
+    ["added something else", { additions: `${TERM} [2]`, missing: true, unsure: false, unanswered: 1 }, TERM],
+    ["found something that fails grounding", { additions: "Legal answers in a day. [2]", missing: false, unsure: false, unanswered: 0 }, NDA],
+  ])("still does when the coverage pass %s", async (_label, coverage, shown) => {
     const { result, cover } = await ask(PARTIAL, { question: TWO_PARTS, searches: 1, coverage });
     expect(cover).toHaveBeenCalledTimes(1);
     expect(result.finalResponse).toContain(shown);
-    expect(result.missingPart).toBe(missingPart);
+    expect(result.missingPart).toBe(true);
   });
 
   it("cites an exact fact the draft left uncited, and still says a part is missing", async () => {
@@ -332,6 +362,42 @@ describe("a turn with searches left that found part of the question", () => {
       expect(result.finalResponse).toBe(BRAIN_NOT_ENOUGH_EVIDENCE);
       expect(result.missingPart).toBe(false);
     }
+  });
+});
+
+describe("a draft with a lead-in of the model's own above what it cites", () => {
+  const TABLE = "| Office | Nightly cap |\n| --- | --- |\n| Dublin | €320 |\n| Denver | $260 |";
+  const FLAT = "Location Nightly cap\nUnited States $260\nDublin and Ireland €320";
+  const FACT = "Impact: Critical.";
+  const passage = (content: string, index: number): SearchHit => ({ ...hits[0], chunkId: `lead__00${index}`, content, citation: { ...hits[0].citation, chunkId: `lead__00${index}`, documentId: `lead-${index}`, charEnd: content.length } });
+  const found = [TABLE, FLAT, `These apply to every case.\n\n- ${FACT}\n- Owner: Legal.`].map(passage);
+  const CAPPED = AGENT_BUDGETS.maxSearchKnowledge + 1;
+
+  it.each([
+    ["a table", TABLE, "[1]"],
+    ["a table with its label below", `${TABLE}\n\n`, "[1]"],
+    ["a PDF table's own lines", FLAT, "[2]"],
+    ["a short fact line", FACT, "[3]"],
+    ["a sentence and a table", `${NDA} [4]\n\n${TABLE}`, "[1]"],
+  ])("keeps %s and drops the lead-in, also after the search cap", async (_label, cited, label) => {
+    for (const searches of [1, CAPPED]) {
+      const { result, hostPass } = await ask(`Here's what the documents say about it:\n\n${cited}${label}`, { searches, hits: [...found, hits[0]] });
+      expect(result.finalResponse).not.toContain("Here's what");
+      expect(result.finalResponse.replace(/\s*(\[\d\])/gu, "$1")).toBe(`${cited.trim()}${label}`.replace(/\s*(\[\d\])/gu, "$1"));
+      expect(result.missingPart).toBe(false);
+      expect(hostPass).not.toHaveBeenCalled();
+    }
+  });
+
+  it.each([
+    ["a lead-in that turns the table around", `These caps no longer apply:\n\n${TABLE} [1]`, 1],
+    ["a lead-in that turns the table around, after the cap", `These caps no longer apply:\n\n${TABLE} [1]`, CAPPED],
+    ["a table with a changed figure", `The caps are:\n\n${TABLE.replace("€320", "€400")} [1]`, 1],
+    ["a table under the wrong label, after the cap", `The caps are:\n\n${TABLE} [2]`, CAPPED],
+    ["a statement of its own after the cap, where nothing looks for lost parts", `Nights in Rome cost up to €250.\n\n${TABLE} [1]`, CAPPED],
+  ])("doesn't show %s", async (_label, draft, searches) => {
+    const { result } = await ask(draft, { searches, hits: found });
+    expect(result.finalResponse).not.toContain("Nightly cap");
   });
 });
 
@@ -409,7 +475,7 @@ describe("a turn with one failed search beside others that worked", () => {
   it.each([
     ["a finished draft", `${NDA} [1]\n\n${TERM} [2]`, `${NDA} [1]\n\n${TERM} [2]`],
     ["a draft that lost its citations", TERM, `${TERM}[2][4]`],
-    ["a found fact before a refusal", `${TERM} [2]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`, `${TERM}[2][4]`],
+    ["a found fact before a refusal", `${TERM} [2]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`, `${TERM} [2][4]`],
   ])("keeps the cited facts of %s and says a part is missing, without a model pass", async (_label, draft, kept) => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const { result, hostPass, cover } = await ask(draft, failed);

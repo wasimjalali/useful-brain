@@ -280,6 +280,26 @@ export function completeProseCitations(text: string, ledger: TurnEvidenceLedger)
     .join("\n\n");
 }
 
+/** A lead-in with one of these can turn around what it leads in to: "These rates no longer apply:". */
+const TURNS_AROUND_RE = /\b(?:not|no|never|nor|neither|cannot|without|except|unless|only|until|former|formerly|previous|previously|old|past|expired)\b|n['\u2019]t\b/iu;
+
+/**
+ * The draft without the paragraphs that cite nothing, or null when none can go: a lead-in in the model's own words
+ * must not take the cited paragraphs under it along. What's left still has to pass every check. With `only`, just the
+ * paragraphs that match it may go.
+ */
+export function withoutUncitedParagraphs(text: string, only?: RegExp): string | null {
+  const paragraphs = attachLabelParagraphs(text.split(/\n\s*\n/u).map((paragraph) => paragraph.trim()).filter(Boolean));
+  // A label left alone under a table that got one of its own cites nothing more.
+  const cited = paragraphs.filter((paragraph) => citedMarkerIndexes(paragraph).length > 0 && withoutMarkers(paragraph).trim() !== "");
+  const uncited = paragraphs.filter((paragraph) => citedMarkerIndexes(paragraph).length === 0);
+  const canGo = (paragraph: string) =>
+    HOST_STRINGS.has(paragraph)
+      ? !only
+      : !TURNS_AROUND_RE.test(paragraph) && !sentenceSignalsInsufficientEvidence(paragraph) && (only?.test(paragraph) ?? true);
+  return cited.length > 0 && uncited.length > 0 && uncited.every(canGo) ? cited.join("\n\n") : null;
+}
+
 /**
  * The draft with each table that was copied from a flat one (a PDF's bare lines) written as the document's own lines,
  * since no check can say which column a bare line's words belong to. Any other table stays as the model drew it and is

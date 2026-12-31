@@ -571,6 +571,24 @@ describe("Workers AI citation repair", () => {
       await expect(passes.coverage(first, "[4]")).resolves.toBeNull();
     });
 
+    it("brings the line above its list when it's a piece of one, so it can't pass for something else", async () => {
+      const text = "Quotes go through the desk. New hires learn the discount rules:\n\n- up to 10%: account executive\n- 10% to 20%: sales manager\n- A discount above 25% needs the CFO.\n\nRates:\n\n- $40 a day";
+      const cover = async (quotes: string[], draft = "") =>
+        (
+          await createWorkersAiCoveragePass({ run: vi.fn().mockResolvedValue(quotesResponse(quotes.map((quote) => ({ quote, citation: "[1]" })))) })({
+            question: "What discount can an account executive give?",
+            draft,
+            evidence: [{ ...items[0], text }],
+          })
+        ).additions;
+      const above = "New hires learn the discount rules: [1]";
+      await expect(cover(["up to 10%: account executive", "- 10% to 20%: sales manager"])).resolves.toBe(
+        `${above}\n\nup to 10%: account executive [1]\n\n- 10% to 20%: sales manager [1]`,
+      );
+      await expect(cover(["up to 10%: account executive"], above)).resolves.toBe("up to 10%: account executive [1]");
+      await expect(cover(["- A discount above 25% needs the CFO."])).resolves.toBe("- A discount above 25% needs the CFO. [1]");
+    });
+
     it("is refused when it makes a health claim", async () => {
       const claim = "- **Impact:** Cures headaches.";
       const run = vi.fn().mockResolvedValue(quotesResponse([{ quote: claim, citation: "[1]" }]));

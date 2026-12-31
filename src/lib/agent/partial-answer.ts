@@ -153,7 +153,7 @@ export function withoutLastParagraph(draft: string): string {
 }
 
 /** Ends in a colon or a question mark, inside bold or quotes too. */
-const LEADS_IN_RE = /[:?][^\p{L}\p{N}]*$/u;
+export const LEADS_IN_RE = /[:?][^\p{L}\p{N}]*$/u;
 
 /** Whether a paragraph quotes a passage it cites. The section's heading grounds a paragraph too, but states no fact. */
 function quotesPassage(paragraph: string, evidence: CitedRetrievalResult[]): boolean {
@@ -179,14 +179,15 @@ export function statesCitedFact(answer: string, evidence: CitedRetrievalResult[]
  * refused whole. `grounds` is the finished answer's own check: a paragraph stays exactly as the model wrote it or goes.
  * One whose words all stand in another counts, and shows, once. One that ends in a colon or a question mark only leads in
  * to the next: it shows, since "Never share these:" changes what follows, but doesn't count. Below that bar, only the
- * paragraphs that answer a part of their own are kept.
+ * paragraphs that answer a part of their own are kept. Without one, `sure` is false: they stand in the documents, and
+ * whether they answer anything that was asked is still open.
  */
 export function foundBeforeMissingPart(
   question: string,
   draft: string,
   evidence: CitedRetrievalResult[],
   grounds: (paragraph: string) => boolean,
-): string | null {
+): { prose: string; sure: boolean } | null {
   const asked = askedFactCount(question);
   if (asked < 2) return null;
   const paragraphs = attachLabelParagraphs(
@@ -202,9 +203,9 @@ export function foundBeforeMissingPart(
       !found.some((other, index) => index !== at && other.words.includes(words) && (other.words !== words || index < at)),
   );
   const facts = different.filter(({ paragraph }) => !LEADS_IN_RE.test(withoutMarkers(paragraph)));
-  const kept =
-    asked >= MIN_ASKED_FACTS && facts.length >= MIN_FOUND_PARAGRAPHS
-      ? different
-      : facts.filter(({ paragraph }) => answersOwnPart(question, paragraph, evidence));
-  return kept.length > 0 ? kept.map(({ paragraph }) => paragraph).join("\n\n") : null;
+  if (facts.length === 0) return null;
+  const prose = (kept: typeof found) => kept.map(({ paragraph }) => paragraph).join("\n\n");
+  if (asked >= MIN_ASKED_FACTS && facts.length >= MIN_FOUND_PARAGRAPHS) return { prose: prose(different), sure: true };
+  const own = facts.filter(({ paragraph }) => answersOwnPart(question, paragraph, evidence));
+  return own.length > 0 ? { prose: prose(own), sure: true } : { prose: prose(different), sure: false };
 }
