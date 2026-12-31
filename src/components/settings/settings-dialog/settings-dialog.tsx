@@ -248,7 +248,7 @@ function SettingsBody({
           <SettingsRow description="The most passages the model reads for one answer." title="Passages per answer">
             <Mono>{config.passagesPerAnswer}</Mono>
           </SettingsRow>
-          <SettingsRow description="Passages that match the question less than this are left out." title="Rerank floor">
+          <SettingsRow description="Weaker matches than this are left out." title="Rerank floor">
             <Mono>{config.rerankFloor}</Mono>
           </SettingsRow>
           <SettingsRow description="The version of your documents that answers use now." title="Active generation">
