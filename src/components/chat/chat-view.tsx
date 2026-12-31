@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType } from "react";
 
 import { conversationIdFromPath } from "@/components/shell/nav";
 import { PageSkeleton } from "@/components/shell/page-skeleton";
@@ -29,8 +29,10 @@ import {
   retrievalModeOf,
   sourceRefs,
 } from "./answer-view";
+import type { ComposerFile } from "./chat-composer";
+import { useChatFiles } from "./chat-file-link";
 import { rememberChat, type ChatPaint } from "./chat-memory";
-import { draftAbout, NEW_CHAT, readDraft, writeDraft, type AboutDocument } from "./drafts";
+import { draftAbout, NEW_CHAT, readDraft, typeDraft, writeDraft, type AboutDocument } from "./drafts";
 import { ChatWorkspace, type QuestionField } from "./chat-workspace";
 import type { AssistantTurnProps } from "./conversation-turn";
 import type { DictationOption } from "./dictation/use-dictation";
@@ -188,6 +190,9 @@ function OpenChat({ onStarted, ...props }: ChatViewProps & { onStarted: (id: str
     />
   );
 }
+
+const NO_STORE = () => () => {};
+const noFile = () => null;
 
 type PanelState = { open: boolean; turnId: string | null };
 
@@ -408,6 +413,115 @@ function ChatView({
   const firstAbout = scoped !== null && chat.conversationId === null && !shownPending ? { id: scoped } : null;
   const about: AboutDocument | null = firstAbout ?? picked;
 
+  // --- the chat's own file ---------------------------------------------------
+  // Only while an admin has files in chats on, and never in View as. Off, nothing here loads or asks for anything.
+  const filesOn = shell.chatFiles && viewAsId === null;
+  const code = useChatFiles(filesOn);
+  const files = code === "failed" ? null : code;
+  const fileKey = filesOn ? draftKey : null;
+  const file = useSyncExternalStore(
+    files ? files.subscribe : NO_STORE,
+    () => (files && fileKey ? files.read(fileKey) : null),
+    noFile,
+  );
+  const fileId = file?.state === "ready" && !file.removing ? file.id : null;
+  // A saved chat's file isn't known until its code is here and Brain has said.
+  const fileUnknown = filesOn && code !== "failed" && fileKey !== NEW_CHAT && (!file || file.state === "checking");
+  // The blank chat gets its id while its first question runs: its file goes along, before the next paint.
+  const fileKeptFor = useRef(fileKey);
+  useLayoutEffect(() => {
+    const before = fileKeptFor.current;
+    fileKeptFor.current = fileKey;
+    if (files && fileKey && before === NEW_CHAT && fileKey !== before) files.move(NEW_CHAT, fileKey);
+  }, [fileKey, files]);
+  useEffect(() => {
+    if (!files || !fileKey) return;
+    const look = () => files.open(fileKey, fileKey === NEW_CHAT ? null : fileKey);
+    look();
+    // Another tab may have changed it.
+    window.addEventListener("focus", look);
+    return () => {
+      window.removeEventListener("focus", look);
+      files.leave(NEW_CHAT);
+    };
+  }, [fileKey, files]);
+  // A question whose file is gone says the same of the file shown.
+  const goneId = turns.findLast((turn) => turn.errorCode === "FILE_GONE")?.id;
+  useEffect(() => {
+    if (goneId && files && fileKey) files.recheck(fileKey);
+  }, [fileKey, files, goneId]);
+  // Another file makes the draft another question: Brain asks a saved question about the file that one had.
+  const draftedWith = useRef(fileId);
+  useEffect(() => {
+    if (draftedWith.current === fileId) return;
+    draftedWith.current = fileId;
+    if (draftKey) typeDraft(draftKey, readDraft(draftKey));
+  }, [draftKey, fileId]);
+  /** The failed question that goes out again once the file picked for it is read. */
+  const [sendWith, setSendWith] = useState<string | null>(null);
+  useEffect(() => {
+    if (!sendWith) return;
+    if (file?.state === "none" || file?.state === "failed") {
+      // The question keeps its own ways on.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSendWith(null);
+    } else if (fileId && !waiting) {
+      setSendWith(null);
+      askAnew(sendWith, fileId);
+    }
+    // askAnew is new on each render, and only its turn's end or its file's state may send it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sendWith, file?.state, fileId, waiting]);
+
+  function addFiles(added: File[]) {
+    if (!files || !fileKey) {
+      showToast({ key: "chat-file", text: "Files couldn't be loaded. Reload the page and try again.", tone: "error" });
+      return;
+    }
+    files.add(fileKey, fileKey === NEW_CHAT ? null : fileKey, added);
+    questionField.current?.focus();
+  }
+
+  /** Once a file is gone, so is what answers quoted from it: the page shows what a reload would. */
+  async function afterRemoval(removal: Promise<boolean>) {
+    if (!(await removal)) return;
+    for (const turn of turns) if (turn.file && turn.file.state !== "deleted") patchTurn(turn.id, { file: { state: "deleted" } });
+  }
+
+  /** Asks a question that failed as a new one, with this file or none. */
+  function askAnew(turnId: string, chatFileId: string | null, everyDocument = false) {
+    if (chatFileId && fileKey) files?.markAsked(fileKey);
+    void chat.askAnew(turnId, { everyDocument, chatFileId: chatFileId ?? undefined });
+  }
+
+  const askedWithFile = turns.some((turn) => turn.chatFileId === fileId || (turn.file && turn.file.state !== "deleted")) || Boolean(running?.chatFileId);
+  const composerFile: ComposerFile | undefined = filesOn
+    ? {
+        slot:
+          files && fileKey && file ? (
+            <files.FileSlot
+              fresh={!fileId || !askedWithFile}
+              onAgain={() => files.again(fileKey)}
+              onDismiss={() => files.dismiss(fileKey)}
+              onKeep={() => files.keep(fileKey)}
+              onRecheck={() => files.recheck(fileKey)}
+              onRemove={() => {
+                void afterRemoval(files.remove(fileKey));
+                questionField.current?.focus();
+              }}
+              onReplace={() => {
+                void afterRemoval(files.replace(fileKey));
+                questionField.current?.focus();
+              }}
+              view={file}
+            />
+          ) : null,
+        open: Boolean(files && file && files.isOpen(file)),
+        waits: file?.state === "reading" ? "Send waits until your file is read." : fileUnknown ? "Send waits while this chat is checked for a file." : null,
+        onPaste: addFiles,
+      }
+    : undefined;
+
   function dropScope() {
     setDroppedScope(scopeDocumentId);
     writeAddress(() => {
@@ -434,7 +548,9 @@ function ChatView({
     const own = turn.scopeDocumentId && !every ? { id: turn.scopeDocumentId } : null;
     setPicked(own);
     // The saved question would still be about a document the person can't read: it's a new one, about every document.
-    const repeatOf = turn.scopeHidden && !every ? null : messageIdOf(turn);
+    // Nor would it be about the file shown now, unless that's the one it had.
+    const had = turn.file && turn.file.state !== "deleted" ? (turn.chatFileId ?? fileId) : null;
+    const repeatOf = (turn.scopeHidden && !every) || had !== fileId || turn.file?.state === "deleted" ? null : messageIdOf(turn);
     fillField(turn.question, repeatOf ?? undefined, own ?? undefined);
   }
 
@@ -454,7 +570,8 @@ function ChatView({
       holdQuestion(question, picked && asked === picked ? picked : undefined);
       return;
     }
-    void chat.submit(question, { repeatOf, scopeDocumentId: asked?.id });
+    if (fileId && fileKey) files?.markAsked(fileKey);
+    void chat.submit(question, { repeatOf, scopeDocumentId: asked?.id, chatFileId: fileId ?? undefined });
     // View as has no chat to move to, which would end it.
     if (viewAsId && scoped) dropScope();
   }
@@ -980,9 +1097,16 @@ function ChatView({
             : {
                 onPick: askAbout,
                 onUnavailable: () =>
-                  showToast({ key: "document-list", text: "The list of documents couldn't be opened. Try again.", tone: "error" }),
+                  showToast({
+                    key: "document-list",
+                    text: filesOn ? "The menu couldn't be opened. Try again." : "The list of documents couldn't be opened. Try again.",
+                    tone: "error",
+                  }),
+                ...(filesOn && { onAttach: () => (files ? files.chooseFile(addFiles) : addFiles([])) }),
               }
         }
+        dropArea={files && fileKey && shell.retrievalReady ? <files.DropArea onFiles={addFiles} /> : undefined}
+        file={composerFile}
         hasTurns={visibleTurns.length > 0}
         onOpenKnowledge={() => shell.navigate("/admin/sources")}
         onStop={
@@ -1072,8 +1196,20 @@ function ChatView({
                 onRetry={() => void chat.retryTurn(turn.id)}
                 onAskEveryDocument={() => {
                   if (scoped) dropScope();
-                  void chat.askEveryDocument(turn.id);
+                  askAnew(turn.id, fileId, true);
                 }}
+                onAskWithFile={fileId ? () => askAnew(turn.id, fileId) : undefined}
+                onAddFile={
+                  files
+                    ? () =>
+                        files.chooseFile((added) => {
+                          setSendWith(turn.id);
+                          addFiles(added);
+                        })
+                    : undefined
+                }
+                onAskWithoutFile={() => askAnew(turn.id, null)}
+                waitsForFile={sendWith === turn.id && file?.state === "reading"}
                 retryDisabled={chat.pendingQuestion !== null}
                 // It belongs to no answer's evidence, so the reader opens it as search does: at the section, no citation.
                 onOpenClosest={({ documentId, title, section }) => {

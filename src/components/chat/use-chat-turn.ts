@@ -307,7 +307,7 @@ export function useChatTurn({
 
   /** A turn that ended here. */
   const cardOf = useCallback(
-    ({ requestId, question, repeatOf, scopeDocumentId, scopeHidden }: RunningTurn, outcome: Partial<ChatTurnState>): ChatTurnState => {
+    ({ requestId, question, repeatOf, chatFileId, scopeDocumentId, scopeHidden }: RunningTurn, outcome: Partial<ChatTurnState>): ChatTurnState => {
       turnSeq.current += 1;
       return {
         id: `turn_${turnSeq.current}`,
@@ -316,6 +316,7 @@ export function useChatTurn({
         answer: null,
         error: null,
         repeatOf,
+        chatFileId,
         scopeDocumentId,
         scopeHidden,
         ...shownBy(requestId),
@@ -517,6 +518,8 @@ export function useChatTurn({
         retryOfMessageId?: string;
         replaceTurnId?: string;
         repeatOf?: string;
+        /** The chat's own file. A saved question, retried or asked again, keeps the one it had. */
+        chatFileId?: string;
         /** Null asks every document, also in a new chat scoped to one. */
         scopeDocumentId?: string | null;
         /** The saved question asked again is about a document the page isn't told: Brain says what became of it. */
@@ -539,6 +542,7 @@ export function useChatTurn({
         startedAt: now,
         retryOf: options.replaceTurnId,
         repeatOf: options.repeatOf,
+        chatFileId: options.retryOfMessageId || options.repeatOf ? undefined : options.chatFileId,
         scopeDocumentId:
           (options.scopeDocumentId === undefined && chat === null ? scopeDocumentId : options.scopeDocumentId) ?? undefined,
         scopeHidden: options.scopeHidden,
@@ -559,6 +563,7 @@ export function useChatTurn({
         ...(assumePrincipalId ? { assumePrincipalId } : {}),
         ...(options.retryOfMessageId ? { retryOfMessageId: options.retryOfMessageId } : {}),
         repeatOfMessageId: options.repeatOf,
+        ...(turn.chatFileId ? { chatFileId: turn.chatFileId } : {}),
         ...(turn.scopeDocumentId ? { scopeDocumentId: turn.scopeDocumentId } : {}),
       }).catch((): Awaited<ReturnType<AskAction>> => ({
         ok: false,
@@ -747,6 +752,7 @@ export function useChatTurn({
       await submit(turn.question, {
         ...(failedId ? { retryOfMessageId: failedId } : { repeatOf: turn.repeatOf }),
         replaceTurnId: turn.id,
+        chatFileId: turn.chatFileId,
         scopeDocumentId,
         scopeHidden,
         chat,
@@ -755,11 +761,16 @@ export function useChatTurn({
     [assumePrincipalId, conversationId, learnChat, loadConversation, settle, submit, turns],
   );
 
-  /** Asks a question whose document can't be read any more of every document, in its place. */
-  const askEveryDocument = useCallback(
-    async (turnId: string) => {
+  /**
+   * Asks a failed question again as a new one, in its place, with this file or none. Not as a retry: Brain would use the
+   * document and the file its saved question had, and one of those is what's gone.
+   */
+  const askAnew = useCallback(
+    async (turnId: string, { everyDocument, chatFileId }: { everyDocument?: boolean; chatFileId?: string }) => {
       const turn = turns.find((candidate) => candidate.id === turnId);
-      if (turn) await submit(turn.question, { replaceTurnId: turn.id, scopeDocumentId: null });
+      if (!turn) return;
+      const scopeDocumentId = everyDocument ? null : (turn.scopeDocumentId ?? null);
+      await submit(turn.question, { replaceTurnId: turn.id, scopeDocumentId, chatFileId });
     },
     [submit, turns],
   );
@@ -798,7 +809,7 @@ export function useChatTurn({
     isStopping,
     stopError,
     submit,
-    askEveryDocument,
+    askAnew,
     retryTurn,
     patchTurn,
     stop,

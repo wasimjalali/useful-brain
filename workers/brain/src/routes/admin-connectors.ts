@@ -9,17 +9,19 @@ import { CONNECTED_APPS_ID } from "../../../../src/lib/contracts/connected-apps"
 import { setConnectorState } from "../../../../src/lib/store/connector-states";
 import type { OperationsDatabase } from "../../../../src/lib/store/conversations";
 import { connectedAppsRuntime, type ConnectedAppsEnv } from "../connected-apps/config";
+import { chatFilesCanRun } from "./chat-files";
 
 /**
  * `POST /admin/connectors/state`: revoke or restore an action connector.
  * Admin only. A revoke takes effect at the next approval or resume, in the
  * same transaction as the effect it guards. Settings revokes and restores
- * Support desk through it, and turns Claude and ChatGPT access on and off.
+ * Support desk through it, and turns files in chats and Claude and ChatGPT
+ * access on and off.
  */
 export async function handleAdminConnectorsRoute(input: {
   request: Request;
   path: string;
-  env: ConnectedAppsEnv;
+  env: ConnectedAppsEnv & { DRIVE_ACCESS?: unknown; DEMO_MODE?: string };
   principal: DirectoryRecord;
   requestId: string;
   started: number;
@@ -51,8 +53,8 @@ export async function handleAdminConnectorsRoute(input: {
     }
     throw error;
   }
-  // Files in chats have no switch yet: they stay off until their own eval passes (decision 0028).
-  if (connectorId === CHAT_FILES_ID) {
+  // Turned on where no file can be read, as on the demo, it would offer something that never works.
+  if (connectorId === CHAT_FILES_ID && status === "active" && !chatFilesCanRun(env)) {
     throw new WorkerNotFoundError();
   }
   // Turned on where it can't run, it would start by itself the day that environment gets its token store.

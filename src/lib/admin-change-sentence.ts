@@ -1,8 +1,12 @@
 import type { AdminChange, ChangeDetails, ChangedDocuments, DraftContents } from "./contracts/admin-changes";
+import { CHAT_FILES_NAME } from "./contracts/chat-files";
 import { CONNECTED_APPS_NAME } from "./contracts/connected-apps";
 import { isReadRole, READ_ROLE_NAMES } from "./contracts/people";
 import type { UploadReaders } from "./contracts/sources";
 import { departmentLabel, roleLabel } from "./labels";
+
+/** What an admin turns on and off. Other connectors are revoked and restored. */
+const isSwitched = (name: string | null | undefined) => name === CONNECTED_APPS_NAME || name === CHAT_FILES_NAME;
 
 /** "A", "A and B", "A, B and C". */
 function list(items: string[]): string {
@@ -97,8 +101,8 @@ const ACTIONS: Record<string, (target: string | null, details: ChangeDetails) =>
   "generation.rollback": () => "rolled back to a past generation",
 
   "workspace.rename": (_target, { workspace }) => renamed(workspace),
-  "connector.revoke": (connector) => `${connector === CONNECTED_APPS_NAME ? "turned off" : "revoked"} ${connector ?? "a connector"}`,
-  "connector.restore": (connector) => `${connector === CONNECTED_APPS_NAME ? "turned on" : "restored"} ${connector ?? "a connector"}`,
+  "connector.revoke": (connector) => `${isSwitched(connector) ? "turned off" : "revoked"} ${connector ?? "a connector"}`,
+  "connector.restore": (connector) => `${isSwitched(connector) ? "turned on" : "restored"} ${connector ?? "a connector"}`,
   "github.connect": (repository) => `connected GitHub${repository ? ` to ${repository}` : ""}`,
   "github.edit": (_target, details) => githubEdit(details),
   "github.token": (repository) => `replaced the GitHub token${repository ? ` for ${repository}` : ""}`,

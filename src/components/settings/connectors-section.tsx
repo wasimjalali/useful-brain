@@ -51,6 +51,17 @@ const SWITCHES = {
     confirmLabel: "Revoke Support desk",
     failed: "Couldn't change Support desk. Try again.",
   },
+  "chat-files": {
+    on: "on",
+    off: "off",
+    turnOff: "Turn off",
+    turnOn: "Turn on",
+    turningOn: "Turning on",
+    confirmTitle: "Turn off files in chats?",
+    confirmBody: "Nobody can add a file, and files already added aren't read any more. Answers already given stay in their chats.",
+    confirmLabel: "Turn off files",
+    failed: "Couldn't change files in chats. Try again.",
+  },
   "connected-apps": {
     on: "on",
     off: "off",
@@ -88,7 +99,8 @@ export type ConnectorRow = {
 /**
  * The connectors, one row each. GitHub and Google Drive say where they stand and have their next step right there;
  * Manage opens the rest. Until their own state is read, or in the demo, a row shows the status `/config` gave it.
- * Support desk, once connected, can be revoked (after a confirm) and restored; Claude and ChatGPT turned on and off.
+ * Support desk, once connected, can be revoked (after a confirm) and restored; files in chats and Claude and ChatGPT
+ * turned on and off.
  */
 export function ConnectorList({
   connectors,
@@ -99,6 +111,7 @@ export function ConnectorList({
   onOpen,
   onSetSupportDesk,
   onSetConnectedApps,
+  onSetChatFiles,
 }: {
   connectors: SettingsConnector[];
   /** The live rows read so far. */
@@ -111,9 +124,11 @@ export function ConnectorList({
   onOpen: (id: PanelId) => void;
   onSetSupportDesk?: SetConnector;
   onSetConnectedApps?: SetConnector;
+  onSetChatFiles?: SetConnector;
 }) {
   const setters: Record<SwitchId, SetConnector | undefined> = {
     "support-desk": onSetSupportDesk,
+    "chat-files": onSetChatFiles,
     "connected-apps": onSetConnectedApps,
   };
   const [confirming, setConfirming] = useState<SwitchId | null>(null);
@@ -189,8 +204,8 @@ export function ConnectorList({
               }
               key={connector.id}
               media={<ConnectorLogo id={connector.id} />}
-              // Its longer line leaves no room beside it on a phone.
-              stack={connector.id === "connected-apps"}
+              // Their longer line leaves no room beside it on a phone.
+              stack={connector.id === "connected-apps" || connector.id === "chat-files"}
               title={connection ? <ConnectionTitle name={connector.name} subject={connection.subject} /> : connector.name}
               wrap
             >
@@ -284,12 +299,14 @@ export function ConnectorsSection({
   onPanel,
   onSetSupportDesk,
   onSetConnectedApps,
+  onSetChatFiles,
 }: {
   connectors: SettingsConnector[];
   panel: PanelId | null;
   onPanel: (panel: PanelId | null) => void;
   onSetSupportDesk?: SetConnector;
   onSetConnectedApps?: SetConnector;
+  onSetChatFiles?: SetConnector;
 }) {
   const wired = (id: PanelId) => connectors.some((connector) => connector.id === id && connector.connectable === true);
   const github = useGithub(wired("github"));
@@ -349,6 +366,7 @@ export function ConnectorsSection({
       connectors={connectors}
       onOpen={open}
       onRetry={() => failed.forEach((live) => live.refresh())}
+      onSetChatFiles={onSetChatFiles}
       onSetConnectedApps={onSetConnectedApps}
       onSetSupportDesk={onSetSupportDesk}
       problem={failed[0]?.problem}

@@ -1371,7 +1371,7 @@ describe("useChatTurn Retry after a lost connection", () => {
       }),
     );
     await act(async () => void (await result.current.retryTurn("m-1")));
-    await act(async () => void (await result.current.askEveryDocument(result.current.turns[0].id)));
+    await act(async () => void (await result.current.askAnew(result.current.turns[0].id, { everyDocument: true })));
     expect(ids(result)).toEqual(["m-2"]);
     await act(async () => void (await result.current.submit("Another")));
     // As a reload shows it: Brain keeps the first failure.

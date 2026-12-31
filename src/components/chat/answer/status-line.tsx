@@ -18,7 +18,8 @@ const SHOWN_SOURCES = 4;
  */
 function useHeldStatus(live: LiveTurn | null, minMs: number) {
   const words = statusWords(live);
-  const ripple = live?.step === "sources" && !live.sources?.count ? "empty" : live?.step;
+  const step = live?.step === "file" ? "reading" : live?.step;
+  const ripple = step === "sources" && !live?.sources?.count ? "empty" : step;
   const [shown, setShown] = useState({ words, ripple });
   const shownAt = useRef<number | null>(null);
   useEffect(() => {
@@ -44,7 +45,7 @@ function useHeldStatus(live: LiveTurn | null, minMs: number) {
 
 /**
  * The running turn's one quiet line: the newest step the run sent ("Starting",
- * "Searching 42 documents", "Found 6 sources", "Reading 8 passages",
+ * "Reading your file", "Searching 42 documents", "Found 6 sources", "Reading 8 passages",
  * "Writing", "Checking citations"), a "· 12s" clock from the first whole
  * second, and the names of the sources found so far. Nothing shows before
  * the server takes the send, but the line keeps its height so nothing moves

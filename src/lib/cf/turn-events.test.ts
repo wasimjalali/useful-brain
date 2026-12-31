@@ -19,6 +19,7 @@ describe("turn event steps", () => {
     const valid = [
       { kind: "started" },
       { kind: "started", conversationId: "conv-1" },
+      { kind: "file" },
       { kind: "searching", documents: 42 },
       { kind: "sources", count: 6, titles: ["Support SLA Policy", "Parental Leave Policy"] },
       { kind: "sources", count: 0, titles: [] },
@@ -42,6 +43,7 @@ describe("turn event steps", () => {
       { kind: "token", text: "Leave accrues" },
       { kind: "writing", text: "a draft" },
       { kind: "done", answer: "x" },
+      { kind: "file", name: "contract.pdf" },
       { kind: "searching", documents: -1 },
       { kind: "searching", documents: 1.5 },
       { kind: "searching", documents: "7" },
@@ -64,11 +66,12 @@ describe("turn event steps", () => {
   });
 
   it("property: a random record parses only to one of the closed shapes, with nothing extra", () => {
-    const kinds = ["started", "searching", "sources", "reading", "writing", "checking", "done", "failed", "cancelled", "token", "answer"];
+    const kinds = ["started", "file", "searching", "sources", "reading", "writing", "checking", "done", "failed", "cancelled", "token", "answer"];
     const values: unknown[] = [0, 1, 42, -3, 2.5, 100_000, 100_001, "", "x", "Leave policy", null, [], ["A"], ["A", "B"], {}, true];
     const fields = ["documents", "passages", "count", "titles", "conversationId", "text", "question", "content"];
     const allowed: Record<string, string[]> = {
       started: ["kind", "conversationId"],
+      file: ["kind"],
       searching: ["kind", "documents"],
       sources: ["kind", "count", "titles"],
       reading: ["kind", "passages"],
@@ -109,7 +112,7 @@ describe("published turn events", () => {
 
   it("mark only done, failed and cancelled as terminal", () => {
     expect(["done", "failed", "cancelled"].every((kind) => isTerminalTurnEvent({ kind } as never))).toBe(true);
-    expect(["started", "searching", "sources", "reading", "writing", "checking"].some((kind) => isTerminalTurnEvent({ kind } as never))).toBe(false);
+    expect(["started", "file", "searching", "sources", "reading", "writing", "checking"].some((kind) => isTerminalTurnEvent({ kind } as never))).toBe(false);
   });
 
   it("name a channel by asker and request", () => {

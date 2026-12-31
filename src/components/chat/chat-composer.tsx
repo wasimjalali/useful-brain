@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type ReactNode, type RefObject } from "react";
 
 import { PromptInput, PromptInputSubmit, PromptInputTextarea } from "@/components/ai-elements/prompt-input";
 import { ArrowUpIcon, FileTextIcon, MicIcon, SquareIcon, XIcon } from "@/components/icons";
@@ -19,6 +19,27 @@ const PLUS_INDENT = 28;
 /** The count shows from here, so the limit doesn't arrive as a surprise. */
 const COUNT_FROM = 1800;
 
+/** The chat's own file (decision 0028). Left out while files in chats are off. */
+export type ComposerFile = {
+  /** What stands over the field: the file, and what it says about it. */
+  slot: ReactNode;
+  /** The slot takes room. */
+  open: boolean;
+  /** Why Send waits. */
+  waits: string | null;
+  onPaste: (files: File[]) => void;
+};
+
+/**
+ * The files of a paste, unless it holds words: a cell or a paragraph copied from Office comes with a picture of itself.
+ * A file copied on the computer brings its own name as the words.
+ */
+function pastedFiles(files: FileList | undefined, text: string): File[] {
+  const all = [...(files ?? [])];
+  const words = text.trim();
+  return words === "" || words === all.map(({ name }) => name).join("\n") ? all : [];
+}
+
 type ChatComposerProps = {
   /** Puts a mic beside Send. Leave it out and there's none. */
   dictation?: DictationOption;
@@ -27,6 +48,8 @@ type ChatComposerProps = {
   micOff?: boolean;
   /** The field, for a caller that moves focus into it (after a send or a picked suggestion). */
   fieldRef?: RefObject<HTMLTextAreaElement | null>;
+  /** The chat's own file, and pasting one. */
+  file?: ComposerFile;
   onChange: (value: string) => void;
   /** Someone started dictating, or the last of their words is in the field. */
   onDictating?: (on: boolean) => void;
@@ -56,6 +79,7 @@ export function ChatComposer({
   disabled = false,
   micOff = false,
   fieldRef,
+  file,
   onChange,
   onDictating,
   onSend,
@@ -96,14 +120,16 @@ export function ChatComposer({
   const hasText = value.trim().length > 0;
   const stopMode = pending && onStop !== undefined;
   // Half a question can't go out while the rest of it is being said.
-  const canSend = hasText && !disabled && !pending && !dictating;
+  const canSend = hasText && !disabled && !pending && !dictating && !file?.waits;
   const buttonDisabled = stopMode ? stopping : !canSend;
   // Dictation's own words stand in the same place.
   const showCount = value.length >= COUNT_FROM && view.foot === null;
   const asking = scope ? `Asking about ${scope.title}, for this question only` : undefined;
+  // Said once there's something to send.
+  const waits = hasText && !pending ? (file?.waits ?? null) : null;
   const showCutNote = pasteCut && value.length >= QUESTION_MAX_LENGTH;
-  // The scope chip sits above the field, so a scoped composer is always the box.
-  const expanded = wraps || value.length >= COUNT_FROM || scope !== undefined || needsBox(view, value);
+  // A chip sits above the field, so a composer with one is always the box.
+  const expanded = wraps || value.length >= COUNT_FROM || scope !== undefined || file?.open || needsBox(view, value);
 
   // Read by measure(), which also runs from the resize observer, outside a render.
   useLayoutEffect(() => {
@@ -177,6 +203,12 @@ export function ChatComposer({
   function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>) {
     const area = event.currentTarget;
     const pasted = event.clipboardData.getData("text/plain");
+    const files = file ? pastedFiles(event.clipboardData.files, pasted) : [];
+    if (files.length > 0) {
+      event.preventDefault();
+      file?.onPaste(files);
+      return;
+    }
     const clean = withoutControls(pasted);
     const room = QUESTION_MAX_LENGTH - (area.value.length - (area.selectionEnd - area.selectionStart));
     const cut = clean.length > room;
@@ -214,6 +246,7 @@ export function ChatComposer({
         }}
       >
         {ui && control ? <ui.Row control={control} view={view} /> : null}
+        {file?.slot}
         {scope ? (
           <InputGroupAddon align="block-start" className="cursor-auto p-0 pb-2" data-dictation-moves="">
             {/* The field's description: heard when focus comes back from the list, and whenever the field is entered. */}
@@ -302,7 +335,11 @@ export function ChatComposer({
           data-composer-end=""
         >
           {ui && expanded ? <ui.Foot hint={view.foot} /> : null}
-          {showCount ? (
+          {waits && expanded ? (
+            <span aria-hidden="true" className="mr-auto self-center text-xs leading-4 font-normal text-muted-foreground">
+              {waits}
+            </span>
+          ) : showCount ? (
             <span className="mr-auto self-center text-xs leading-4 font-normal text-muted-foreground">
               {showCutNote ? (
                 <span aria-hidden="true">{CUT_NOTE}</span>
@@ -313,7 +350,7 @@ export function ChatComposer({
           ) : null}
           {/* Always on the page, so a screen reader hears the note when it's filled in. */}
           <span className="sr-only" role="status">
-            {showCutNote ? CUT_NOTE : view.said}
+            {showCutNote ? CUT_NOTE : (waits ?? view.said)}
           </span>
           <div className="relative flex shrink-0 gap-1" data-dictation-moves="" ref={buttonsRef}>
             {ui && control ? <ui.Running control={control} view={view} /> : null}

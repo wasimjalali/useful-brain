@@ -157,6 +157,7 @@ Shell: design check
             states its table role (table, rowgroup, row, columnheader, cell) for Safari. The
             src/ui primitives are thin wrappers over ui-base parts (Button, Field, ToggleGroup, Tabs, Toggle, Badge,
             Alert, Dialog, ScrollArea, Empty). EmptyState (src/ui/empty-state.tsx) is the one empty-state look.
+            "A file in a chat" shows every state of a person's own file over the question field, held over the chat, and gone from its question.
             /design-check/dictation is the chat composer with its mic on a scripted engine, for e2e/dictation.spec.ts. Like the gallery it answers 404 in every deployed build.
   Covered:  src/ui/buttons.test.tsx, src/ui/controls.test.tsx, src/ui/feedback.test.tsx, src/ui/dialog.test.tsx, e2e/visual.spec.ts
 

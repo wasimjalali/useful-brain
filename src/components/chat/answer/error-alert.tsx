@@ -1,3 +1,4 @@
+import { CHAT_FILE_GONE_MESSAGE } from "@/lib/contracts/chat-files";
 import type { AppErrorCode } from "@/lib/rag/app-errors";
 import { InlineAlert } from "@/ui/inline-alert";
 
@@ -5,6 +6,8 @@ const FAILED = "The answer stopped before it finished. Your question is saved.";
 const STOPPED = "You stopped this answer. Your question is saved.";
 /** Says nothing of whether it was removed or restricted. */
 const DOCUMENT_LOST = "You can't ask about that document any more.";
+const FILE_GONE = "The file for this question can't be used any more.";
+const FILE_ON_ITS_WAY = "Your question goes out again once the file is read.";
 const SIGNED_OUT = "Your session has ended. Sign in to continue.";
 /** Failures a Retry can fix that have their own words. */
 const RETRYABLE: Partial<Record<AppErrorCode, string>> = {
@@ -17,6 +20,10 @@ export function ErrorAlert({
   onRetry,
   onSignIn,
   onAskEveryDocument,
+  onAddFile,
+  onAskWithFile,
+  onAskWithoutFile,
+  waitsForFile = false,
   message,
   code,
   retryable = true,
@@ -27,6 +34,13 @@ export function ErrorAlert({
   onSignIn?: () => void;
   /** Asks the question again without its document. Set for a question about one. */
   onAskEveryDocument?: () => void;
+  /** Picks the question's file again and asks once more. Left out while files in chats are off. */
+  onAddFile?: () => void;
+  /** Asks once more with the file the chat has now. */
+  onAskWithFile?: () => void;
+  onAskWithoutFile?: () => void;
+  /** The file picked for it is being read. */
+  waitsForFile?: boolean;
   /** Reason to show for a failure that retrying will not fix. */
   message?: string | null;
   code?: AppErrorCode;
@@ -51,6 +65,25 @@ export function ErrorAlert({
       <InlineAlert action={{ label: "Ask every document", onClick: onAskEveryDocument, disabled: retryDisabled }}>
         {DOCUMENT_LOST}
       </InlineAlert>
+    );
+  }
+  if (code === "FILE_GONE" && waitsForFile) return <InlineAlert quiet>{FILE_ON_ITS_WAY}</InlineAlert>;
+  if (code === "FILE_GONE" && onAskWithoutFile) {
+    const without = { label: "Ask without it", onClick: onAskWithoutFile, disabled: retryDisabled };
+    if (onAskWithFile) {
+      return (
+        <InlineAlert action={{ label: "Ask with this chat's file", onClick: onAskWithFile, disabled: retryDisabled }} other={without}>
+          {FILE_GONE}
+        </InlineAlert>
+      );
+    }
+    // While files in chats are off there's none to add.
+    return onAddFile ? (
+      <InlineAlert action={{ label: "Add it again", onClick: onAddFile, disabled: retryDisabled }} other={without}>
+        {CHAT_FILE_GONE_MESSAGE}
+      </InlineAlert>
+    ) : (
+      <InlineAlert action={without}>{FILE_GONE}</InlineAlert>
     );
   }
   return (

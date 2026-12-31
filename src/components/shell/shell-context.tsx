@@ -39,6 +39,8 @@ export type ShellContextValue = {
   conversations: ConversationSummary[];
   /** False only for an admin whose corpus has no active generation. */
   retrievalReady: boolean;
+  /** The person can add a file to a chat. False while an admin has it off, and on the public demo. */
+  chatFiles: boolean;
   /** How the active generation is searched: keyword and vector, or keyword alone. */
   retrievalMode: "hybrid" | "keyword";
   upsertConversation: (id: string, title: string) => void;

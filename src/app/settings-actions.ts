@@ -9,6 +9,7 @@ import {
   type ActionResult,
 } from "@/lib/rag/app-errors";
 import { SUPPORT_DESK_CONNECTOR_ID, type BrainConfig } from "@/lib/contracts/brain-config";
+import { CHAT_FILES_ID } from "@/lib/contracts/chat-files";
 import { CONNECTED_APPS_ID, type ConnectedAppsResponse } from "@/lib/contracts/connected-apps";
 import type { PeopleCountResponse } from "@/lib/contracts/people";
 import type { SettingsConnector, SettingsModelConfig } from "@/lib/contracts/settings-view";
@@ -93,19 +94,32 @@ export async function setSupportDeskAction(
 
 /** Admin only: turns Claude and ChatGPT access on or off for everyone. Off ends every connection at once. */
 export async function setConnectedAppsAction(status: "active" | "revoked"): Promise<ActionResult<{ status: "on" | "off" }>> {
+  return setSwitch(CONNECTED_APPS_ID, status, "Couldn't change Claude and ChatGPT. Try again.");
+}
+
+/** Admin only: turns files in chats on or off for everyone. Off, none can be added and none is read. */
+export async function setChatFilesAction(status: "active" | "revoked"): Promise<ActionResult<{ status: "on" | "off" }>> {
+  return setSwitch(CHAT_FILES_ID, status, "Couldn't change files in chats. Try again.");
+}
+
+async function setSwitch(
+  connectorId: string,
+  status: "active" | "revoked",
+  failed: string,
+): Promise<ActionResult<{ status: "on" | "off" }>> {
   if (status !== "active" && status !== "revoked") {
     return { ok: false, error: { code: "VALIDATION_FAILED", message: "Pick on or off.", retryable: false } };
   }
   try {
     const state = await brainJson<{ status: "active" | "revoked" }>("/admin/connectors/state", {
       method: "POST",
-      json: { connectorId: CONNECTED_APPS_ID, status },
+      json: { connectorId, status },
     });
     return actionSuccess({ status: state.status === "active" ? "on" : "off" });
   } catch (error) {
     return actionFailure(error, {
       code: "INTERNAL_ERROR",
-      message: "Couldn't change Claude and ChatGPT. Try again.",
+      message: failed,
       retryable: true,
     });
   }

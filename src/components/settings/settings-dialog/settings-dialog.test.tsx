@@ -279,6 +279,31 @@ describe("SettingsDialog", () => {
     expect(onSetConnectedApps).toHaveBeenLastCalledWith("revoked");
   });
 
+  it("turns files in chats on in one click, and off only after saying what that ends", async () => {
+    const onSetChatFiles = vi.fn(async () => null);
+    const files = (status: "on" | "off") => (
+      <SettingsDialog
+        account={account}
+        connectors={[{ id: "chat-files", name: "Files in chats", description: "People can ask about a file of their own.", status }]}
+        initialSection="connectors"
+        isAdmin
+        onClose={vi.fn()}
+        onSetChatFiles={onSetChatFiles}
+        onSignOut={vi.fn()}
+      />
+    );
+    const { rerender } = render(files("off"));
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Turn on" })));
+    expect(onSetChatFiles).toHaveBeenCalledExactlyOnceWith("active");
+    rerender(files("on"));
+    fireEvent.click(screen.getByRole("button", { name: "Turn off" }));
+    expect(screen.getByRole("alertdialog", { name: "Turn off files in chats?" })).toHaveTextContent(
+      "Nobody can add a file, and files already added aren't read any more. Answers already given stay in their chats.",
+    );
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Turn off files" })));
+    expect(onSetChatFiles).toHaveBeenLastCalledWith("revoked");
+  });
+
   it("offers no Support desk control when it isn't wired or there's no handler", () => {
     setup({ isAdmin: true, connectors: [desk("not_connected")], onSetSupportDesk: vi.fn(), initialSection: "connectors" });
     expect(screen.queryByRole("button", { name: /Revoke|Restore/ })).toBeNull();
