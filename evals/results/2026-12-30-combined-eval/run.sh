@@ -94,6 +94,7 @@ case "$command" in
     [ "$(cat "$WORK/locked.txt")" = "$arm" ] || { echo "the locked run already started on $(cat "$WORK/locked.txt")" >&2; exit 1; }
     preflight
     step locked "$arm" 1
+    step locked "$arm" 2
     report
     ;;
   report) report ;;

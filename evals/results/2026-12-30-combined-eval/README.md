@@ -48,6 +48,12 @@ Every turn's cost is counted from the usage of its calls in the Brain's log. A t
 - **A6 isn't merged.** It passed its gate (cq006 in 2 of 3), but the merged code does better without it: 3 of 3. On the other questions the two are level.
 - **The first search by the app met every gate:** 198 right of 200 against 196, p50 2.47 s against 3.66 s, p90 6.52 s against 6.05 s, 0 leaks. So the locked 120 runs on `main` with the first search by the app, the way it will ship. Nothing was tuned on the locked questions, and they run once.
 
+## Decided after the first locked run (31 December 2026)
+
+The locked 120 with the first search by the app: 113 right, 0 leaks, bw101 and bw117 answered though they must be refused. **The gate is missed** (bw117 may be the only one), so the first search stays with the model.
+
+bw014, bw084, bw087 and bw101 passed in all 11 locked runs of 28 and 29 December and fail here. That's either the app's first search or something merged since. So the row that was planned at first, the merged code as it ships today, runs after all: `locked`, run 2, once. It measures the code. It can't bring the switch back, and nothing is tuned on it.
+
 ## What's reported
 
 `report.ts` writes `verify/combined-eval/report.md`. For each row: units done, right, leaks, p50, p90, calls a turn and cost. Then:

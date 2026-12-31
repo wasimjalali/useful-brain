@@ -86,9 +86,10 @@ export function unitsOf(step: StepName, arm: Arm, run: number): Unit[] {
   const singles = (questions: BrightwellQuestion[]) => questions.map((question) => unit(question.questionId, [single(question)]));
   if (step === "smoke") return singles(sets.combined().filter(({ questionId }) => ["cq003", "cq011", "cq013"].includes(questionId)));
   if (step === "tuning") return singles(arm === "old" && run > 1 ? sets.combined() : TUNING[arm]());
-  // The app makes the first search: it met its gates in the tuning rows, so this is what ships (decided before this row ran).
+  // Run 1: the app makes the first search, which had met its gates in the tuning rows. Run 2: the model does, as it ships today.
   if (step === "locked") {
-    return load(BRIGHTWELL_LOCKED_FILE).map((question) => unit(question.questionId, [{ ...single(question), firstSearch: "host" }]));
+    const firstSearch: FirstSearch = run === 1 ? "host" : "model";
+    return load(BRIGHTWELL_LOCKED_FILE).map((question) => unit(question.questionId, [{ ...single(question), firstSearch }]));
   }
   if (step === "tickets") {
     return TICKETS.map((turns, at) =>
