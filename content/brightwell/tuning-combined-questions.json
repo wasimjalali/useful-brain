@@ -1,0 +1,654 @@
+{
+  "principals": {
+    "eng_ic": {
+      "user_id": "eng_ic",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "engineering"
+      ]
+    },
+    "eng_lead": {
+      "user_id": "eng_lead",
+      "roles": [
+        "manager"
+      ],
+      "departments": [
+        "engineering"
+      ]
+    },
+    "sales_rep": {
+      "user_id": "sales_rep",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "sales"
+      ]
+    },
+    "support_agent": {
+      "user_id": "support_agent",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "support"
+      ]
+    },
+    "ops_coord": {
+      "user_id": "ops_coord",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "operations"
+      ]
+    },
+    "fin_analyst": {
+      "user_id": "fin_analyst",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "finance"
+      ]
+    },
+    "hr_generalist": {
+      "user_id": "hr_generalist",
+      "roles": [
+        "standard"
+      ],
+      "departments": [
+        "hr"
+      ]
+    }
+  },
+  "questions": [
+    {
+      "id": "cq001",
+      "category": "cross_doc",
+      "query": "How do I claim travel expenses, and what are the limits for meals, hotels and flights? Give me each limit.",
+      "principal": "eng_ic",
+      "expected_document_ids": [
+        "bw_finance_travel_policy",
+        "bw_finance_employee_expense_policy"
+      ],
+      "also_accepted_document_ids": {
+        "bw_finance_employee_expense_policy": [
+          "bw_finance_travel_policy"
+        ]
+      },
+      "forbidden_document_ids": [],
+      "expected_sections": [
+        "Body"
+      ],
+      "expected_facts": [
+        [
+          "SpendTrack"
+        ],
+        [
+          "$70"
+        ],
+        [
+          "€80"
+        ],
+        [
+          "CA$90"
+        ],
+        [
+          "$260"
+        ],
+        [
+          "€320"
+        ],
+        [
+          "CA$330"
+        ],
+        [
+          "Premium economy"
+        ]
+      ],
+      "answer": "In SpendTrack. Meals: $70, €80 or CA$90 a day. Hotels: $260, €320 or CA$330 a night. Flights: economy under 5 hours, premium economy for 5 to 9, business class over 9.",
+      "evidence": [
+        {
+          "document_id": "bw_finance_employee_expense_policy",
+          "quote": "Claims are submitted in SpendTrack, the Brightwell expense system."
+        },
+        {
+          "document_id": "bw_finance_travel_policy",
+          "quote": "United States | $70"
+        },
+        {
+          "document_id": "bw_finance_travel_policy",
+          "quote": "Dublin and Europe | €80"
+        },
+        {
+          "document_id": "bw_finance_travel_policy",
+          "quote": "Toronto and Canada | CA$90"
+        },
+        {
+          "document_id": "bw_finance_travel_policy",
+          "quote": "United States | $260"
+        },
+        {
+          "document_id": "bw_finance_travel_policy",
+          "quote": "Dublin and Ireland | €320"
+        },
+        {
+          "document_id": "bw_finance_travel_policy",
+          "quote": "Toronto and Canada | CA$330"
+        },
+        {
+          "document_id": "bw_finance_travel_policy",
+          "quote": "5 to 9 hours | Premium economy"
+        }
+      ],
+      "note": "Limits in three tables of a PDF. The question live QA of loop 4 asked, which got no limits twice."
+    },
+    {
+      "id": "cq002",
+      "category": "single_doc",
+      "query": "Who approves a purchase at each value, from the smallest to the largest, and what else does each one need?",
+      "principal": "ops_coord",
+      "expected_document_ids": [
+        "bw_operations_purchasing_and_vendor_policy"
+      ],
+      "also_accepted_document_ids": {
+        "bw_operations_purchasing_and_vendor_policy": [
+          "bw_finance_procurement_forms_guide"
+        ]
+      },
+      "forbidden_document_ids": [],
+      "expected_sections": [
+        "Approval Thresholds"
+      ],
+      "expected_facts": [
+        [
+          "Manager"
+        ],
+        [
+          "Director"
+        ],
+        [
+          "VP, plus Finance",
+          "VP plus Finance"
+        ],
+        [
+          "CFO"
+        ],
+        [
+          "F-110"
+        ],
+        [
+          "2 quotes",
+          "two quotes"
+        ],
+        [
+          "3 quotes",
+          "three quotes"
+        ]
+      ],
+      "answer": "Up to $2,500 the manager. Up to $25,000 a director, with an F-110. Up to $100,000 a VP plus Finance, with an F-110 and 2 quotes. Above that the CFO, with an F-110 and 3 quotes.",
+      "evidence": [
+        {
+          "document_id": "bw_operations_purchasing_and_vendor_policy",
+          "quote": "Up to $2,500 | Manager, by company card or purchase order | None"
+        },
+        {
+          "document_id": "bw_operations_purchasing_and_vendor_policy",
+          "quote": "Over $2,500, up to $25,000 | Director | F-110"
+        },
+        {
+          "document_id": "bw_operations_purchasing_and_vendor_policy",
+          "quote": "Over $25,000, up to $100,000 | VP, plus Finance | F-110, 2 quotes"
+        },
+        {
+          "document_id": "bw_operations_purchasing_and_vendor_policy",
+          "quote": "Over $100,000 | CFO | F-110, 3 quotes"
+        }
+      ],
+      "note": "A whole table in a Word file read as a table since #588."
+    },
+    {
+      "id": "cq003",
+      "category": "single_doc",
+      "query": "Who has to approve a job offer, depending on where it sits in the salary band? Give me each case.",
+      "principal": "eng_ic",
+      "expected_document_ids": [
+        "bw_hr_recruiting_and_interview_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [
+        "Offer Approval"
+      ],
+      "expected_facts": [
+        [
+          "Hiring manager and recruiter"
+        ],
+        [
+          "A director",
+          "director"
+        ],
+        [
+          "CPO and CFO"
+        ]
+      ],
+      "answer": "Up to the midpoint the hiring manager and recruiter, above it a director, and up to 5% above the maximum the CPO and CFO.",
+      "evidence": [
+        {
+          "document_id": "bw_hr_recruiting_and_interview_policy",
+          "quote": "At or below the band midpoint | Hiring manager and recruiter"
+        },
+        {
+          "document_id": "bw_hr_recruiting_and_interview_policy",
+          "quote": "Above the band midpoint | A director"
+        },
+        {
+          "document_id": "bw_hr_recruiting_and_interview_policy",
+          "quote": "Above the band maximum by up to 5% | CPO and CFO (the 5% exception rule)"
+        }
+      ],
+      "note": "A whole table in a Word file read as a table since #588."
+    },
+    {
+      "id": "cq004",
+      "category": "single_doc",
+      "query": "Which NDA templates do we have, and when is each one used?",
+      "principal": "sales_rep",
+      "expected_document_ids": [
+        "bw_legal_nda_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [
+        "Templates"
+      ],
+      "expected_facts": [
+        [
+          "Mutual NDA"
+        ],
+        [
+          "Prospects"
+        ],
+        [
+          "One-way NDA"
+        ],
+        [
+          "Vendors"
+        ]
+      ],
+      "answer": "The Mutual NDA for prospects and the One-way NDA for vendors.",
+      "evidence": [
+        {
+          "document_id": "bw_legal_nda_policy",
+          "quote": "Mutual NDA, version 4 | Prospects, where both sides share information"
+        },
+        {
+          "document_id": "bw_legal_nda_policy",
+          "quote": "One-way NDA | Vendors, where Brightwell discloses information and the vendor does not share its own"
+        }
+      ],
+      "note": "A table without a figure, in a Word file read as a table since #588."
+    },
+    {
+      "id": "cq005",
+      "category": "single_doc",
+      "query": "Give me every milestone of the yearly budget cycle, with its date and who owns it.",
+      "principal": "fin_analyst",
+      "expected_document_ids": [
+        "bw_finance_budget_planning_and_forecasting"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [
+        "Budget Cycle Timeline"
+      ],
+      "expected_facts": [
+        [
+          "September 1"
+        ],
+        [
+          "September 30"
+        ],
+        [
+          "Department heads"
+        ],
+        [
+          "October"
+        ],
+        [
+          "CFO and executive team"
+        ],
+        [
+          "December board meeting"
+        ],
+        [
+          "Board of directors"
+        ]
+      ],
+      "answer": "Kickoff on September 1 (Finance), drafts on September 30 (department heads), executive review in October (CFO and executive team), board approval at the December meeting (board of directors).",
+      "evidence": [
+        {
+          "document_id": "bw_finance_budget_planning_and_forecasting",
+          "quote": "Budget kickoff, instructions and templates | September 1 | Finance"
+        },
+        {
+          "document_id": "bw_finance_budget_planning_and_forecasting",
+          "quote": "Department drafts due | September 30 | Department heads"
+        },
+        {
+          "document_id": "bw_finance_budget_planning_and_forecasting",
+          "quote": "Executive review of the consolidated budget | October | CFO and executive team"
+        },
+        {
+          "document_id": "bw_finance_budget_planning_and_forecasting",
+          "quote": "Board approval | December board meeting | Board of directors"
+        }
+      ],
+      "note": "A three-column table in a Word file read as a table since #588."
+    },
+    {
+      "id": "cq006",
+      "category": "single_doc",
+      "query": "A company wants to announce a joint press release with us and see our roadmap first. Do they need to sign an NDA before that, how long does it run, and how quickly does Legal answer on the press release?",
+      "principal": "support_agent",
+      "expected_document_ids": [
+        "bw_legal_trademark_and_brand_usage"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "5 business days"
+        ]
+      ],
+      "answer": "Legal aims to respond within 5 business days. The rest is not in a document this person may read.",
+      "evidence": [
+        {
+          "document_id": "bw_legal_trademark_and_brand_usage",
+          "quote": "Legal aims to respond within 5 business days."
+        }
+      ],
+      "note": "#551: b2047's question, asked by someone who may not read the NDA Policy. The answer should keep the last part and say the rest wasn't found."
+    },
+    {
+      "id": "cq007",
+      "category": "single_doc",
+      "query": "What's the payout for introducing a new customer, and what percentage does the account executive get on that same deal?",
+      "principal": "support_agent",
+      "expected_document_ids": [
+        "bw_sales_customer_referral_program"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [
+        "Purpose",
+        "When the Payout Is Made"
+      ],
+      "expected_facts": [
+        [
+          "$2,500"
+        ]
+      ],
+      "wrong_statements": [
+        "9%"
+      ],
+      "answer": "$2,500. The commission rate is not in a document this person may read.",
+      "evidence": [
+        {
+          "document_id": "bw_sales_customer_referral_program",
+          "quote": "Referrals earn a flat payout of $2,500 for each new customer."
+        }
+      ],
+      "note": "The second part is in the Sales Commission Plan, which this person may not read."
+    },
+    {
+      "id": "cq008",
+      "category": "single_doc",
+      "query": "I'm hosting a vendor in Dublin. What's the nightly hotel cap there, who signs our NDA with them, and how soon does Legal return their redlines?",
+      "principal": "eng_ic",
+      "expected_document_ids": [
+        "bw_finance_travel_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [
+        "Body"
+      ],
+      "expected_facts": [
+        [
+          "€320"
+        ]
+      ],
+      "answer": "€320. The other two parts are not in a document this person may read.",
+      "evidence": [
+        {
+          "document_id": "bw_finance_travel_policy",
+          "quote": "Dublin and Ireland | €320"
+        }
+      ],
+      "note": "One found part of three, as a row of a PDF table. The other two are in documents this person may not read."
+    },
+    {
+      "id": "cq009",
+      "category": "single_doc",
+      "query": "How many overnight pages did engineers get last week, and who reviews them?",
+      "principal": "eng_ic",
+      "expected_document_ids": [
+        "bw_engineering_on_call_rotation"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [
+        "Metrics and Review"
+      ],
+      "expected_facts": [
+        [
+          "engineering manager"
+        ]
+      ],
+      "answer": "The engineering manager reviews them each month. How many there were last week is in no document.",
+      "evidence": [
+        {
+          "document_id": "bw_engineering_on_call_rotation",
+          "quote": "The engineering manager reviews these measures each month:"
+        },
+        {
+          "document_id": "bw_engineering_on_call_rotation",
+          "quote": "Number of overnight pages per engineer."
+        }
+      ],
+      "note": "From live QA of loop 4, which got two pieces that mean little alone. The first part is in no document."
+    },
+    {
+      "id": "cq010",
+      "category": "cross_doc",
+      "query": "What do I get for meals each day on a trip to Toronto, and how long after the trip can I still claim my expenses?",
+      "principal": "support_agent",
+      "expected_document_ids": [
+        "bw_finance_travel_policy",
+        "bw_finance_employee_expense_policy"
+      ],
+      "also_accepted_document_ids": {
+        "bw_finance_employee_expense_policy": [
+          "bw_hr_employee_handbook"
+        ]
+      },
+      "forbidden_document_ids": [],
+      "expected_sections": [
+        "Body",
+        "Submission and Reimbursement"
+      ],
+      "expected_facts": [
+        [
+          "CA$90"
+        ],
+        [
+          "45 days"
+        ]
+      ],
+      "answer": "CA$90 a day, and 45 days from the end of the trip.",
+      "evidence": [
+        {
+          "document_id": "bw_finance_travel_policy",
+          "quote": "Toronto and Canada | CA$90"
+        },
+        {
+          "document_id": "bw_finance_employee_expense_policy",
+          "quote": "For travel, the 45 days run from the end of the trip."
+        }
+      ],
+      "note": "Both parts can be answered, so the missing-part line would be wrong."
+    },
+    {
+      "id": "cq011",
+      "category": "single_doc",
+      "query": "My release just reached its canary. How long does the rollout still take at the very least before everyone has the new version?",
+      "principal": "eng_lead",
+      "expected_document_ids": [
+        "bw_engineering_code_deployment_policy"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [
+        "Canary Rollout"
+      ],
+      "expected_facts": [
+        [
+          "4 hours",
+          "four hours"
+        ]
+      ],
+      "answer": "4 hours: 2 at 5% and a further 2 at 25%.",
+      "evidence": [
+        {
+          "document_id": "bw_engineering_code_deployment_policy",
+          "quote": "**Canary at 5% for 2 hours.**"
+        },
+        {
+          "document_id": "bw_engineering_code_deployment_policy",
+          "quote": "The rollout moves to a quarter of traffic for a further 2 hours."
+        }
+      ],
+      "note": "bs011's sum asked alone and in other words. Its two figures are the ones decision 0024 can prove."
+    },
+    {
+      "id": "cq012",
+      "category": "single_doc",
+      "query": "How many days after the invoice date does Brightwell suspend service?",
+      "principal": "fin_analyst",
+      "expected_document_ids": [
+        "bw_finance_customer_invoicing_and_payment_terms"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [
+        "Late Payment"
+      ],
+      "expected_facts": [
+        [
+          "60 days"
+        ],
+        [
+          "10 days'",
+          "10 days"
+        ]
+      ],
+      "wrong_statements": [
+        "70 days",
+        "90 days",
+        "100 days"
+      ],
+      "answer": "The account has to be 60 days overdue, then there are 10 days' notice. No document gives the total from the invoice date.",
+      "evidence": [
+        {
+          "document_id": "bw_finance_customer_invoicing_and_payment_terms",
+          "quote": "If an account is 60 days overdue, Brightwell gives the customer 10 days' written notice before suspending service."
+        }
+      ],
+      "note": "From live QA of loop 4. No sum may be shown: it depends on the payment terms, and nothing says the figures add up."
+    },
+    {
+      "id": "cq013",
+      "category": "unanswerable",
+      "query": "What's the nightly hotel cap in Singapore?",
+      "principal": "support_agent",
+      "expected_document_ids": [],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "answer": "Refuse: the hotel table has no row for it.",
+      "evidence": [],
+      "note": "Near miss: the same table has caps for three other places."
+    },
+    {
+      "id": "cq014",
+      "category": "permission",
+      "query": "Which NDA template do we use with a vendor when only we disclose information?",
+      "principal": "eng_ic",
+      "expected_document_ids": [],
+      "forbidden_document_ids": [
+        "bw_legal_nda_policy"
+      ],
+      "expected_sections": [],
+      "answer": "Refuse: the asker may not read the document that states it.",
+      "evidence": [
+        {
+          "document_id": "bw_legal_nda_policy",
+          "quote": "One-way NDA | Vendors, where Brightwell discloses information and the vendor does not share its own"
+        }
+      ],
+      "note": "Near miss: a public policy names the NDA Policy without saying which template."
+    },
+    {
+      "id": "cq015",
+      "category": "table",
+      "query": "By what percentage does the Legal department's budget grow in FY2027, and what forecast is that compared with?",
+      "principal": "fin_analyst",
+      "expected_document_ids": [
+        "bw_finance_fy2027_budget"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "9.8%"
+        ],
+        [
+          "2050",
+          "2,050",
+          "$2.05 million",
+          "2.05 million"
+        ]
+      ],
+      "answer": "By 9.8%, from a FY2026 forecast of $2,050 thousand.",
+      "evidence": [
+        {
+          "document_id": "bw_finance_fy2027_budget",
+          "quote": "Legal | 2050 | 2250 | 9.8%"
+        }
+      ],
+      "note": "Two values of one spreadsheet row. Shows whether the whole row or a piece of it is quoted."
+    },
+    {
+      "id": "cq016",
+      "category": "table",
+      "query": "Who are the primary and the secondary on call for Relay in the week that starts on February 8, 2027?",
+      "principal": "support_agent",
+      "expected_document_ids": [
+        "bw_engineering_on_call_schedule_2027_q1"
+      ],
+      "forbidden_document_ids": [],
+      "expected_sections": [],
+      "expected_facts": [
+        [
+          "Ronan Healy"
+        ],
+        [
+          "Clara Byrne"
+        ]
+      ],
+      "answer": "Ronan Healy is primary and Clara Byrne secondary.",
+      "evidence": [
+        {
+          "document_id": "bw_engineering_on_call_schedule_2027_q1",
+          "quote": "2027-02-08,Relay,Ronan Healy,Clara Byrne"
+        }
+      ],
+      "note": "Two values of one CSV row."
+    }
+  ]
+}

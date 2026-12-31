@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { loadBrightwellCorpus } from "../eval/brightwell-corpus";
-import { BRIGHTWELL_SILENT_LOSS_FILE, loadBrightwellQuestions } from "../eval/brightwell-questions";
+import { BRIGHTWELL_COMBINED_FILE, BRIGHTWELL_SILENT_LOSS_FILE, loadBrightwellQuestions } from "../eval/brightwell-questions";
 import type { CitedRetrievalResult, GroundedAnswerParagraph } from "./contract";
 import { takeCalculation, workedOutParagraph } from "./worked-out";
 
@@ -216,7 +216,7 @@ describe("a figure worked out from cited ones", () => {
 
 describe("real documents", () => {
   const corpus = new Map(loadBrightwellCorpus().map((document) => [document.documentId, document.text]));
-  const questions = loadBrightwellQuestions(BRIGHTWELL_SILENT_LOSS_FILE).questions;
+  const questions = [BRIGHTWELL_SILENT_LOSS_FILE, BRIGHTWELL_COMBINED_FILE].flatMap((file) => loadBrightwellQuestions(file).questions);
   const result = (id: string, line: string) => {
     const { query, evidence } = questions.find((question) => question.questionId === id)!;
     return work(line, query, [corpus.get(evidence[0].documentId)!], evidence.map(({ quote }): [string, number] => [quote, 1]))?.text;
@@ -229,6 +229,9 @@ describe("real documents", () => {
     // Right sums whose sentences don't say so: 18 weeks of leave and "the first 4 weeks back", 30 days and "a 15-day grace period".
     expect(result("bs014", "CALC: 18 weeks [1] + 4 weeks [1]")).toBeUndefined();
     expect(result("bs015", "CALC: 30 days [1] + 15-day [1]")).toBeUndefined();
+    expect(result("cq011", "CALC: 2 hours [1] + 2 hours [1]")).toMatch(/= 4 hours\.$/);
+    // Overdue days count from the due date and notice days from the notice, and no text says the one follows the other.
+    expect(result("cq012", "CALC: 60 days [1] + 10 days [1]")).toBeUndefined();
   });
 
   it.each([

@@ -9,7 +9,7 @@ Open source under MIT, built to deploy to your own Cloudflare account.
 ![A cited answer beside the Evidence panel, which highlights the exact sentences it used.](docs/images/readme/chat-evidence.jpg)
 
 - **Access control before retrieval.** Departments, roles and groups decide who can read each document. Denied text never reaches the model.
-- **Measured, not assumed.** 116 of 120 locked questions right on Brightwell, a made-up company with 91 documents in eight formats, with zero access leaks. One of the four misses is a question it answered when it should have refused. [See the result](evals/system-evals/2026-12-29-trademark-guide.md).
+- **Measured, not assumed.** 118 of 120 locked questions right on Brightwell, a made-up company with 91 documents in eight formats, with zero access leaks. It refused every question it had to refuse. [See the result](evals/system-evals/2026-12-31-combined-eval.md).
 - **Hybrid search.** Keyword and vector search, fused and reranked, with a calibrated relevance floor.
 - **Safe updates.** New documents build a draft that must pass its checks before anyone sees it, and a failed draft never touches the live version.
 - **Shipped through CI.** Type checks, unit tests, browser tests, accessibility checks and a dependency audit run on every pull request. Deploys run migrations and a health check, with a documented rollback.
@@ -80,11 +80,11 @@ The battery behind these numbers (history: the demo company is Brightwell now) i
 
 Full runs on this battery vary between 115 and 118 since September, always with zero leaks, so each write-up states the run it measured. Every gain through September came from the answer layer, with retrieval locked. On 2026-10-25 the embedder moved to BGE-M3 (118/120 on the old and new embedder) and the chat model to DeepSeek V4.1 Flash. No scoring rule changed on this battery.
 
-The app now runs on a harder corpus: Brightwell, 91 documents in eight formats, with its own locked set of 120 questions. It scores 116/120 in the [newest locked run](evals/system-evals/2026-12-29-trademark-guide.md) on today's settings (2026-12-29, relevance floor 0.035), with zero leaks. The run before it, on the same code, also scored 116.
+The app now runs on a harder corpus: Brightwell, 91 documents in eight formats, with its own locked set of 120 questions. It scores 118/120 in the [newest locked run](evals/system-evals/2026-12-31-combined-eval.md) (2026-12-31), with zero leaks. The last published run, on 29 December, scored 116.
 
-**It answered one question it must refuse, in both runs.** The question asks whether unused sick days move from Denver to Toronto. The policy that settles it is closed to the person asking. Instead of refusing, the app gave the general sick-day rules from documents they can read and said it couldn't find part of the answer. The other 25 questions that must be refused were refused. The other three misses in the newest run are two incomplete answers and a refusal of a question the documents answer.
+It refused all 26 questions it must refuse, and both misses are refusals of questions the documents answer. One run is one sample: in the runs of 29 December it mostly answered one of those 26, a question about sick days whose policy is closed to the person asking.
 
-The [answer key changed](evals/system-evals/2026-12-29-answer-key.md) that day: it now accepts every document that states the fact, and checks that the answer states it. Scores from before then don't compare. On the new key, the last run at the old floor of 0.05 scored [115](evals/system-evals/2026-12-29-whole-answers.md).
+The [answer key changed](evals/system-evals/2026-12-29-answer-key.md) on 29 December 2026: it now accepts every document that states the fact, and checks that the answer states it. Scores from before then don't compare. On the new key, the last run at the old floor of 0.05 scored [115](evals/system-evals/2026-12-29-whole-answers.md).
 
 The write-ups are in [`evals/`](evals/README.md), backed by frozen results in [`evals/results/`](evals/results/):
 

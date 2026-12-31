@@ -45,7 +45,14 @@ describe("OpenLanding", () => {
     render(<OpenLanding />);
     const { passed, questions, measuredOn, source } = BRIGHTWELL_SCORE;
     expect(screen.getByRole("heading", { name: new RegExp(`^${passed} of ${questions}`) })).toBeInTheDocument();
-    expect(screen.getByText(new RegExp(`Measured on ${measuredOn}`))).toBeInTheDocument();
+    const inWords = (day: string, options: Intl.DateTimeFormatOptions) =>
+      new Date(`${day}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC", ...options });
+    expect(measuredOn).toBe(inWords(FULL_CHECK.measuredOn, { year: "numeric" }));
+    expect(
+      screen.getByText(
+        new RegExp(`Measured on ${measuredOn}\\. We corrected the answer key on ${inWords(FULL_CHECK.keyChangedOn, {})},`),
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Read the full result" })).toHaveAttribute(
       "href",
       `${OPEN_GITHUB_HREF}/blob/main/${source}`,
@@ -53,30 +60,28 @@ describe("OpenLanding", () => {
     expect(readFileSync(source, "utf8")).toContain(`${passed} of ${questions} is the current score`);
   });
 
-  it("says how many misses it answered when it had to refuse, as the locked run recorded", () => {
+  it("says every miss was a refusal of a question it could answer, as the locked run recorded", () => {
     render(<OpenLanding />);
-    const { passed, questions, answeredMustRefuse } = BRIGHTWELL_SCORE;
+    const { passed, questions } = BRIGHTWELL_SCORE;
     const misses = loadBrightwellQuestions(BRIGHTWELL_LOCKED_FILE).questions.filter(({ questionId }) =>
       FULL_CHECK.failedIds.includes(questionId),
     );
     expect(misses).toHaveLength(questions - passed);
-    // Answered where a refusal was due: a must-refuse question failed any other way doesn't count.
     const run = path.join("evals/results", FULL_CHECK.results, "live-summary.json.gz");
     const { results } = JSON.parse(gunzipSync(readFileSync(run)).toString("utf8")) as {
       results: { questionId: string; answerType: string }[];
     };
-    const answered = new Set(results.filter(({ answerType }) => answerType === "grounded").map(({ questionId }) => questionId));
-    expect(
-      misses.filter(
-        ({ questionId, category }) => (category === "unanswerable" || category === "permission") && answered.has(questionId),
-      ),
-    ).toHaveLength(answeredMustRefuse);
+    const refused = new Set(
+      results.filter(({ answerType }) => answerType === "insufficient_evidence").map(({ questionId }) => questionId),
+    );
+    expect(misses.filter(({ category }) => category === "unanswerable" || category === "permission")).toEqual([]);
+    expect(misses.filter(({ questionId }) => !refused.has(questionId))).toEqual([]);
     expect(
       screen.getByText(/Some can't be answered from the documents the person asking may read, and there the only right answer is to say so\./),
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        `In ${answeredMustRefuse} of the ${questions - passed} misses, it answered when it should have said it couldn't.`,
+        `In this run it answered none of those. In its ${questions - passed} misses, it said it couldn't answer when the documents had the answer.`,
       ),
     ).toBeInTheDocument();
   });

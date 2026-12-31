@@ -33,6 +33,7 @@ export function leftOutText(questions: number, reader: string): string {
 
 /** The day of the full check, as "22 Dec 2026". */
 export const FULL_CHECK_DAY = isoDayLabel(FULL_CHECK.measuredOn) ?? FULL_CHECK.measuredOn;
+export const KEY_CHANGED_DAY = isoDayLabel(FULL_CHECK.keyChangedOn) ?? FULL_CHECK.keyChangedOn;
 
 const STATUS_LABEL: Record<EvalRunListItem["status"], string> = {
   running: "Running",
