@@ -27,9 +27,9 @@ export type FileText = {
 const MARKER = /^(?:[-*+•]|\([a-z\d]{1,5}\)|(?:\d{1,3}(?:\.\d+)*|[a-z]|[ivx]{2,5})[.)])(?:\s+|$)/iu;
 /**
  * The end of a sentence. Not before a small letter or a figure ("approx. 5"), and not after a short word with a capital
- * ("Mr. Jones"), unless it answers a question: a sentence too many is better than half of one.
+ * ("Mr. Jones", "Contract No. ABC"), unless it's a "No." or "Yes." that starts one: a sentence too many is better than half of one.
  */
-const SENTENCE_END = /(?<!(?<!\p{L})(?!(?:No|Yes)[.!?])\p{Lu}\p{L}{0,3})[.!?]["'”’)\]]*(?=\s+["'“‘([]*\p{Lu})/gu;
+const SENTENCE_END = /(?<!(?<!\p{L})(?!(?<=(?:^|[.!?:]["'”’)\]]*\s))(?:No|Yes)[.!?])\p{Lu}\p{L}{0,3})[.!?]["'”’)\]]*(?=\s+["'“‘([]*\p{Lu})/gu;
 /** A line that ends like this isn't wrapped, so what's under it stays on a line of its own. */
 const LINE_END = /[.!?:：;]["'”’)\]]*$/u;
 

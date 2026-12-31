@@ -200,6 +200,13 @@ describe("a list item", () => {
     expect(quotesFromFile(text, ["Ask us first."])).toEqual(["Ask us first."]);
   });
 
+  it.each([
+    ["The Supplier shall not, under Contract No. ABC-12, sell the data.", "sell the data"],
+    ["We pay no refund under Policy No. HB-2207 for water damage.", "for water damage"],
+  ])("reads the No. of a number as part of its sentence: %s", (text, wanted) => {
+    expect(quotesFromFile(text, [wanted])).toEqual([text]);
+  });
+
   it("leaves a sentence of a paragraph as it is", () => {
     const text = "Terms\n\nThe fee is 5% of what\nis paid. It's due in May.\n\nIt can go up. Not twice a year.";
     expect(quotesFromFile(text, ["It's due in May."])).toEqual(["It's due in May."]);
