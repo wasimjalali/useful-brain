@@ -1,6 +1,6 @@
 // Fills the generic `production` block of the three Wrangler configs with a company's own values (decision 0030). CI runs
 // it in its own checkout, before the preflight, so every later step reads one complete config, as staging's does. The
-// result is never committed: a company's values live in its GitHub Environment `production`, listed in docs/ci.md.
+// result is never committed: a company's values live in its GitHub Environment `production`, listed in docs/install.md.
 //   APP_URL=... TURNSTILE_SITE_KEY=... node scripts/production-config.mjs
 //
 // It checks every value first and names all that are missing or wrong at once. It never prints a value.
@@ -77,7 +77,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const problems = valueProblems(process.env);
   if (problems.length > 0) {
     for (const problem of problems) console.log(`::error::${problem}`);
-    console.log("Nothing was changed. Set these in the GitHub Environment `production` (docs/ci.md, \"A company's own install\").");
+    console.log("Nothing was changed. Set these in the GitHub Environment `production` (docs/install.md, step 7).");
     process.exit(1);
   }
   const read = (file) => JSON.parse(readFileSync(path.join(ROOT, file), "utf8"));

@@ -1,6 +1,6 @@
 # Manual operations jobs (plan docs/plans/2026-12-10-e2e-and-ship.md §3 and §5; mechanics in docs/ci.md). They
 # replace the hand steps in docs/runbooks/demo.md and docs/runbooks/rollback.md.
-#   rollback   roll one Worker (web, Ingestion or Brain) on a target back to an earlier version
+#   rollback   put a target's Workers back on the version of an earlier tag or commit, or one Worker on a version ID
 #   demo-data  rebuild the Brightwell corpus and its 148 synthetic people (staging or demo)
 # Run staging and demo jobs from main, production's rollback from main or a version tag, and preview jobs from its fleet
 # branch: the Environments' branch rules say the same.
@@ -26,12 +26,12 @@ on:
         options: [staging, preview, demo, production]
         required: true
       worker:
-        description: 'rollback: the Worker. Roll back several in reverse deploy order: web, Ingestion, Brain'
+        description: 'rollback: all Workers, or only one'
         type: choice
-        options: [web, ingestion, brain]
-        default: web
+        options: [all, web, brain, ingestion]
+        default: all
       version:
-        description: 'rollback: version ID to go back to. Empty: the version live before the current deployment'
+        description: 'rollback: where to go back to, a version tag or commit such as v1.0.0. For one Worker, also a Worker version ID'
         type: string
         required: false
       reason:
@@ -82,7 +82,11 @@ jobs:
             [ "$TARGET" = staging ] || [ "$TARGET" = demo ] || fail "demo-data runs on staging or the demo."
           else
             [ "$WORKER" != ingestion ] || [ "$TARGET" != demo ] || fail "The demo has no Ingestion Worker."
-            [ -z "$VERSION" ] || [[ "$VERSION" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || fail "version must be a Worker version ID."
+            if [[ "$VERSION" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]; then
+              [ "$WORKER" != all ] || fail "A Worker version ID belongs to one Worker. Choose that Worker, or give a version tag or commit."
+            else
+              [[ "$VERSION" =~ ^(v[0-9][0-9A-Za-z.-]*|[0-9a-f]{7,40})$ ]] || fail "Say where to go back to: a version tag such as v1.0.0, or a commit."
+            fi
             [ -n "$REASON" ] || fail "A rollback needs a reason."
             [ "${#REASON}" -le 100 ] || fail "Keep the reason to 100 characters."
           fi
@@ -117,51 +121,86 @@ jobs:
       - run: npm ci
         env:
           RCLONE_EXECUTABLE: /usr/bin/true
-      # Explicit, not wrangler's default: with no ID, wrangler rollback picks the version uploaded before the
-      # latest, which isn't the previous deployment after an earlier rollback.
-      - name: Choose the version
-        id: pick
+      # deploy.yml tags each version with its commit, so every Worker's version is found by that and never by its place in
+      # a list: a deploy that ran twice, or stopped partway, leaves the Workers' lists out of step. All are found before
+      # one is changed.
+      - name: Find the versions
+        id: find
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
         run: |
-          case "$WORKER" in
-            web) config=wrangler.jsonc ;;
-            brain) config=workers/brain/wrangler.jsonc ;;
-            ingestion) config=workers/ingestion/wrangler.jsonc ;;
+          # In reverse deploy order. The demo has no Ingestion Worker.
+          case "$WORKER:$TARGET" in
+            all:demo) workers="web brain" ;;
+            all:*) workers="web brain ingestion" ;;
+            *) workers=$WORKER ;;
           esac
-          deployments=$(npx wrangler deployments list --json --env "$TARGET" -c "$config")
-          current=$(jq -r 'last | if (.versions | length) == 1 then .versions[0].version_id else error("the current deployment splits traffic; finish or undo it in the dashboard") end' <<< "$deployments")
-          if [ -n "$VERSION" ]; then
-            version=$VERSION
-          else
-            version=$(jq -r --arg current "$current" '[.[] | select((.versions | length) == 1) | .versions[0].version_id | select(. != $current)] | last // ""' <<< "$deployments")
-            [ -n "$version" ] || { echo "::error::No earlier version in the recent deployments of $WORKER on $TARGET. Pass a version ID."; exit 1; }
+          commit=""
+          if [[ "$VERSION" != ????????-????-????-????-???????????? ]]; then
+            commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/$VERSION" --jq '.sha[0:12]') ||
+              { echo "::error::This repository has no commit or tag $VERSION."; exit 1; }
           fi
-          [ "$version" != "$current" ] || { echo "::error::$version is already live."; exit 1; }
-          echo "Rolling $WORKER on $TARGET back from $current to $version:"
-          npx wrangler versions view "$version" --json --env "$TARGET" -c "$config" | jq '{tag: .annotations["workers/tag"], message: .annotations["workers/message"], created: .metadata.created_on}'
-          { echo "config=$config"; echo "version=$version"; } >> "$GITHUB_OUTPUT"
+          plan="$RUNNER_TEMP/rollback-plan"
+          : > "$plan"
+          missing=0
+          for worker in $workers; do
+            case "$worker" in
+              web) config=wrangler.jsonc ;;
+              *) config=workers/$worker/wrangler.jsonc ;;
+            esac
+            live=$(npx wrangler deployments list --json --env "$TARGET" -c "$config" |
+              jq -r 'last | if (.versions | length) == 1 then .versions[0].version_id else error("the current deployment splits traffic; finish or undo it in the dashboard") end')
+            if [ -z "$commit" ]; then
+              version=$VERSION
+            else
+              # The live one if it's already that commit, else the newest of that commit.
+              version=$(npx wrangler versions list --json --env "$TARGET" -c "$config" |
+                jq -r --arg commit "$commit" --arg live "$live" '[sort_by(.metadata.created_on)[] | select(.annotations["workers/tag"] == $commit) | .id] | if index($live) then $live else last // "" end')
+            fi
+            if [ -z "$version" ]; then
+              echo "::error::$worker has no version of $commit among its 10 newest."
+              missing=1
+            elif [ "$version" = "$live" ]; then
+              echo "$worker already serves $version."
+            else
+              echo "$worker goes from $live to $version."
+              echo "$worker $config $version" >> "$plan"
+            fi
+          done
+          [ "$missing" = 0 ] || { echo "::error::Nothing was rolled back."; exit 1; }
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
       - name: Roll back
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CONFIG: ${{ steps.pick.outputs.config }}
-          VERSION: ${{ steps.pick.outputs.version }}
           REASON: ${{ inputs.reason }}
         run: |
-          npx wrangler rollback "$VERSION" --env "$TARGET" -c "$CONFIG" -m "$REASON" -y
-          live=$(npx wrangler deployments list --json --env "$TARGET" -c "$CONFIG" | jq -r 'last | .versions | map(.version_id) | join(",")')
-          [ "$live" = "$VERSION" ] || { echo "::error::Expected $VERSION live at 100%, found $live."; exit 1; }
-          echo "$WORKER on $TARGET now serves $VERSION."
-      - name: Health check
+          while read -r worker config version <&3; do
+            npx wrangler rollback "$version" --env "$TARGET" -c "$config" -m "$REASON" -y
+            live=$(npx wrangler deployments list --json --env "$TARGET" -c "$config" | jq -r 'last | .versions | map(.version_id) | join(",")')
+            [ "$live" = "$version" ] || { echo "::error::Expected $version live at 100% on $worker, found $live."; exit 1; }
+            echo "$worker on $TARGET now serves $version."
+          done 3< "$RUNNER_TEMP/rollback-plan"
+      # /api/health names web's commit and Brain's. Ingestion isn't in it: the step above read its live version.
+      - name: Health check (the wanted commit is serving)
+        env:
+          COMMIT: ${{ steps.find.outputs.commit }}
         run: |
           [ -n "$APP_URL" ] || { echo "::error::The $TARGET Environment has no APP_URL variable."; exit 1; }
-          curl --fail-with-body --silent --show-error --max-time 10 \
-            --retry 11 --retry-delay 5 --retry-all-errors \
-            "${APP_URL%/}/api/health"
-          echo
+          for _ in {1..24}; do
+            if answer=$(curl --fail-with-body --silent --show-error --max-time 10 "${APP_URL%/}/api/health") &&
+              jq -e --arg commit "$COMMIT" --arg worker "$WORKER" \
+                '$commit == "" or (($worker == "brain" or $worker == "ingestion" or .version == $commit) and ($worker == "web" or $worker == "ingestion" or .brain == $commit))' <<< "$answer" > /dev/null 2>&1; then
+              echo "$TARGET answers at $APP_URL: $answer"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::$APP_URL isn't serving ${COMMIT:-anything}. The last answer from /api/health: ${answer:-none}"
+          exit 1
 
   demo-data:
     needs: gate

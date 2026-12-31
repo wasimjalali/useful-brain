@@ -9,7 +9,7 @@ Installing meant editing the `staging` block of three Wrangler configs: database
 ## Decision
 
 - **The `production` blocks are the generic install.** They match staging's, with the `useful-brain-*-production` names and no id, address or key. The names can't clash: they live in the company's own Cloudflare account. D1 binds by name. A test compares the two blocks, so a binding added to staging reaches production too, and refuses anything that looks like a company's value.
-- **A company's values live in its GitHub Environment `production`.** The list is in [ci.md](../ci.md), "A company's own install".
+- **A company's values live in its GitHub Environment `production`.** The list is in [install.md](../install.md#7-your-values).
 - **CI writes them into its own checkout.** `scripts/production-config.mjs` checks every value, names all the missing ones at once and fills the `production` blocks before the build, so nothing has changed when it stops a deploy. The preflight, migrations and deploy then run the same steps as staging's.
 - **Required:** the address, both Turnstile keys and the Cloudflare credentials. **Optional:** GitHub sync (both halves of one key pair, checked to match) and Claude and ChatGPT access (a KV id). Left out, the feature is off.
 - **The workflow carries `CONNECTOR_TOKEN_PRIVATE_KEY`** for every target but the demo, so no laptop step is left. Production's Ingestion doesn't list it as required, or a first deploy without GitHub sync would stop halfway.

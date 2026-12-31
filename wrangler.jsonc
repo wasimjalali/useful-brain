@@ -11,7 +11,11 @@
     "ip": "127.0.0.1"
   },
   "observability": {
-    "enabled": false
+    "redact_query_string": true,
+    "logs": {
+      "enabled": false,
+      "invocation_logs": false
+    }
   },
   "vars": {
     "RUNTIME_ENV": "development",

@@ -331,6 +331,23 @@ describe("protected Worker configuration", () => {
     expect(source).not.toMatch(/cf-access-jwt-assertion|x-useful-brain-principal|LOOPBACK/);
   });
 
+  // What someone types into Search is in the request's address (`/search?q=`).
+  it("keeps request addresses out of Cloudflare's logs in every Worker and environment, and our own lines in them", () => {
+    for (const file of ["wrangler.jsonc", "workers/brain/wrangler.jsonc", "workers/ingestion/wrangler.jsonc"]) {
+      const config = readJsonc(file);
+      for (const [name, block] of configBlocks(config)) {
+        // Wrangler hands `observability` down whole to an environment that sets none of its own.
+        const inherited = block.observability === undefined;
+        const observability = (inherited ? config : block).observability;
+        const logs = inherited || name === "top level" ? { enabled: false } : { enabled: true, head_sampling_rate: 0.1 };
+        expect(observability, `${file} ${name}`).toEqual({
+          redact_query_string: true,
+          logs: { ...logs, invocation_logs: false },
+        });
+      }
+    }
+  });
+
   it("gives ingestion 2 minutes of CPU in every environment: a long colour scan can need more than the default 30 s", () => {
     const config = readJsonc("workers/ingestion/wrangler.jsonc");
     // A draft's Workflow has one allowance of calls, and reads every vector back, 20 at a time, on each look at the
