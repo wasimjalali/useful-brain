@@ -11,6 +11,7 @@ import {
   setDriveReadersAction,
   syncDriveAction,
 } from "@/app/settings-actions";
+import { ProblemAlert } from "@/components/auth/problem-alert";
 import { DriveLink } from "@/components/drive-link";
 import { ConnectorHeader, ConnectorLoading, NextButton, SourcesLink, SummaryLine, usePanelFocus } from "@/components/settings/connector-parts";
 import { DriveConnectForm } from "@/components/settings/drive-connect-form";
@@ -21,7 +22,6 @@ import type { DriveConnectorResponse, DriveFolderMutation, DriveFolderStatus } f
 import type { UploadReaders } from "@/lib/contracts/sources";
 import { rejectedAction } from "@/lib/rag/app-errors";
 import { Button } from "@/ui/button";
-import { InlineAlert } from "@/ui/inline-alert";
 
 const STALE = "Someone changed this folder first. Check it and try again.";
 
@@ -186,7 +186,7 @@ export function DriveConnector({ live, onBack }: { live: DriveLive; onBack: () =
     <section className="flex flex-col gap-4" ref={root}>
       <ConnectorHeader backLabel={shown.name === "list" ? "Connectors" : shown.name === "add" && only ? only.name : "Google Drive"} headingRef={heading} id="google-drive" onBack={back} {...header} />
       {message && !connecting && shown.name !== "readers" ? (
-        <InlineAlert
+        <ProblemAlert
           action={
             problem?.retry
               ? {
@@ -200,7 +200,7 @@ export function DriveConnector({ live, onBack }: { live: DriveLive; onBack: () =
           }
         >
           {message}
-        </InlineAlert>
+        </ProblemAlert>
       ) : null}
       {notice ? (
         <p className="text-xs leading-4 text-muted-foreground" role="status">

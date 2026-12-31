@@ -33,6 +33,8 @@ const signOutAction = vi.hoisted(() => vi.fn());
 vi.mock("@/app/settings-actions", async (original) => ({
   ...(await original<object>()),
   loadConnectedAppsAction: async () => ({ ok: true, data: { access: null } }),
+  loadAdminSettingsAction: () => new Promise(() => {}),
+  saveWorkspaceAction: async () => ({ ok: false, error: { code: "AUTH_REQUIRED", message: "Sign in to continue.", retryable: false } }),
 }));
 vi.mock("@/app/actions", async (original) => ({ ...(await original<object>()), signOutAction }));
 
@@ -427,6 +429,17 @@ describe("settings and chats", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Account" }));
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't sign out. Try again.");
+  });
+
+  it("offers Sign in when the session ended before the names were saved", async () => {
+    setViewport(1400);
+    nav.search = "settings=1";
+    renderShell({ identity: admin });
+    fireEvent.click(await screen.findByRole("button", { name: "Workspace" }));
+    fireEvent.change(screen.getByLabelText("Company name"), { target: { value: "Acme Corp" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save names" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your session has ended. Sign in to continue.");
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
   });
 
   it("finishes a delete still offering Undo before it signs out, while Brain still knows who asked", async () => {

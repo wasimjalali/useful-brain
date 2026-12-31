@@ -113,11 +113,11 @@ Decision 0023. Staging has its token store (steps 1 to 3, done 2026-12-29), so a
 1. Create the store: `npx wrangler kv namespace create useful-brain-connected-apps-staging`. It prints an id. Don't let Wrangler add it to a config.
 2. Give the `staging` Environment's Cloudflare token the account permission **Workers KV Storage: Read**, which the preflight needs to find the store. The plan the token was made from (`docs/plans/2026-12-10-e2e-and-ship.md` §2) has no KV permission, so CI can't create or see a namespace.
 3. A config PR adds one line to the `staging` block of `workers/brain/wrangler.jsonc`: `"kv_namespaces": [{ "binding": "OAUTH_KV", "id": "<the id>" }],`. The preflight fails before any migration when that id doesn't exist or is left out.
-4. After that deploy, an admin opens Settings, Connectors and presses Turn on. Connect Claude or ChatGPT with the link under Settings, Account, and check that a document you can't read isn't found.
+4. After that deploy, an admin opens Settings, Workspace and turns on Claude and ChatGPT. Connect Claude or ChatGPT with the link under Settings, Account, and check that a document you can't read isn't found.
 
 `PUBLIC_ORIGIN` in the same block must be the web app's own host: tokens are bound to `<PUBLIC_ORIGIN>/mcp`, so changing it ends every connection (a test compares it with the web route). Never bind the store in the demo.
 
-- **Stop everything now:** Turn off in Settings. It works from the next request, and turning it on again doesn't bring old connections back.
+- **Stop everything now:** turn it off in Settings, Workspace. It works from the next request, and turning it on again doesn't bring old connections back.
 - **Who looked at what:** `connected_app_events` in operations D1 holds each connect, refresh, search, fetch (with the document id) and disconnect. Never search words, text or tokens.
 - **Emptying or replacing the store** signs every app out. Nothing else is in it.
 

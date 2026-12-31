@@ -2,9 +2,10 @@
 
 import { useId, useRef } from "react";
 
+import { ProblemAlert } from "@/components/auth/problem-alert";
+import { SESSION_ENDED } from "@/components/auth/sign-in-again";
 import { Button } from "@/ui/button";
 import { RowInput } from "@/ui/field";
-import { InlineAlert } from "@/ui/inline-alert";
 import { Skeleton } from "@/ui/skeleton";
 
 export type SourceOption = {
@@ -60,6 +61,7 @@ export function SourcePicker({
 }) {
   const name = useId();
   const field = useRef<HTMLDivElement>(null);
+  const signedOut = queryError === SESSION_ENDED;
   const loading = listing.status === "loading" && shown.length === 0;
   const note =
     queryNote ??
@@ -74,14 +76,14 @@ export function SourcePicker({
     <div className="flex flex-col gap-2" ref={field}>
       <RowInput
         autoComplete="off"
-        error={queryError}
+        error={signedOut ? undefined : queryError}
         label={label}
         onChange={(event) => onQuery(event.target.value)}
         placeholder={placeholder}
         spellCheck={false}
         value={query}
       />
-      {onRetryQuery ? (
+      {signedOut ? <ProblemAlert>{queryError}</ProblemAlert> : onRetryQuery ? (
         <div>
           <Button
             onClick={() => {
@@ -96,7 +98,7 @@ export function SourcePicker({
         </div>
       ) : null}
       {listing.status === "failed" ? (
-        <InlineAlert action={listing.retry ? { label: "Retry", onClick: onRetry } : undefined}>{listing.message}</InlineAlert>
+        <ProblemAlert action={listing.retry ? { label: "Retry", onClick: onRetry } : undefined}>{listing.message}</ProblemAlert>
       ) : null}
       {loading ? (
         <div aria-hidden="true" className="flex flex-col rounded-lg shadow-edge">

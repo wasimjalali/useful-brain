@@ -11,6 +11,7 @@ vi.mock("@/app/settings-actions", async (original) => ({ ...(await original<obje
 import { SETTINGS_WINDOW, SettingsDialog } from "@/components/settings/settings-dialog";
 import { WorkspaceBrandingProvider } from "@/components/shell/workspace-branding";
 import { windowProps } from "@/ui/dialog";
+import packageJson from "../../../../package.json";
 import type { SettingsModelConfig } from "@/lib/contracts/settings-view";
 
 const account = {
@@ -147,12 +148,14 @@ describe("SettingsDialog", () => {
     expect(connect).toHaveFocus();
   });
 
-  it("lists connectors as a grouped list with status pills", () => {
+  it("lists what brings documents in, then what acts, and leaves features to Workspace", () => {
     setup({
       isAdmin: true,
       connectors: [
+        { id: "uploads", name: "Uploads", description: "Built in", status: "active" },
         { id: "support-desk", name: "Support desk", description: "Creates tickets, each one needs your approval", status: "connected" },
         { id: "github", name: "GitHub", description: "Not wired", status: "not_connected" },
+        { id: "chat-files", name: "Files in chats", description: "People can ask about a file of their own.", status: "on" },
       ],
     });
     fireEvent.click(screen.getByRole("button", { name: "Connectors" }));
@@ -160,12 +163,13 @@ describe("SettingsDialog", () => {
     expect(screen.queryByText(/create_ticket/)).toBeNull();
     expect(screen.getByText("Connected")).toBeInTheDocument();
     expect(screen.getByText("Not connected")).toBeInTheDocument();
-    const rows = screen.getAllByRole("list").find((list) => list.getAttribute("data-slot") === "item-group");
-    const items = within(rows!).getAllByRole("listitem");
-    expect(items).toHaveLength(2);
-    expect(items.map((item) => item.querySelector("[data-connector-logo]")?.getAttribute("data-connector-logo"))).toEqual([
-      "support-desk",
-      "github",
+    const groups = [...document.querySelectorAll<HTMLElement>('[data-slot="item-group"]')].map((group) => [
+      group.previousElementSibling?.textContent,
+      ...within(group).getAllByRole("listitem").map((item) => item.querySelector("[data-connector-logo]")?.getAttribute("data-connector-logo")),
+    ]);
+    expect(groups).toEqual([
+      ["Documents", "uploads", "github"],
+      ["Actions", "support-desk"],
     ]);
   });
 
@@ -252,7 +256,7 @@ describe("SettingsDialog", () => {
       <SettingsDialog
         account={account}
         connectors={[apps(status), desk("connected")]}
-        initialSection="connectors"
+        initialSection="workspace"
         isAdmin
         onClose={vi.fn()}
         onSetConnectedApps={onSetConnectedApps}
@@ -261,16 +265,17 @@ describe("SettingsDialog", () => {
       />
     );
     const { rerender } = render(dialog("off"));
-    expect(screen.getByText("Off")).toBeInTheDocument();
+    const control = screen.getByRole("switch", { name: "Claude and ChatGPT" });
+    expect(control).not.toBeChecked();
     expect(screen.getByText("The text of documents they open goes to that app's company.")).toBeInTheDocument();
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
+      fireEvent.click(control);
     });
     expect(onSetConnectedApps).toHaveBeenCalledExactlyOnceWith("active");
     rerender(dialog("on"));
-    const button = screen.getByRole("button", { name: "Turn off" });
-    expect(button).toHaveFocus();
-    fireEvent.click(button);
+    expect(control).toBeChecked();
+    expect(control).toHaveFocus();
+    fireEvent.click(control);
     expect(screen.getByRole("alertdialog", { name: "Turn off Claude and ChatGPT?" })).toHaveTextContent("Every connected app loses access at once.");
     expect(onSetConnectedApps).toHaveBeenCalledOnce();
     await act(async () => {
@@ -285,7 +290,7 @@ describe("SettingsDialog", () => {
       <SettingsDialog
         account={account}
         connectors={[{ id: "chat-files", name: "Files in chats", description: "People can ask about a file of their own.", status }]}
-        initialSection="connectors"
+        initialSection="workspace"
         isAdmin
         onClose={vi.fn()}
         onSetChatFiles={onSetChatFiles}
@@ -293,10 +298,11 @@ describe("SettingsDialog", () => {
       />
     );
     const { rerender } = render(files("off"));
-    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Turn on" })));
+    const control = screen.getByRole("switch", { name: "Files in chats" });
+    await act(async () => void fireEvent.click(control));
     expect(onSetChatFiles).toHaveBeenCalledExactlyOnceWith("active");
     rerender(files("on"));
-    fireEvent.click(screen.getByRole("button", { name: "Turn off" }));
+    fireEvent.click(control);
     expect(screen.getByRole("alertdialog", { name: "Turn off files in chats?" })).toHaveTextContent(
       "Nobody can add a file, and files already added aren't read any more. Answers already given stay in their chats.",
     );
@@ -367,7 +373,7 @@ describe("SettingsDialog", () => {
     const dialog = screen.getByRole("dialog", { name: "Settings" });
     const nav = screen.getByRole("navigation", { name: "Settings sections" });
     const sections = within(nav).getAllByRole("button").map((button) => button.textContent ?? "");
-    expect(sections).toEqual(["General", "Account", "Model and retrieval", "Connectors"]);
+    expect(sections).toEqual(["General", "Account", "Workspace", "Connectors", "Model and retrieval"]);
     const looks = sections.map((name) => {
       fireEvent.click(within(nav).getByRole("button", { name }));
       const body = dialog.querySelector("[data-settings-body]") as HTMLElement;
@@ -405,16 +411,54 @@ describe("SettingsDialog", () => {
     expect(screen.getByText("Admin doesn't grant read access to documents.")).toBeInTheDocument();
   });
 
-  it("puts Appearance and Workspace together in General, the admin's name fields inside the same rows", () => {
+  it("keeps an admin's General personal, with the company's name fields in Workspace's rows", () => {
     setup({ isAdmin: true, onSaveWorkspace: vi.fn(async () => null) });
-    expect(screen.getByRole("heading", { name: "General" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByText("Appearance")).toBeInTheDocument();
-    expect(screen.getByText("Workspace")).toBeInTheDocument();
+    expect(screen.queryByText("Company name")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Workspace" }));
+    expect(screen.getByRole("heading", { name: "Workspace" })).toHaveAttribute("aria-current", "page");
     for (const name of ["Company name", "Product name"]) {
       const field = screen.getByRole("textbox", { name });
       const row = field.closest('[data-slot="item"]') as HTMLElement;
       expect(row).toHaveAttribute("role", "listitem");
       expect(within(row).getByText(name, { selector: '[data-slot="item-title"]' })).toBeInTheDocument();
+    }
+  });
+
+  it("keeps the names in reach while the features load or can't be read, and says when there are none", () => {
+    const onSaveWorkspace = vi.fn(async () => null);
+    const workspace = (over: Partial<React.ComponentProps<typeof SettingsDialog>>) => (
+      <SettingsDialog
+        account={account}
+        initialSection="workspace"
+        isAdmin
+        onClose={vi.fn()}
+        onSaveWorkspace={onSaveWorkspace}
+        onSignOut={vi.fn()}
+        {...over}
+      />
+    );
+    const { rerender } = render(workspace({ adminLoading: true }));
+    expect(screen.getByRole("status")).toHaveTextContent("Loading settings");
+    fireEvent.change(screen.getByLabelText("Company name"), { target: { value: "Acme Corp" } });
+    rerender(workspace({ adminError: "Couldn't load settings.", onRetryAdmin: vi.fn() }));
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    rerender(workspace({ connectors: [] }));
+    expect(screen.getByText("No optional features")).toBeInTheDocument();
+    expect(screen.getByLabelText("Company name")).toHaveValue("Acme Corp");
+  });
+
+  it.each([true, false])("names the software and its package version in every section (admin: %s)", (isAdmin) => {
+    render(
+      <WorkspaceBrandingProvider value={{ companyName: "Acme Corp", productName: "Acme Brain" }}>
+        <SettingsDialog account={account} config={config} connectors={[]} isAdmin={isAdmin} onClose={vi.fn()} onSignOut={vi.fn()} />
+      </WorkspaceBrandingProvider>,
+    );
+    const sections = within(screen.getByRole("navigation", { name: "Settings sections" })).getAllByRole("button");
+    expect(sections).toHaveLength(isAdmin ? 5 : 2);
+    for (const section of sections) {
+      fireEvent.click(section);
+      expect(screen.getByText(`Useful Brain ${packageJson.version}`)).toBeInTheDocument();
     }
   });
 
@@ -434,7 +478,7 @@ describe("SettingsDialog", () => {
   it("lets an admin rename the workspace: checks as they type, saves trimmed names and shows a failure", async () => {
     let finish: (message: string | null) => void = () => {};
     const onSaveWorkspace = vi.fn(() => new Promise<string | null>((done) => (finish = done)));
-    setup({ initialSection: "general", isAdmin: true, onSaveWorkspace });
+    setup({ initialSection: "workspace", isAdmin: true, onSaveWorkspace });
     const save = screen.getByRole("button", { name: "Save names" });
     expect(save).toBeDisabled();
     const company = screen.getByLabelText("Company name");
@@ -458,7 +502,7 @@ describe("SettingsDialog", () => {
   it("stops Saving and says so when the save call itself rejects", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const onSaveWorkspace = vi.fn(() => Promise.reject(new Error("network down")));
-    setup({ initialSection: "general", isAdmin: true, onSaveWorkspace });
+    setup({ initialSection: "workspace", isAdmin: true, onSaveWorkspace });
     fireEvent.change(screen.getByLabelText("Company name"), { target: { value: "Acme Corp" } });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Save names" }));
