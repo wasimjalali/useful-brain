@@ -43,6 +43,11 @@ The rounds go main, a6, old, so a slow hour doesn't hit one code only. Dictation
 
 Every turn's cost is counted from the usage of its calls in the Brain's log. A turn that failed counts too, a call without figures at a dear estimate, and a turn lost in a crash as $0.02. No turn starts unless $0.06 is left. Everything before the locked run stops at $3.25, so $0.25 is always kept for it. A turn has one try of 120 s. A turn the service failed is asked again after 75 s, three times at most. Two questions in a row that fail three times stop the run.
 
+## Decided after the tuning rows, before the locked run (31 December 2026)
+
+- **A6 isn't merged.** It passed its gate (cq006 in 2 of 3), but the merged code does better without it: 3 of 3. On the other questions the two are level.
+- **The first search by the app met every gate:** 198 right of 200 against 196, p50 2.47 s against 3.66 s, p90 6.52 s against 6.05 s, 0 leaks. So the locked 120 runs on `main` with the first search by the app, the way it will ship. Nothing was tuned on the locked questions, and they run once.
+
 ## What's reported
 
 `report.ts` writes `verify/combined-eval/report.md`. For each row: units done, right, leaks, p50, p90, calls a turn and cost. Then:
