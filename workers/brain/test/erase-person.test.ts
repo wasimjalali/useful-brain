@@ -1,6 +1,6 @@
 import { createExecutionContext, createScheduledController, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { REMOVED_PERSON, type PeopleResponse } from "../../../src/lib/contracts/people";
 import type { AdminChangesResponse } from "../../../src/lib/contracts/admin-changes";
@@ -9,6 +9,7 @@ import { adminChangeSentence } from "../../../src/lib/admin-change-sentence";
 import { CHAT_BATCHES_PER_RUN, CHATS_PER_BATCH } from "../../../src/lib/store/chat-retention";
 import { startConnection } from "../../../src/lib/store/connected-apps";
 import { erasePerson, finishErases, withoutPerson } from "../../../src/lib/store/erase-person";
+import { pruneQuestionWords } from "../../../src/lib/store/to-fix";
 import worker from "../src";
 import { CORPUS_TABLES, OPERATIONS_TABLES } from "./person-data";
 import { seedTurn } from "./admin-helpers";
@@ -378,6 +379,94 @@ describe("a question an admin put aside", () => {
     await erase(people[1].id);
     expect(await aside()).toBe(0);
     expect(await listed()).toBe(false);
+  });
+});
+
+describe("the words of settled and dismissed questions", () => {
+  const DAY = 24 * 60 * 60_000;
+  const NOW = Date.now();
+  const fix = (question: string, table: "question_fixes" | "question_marks", days: number | null) =>
+    run(
+      `INSERT INTO ${table} (id, ${table === "question_marks" ? "file_id, " : ""}question_normalized, generation_id, document_id, status, created_by, created_at, settled_at)
+       VALUES (?1, ${table === "question_marks" ? "'f', " : ""}?1, 'g', 'd', ?2, 'member-jordan', 1, ?3)`,
+      question,
+      days === null ? "waiting" : "live",
+      days === null ? null : NOW - days * DAY,
+    );
+  const aside = (question: string, days: number, kind = "question") =>
+    run(`INSERT INTO dismissed_problems VALUES (?, ?, ?, 'member-jordan', 1)`, kind, question, NOW - days * DAY);
+  const kept = async () => {
+    const { results } = await db
+      .prepare(
+        `SELECT question_normalized AS words FROM question_fixes UNION ALL SELECT question_normalized FROM question_marks
+         UNION ALL SELECT problem_key FROM dismissed_problems ORDER BY 1`,
+      )
+      .all<{ words: string }>();
+    return results.map(({ words }) => words);
+  };
+
+  beforeEach(async () => {
+    for (const table of ["question_fixes", "question_marks", "dismissed_problems"]) await run(`DELETE FROM ${table}`);
+  });
+
+  it("go with no rule set, also when the person had deleted the chat themselves before the erase", async () => {
+    const person = await newPerson();
+    const words = "gazebo in a deleted chat?";
+    await seedTurn({ id: "own-delete", owner: person.id as PersonaId, question: words, answerType: "insufficient_evidence", at: NOW - DAY });
+    await fix(words, "question_fixes", 1);
+    await fix(words, "question_marks", 1);
+    await aside(words, 1);
+    expect((await send("DELETE", "/conversations/conv-own-delete", undefined, person.cookie)).status).toBe(200);
+    await remove(person.id);
+    await erase(person.id);
+    // Nothing leads from the person to them any more, so they go by their own age.
+    await pruneQuestionWords(db, NOW + 60 * DAY);
+    expect((await everything(db)).filter(({ row }) => row.includes("gazebo"))).toEqual([]);
+  });
+
+  it("go after 60 days by the scheduled job, never one that waits in a draft, and never a conflict", async () => {
+    await fix("fix old", "question_fixes", 61);
+    await fix("fix new", "question_fixes", 59);
+    await fix("fix waiting", "question_fixes", null);
+    await fix("mark old", "question_marks", 61);
+    await fix("mark waiting", "question_marks", null);
+    await aside("aside old", 61);
+    await aside("aside new", 59);
+    await aside("pair old", 61, "conflict");
+    await runSchedule();
+    expect(await kept()).toEqual(["aside new", "fix new", "fix waiting", "mark waiting", "pair old"]);
+  });
+
+  it("change nothing on To fix when they go", async () => {
+    const toFix = async () => (await (await send("GET", "/admin/to-fix")).json()) as { items: Array<{ kind: string; wordings?: string[] }> };
+    const listed = async () => (await toFix()).items.flatMap(({ wordings = [] }) => wordings);
+    // Asked inside the look-back: put aside a while ago and asked since, put aside after it, or only fixed long ago.
+    for (const [id, question] of [["back", "Back again?"], ["still", "Still aside?"], ["fixed", "Fixed long ago?"]]) {
+      await seedTurn({ id: `words-${id}`, question, answerType: "insufficient_evidence", at: NOW - 29 * DAY });
+    }
+    await run(`INSERT INTO document_requests (id, principal_id, question, question_normalized, created_at) VALUES ('words-open', 'member-maya', 'Open for long?', 'open for long?', ?)`, NOW - 300 * DAY);
+    await aside("back again?", 61);
+    await aside("still aside?", 28);
+    await aside("open for long?", 300);
+    await fix("fixed long ago?", "question_fixes", 61);
+    await fix("open for long?", "question_marks", 61);
+    const { items: before } = await toFix();
+    expect(await listed()).toEqual(expect.arrayContaining(["Back again?", "Fixed long ago?", "Open for long?"]));
+    expect(await listed()).not.toContain("Still aside?");
+    await pruneQuestionWords(db, NOW);
+    expect(await kept()).toEqual(["still aside?"]);
+    expect((await toFix()).items).toEqual(before);
+  });
+
+  it("go at most 500 a run from each table", async () => {
+    const numbers = `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 501)`;
+    await run(`${numbers} INSERT INTO question_fixes SELECT 'f-' || i, 'q' || i, 'g', 'd', 'live', 'member-jordan', 1, 1 FROM n`);
+    await run(`${numbers} INSERT INTO question_marks SELECT 'm-' || i, 'f', 'q' || i, 'g', 'd', 'dropped', 'member-jordan', 1, 1 FROM n`);
+    await run(`${numbers} INSERT INTO dismissed_problems SELECT 'question', 'q' || i, 1, 'member-jordan', 1 FROM n`);
+    await pruneQuestionWords(db, NOW);
+    expect(await kept()).toHaveLength(3);
+    await pruneQuestionWords(db, NOW);
+    expect(await kept()).toEqual([]);
   });
 });
 

@@ -14,7 +14,7 @@ Removing someone only closes their account. A company has to be able to delete w
 - **Their rows in `principals` and `auth_users` stay, with nothing in them.** The name becomes "Removed person", the email a made-up one, the password goes and `erased_at` is set. More than ten tables point at those rows, so every record that stays leads to "Removed person" by itself, and every check that refuses a removed account goes on refusing this one.
 - **What's theirs is deleted**: chats and all that hangs on them, files in chats, votes, requests, sessions, sign-in attempts, reset links, connected apps, roles, departments and question counts. A request goes whole: without the person, their words and the chat, nothing useful is left of it.
 - **What the company needs stays, without the name**: the audit trail, view-as audits, documents' history, eval runs and tickets. Invite rows in the audit trail lose the email. A ticket was already sent to the desk, so it keeps its words, except the person's full name and email.
-- **Their question's words in To fix's own tables go too.** A fix that waits in a draft, or a dismissal, stays when someone else's same question needs it. Only their chats and requests lead to those words, so an erase misses the ones of a question they sent no request for and whose chat they had deleted themselves. Without a rule for chats, those stay, with no name.
+- **Their question's words in To fix's own tables go too.** A fix that waits in a draft, or a dismissal, stays when someone else's same question needs it. An erase finds those words through the person's chats and requests. When these went before it, by the person's own Delete or by the rule below, the words go by themselves: the scheduled job deletes settled fixes and marks, and dismissed questions, after 60 days, with or without a rule. To fix looks back 30, so nothing changes there.
 - **Private documents they own stay in the corpus, closed to everyone.** Nobody else may read them, so nobody could check what a delete would take. Uploads, GitHub and Drive can't make a private document, so a company's own install has none.
 - **The list of tables is a test.** `workers/brain/test/person-data.ts` names every table of both databases and what an erase does to it. A new table, or any new column, fails the test until someone decides.
 
@@ -23,7 +23,6 @@ Removing someone only closes their account. A company has to be able to delete w
 - One rule for the whole workspace: until deleted (the default), or 12, 6 or 3 calendar months after a chat's last message.
 - The scheduled job deletes, with the same statements as a person's own Delete.
 - **Document requests go by the same rule**, open ones too, counted from when they were last asked, answered or declined. They hold the question's words and who asked. A request counts for itself: a person's own Delete of a chat keeps it, and a chat that goes on doesn't. An open one stays while a fix for it waits in a draft, so its asker still hears about it.
-- **So do the words in To fix's own tables:** fixes and marks once they're settled, and dismissed questions. An erase finds those words only through the person's chats and requests, so once the rule has deleted these, the words go by the rule too, up to one more of its periods later. To fix itself doesn't use them by then.
 
 **People who never joined**
 

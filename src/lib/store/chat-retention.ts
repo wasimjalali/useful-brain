@@ -6,8 +6,8 @@ import type { OperationsDatabase } from "./conversations";
 /** Chats deleted per transaction, and transactions per run: bounded work whatever the backlog. */
 export const CHATS_PER_BATCH = 25;
 export const CHAT_BATCHES_PER_RUN = 20;
-/** Rows deleted per run from each of the other tables. */
-const ROWS_PER_RUN = 500;
+/** Document requests deleted per run. */
+const REQUESTS_PER_RUN = 500;
 
 /** `months` calendar months before now, in UTC. 31 May less 3 months is the end of February, never a day in March. */
 export function retentionCutoff(now: number, months: number): number {
@@ -37,18 +37,6 @@ const requestQuietSince = (cutoff: number): SqlCondition => ({
           UNION ALL SELECT question_normalized FROM question_marks WHERE status = 'waiting'))`,
   params: [cutoff],
 });
-
-/**
- * The rows outside the chats that hold a question's words, and which are older than the rule. To fix's own go too: once
- * the request and the chat are gone, erasing the asker couldn't find them. To fix reads no settled fix or mark, and a
- * dismissal for 30 days only.
- */
-const oldWords = (cutoff: number): Array<[table: string, old: SqlCondition]> => [
-  ["document_requests", requestQuietSince(cutoff)],
-  ["question_fixes", { sql: `settled_at < ?`, params: [cutoff] }],
-  ["question_marks", { sql: `settled_at < ?`, params: [cutoff] }],
-  ["dismissed_problems", { sql: `kind = 'question' AND through < ?`, params: [cutoff] }],
-];
 
 export async function loadChatRetention(db: OperationsDatabase): Promise<ChatRetention> {
   const row = await db.prepare(`SELECT months FROM chat_retention WHERE id = 1`).first<{ months: ChatRetention }>();
@@ -107,8 +95,8 @@ export async function saveChatRetention(
 }
 
 /**
- * Deletes what's older than the rule: requests and To fix's words, then chats exactly as their owner's own delete does,
- * the longest quiet first. What's left after one bounded run waits for the next. Each transaction asks again whether they're
+ * Deletes what's older than the rule: document requests, then chats exactly as their owner's own delete does, the
+ * longest quiet first. What's left after one bounded run waits for the next. Each transaction asks again whether they're
  * still quiet and the rule still the same, so a new message or a longer rule in between keeps them. Returns how many
  * chats.
  */
@@ -119,13 +107,12 @@ export async function deleteQuietChats(db: OperationsDatabase, now: number): Pro
   }
   const cutoff = retentionCutoff(now, months);
   const sameRule: SqlCondition = { sql: `EXISTS (SELECT 1 FROM chat_retention WHERE id = 1 AND months = ?)`, params: [months] };
-  await db.batch(
-    oldWords(cutoff).map(([table, old]) =>
-      db
-        .prepare(`DELETE FROM ${table} WHERE ${sameRule.sql} AND rowid IN (SELECT rowid FROM ${table} WHERE ${old.sql} LIMIT ?)`)
-        .bind(...sameRule.params, ...old.params, ROWS_PER_RUN),
-    ),
-  );
+  const request = requestQuietSince(cutoff);
+  await db.batch([
+    db
+      .prepare(`DELETE FROM document_requests WHERE ${sameRule.sql} AND id IN (SELECT id FROM document_requests WHERE ${request.sql} LIMIT ?)`)
+      .bind(...sameRule.params, ...request.params, REQUESTS_PER_RUN),
+  ]);
   const quiet = quietSince(cutoff);
   let deleted = 0;
   for (let batch = 0; batch < CHAT_BATCHES_PER_RUN; batch += 1) {
