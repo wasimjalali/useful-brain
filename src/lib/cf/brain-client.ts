@@ -1,6 +1,7 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { headers } from "next/headers";
 
+import { parseQuestionLimit } from "@/lib/contracts/question-limits";
 import { AppError, type FailedTurnRef } from "@/lib/rag/app-errors";
 import {
   createBrainServiceRequest,
@@ -76,6 +77,8 @@ export function brainError(status: number, payload: unknown): AppError {
   const record = payload && typeof payload === "object" ? (payload as { code?: string; message?: string }) : {};
   const code = record.code === "RATE_LIMITED"
     ? "RATE_LIMITED"
+    : record.code === "DAILY_LIMIT"
+      ? "DAILY_LIMIT"
     : record.code === "CANCELLED"
       ? "CANCELLED"
     : record.code === "VALIDATION_FAILED"
@@ -96,6 +99,7 @@ export function brainError(status: number, payload: unknown): AppError {
     typeof record.message === "string" ? record.message : "The request could not be completed.",
     status >= 500 || code === "RATE_LIMITED" || code === "PROVIDER_TEMPORARY" || code === "CANCELLED",
     failedTurnRef((payload as { turn?: unknown } | null)?.turn),
+    parseQuestionLimit((payload as { limit?: unknown } | null)?.limit),
   );
 }
 

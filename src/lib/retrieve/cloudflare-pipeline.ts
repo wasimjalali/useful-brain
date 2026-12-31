@@ -90,6 +90,14 @@ function memoizedAclShapes(
   return shapes;
 }
 
+/** The index returned a vector D1 has no chunk for: a deletion it hasn't caught up with, or an orphan. */
+export class UnknownVectorError extends Error {
+  constructor() {
+    super("Vectorize returned an ID absent from the active D1 generation");
+    this.name = "UnknownVectorError";
+  }
+}
+
 export class CloudflareKnowledgePipeline {
   private readonly aclShapes: Map<string, Promise<AclShape[]>> = new Map();
   private embedderMatch: Promise<boolean> | null = null;
@@ -257,7 +265,7 @@ export class CloudflareKnowledgePipeline {
     const vectorHits = vectorMatches.map((match) => {
       const chunkId = vectorChunkIds[match.vectorId];
       if (!chunkId) {
-        throw new Error("Vectorize returned an ID absent from the active D1 generation");
+        throw new UnknownVectorError();
       }
       return { chunkId, score: match.score };
     });

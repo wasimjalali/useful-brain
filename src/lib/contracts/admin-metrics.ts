@@ -49,6 +49,8 @@ export type OverviewResponse = {
   daily: OverviewDay[];
   /** Tokens answers spent this week, whatever the range. Absent from a Brain older than migration 0020. */
   tokenUsage?: OverviewTokenUsage;
+  /** The company's questions today (UTC), evals included. Absent from a Brain older than migration 0032. */
+  questionsToday?: number;
 };
 
 /**

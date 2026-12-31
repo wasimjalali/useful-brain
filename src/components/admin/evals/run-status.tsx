@@ -38,7 +38,7 @@ export function RunStatus({ run, open }: { run: EvalRunRowView; open: boolean })
           <span>
             {"The run of "}
             <LocalTime at={run.startedAt} />
-            {` stopped after ${run.done} of ${run.total} questions. It stops if the library, the app or ${run.startedBy}'s access changes, or if it gets stuck. Run evals again for a full result.`}
+            {` stopped after ${run.done} of ${run.total} questions. It stops if the library, the app or ${run.startedBy}'s access changes, if today's questions run out or if it gets stuck. Run evals again for a full result.`}
           </span>
         </>
       )}

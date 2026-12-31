@@ -190,3 +190,21 @@ describe("resolveScopedDocument", () => {
     ).rejects.toBeInstanceOf(WorkerNotFoundError);
   });
 });
+
+describe("before anything is live", () => {
+  it("shows nobody a document of the generation that waits, admins included", async () => {
+    await env.CORPUS_DB.prepare("UPDATE corpus_state SET active_generation_id = NULL WHERE singleton = 1").run();
+    try {
+      for (const cookie of Object.values(cookies)) {
+        const read = async (path: string) => (await call(path, cookie)).json();
+        expect(await read("/library")).toEqual({ documents: [] });
+        expect(await read("/search?q=runbook")).toMatchObject({ documents: [] });
+        expect(await read("/suggestions")).toEqual({ suggestions: [] });
+        expect(await read("/whoami")).toMatchObject({ readableDocumentCount: 0 });
+        expect((await call(`/documents/${CORPUS_DOCUMENTS[0].documentId}`, cookie)).status).toBe(404);
+      }
+    } finally {
+      await env.CORPUS_DB.prepare("UPDATE corpus_state SET active_generation_id = ? WHERE singleton = 1").bind(generationId).run();
+    }
+  });
+});

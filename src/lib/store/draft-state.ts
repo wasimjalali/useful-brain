@@ -27,6 +27,12 @@ export const CHECK_RUNS_SINCE = `(
 )`;
 
 /**
+ * Why checks may run again on the same draft: the index hadn't caught up, or search couldn't be tested, as when Workers
+ * AI was down. Neither says anything is wrong with what the draft holds.
+ */
+export const RERUNNABLE_FAILURES: readonly string[] = ["RECONCILIATION_FAILED", "RETRIEVAL_UNAVAILABLE"];
+
+/**
  * Sends a draft that is being checked, or passed, back to indexing with its check result gone, so nobody can promote
  * it until the new checks pass. Put these in the batch that records the change, after it, with `when` true only if
  * the change was recorded: a refused change must not reopen a draft nothing would then finish. A draft still building

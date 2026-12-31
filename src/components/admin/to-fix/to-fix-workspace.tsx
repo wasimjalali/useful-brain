@@ -37,6 +37,7 @@ import { SectionHeader, SectionLink } from "@/ui/section-header";
 import { AnswerDialog, answerDraftFrom, type AnswerDraft } from "./answer-dialog";
 import { ConflictDialog } from "./conflict-dialog";
 import { FixedDialog, type FixedActions } from "./fixed-dialog";
+import { limitOf } from "./fix-dialog";
 import { FixWindow, inDraft, type FixActions, type KeptFix } from "./fix-window";
 import { ResolveRequestDialog } from "./resolve-request-dialog";
 import { ToFixList } from "./to-fix-list";
@@ -137,7 +138,7 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
       return;
     }
     setOpen({ window, row });
-    if (window === "answer" && !(row.id in answers)) void draftAnswer(row);
+    if (window === "answer" && (!(row.id in answers) || answers[row.id]?.overLimit)) void draftAnswer(row);
   }
 
   function rowActions(row: ToFixRowView) {
@@ -300,7 +301,12 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
           onDone={(done) => settled(open.row, done)}
           onKeep={(fix) => setFixes((current) => ({ ...current, [fixKey(open)]: fix }))}
           // The first one stands: a second, asked for by closing and opening the window, must not replace edited words.
-          onSuggested={(fix) => setFixes((current) => ({ [fixKey(open)]: fix, ...current }))}
+          onSuggested={(fix) =>
+            setFixes((current) => {
+              const first = current[fixKey(open)];
+              return first && !limitOf(first.draft) ? current : { ...current, [fixKey(open)]: fix };
+            })
+          }
           problem={open.row.title}
           target={open.target}
           title={open.title}

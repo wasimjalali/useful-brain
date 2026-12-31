@@ -1,4 +1,5 @@
 import { CHAT_FILE_GONE_MESSAGE } from "@/lib/contracts/chat-files";
+import { limitReason, openingTime, type QuestionLimit } from "@/lib/contracts/question-limits";
 import type { AppErrorCode } from "@/lib/rag/app-errors";
 import { InlineAlert } from "@/ui/inline-alert";
 
@@ -26,6 +27,7 @@ export function ErrorAlert({
   waitsForFile = false,
   message,
   code,
+  limit,
   retryable = true,
   retryDisabled = false,
   stopped = false,
@@ -44,6 +46,8 @@ export function ErrorAlert({
   /** Reason to show for a failure that retrying will not fix. */
   message?: string | null;
   code?: AppErrorCode;
+  /** The daily limit that refused the question, and the page's clock: Retry comes back when questions open again. `putBack`: it's in the field again. */
+  limit?: QuestionLimit & { now: number; putBack: boolean };
   retryable?: boolean;
   retryDisabled?: boolean;
   /** The person pressed Stop: nothing failed. */
@@ -59,6 +63,17 @@ export function ErrorAlert({
   }
   if (code === "AUTH_REQUIRED") {
     return <InlineAlert action={onSignIn ? { label: "Sign in", onClick: onSignIn } : undefined}>{SIGNED_OUT}</InlineAlert>;
+  }
+  if (limit) {
+    return limit.now >= limit.opensAt ? (
+      <InlineAlert action={retry} quiet>
+        You can ask this again now.
+      </InlineAlert>
+    ) : (
+      <InlineAlert quiet>
+        {limitReason(limit.scope)} You can ask again {openingTime(limit.opensAt, limit.now)}.{limit.putBack ? " Your question is back in the message box." : null}
+      </InlineAlert>
+    );
   }
   if (code === "NOT_FOUND" && onAskEveryDocument) {
     return (

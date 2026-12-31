@@ -6,6 +6,7 @@ import {
 import { NonRetryableError } from "cloudflare:workflows";
 
 import questionFixture from "../../../content/brightwell/questions.json";
+import { parseRuntimeEnv } from "../../../src/lib/auth/identity-mode";
 import { parseBoundedId, parseMutatingIdempotencyKey } from "../../../src/lib/cf/bounded-id";
 import { codeOf, errorSummary, ReadFailure, UploadFailure } from "../../../src/lib/ingest/error-codes";
 import type { DocumentDates } from "../../../src/lib/contracts/library";
@@ -14,6 +15,7 @@ import {
   aclParityProbe,
   aggregateRecall,
   decideChecks,
+  draftChecksPerDay,
   finishCheckRun,
   reconcileDraft,
   sanitizedErrorName,
@@ -26,6 +28,8 @@ import {
   type EvalFixture,
   type RetrievalBatchResult,
 } from "../../../src/lib/ingest/draft-checks";
+import { isMalformedReaders, wholeDraftAclCheck } from "../../../src/lib/ingest/draft-acl-check";
+import { probeDraftSearch } from "../../../src/lib/ingest/draft-search-probe";
 import {
   copyBaseChunkPage,
   copyBaseDocuments,
@@ -52,7 +56,8 @@ import { isPdf, PDF_READER } from "../../../src/lib/ingest/pdf-reader";
 import { MAX_UPLOAD_BYTES, uploadSourcePath, type UploadAcl } from "../../../src/lib/ingest/upload-validation";
 import { acknowledgeIngestJob } from "../../../src/lib/ingest/queue-message";
 import { inventoryFromSettings, type InventorySettings } from "../../../src/lib/ingest/vector-inventory";
-import type { VectorizeIndex } from "../../../src/lib/retrieve/cloudflare-pipeline";
+import { UnknownVectorError, type VectorizeIndex } from "../../../src/lib/retrieve/cloudflare-pipeline";
+import { holdsSampleCompany } from "../../../src/lib/sample-company";
 import type { SqlExecutor } from "../../../src/lib/store/corpus-d1";
 import { blobShaOfSyncedObject, getConnectorSync } from "../../../src/lib/store/connector-syncs";
 import { changedReaders, datesOfAction, finishDraftAction, getDraftAction } from "../../../src/lib/store/draft-actions";
@@ -111,34 +116,35 @@ export const RECONCILE_MAX_WAIT_MS = 20 * 60 * 1000;
 type ReconcileRunner = (missingIsPending: boolean) => Promise<ReconcileOutcome>;
 
 /**
- * Applies an admin's change, waiting with the reconcile backoff while the index
- * hasn't shown the vectors it needs (MutationPendingError). Each attempt and
- * wait is its own durable step; the change itself is idempotent. Any other
- * error, or the wait running out (INDEX_UNAVAILABLE), is thrown to the caller.
+ * Runs idempotent work, waiting with the reconcile backoff while the index is
+ * behind D1: it hasn't shown the vectors the work needs (MutationPendingError)
+ * or still returns a deleted one (UnknownVectorError). Each attempt and wait is
+ * its own durable step, named after `name`. Any other error, or the wait
+ * running out (INDEX_UNAVAILABLE), is thrown to the caller.
  */
-export async function applyChangeWithWait(
+export async function withIndexWait<T extends Record<string, number>>(
   step: Pick<WorkflowStep, "do" | "sleep">,
-  apply: () => Promise<void>,
-): Promise<void> {
+  name: string,
+  run: () => Promise<T>,
+): Promise<T> {
   for (let attempt = 0; ; attempt += 1) {
-    const result = await step.do(`apply-change-${attempt}`, STEP_CONFIG, async () => {
+    const result = await step.do(`${name}-${attempt}`, STEP_CONFIG, async (): Promise<{ found: Record<string, number> | null }> => {
       try {
-        await apply();
-        return { applied: true };
+        return { found: await run() };
       } catch (error) {
-        if (error instanceof MutationPendingError) {
-          return { applied: false };
+        if (error instanceof MutationPendingError || error instanceof UnknownVectorError) {
+          return { found: null };
         }
         throw error;
       }
     });
-    if (result.applied) {
-      return;
+    if (result.found) {
+      return result.found as T;
     }
     if (attempt >= RECONCILE_WAITS_S.length) {
       throw new UploadFailure("INDEX_UNAVAILABLE");
     }
-    await step.sleep(`apply-change-wait-${attempt}`, `${RECONCILE_WAITS_S[attempt]} seconds`);
+    await step.sleep(`${name}-wait-${attempt}`, `${RECONCILE_WAITS_S[attempt]} seconds`);
   }
 }
 type ReconcileAttempt = { outcome: ReconcileOutcome } | { pending: string };
@@ -202,6 +208,17 @@ const waitBaseSeconds = (attempt: number) => (attempt < 20 ? 3 : 30);
 const MAX_BUDGET_WINDOWS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** What the draft's own documents showed: who may read them, and whether search finds them. */
+type DocumentCheck = {
+  leaks: number;
+  parityErrors: number;
+  titleSearch: { searched: number; missed: number } | null;
+  /** False when any part of it couldn't run: the draft then fails. */
+  available: boolean;
+};
+/** What the Brightwell questions found. "not_applicable" on a company's own install, where they aren't asked. */
+type QuestionCheck = { leaks: number; liveRecall: number | null | "not_applicable"; questionsRun: number; available: boolean };
+const NOT_ASKED: QuestionCheck = { leaks: 0, liveRecall: "not_applicable", questionsRun: 0, available: true };
 type Failure = { failure: UploadErrorCode };
 /** Where a synced file came from: the document is written under its source and path. */
 type SyncedFrom = {
@@ -329,6 +346,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       workflow: this.env.INGESTION_WORKFLOW,
       privateKey: this.env.CONNECTOR_TOKEN_PRIVATE_KEY,
       serviceAccountKey: this.env.GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY,
+      runtimeEnv: parseRuntimeEnv(this.env.RUNTIME_ENV),
       removeDocument: (generationId, documentId) => removeDocumentFromDraft(this.context(), { generationId, documentId }),
       finalizeDraft: (step, generationId, owner) => this.finalizeDraft(step, generationId, owner),
     };
@@ -452,7 +470,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
   private async runChangeJob(step: WorkflowStep, job: ChangeJob, owner: string): Promise<void> {
     try {
       await this.waitForBase(step, job.generationId);
-      await applyChangeWithWait(step, async () => {
+      await withIndexWait(step, "apply-change", async () => {
         await this.assertOpen(job.generationId);
         const input = { generationId: job.generationId, documentId: job.documentId };
         if (job.readers) {
@@ -461,6 +479,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
           await removeDocumentFromDraft(this.context(), input);
         }
         await finishDraftAction(this.db(), job.actionId, null);
+        return {};
       });
     } catch (error) {
       const code = this.failureCode(error, `change ${job.actionId}`);
@@ -969,8 +988,9 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
   }
 
   /**
-   * Reconcile, the ACL parity probe, the retrieval and ACL guard, then the
-   * recorded verdict. `owner` holds the draft's finalize claim: if the draft was
+   * Reconcile, the ACL parity probe, the retrieval and ACL guard (over the
+   * draft's own documents, and outside production the Brightwell questions too),
+   * then the recorded verdict. `owner` holds the draft's finalize claim: if the draft was
    * reopened for another change since, the verdict is dropped.
    */
   private async runChecks(step: WorkflowStep, generationId: string, owner: string): Promise<void> {
@@ -996,43 +1016,23 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       const documents = await this.probedAclDocuments(generationId);
       return aclParityProbe(this.db(), generationId, documents);
     });
-    const retrievalAvailable = Boolean(context.ai) && reconciled.reconciled;
-    let batches: RetrievalBatchResult[] = [];
-    let retrievalFailed = false;
-    if (retrievalAvailable) {
-      const starts = Array.from({ length: Math.ceil(fixture.questions.length / RETRIEVAL_BATCH) }, (_, i) => i * RETRIEVAL_BATCH);
-      // Each batch asks its questions one after another, and the batches run side by side.
-      const settled = await Promise.allSettled(
-        starts.map((from) =>
-          step.do(`retrieval-${from / RETRIEVAL_BATCH}`, STEP_CONFIG, async () =>
-            runRetrievalBatch({
-              db: context.db,
-              ai: context.ai!,
-              vectorize: (this.env.VECTORIZE as unknown as VectorizeIndex | undefined) ?? null,
-              generationId,
-              fixture,
-              from,
-              to: Math.min(fixture.questions.length, from + RETRIEVAL_BATCH),
-            }),
-          ),
-        ),
-      );
-      batches = settled.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
-      retrievalFailed = batches.length < starts.length;
-    }
+    const documents = await this.checkDocuments(step, generationId, reconciled.reconciled);
+    const questions =
+      holdsSampleCompany({ RUNTIME_ENV: parseRuntimeEnv(this.env.RUNTIME_ENV) })
+        ? await this.askSampleQuestions(step, generationId, reconciled.reconciled)
+        : NOT_ASKED;
     const verdict = await step.do("finish-checks", STEP_CONFIG, async () => {
       const draft = await getDraft(this.db(), generationId);
-      const summary = aggregateRecall(batches);
       // Synced documents must carry their sync's ACL snapshot; a mismatch is a leak.
       const synced = await syncedSourceAclCheck(this.db(), generationId);
       const changes = draft?.kind === "upload" ? await draftChanges(this.db(), draft) : null;
-      const aclLeaks = probe.leaks + summary.leaks + synced.aclMismatches;
+      const aclLeaks = probe.leaks + documents.leaks + questions.leaks + synced.aclMismatches;
       const decision = decideChecks({
         reconciled: reconciled.reconciled,
         aclLeaks,
-        parityErrors: probe.parityErrors,
-        liveRecall: summary.liveRecall,
-        retrievalAvailable: retrievalAvailable && !retrievalFailed,
+        parityErrors: probe.parityErrors + documents.parityErrors,
+        liveRecall: questions.liveRecall,
+        retrievalAvailable: documents.available && questions.available,
         // A reader change is a change to the draft, like an added file.
         documentsAdded: changes ? changes.added + changes.readersChanged : null,
         documentsRemoved: changes?.removed ?? null,
@@ -1046,8 +1046,9 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         orphanVectors: reconciled.orphanVectors,
         orphanVectorsInDraft: reconciled.orphanVectorsInDraft,
         aclLeaks,
-        liveRecall: summary.liveRecall,
-        questionsRun: summary.questionsRun,
+        liveRecall: questions.liveRecall === "not_applicable" ? null : questions.liveRecall,
+        questionsRun: questions.questionsRun,
+        titleSearch: documents.titleSearch,
         errorCode,
       });
       if (!recorded) {
@@ -1065,6 +1066,86 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
   }
 
   /**
+   * The guard every draft passes, whatever documents it holds (decision 0029): who may read every chunk of it, then
+   * real searches for some of its documents. Either one that can't run fails the draft, and a leak the other found
+   * still counts. The search waits while the index still returns a document the draft no longer has: reconciliation
+   * only sees those where it can list the whole index.
+   */
+  private async checkDocuments(step: WorkflowStep, generationId: string, reconciled: boolean): Promise<DocumentCheck> {
+    const { db, ai } = this.context();
+    const orNull = async <T>(what: string, run: Promise<T>): Promise<T | null> => {
+      try {
+        return await run;
+      } catch (error) {
+        console.error("draft check failed", what, generationId, errorSummary(error));
+        return null;
+      }
+    };
+    const readers = await orNull(
+      "readers",
+      step.do("acl-whole-draft", STEP_CONFIG, async () => {
+        try {
+          return await wholeDraftAclCheck(db, generationId);
+        } catch (error) {
+          if (!isMalformedReaders(error)) {
+            throw error;
+          }
+          // Running it again can't help, so it isn't told as an outage: the stored readers match no rule.
+          console.error("draft readers can't be parsed", generationId, errorSummary(error));
+          return { leaks: 0, parityErrors: 1, chunks: 0 };
+        }
+      }),
+    );
+    const found =
+      ai && reconciled
+        ? await orNull(
+            "search",
+            withIndexWait(step, "search-probe", async () =>
+              probeDraftSearch({
+                db,
+                ai,
+                vectorize: (this.env.VECTORIZE as unknown as VectorizeIndex | undefined) ?? null,
+                generationId,
+              }),
+            ),
+          )
+        : null;
+    return {
+      leaks: (readers?.leaks ?? 0) + (found?.leaks ?? 0),
+      parityErrors: readers?.parityErrors ?? 0,
+      titleSearch: found && { searched: found.searched, missed: found.missed },
+      available: readers !== null && found !== null,
+    };
+  }
+
+  /** What our own corpus adds: the locked Brightwell questions, asked of the draft. */
+  private async askSampleQuestions(step: WorkflowStep, generationId: string, reconciled: boolean): Promise<QuestionCheck> {
+    const { db, ai } = this.context();
+    if (!ai || !reconciled) {
+      return { ...aggregateRecall([]), available: false };
+    }
+    const starts = Array.from({ length: Math.ceil(fixture.questions.length / RETRIEVAL_BATCH) }, (_, i) => i * RETRIEVAL_BATCH);
+    // Each batch asks its questions one after another, and the batches run side by side.
+    const settled = await Promise.allSettled(
+      starts.map((from) =>
+        step.do(`retrieval-${from / RETRIEVAL_BATCH}`, STEP_CONFIG, async () =>
+          runRetrievalBatch({
+            db,
+            ai,
+            vectorize: (this.env.VECTORIZE as unknown as VectorizeIndex | undefined) ?? null,
+            generationId,
+            fixture,
+            from,
+            to: Math.min(fixture.questions.length, from + RETRIEVAL_BATCH),
+          }),
+        ),
+      ),
+    );
+    const batches = settled.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
+    return { ...aggregateRecall(batches), available: batches.length === starts.length };
+  }
+
+  /**
    * Reserves a check run. When the daily budget is spent the owner keeps
    * waiting: it sleeps to the start of the next UTC day and tries again in a new
    * durable step, so a paused draft resumes by itself. Gives up (draft stays
@@ -1072,8 +1153,9 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
    * draft is no longer open or was reopened for another change.
    */
   private async reserveWithinBudget(step: WorkflowStep, generationId: string, owner: string): Promise<boolean> {
+    const limit = draftChecksPerDay(parseRuntimeEnv(this.env.RUNTIME_ENV));
     const first = await step.do("reserve-checks", STEP_CONFIG, async () => ({
-      outcome: await reserveCheckRun(this.db(), generationId, owner),
+      outcome: await reserveCheckRun(this.db(), generationId, owner, Date.now(), limit),
     }));
     let outcome: "started" | "paused" | "existing" | "superseded" | "closed" = first.outcome;
     for (let window = 0; outcome === "paused"; window += 1) {
@@ -1091,7 +1173,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
           return { outcome: "closed" as const };
         }
         // The window opened at `next.at`; count the day from there even if the wake-up was early.
-        return { outcome: await reserveCheckRun(this.db(), generationId, owner, Math.max(Date.now(), next.at)) };
+        return { outcome: await reserveCheckRun(this.db(), generationId, owner, Math.max(Date.now(), next.at), limit) };
       });
       outcome = retry.outcome;
     }

@@ -142,7 +142,7 @@ describe("mapSources", () => {
         draft: draft({
           state: "checks_passed",
           totalChunks: 58,
-          checks: { reconciled: true, aclLeaks: 0, liveRecall: 0.995, errorCode: null },
+          checks: { reconciled: true, aclLeaks: 0, liveRecall: 0.995, titleSearch: null, errorCode: null },
         }),
       }),
     );
@@ -161,15 +161,32 @@ describe("mapSources", () => {
     [1, "1.00"],
   ])("shows live recall %s as %s, rounded down, beside the floor", (liveRecall, shown) => {
     const view = mapSources(
-      response({ draft: draft({ state: "checks_passed", checks: { reconciled: true, aclLeaks: 0, liveRecall, errorCode: null } }) }),
+      response({ draft: draft({ state: "checks_passed", checks: { reconciled: true, aclLeaks: 0, liveRecall, titleSearch: null, errorCode: null } }) }),
     );
     expect(view.draft).toMatchObject({ summary: expect.stringMatching(new RegExp(`live recall ${shown} \\(floor 0\\.85\\)$`)) });
+  });
+
+  it.each([
+    ["says nothing about titles that weren't searched for", null, undefined],
+    ["says nothing when every title came up", { searched: 10, missed: 0 }, undefined],
+    ["warns about some of them", { searched: 10, missed: 2 }, "Searching by title didn't bring up 2 of the 10 documents we tried. That's common for scans and near-copies, so you can still promote."],
+    ["warns about the only one", { searched: 1, missed: 1 }, "Searching by title didn't bring up the 1 document we tried. That's common for scans and near-copies, so you can still promote."],
+  ])("a draft checked without the Brightwell questions %s", (_, titleSearch, warning) => {
+    const view = mapSources(
+      response({ draft: draft({ state: "checks_passed", totalChunks: 58, checks: { reconciled: true, aclLeaks: 0, liveRecall: null, titleSearch, errorCode: null } }) }),
+    );
+    expect(view.draft).toEqual({
+      state: "checks_passed",
+      id: "g-7d19a4e0",
+      summary: "2 documents, 58 chunks · reconciled · ACL leaks 0",
+      ...(warning ? { warning } : {}),
+    });
   });
 
   it("explains a failed check from the closed code, never the raw code", () => {
     const view = mapSources(
       response({
-        draft: draft({ state: "checks_failed", checks: { reconciled: true, aclLeaks: 2, liveRecall: null, errorCode: "ACL_LEAK" } }),
+        draft: draft({ state: "checks_failed", checks: { reconciled: true, aclLeaks: 2, liveRecall: null, titleSearch: null, errorCode: "ACL_LEAK" } }),
       }),
     );
     expect(view.draft?.state).toBe("checks_failed");
@@ -179,7 +196,7 @@ describe("mapSources", () => {
 
   it("falls back to a generic line for an unknown code and for a failed draft", () => {
     const unknown = mapSources(
-      response({ draft: draft({ state: "checks_failed", checks: { reconciled: false, aclLeaks: 0, liveRecall: null, errorCode: "WHO_KNOWS" } }) }),
+      response({ draft: draft({ state: "checks_failed", checks: { reconciled: false, aclLeaks: 0, liveRecall: null, titleSearch: null, errorCode: "WHO_KNOWS" } }) }),
     ).draft as { summary: string };
     expect(unknown.summary).toBe("The checks didn't pass.");
     const failed = mapSources(response({ draft: draft({ state: "failed" }) })).draft;
@@ -254,7 +271,7 @@ describe("mapSources admin changes and history", () => {
       response({
         draft: draft({
           state: "checks_failed",
-          checks: { reconciled: false, aclLeaks: 0, liveRecall: null, errorCode: "RECONCILIATION_FAILED" },
+          checks: { reconciled: false, aclLeaks: 0, liveRecall: null, titleSearch: null, errorCode: "RECONCILIATION_FAILED" },
           canRerunChecks: true,
         }),
       }),
@@ -265,6 +282,18 @@ describe("mapSources admin changes and history", () => {
       summary: "The search index hadn't caught up with the draft. Run the checks again.",
       canRerun: true,
     });
+    const untested = (canRerunChecks: boolean) =>
+      mapSources(
+        response({
+          draft: draft({
+            state: "checks_failed",
+            checks: { reconciled: true, aclLeaks: 0, liveRecall: null, titleSearch: null, errorCode: "RETRIEVAL_UNAVAILABLE" },
+            canRerunChecks,
+          }),
+        }),
+      ).draft;
+    expect(untested(true)).toMatchObject({ summary: "Search couldn't be tested. Run the checks again in a few minutes.", canRerun: true });
+    expect(untested(false)).toMatchObject({ summary: "Search couldn't be tested.", canRerun: false });
   });
 
   it("labels past generations by dates, and by replacement alone when the promotion predates the record", () => {

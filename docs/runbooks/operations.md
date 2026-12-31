@@ -37,7 +37,7 @@ CI deploys every environment (decision 0005, `docs/ci.md`): it applies the D1 mi
 
 ## Seeding the Brightwell corpus
 
-Seed Brightwell, don't upload it. The promote guard scores its questions against the seeded `bw_*` document ids and their manifest access rules, while an upload gets an `upl-*` id and the dialog's readers. The rows are built keyword-only with no model; then an admin's Reindex builds the vectors and Promote runs the guard.
+Seed Brightwell, don't upload it. Everywhere but on a company's own install (`RUNTIME_ENV=production`, decision 0029), the promote guard also scores the Brightwell questions against the seeded `bw_*` document ids and their manifest access rules, while an upload gets an `upl-*` id and the dialog's readers. The rows are built keyword-only with no model; then an admin's Reindex builds the vectors and Promote runs the guard.
 
 - **Staging:** from the Actions tab, run **Ops** on `main` with job `demo-data` and target `staging` (no reviewer). It replaces the whole staging corpus in one transaction, checks it matches the build and seeds the 148 people with a thrown-away password, as on the demo (`runbooks/demo.md`). Old chats may cite chunks it replaced. Then, as an admin in Sources, **Reindex** (one bge-m3 embedding per chunk, about 990, well under a cent) and **Promote**.
 - **Local:** with the stack stopped, build into a fresh dir and load the rows into the local corpus, then start the stack and Reindex and Promote in Sources:

@@ -422,6 +422,7 @@ describe("a click just before the last step", () => {
       db: db(),
       sources: env.SOURCES,
       serviceAccountKey: key,
+      runtimeEnv: "staging",
       readFile: async () => ({ text: "" }),
       removeDocument: async () => {},
       finalizeDraft,
@@ -454,6 +455,7 @@ describe("waiting for the draft", () => {
       db: db(),
       sources: env.SOURCES,
       serviceAccountKey: key,
+      runtimeEnv: "staging",
       readFile: async () => ({ text: "" }),
       removeDocument: async () => {},
       finalizeDraft: async () => {},
@@ -750,6 +752,19 @@ describe("PDFs an older reader read", () => {
     expect((await leaseIn((await syncRow(id)).generation_id!))!.body).toContain(TEXT);
   });
 
+  it("reads one again after 6 on a company's own install, which has ten times the runs", async () => {
+    const settings = env as unknown as Record<string, unknown>;
+    const runtimeEnv = settings.RUNTIME_ENV;
+    await liveLease({ body: "Only the cover sheet." });
+    await checkRuns(6);
+    try {
+      settings.RUNTIME_ENV = "production";
+      expect(await run(await queue())).toBe("succeeded");
+    } finally {
+      settings.RUNTIME_ENV = runtimeEnv;
+    }
+  });
+
   it("leaves it for the next day after 6, so an admin's upload is checked at once", async () => {
     await liveLease({ body: "Only the cover sheet." });
     await checkRuns(6);
@@ -888,6 +903,7 @@ describe("PDFs an older reader read", () => {
       db: db(),
       sources: env.SOURCES,
       serviceAccountKey: key,
+      runtimeEnv: "staging",
       readFile,
       removeDocument: async () => {},
       finalizeDraft: async () => {},

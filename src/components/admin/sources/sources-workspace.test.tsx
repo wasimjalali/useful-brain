@@ -55,7 +55,7 @@ const passed = () =>
       removed: 0,
       changed: 0,
       failedFiles: 0,
-      checks: { reconciled: true, aclLeaks: 0, liveRecall: 0.995, errorCode: null },
+      checks: { reconciled: true, aclLeaks: 0, liveRecall: 0.995, titleSearch: null, errorCode: null },
       canRerunChecks: false,
     },
   });
@@ -945,7 +945,7 @@ const checksLagged = () =>
       removed: 0,
       changed: 0,
       failedFiles: 0,
-      checks: { reconciled: false, aclLeaks: 0, liveRecall: null, errorCode: "RECONCILIATION_FAILED" },
+      checks: { reconciled: false, aclLeaks: 0, liveRecall: null, titleSearch: null, errorCode: "RECONCILIATION_FAILED" },
       canRerunChecks: true,
     },
   });

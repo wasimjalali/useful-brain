@@ -1,3 +1,5 @@
+import type { QuestionLimit } from "../contracts/question-limits";
+
 export type AppErrorCode =
   | "AUTH_REQUIRED"
   | "FORBIDDEN"
@@ -5,6 +7,8 @@ export type AppErrorCode =
   /** The question's own file was removed or has run out. */
   | "FILE_GONE"
   | "RATE_LIMITED"
+  /** The person's or the company's questions for today are used up. */
+  | "DAILY_LIMIT"
   | "PROVIDER_TEMPORARY"
   | "VALIDATION_FAILED"
   | "INTERNAL_ERROR"
@@ -18,6 +22,8 @@ export type PublicAppError = {
   message: string;
   retryable: boolean;
   turn?: FailedTurnRef;
+  /** Set with DAILY_LIMIT. */
+  limit?: QuestionLimit;
 };
 
 export type ActionResult<T> =
@@ -46,14 +52,18 @@ export class AppError extends Error implements PublicAppError {
   readonly code: AppErrorCode;
   readonly retryable: boolean;
   readonly turn?: FailedTurnRef;
+  readonly limit?: QuestionLimit;
 
-  constructor(code: AppErrorCode, message: string, retryable: boolean, turn?: FailedTurnRef) {
+  constructor(code: AppErrorCode, message: string, retryable: boolean, turn?: FailedTurnRef, limit?: QuestionLimit) {
     super(message);
     this.name = "AppError";
     this.code = code;
     this.retryable = retryable;
     if (turn) {
       this.turn = turn;
+    }
+    if (limit) {
+      this.limit = limit;
     }
   }
 }
@@ -74,6 +84,7 @@ export function toPublicAppError(
       message: error.message,
       retryable: error.retryable,
       ...(error.turn ? { turn: error.turn } : {}),
+      ...(error.limit ? { limit: error.limit } : {}),
     };
   }
 

@@ -9,6 +9,7 @@ import {
   withAnswerKey,
   type AskedQuestion,
 } from "../eval/asked-questions";
+import { QUESTIONS_PER_COMPANY } from "../contracts/question-limits";
 import { answerConfigVersion, answerModel } from "../models/answer-model";
 import { TokenMeter } from "../models/token-usage";
 import type { OperationsDatabase } from "../store/conversations";
@@ -22,6 +23,7 @@ import {
   type EvalRunCreated,
   type StoredEvalCase,
 } from "../store/eval-runs";
+import { companyQuestionsToday, countQuestion } from "../store/question-counts";
 import { readableTitles } from "../store/library-queries";
 import { executeTurn, type ExecuteTurnInput } from "./execute-turn";
 
@@ -51,7 +53,7 @@ export const EVAL_EXTRA_ASKS_PER_RUN = 20;
 
 export type EvalTurnDeps = Omit<
   ExecuteTurnInput,
-  "question" | "requestId" | "persistConversation" | "principal" | "operations" | "meter"
+  "question" | "requestId" | "persistConversation" | "uncounted" | "principal" | "operations" | "meter"
 >;
 
 /** An eval step, or null for any other message on the queue. A malformed eval step throws. */
@@ -106,7 +108,8 @@ function answerModelId(turn: AnswerModelDeps): string | null {
 
 /**
  * Starts a run as the admin who asked and queues its first step. Refused while another run is running, when today's
- * runs are used up, or when the admin can read none of the documents the questions need. A failed enqueue interrupts
+ * runs are used up, when the company's day has too few questions left for a whole run, or when the admin can read none of
+ * the documents the questions need. A failed enqueue interrupts
  * the new run so it never holds the slot.
  */
 export async function startEvalRun(input: {
@@ -116,10 +119,13 @@ export async function startEvalRun(input: {
   queue: EvalRunQueue;
   turn: AnswerModelDeps;
   now: number;
-}): Promise<EvalRunCreated | { status: "nothing_to_ask" }> {
+}): Promise<EvalRunCreated | { status: "nothing_to_ask" | "company_limit" }> {
   const { generationId, questions } = await askableQuestions(input.corpus, input.principal);
   if (questions.length === 0) {
     return { status: "nothing_to_ask" };
+  }
+  if ((await companyQuestionsToday(input.operations, input.now)) + questions.length > QUESTIONS_PER_COMPANY) {
+    return { status: "company_limit" };
   }
   const created = await createEvalRun(input.operations, {
     ownerPrincipalId: input.principal.id,
@@ -162,6 +168,7 @@ async function answerQuestion(
       question: question.query,
       requestId: `eval-${input.runId}-${question.id}`,
       persistConversation: false,
+      uncounted: true,
     });
     const score = meter.serviceFailures > 0 || answer.searchFailed ? null : scoreAskedQuestion(question, answer);
     return {
@@ -198,7 +205,7 @@ async function answerQuestion(
  * it stores one answer, and only a failed model call or search has a question asked more than once.
  *
  * The run stops if its starter is no longer an admin, or if the library, what they can read, the prompt, the retrieval
- * settings, the answer model or its reasoning effort changed, so a completed run always asked one set of questions of
+ * settings, the answer model or its reasoning effort changed, or if the company's questions for the day run out, so a completed run always asked one set of questions of
  * one library and one app.
  */
 export async function advanceEvalRun(input: {
@@ -251,6 +258,10 @@ export async function advanceEvalRun(input: {
     questions.length === run.total &&
     run.cases.every((item, at) => item.id === questions[at].id);
   if (!question || !unchanged) {
+    return stop();
+  }
+  // Each ask spends model calls, so one asked again counts again.
+  if (!(await countQuestion(input.operations, { principalId: principal.id, now: clock(), isEval: true }))) {
     return stop();
   }
   const answer = await answerQuestion(
