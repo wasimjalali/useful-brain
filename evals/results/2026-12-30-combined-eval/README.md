@@ -87,6 +87,8 @@ The key fails every answer that says a part is missing. So the report also score
 | `dry-run.ts` | the whole path with a scripted model on the real documents |
 | `run.sh`, `arms.sh`, `report.ts` | the commands, the checkouts and the numbers |
 
+`locked-2/` holds the locked run as it ships in the two files the Evals page's score is checked against, made from `turns.jsonl.gz` by `export-locked.mjs`.
+
 `turns.jsonl.gz` holds every answer, every model reply and its cost, `report.md` the full report and `runs.txt` the times. The write-up is [2026-12-31-combined-eval.md](../../system-evals/2026-12-31-combined-eval.md).
 
 **The dry run can't show** that Wrangler starts, that its sign-in works or that Workers AI sends usage. The smoke step shows that first, for about a cent.

@@ -187,11 +187,12 @@ export function OpenLanding() {
                 to say so.
               </p>
               <p className={LEAD}>
-                In {BRIGHTWELL_SCORE.answeredMustRefuse} of the {BRIGHTWELL_SCORE.questions - BRIGHTWELL_SCORE.passed}{" "}
-                misses, it answered when it should have said it couldn&apos;t.
+                It never answered one of those. In its {BRIGHTWELL_SCORE.questions - BRIGHTWELL_SCORE.passed} misses, it said it
+                couldn&apos;t answer when the documents had the answer.
               </p>
               <p className="text-base text-foreground-3">
-                Measured on {BRIGHTWELL_SCORE.measuredOn}, with a corrected answer key, so earlier scores don&apos;t compare.{" "}
+                Measured on {BRIGHTWELL_SCORE.measuredOn}. We corrected the answer key on 29 December, so scores from before
+                that don&apos;t compare.{" "}
                 <a className={`text-foreground ${LINK}`} href={`${OPEN_GITHUB_HREF}/blob/main/${BRIGHTWELL_SCORE.source}`}>
                   Read the full result
                 </a>
