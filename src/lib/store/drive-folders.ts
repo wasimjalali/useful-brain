@@ -592,14 +592,20 @@ export async function failDriveSync(
   }
 }
 
-/** Hourly checks that found nothing or failed leave one row, the last, instead of 24 a day. */
+/**
+ * Hourly checks that found nothing or failed leave one row, the last, instead of 24 a day. The newest that found nothing
+ * stays too: it says that what an older sync found is settled (WAITING_DRIVE_SYNCS).
+ */
 export async function tidyDriveSyncs(db: SqlExecutor, sync: { id: string; folderId: string }): Promise<void> {
   await db
     .prepare(
       `DELETE FROM drive_syncs WHERE drive_folder_id = ? AND id <> ? AND trigger_kind = 'schedule'
-         AND generation_id IS NULL AND status IN ('no_changes', 'failed')`,
+         AND generation_id IS NULL AND status IN ('no_changes', 'failed')
+         AND id IS NOT (
+           SELECT id FROM drive_syncs WHERE drive_folder_id = ? AND status = 'no_changes' ORDER BY created_at DESC, rowid DESC LIMIT 1
+         )`,
     )
-    .bind(sync.folderId, sync.id)
+    .bind(sync.folderId, sync.id, sync.folderId)
     .run();
 }
 

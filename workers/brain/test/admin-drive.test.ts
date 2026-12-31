@@ -11,7 +11,7 @@ import { PDF_READER } from "../../../src/lib/ingest/pdf-reader";
 import { DRIVE_LEDGER, failSync, finishSync as finishStoredSync, syncBatchId } from "../../../src/lib/store/connector-syncs";
 import { getGeneration } from "../../../src/lib/store/corpus-d1";
 import { ensureOpenDraft, failDraft, getOpenDraft } from "../../../src/lib/store/drafts";
-import { DRIVE_CHECK_EVERY_MS, DRIVE_DRAFT_WAITS_MS, failDriveSync, tidyDriveSyncs } from "../../../src/lib/store/drive-folders";
+import { DRIVE_CHECK_EVERY_MS, DRIVE_DRAFT_WAITS_MS, failDriveSync, tidyDriveSyncs, WAITING_DRIVE_SYNCS } from "../../../src/lib/store/drive-folders";
 import { seedPersonas, seedPrincipals, seedSessionUser, type PersonaId } from "./seed";
 
 const IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
@@ -573,6 +573,32 @@ describe("a week in which nobody publishes", () => {
   });
 });
 
+describe("a change that was undone in Drive before anyone published it", () => {
+  it("stays settled through failed checks", async () => {
+    const { id } = await connect();
+    const OLD = Date.now() - 5 * 24 * 60 * 60 * 1000;
+    const { draft } = await ensureOpenDraft(env.CORPUS_DB as never, { kind: "upload", createdBy: "member-jordan" });
+    await failDraft(env.CORPUS_DB as never, draft.generationId, "DISCARDED");
+    const insert = (sync: string, status: string, code: string | null, created: number, generation: string | null) =>
+      env.CORPUS_DB.prepare(
+        `INSERT INTO drive_syncs (id, drive_folder_id, idempotency_key, trigger_kind, status, access_scope, requested_by, deadline_at,
+           created_at, updated_at, error_code, finished_at, generation_id)
+         VALUES (?1, ?2, ?1, 'schedule', ?3, 'public', 'a', 1, ?4, ?4, ?5, ?4, ?6)`,
+      ).bind(sync, id, status, created, code, generation).run();
+    const waiting = async () => (await rows(`SELECT finished_at FROM (${WAITING_DRIVE_SYNCS})`)).length;
+    await env.CORPUS_DB.prepare("DELETE FROM drive_syncs").run();
+    await env.CORPUS_DB.prepare("DELETE FROM admin_audit WHERE action = 'drive.connect'").run();
+    await insert("found", "succeeded", null, OLD, draft.generationId);
+    expect(await waiting()).toBe(1);
+    for (const [sync, state, code] of [["undone-1", "no_changes", null], ["undone-2", "no_changes", null], ["down-1", "failed", "DRIVE_UNAVAILABLE"], ["down-2", "failed", "DRIVE_UNAVAILABLE"]] as const) {
+      await insert(sync, state, code, OLD + 1000 * Number(sync.slice(-1)) + (state === "failed" ? 10_000 : 0), null);
+      await tidyDriveSyncs(env.CORPUS_DB as never, { id: sync, folderId: id });
+      expect(await waiting()).toBe(0);
+    }
+    expect((await syncs()).map((row) => row.id).sort()).toEqual(["down-2", "found", "undone-2"]);
+  });
+});
+
 describe("a folder whose syncs fail", () => {
   const since = async () => (await rows("SELECT sync_failing_since AS at FROM drive_folders"))[0]!.at;
   let due = 0;
@@ -596,6 +622,16 @@ describe("a folder whose syncs fail", () => {
     expect(await since()).toBe(20);
     expect((await status()).failingSince).toBe(20);
     await next((id) => finishStoredSync(env.CORPUS_DB as never, id, "no_changes", 50, DRIVE_LEDGER));
+    expect(await since()).toBeNull();
+  });
+
+  it("counts a failure once: saying it again after the folder was fixed changes nothing", async () => {
+    await connect();
+    await finishSync();
+    let failed = "";
+    await next((id) => ((failed = id), fail("FOLDER_NOT_SHARED", 20)(id)));
+    await env.CORPUS_DB.prepare("UPDATE drive_folders SET sync_failing_since = NULL").run();
+    await fail("FOLDER_NOT_SHARED", 30)(failed);
     expect(await since()).toBeNull();
   });
 

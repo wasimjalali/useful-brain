@@ -58,17 +58,19 @@ describe("corpus migration 0017", () => {
         failing: { state: "connected", syncs: [["succeeded"], ["failed", "FOLDER_NOT_SHARED"]] },
         retrying: { state: "connected", syncs: [["failed", "FOLDER_NOT_SHARED"], ["queued"]] },
         fixed: { state: "connected", syncs: [["failed", "FOLDER_NOT_SHARED"], ["no_changes"]] },
+        draft_failed: { state: "connected", syncs: [["succeeded"], ["failed", "DRAFT_CLOSED"]] },
         behind_a_draft: { state: "connected", syncs: [["succeeded"], ["failed", "DRAFT_BUSY"]] },
         paused: { state: "paused", syncs: [["failed", "FOLDER_NOT_SHARED"]] },
         never_synced: { state: "connected", syncs: [] },
       }),
-    ).toEqual({ failing: 25, retrying: 15, fixed: null, behind_a_draft: null, paused: null, never_synced: null });
+    ).toEqual({ failing: 25, retrying: 15, draft_failed: 25, fixed: null, behind_a_draft: null, paused: null, never_synced: null });
   });
 
   it.each([
     ["needs_token", [["succeeded"], ["failed", "TOKEN_REJECTED"]], 25],
     ["connected", [["failed", "TOKEN_REJECTED"], ["succeeded"]], null],
     ["connected", [["failed", "BASE_CHANGED"]], null],
+    ["connected", [["failed", "DRAFT_CLOSED"]], 15],
     ["revoked", [["failed", "TOKEN_REJECTED"]], null],
   ] as [string, Sync[], number | null][])("does the same for a GitHub repository that's %s", (state, syncs, since) => {
     expect(failingSince("github", { repo: { state, syncs } })).toEqual({ repo: since });

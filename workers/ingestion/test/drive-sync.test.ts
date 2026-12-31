@@ -30,7 +30,7 @@ import { claimDiscard, ensureOpenDraft, getOpenDraft } from "../../../src/lib/st
 import { runDriveSyncJob, type DriveSyncHost } from "../src/drive-sync-job";
 import { holdForArrival, holdForReading } from "../src/memory";
 import { DOC_MIME, driveError, FakeDrive, fakeServiceAccountKey, ROOT, serve, TOKEN_CANARY } from "./fake-drive";
-import { ACTIVE_DOCUMENTS, db, docxBytes, resetPipeline } from "./helpers";
+import { ACTIVE_DOCUMENTS, db, docxBytes, fakeAi, fakeVectors, resetPipeline } from "./helpers";
 import { imagePdf } from "../../../src/test/pdf-fixtures";
 import { syncedObjectKey } from "../../../src/lib/store/connector-syncs";
 
@@ -372,6 +372,59 @@ describe("one version of the folder", () => {
     expect(sync.error_code).toBe("DISCONNECTED");
     expect(sync.generation_id).not.toBeNull();
     expect(await getOpenDraft(db())).toBeNull();
+  });
+});
+
+describe("a draft that fails under its sync", () => {
+  const failingSince = async () => (await env.CORPUS_DB.prepare("SELECT sync_failing_since AS at FROM drive_folders").first<{ at: number | null }>())!.at;
+
+  it("counts as a failing folder when the live version can't be copied into it", async () => {
+    const vectors = fakeVectors();
+    const down = async () => Promise.reject(new Error("Vectorize is down"));
+    const settings = env as unknown as Record<string, unknown>;
+    Object.assign(settings, { AI: fakeAi(), VECTORIZE: { ...vectors.port, upsert: down, getByIds: down } });
+    const create = env.INGESTION_WORKFLOW.create.bind(env.INGESTION_WORKFLOW);
+    await using jobs = new AsyncDisposableStack();
+    const spy = vi.spyOn(env.INGESTION_WORKFLOW, "create").mockImplementation(async (options) => {
+      // The draft's own job, which copies the live version in.
+      if ((await getOpenDraft(db()))?.generationId === options!.id) {
+        const job = jobs.use(await introspectWorkflowInstance(env.INGESTION_WORKFLOW, options!.id!));
+        await job.modify(async (m) => {
+          await m.disableSleeps();
+          await m.disableRetryDelays();
+        });
+      }
+      return create(options);
+    });
+    try {
+      const first = await queue();
+      expect(await run(first)).toBe("failed");
+      const { error_code, generation_id } = await syncRow(first);
+      expect(error_code).toBe("DRAFT_CLOSED");
+      const draft = await env.CORPUS_DB.prepare("SELECT error_code FROM corpus_generations WHERE id = ?").bind(generation_id).first();
+      expect(draft).toEqual({ error_code: "INDEX_UNAVAILABLE" });
+      const since = await failingSince();
+      expect(since).not.toBeNull();
+      expect(await run(await queue())).toBe("failed");
+      expect(await failingSince()).toBe(since);
+    } finally {
+      spy.mockRestore();
+      delete settings.AI;
+      delete settings.VECTORIZE;
+    }
+  });
+
+  it("doesn't when an admin discards it", async () => {
+    const create = env.INGESTION_WORKFLOW.create.bind(env.INGESTION_WORKFLOW);
+    const spy = vi.spyOn(env.INGESTION_WORKFLOW, "create").mockImplementation(async (options) => {
+      if (options!.id!.startsWith("sf-")) await claimDiscard(db(), (await getOpenDraft(db()))!.generationId);
+      return create(options);
+    });
+    const id = await queue();
+    expect(await run(id)).toBe("failed");
+    spy.mockRestore();
+    expect((await syncRow(id)).error_code).toBe("DISCARDED");
+    expect(await failingSince()).toBeNull();
   });
 });
 
