@@ -572,6 +572,17 @@ describe("Your requests", () => {
     expect(push).toHaveBeenCalledWith(followUpIn ? "/chat/conv-1" : "/chat");
   });
 
+  it("Ask again says when the question's document couldn't be checked, and asks nothing wider", () => {
+    nav.search = "view=requests";
+    markOutcomesSeenAction.mockResolvedValue(actionSuccess(null));
+    const scoped = request("h", { status: "declined", resolvedAt, followUpIn: "conv-h", messageId: "m-h", scopeHidden: "unchecked" });
+    renderLibrary(<LibraryClient documents={documents} requests={[scoped]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Ask again: Question h?" }));
+    expect(screen.getByText("Couldn't check the document this question was about. Try again in a moment.")).toBeInTheDocument();
+    expect(readDraft("conv-h")).toBe("");
+    expect(push).not.toHaveBeenCalled();
+  });
+
   it("says when there are none, and offers Retry when they couldn't load while the documents still show", () => {
     const view = renderLibrary(<LibraryClient documents={documents} requests={[]} />);
     pick();

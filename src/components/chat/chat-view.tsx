@@ -541,16 +541,23 @@ function ChatView({
     for (const turn of turns) if (turn.file && turn.file.state !== "deleted") patchTurn(turn.id, { file: { state: "deleted" } });
   }
 
+  /** The turn whose document is being checked again. */
+  const [checking, setChecking] = useState<string | null>(null);
   /**
    * Goes on with a turn once its document is known. When its access couldn't be checked as the chat was read, it's checked
    * again, so that no wider question is asked unsaid. When it still can't be, the page says so instead.
    */
   function withDocument(turn: ChatTurnState, act: (turn: ChatTurnState) => void) {
     if (turn.scopeHidden !== "unchecked") return act(turn);
+    if (checking) return;
+    // One that failed before it was stored goes by the turn it stood in for.
+    const ids = [messageIdOf(turn), turn.repeatOf, ...(turn.replaces ?? [])];
+    setChecking(turn.id);
     void (async () => {
       const loaded = chat.conversationId ? await actions.loadConversation?.(chat.conversationId).catch(() => null) : null;
       if (!mounted.current) return;
-      const stored = loaded?.ok ? loaded.data.turns.find(({ id }) => id === messageIdOf(turn)) : undefined;
+      setChecking(null);
+      const stored = loaded?.ok ? loaded.data.turns.find(({ id }) => ids.includes(id)) : undefined;
       if (!stored || stored.scopeHidden === "unchecked") {
         showToast({ key: "document-check", text: "Couldn't check the document this question was about. Try again in a moment.", tone: "error" });
         return;
@@ -639,8 +646,13 @@ function ChatView({
   function editQuestion(shown: ChatTurnState) {
     // As Brain picks it: a question whose request was answered is asked of every document.
     const every = shown.requestOutcome?.outcome === "answered" && !shown.requestOutcome.refusedAgain;
-    if (every) putInField(shown, true);
-    else withDocument(shown, (turn) => putInField(turn, false));
+    if (every) return putInField(shown, true);
+    const draft = () => draftKey && JSON.stringify([readDraft(draftKey), draftAbout(draftKey)]);
+    const before = draft();
+    withDocument(shown, (turn) => {
+      if (draft() === before) return putInField(turn, false);
+      showToast({ key: "document-check", text: "You started another question, so this one wasn't put back. Press Edit question again to use it." });
+    });
   }
 
   function putInField(turn: ChatTurnState, every: boolean) {
@@ -1295,7 +1307,8 @@ function ChatView({
                 onAskWithoutFile={() => askWithFile(turn, null)}
                 askedAgain={askedAgain(turns, turn)}
                 waitsForFile={sendWith === turn.id && file?.state === "reading"}
-                retryDisabled={chat.pendingQuestion !== null}
+                checkingDocument={checking === turn.id}
+                retryDisabled={chat.pendingQuestion !== null || checking === turn.id}
                 // It belongs to no answer's evidence, so the reader opens it as search does: at the section, no citation.
                 onOpenClosest={({ documentId, title, section }) => {
                   setPanel((current) => ({ ...current, open: true }));

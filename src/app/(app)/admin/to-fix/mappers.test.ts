@@ -9,7 +9,7 @@ const DAY = 86_400_000;
 const document = { id: "d-1", title: "Travel Policy", fileName: "travel.md", synced: false, inDraft: false };
 const question = (over: Partial<ToFixQuestion> = {}): ToFixQuestion => ({
   kind: "question", id: "q-1", wordings: ["Is there parking?"], askedAfter: [], people: 1, noAnswer: 1, requestIds: [],
-  votes: [], lastAt: NOW, document: null, rewritten: false, waiting: false, answeredSince: false, ...over,
+  withFile: 0, votes: [], lastAt: NOW, document: null, rewritten: false, waiting: false, answeredSince: false, ...over,
 });
 const overdue = (over: Partial<ToFixOverdue> = {}): ToFixOverdue => ({
   kind: "overdue", id: "d-1", document, reviewBy: "2026-11-30", people: 0, ...over,
@@ -35,6 +35,8 @@ describe("mapToFix", () => {
     [question({ noAnswer: 0, votes: [{ reason: null, people: 1 }] }), "Voted down", "1 person · today"],
     [question({ people: 2, votes: [{ reason: "wrong", people: 1 }] }), "No answer", "2 people · today"],
     [question({ people: 3, votes: [{ reason: "wrong", people: 2 }], lastAt: NOW - 5 * DAY }), "Marked wrong", "3 people · 5 days ago"],
+    [question({ withFile: 1 }), "No answer", "1 person · asked about a file of their own · today"],
+    [question({ people: 3, noAnswer: 3, withFile: 2 }), "No answer", "3 people · 2 asked about a file of their own · today"],
     [overdue(), "Review overdue", "Review by 30 Nov 2026"],
     [conflict(), "Documents disagree", "IT Handbook and Budget"],
     [conflict({ people: 1 }), "Documents disagree", "IT Handbook and Budget · cited to 1 person"],

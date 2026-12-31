@@ -209,14 +209,16 @@ async function loadReach(db: OperationsDatabase, since: number, owner: string | 
 }
 
 /** The turn that speaks for a person on a question, and when they last got a bad answer to it, in any turn. */
-export type AskedTurn = { messageId: string; wording: string; fileId: string | null; askedAt: number; lastAskedAt: number };
+export type AskedTurn = { messageId: string; wording: string; askedAt: number; lastAskedAt: number };
 
 export type Group = {
   key: string;
   wordings: string[];
   askedAfter: string[];
-  /** By person. Only their newest turn counts. */
+  /** By person, their turns without a file of their own. Only the newest counts. */
   turns: Map<string, AskedTurn>;
+  /** By person, their newest turn with a file of their own: another question than the same words without it. */
+  fileTurns: Map<string, { fileId: string; lastAskedAt: number }>;
   /** When someone it affects last got an answer that only found a part, with no whole one since. */
   partAt: Map<string, number>;
   noAnswer: Set<string>;
@@ -253,7 +255,7 @@ async function loadQuestions(
     }
     let group = groups.get(key);
     if (!group) {
-      group = { key, wordings: [], askedAfter: [], turns: new Map(), partAt: new Map(), noAnswer: new Set(), votes: new Map(), requestIds: [], requests: [], answeredSince: false, lastAt: at, cited: new Map() };
+      group = { key, wordings: [], askedAfter: [], turns: new Map(), fileTurns: new Map(), partAt: new Map(), noAnswer: new Set(), votes: new Map(), requestIds: [], requests: [], answeredSince: false, lastAt: at, cited: new Map() };
       groups.set(key, group);
     }
     const wording = question.trim().replace(/\s+/g, " ");
@@ -291,6 +293,14 @@ async function loadQuestions(
     if (!group) {
       continue;
     }
+    if (turn.file_id !== null) {
+      group.noAnswer.add(turn.person);
+      const newest = group.fileTurns.get(turn.person);
+      if (!newest || newest.lastAskedAt < turn.created_at) {
+        group.fileTurns.set(turn.person, { fileId: turn.file_id, lastAskedAt: turn.created_at });
+      }
+      continue;
+    }
     // A person's newest event speaks for them. That can be a late vote on an old answer, with a newer refusal behind it.
     const earlier = group.turns.get(turn.person);
     if (earlier) {
@@ -300,7 +310,6 @@ async function loadQuestions(
     group.turns.set(turn.person, {
       messageId: turn.message_id,
       wording: turn.question,
-      fileId: turn.file_id,
       askedAt: turn.created_at,
       lastAskedAt: turn.created_at,
     });
@@ -319,15 +328,18 @@ async function loadQuestions(
   for (const group of groups.values()) {
     group.answeredSince =
       group.turns.size === 0 &&
+      group.fileTurns.size === 0 &&
       group.requests.length > 0 &&
       group.requests.every((request) =>
         (requestAnswers.get(personKey(group.key, request.principalId)) ?? []).some((answer) => answers(answer, request)),
       );
     for (const person of peopleOf(group)) {
-      const key = answerKey(group.key, person, group.turns.get(person)?.fileId ?? null);
-      const at = answered.part.get(key);
-      if (at !== undefined && at > (answered.whole.get(key) ?? 0)) {
-        group.partAt.set(person, at);
+      for (const fileId of new Set([null, group.fileTurns.get(person)?.fileId ?? null])) {
+        const key = answerKey(group.key, person, fileId);
+        const at = answered.part.get(key);
+        if (at !== undefined && at > (answered.whole.get(key) ?? 0)) {
+          group.partAt.set(person, Math.max(at, group.partAt.get(person) ?? 0));
+        }
       }
     }
   }
@@ -402,6 +414,7 @@ async function questionItem(group: Group, documents: Map<string, CatalogDocument
     askedAfter: group.askedAfter,
     people: new Set([...group.noAnswer, ...group.votes.keys()]).size,
     noAnswer: group.noAnswer.size,
+    withFile: group.fileTurns.size,
     requestIds: group.requestIds,
     votes: [...reasons].map(([reason, people]) => ({ reason, people })).sort((a, b) => b.people - a.people),
     lastAt: group.lastAt,

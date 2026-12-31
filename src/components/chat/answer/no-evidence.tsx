@@ -67,6 +67,7 @@ function ClosestDocuments({
 
 export function NoEvidence({
   alsoInFile = false,
+  checking = false,
   closest = [],
   documentTitle,
   documentsSearched,
@@ -80,6 +81,8 @@ export function NoEvidence({
 }: {
   /** The person's own file was read too, and says nothing about it either. */
   alsoInFile?: boolean;
+  /** The question's document is being checked before the question goes back in the field. */
+  checking?: boolean;
   /** Readable documents the search came close to; without any, the card is only its next steps. */
   closest?: ClosestDocument[];
   /** The one document searched, while the person can read it. */
@@ -121,7 +124,7 @@ export function NoEvidence({
       {closest.length > 0 ? <ClosestDocuments documents={closest} onOpen={onOpenClosest} only={one} /> : null}
       <div className={closest.length > 0 ? "-ml-3 flex flex-wrap items-center" : "flex flex-wrap items-center gap-2"}>
         <Button icon={<SquarePenIcon className="size-4" />} onClick={onEdit} size={32} touch variant={steps}>
-          {outcome === "answered" ? "Ask again" : "Edit question"}
+          {checking ? "Checking the document" : outcome === "answered" ? "Ask again" : "Edit question"}
         </Button>
         {onSearch ? (
           <Button icon={<SearchIcon className="size-4" />} onClick={onSearch} size={32} touch variant={steps}>

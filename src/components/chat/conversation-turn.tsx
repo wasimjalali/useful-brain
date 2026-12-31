@@ -49,6 +49,8 @@ export type AssistantTurnProps = {
   waitsForFile?: boolean;
   /** It failed, and was asked again further down. */
   askedAgain?: boolean;
+  /** Whether the person can still read its document is being checked, before Edit question goes on. */
+  checkingDocument?: boolean;
   /** Another question is running: Brain takes one at a time. */
   retryDisabled: boolean;
   /** Resolves to whether the answer reached the clipboard. */
@@ -113,6 +115,7 @@ function AssistantBody({
   onAskWithoutFile,
   waitsForFile,
   askedAgain,
+  checkingDocument,
   retryDisabled,
   onCopy,
   onFeedback,
@@ -173,6 +176,7 @@ function AssistantBody({
         {onlyInFile ? <SideLabel>Company documents</SideLabel> : null}
         <NoEvidence
           alsoInFile={turn.file?.state === "nothing"}
+          checking={checkingDocument}
           closest={turn.closestDocuments}
           documentTitle={turn.scopeTitle}
           documentsSearched={documentsSearched}

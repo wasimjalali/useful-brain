@@ -205,16 +205,17 @@ describe("questions to fix", () => {
     const withFile = (turn: string, file = "cf-1") => env.OPERATIONS_DB.prepare("UPDATE messages SET chat_file_id = ? WHERE id = ?").bind(file, `${turn}-q`).run();
     const contract = "Does this contract fit?";
     await withFile(await asked("member-maya", contract, { at: Date.now() - 2 * DAY }));
-    expect(await questions()).toMatchObject([{ wordings: [contract], people: 1, noAnswer: 1 }]);
+    expect(await questions()).toMatchObject([{ wordings: [contract], people: 1, noAnswer: 1, withFile: 1 }]);
     await answered("member-maya", contract);
     await withFile(await answered("member-maya", contract), "cf-2");
     expect(await questions()).toMatchObject([{ wordings: [contract] }]);
-    const same = await answered("member-maya", contract);
-    await withFile(same);
+    await withFile(await answered("member-maya", contract));
     expect(await questions()).toEqual([]);
     // A down vote can be about what the file said, which no admin sees.
-    await env.OPERATIONS_DB.prepare("DELETE FROM messages WHERE content = ?").bind(contract).run();
-    await voteDown(same, "member-maya", "wrong");
+    const voted = await answered("member-maya", "Is this clause usual?");
+    await voteDown(voted, "member-maya", "wrong");
+    expect(await questions()).toMatchObject([{ wordings: ["Is this clause usual?"] }]);
+    await withFile(voted);
     expect(await questions()).toEqual([]);
   });
 

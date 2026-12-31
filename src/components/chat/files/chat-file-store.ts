@@ -451,9 +451,10 @@ export function move(from: string, chatId: string): void {
 
 const leftKey = (requestId: string) => `left:${requestId}`;
 
-/** Keeps a late file for the chat its question makes, which the page won't see. Whether it did. */
+/** Keeps a late file, also one taking another's place, for the chat its question makes, which the page won't see. Whether it did. */
 function keepForChat(key: string, entry: Entry): boolean {
-  if (!entry.asking || !isLate(entry)) return false;
+  const takesPlace = entry.offered !== null && entry.view.removing;
+  if (!entry.asking || !(takesPlace || isLate(entry))) return false;
   entries.delete(key);
   entries.set(leftKey(entry.asking), entry);
   return true;
@@ -471,7 +472,7 @@ export function arrive(requestId: string, chatId: string | null): string | null 
     move(key, chatId);
     return null;
   }
-  const { name } = entry.view;
+  const name = entry.offered?.name ?? entry.view.name;
   entry.asking = null;
   forget(key);
   return name;

@@ -679,6 +679,7 @@ describe("a question whose file is gone", () => {
     ["of the same document", { scopeDocumentId: "bw_gift" }, { scopeDocumentId: "bw_gift" }, false],
     ["after another failure", { errorCode: "PROVIDER_TEMPORARY", errorRetryable: true }, {}, false],
     ["of another document, which is another question", {}, { scopeDocumentId: "bw_travel" }, true],
+    ["about a document that can't be named now, which may be another", { scopeHidden: "lost" }, { scopeHidden: "lost" }, true],
     ["in other words", {}, { question: "Does it fit?" }, true],
   ])("after a reload, one asked again %s", async (_how, failed, later, offers) => {
     chat({ turns: [goneCard(failed), storedTurn(later)] });
