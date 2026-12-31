@@ -23,7 +23,7 @@ function argsOf(argv: string[]): { url: string; set: SetName; name: string; only
   const values = new Map<string, string>();
   for (let at = 0; at < argv.length; at += 2) {
     const [flag, value] = [argv[at], argv[at + 1]];
-    if (!["--url", "--set", "--run", "--only"].includes(flag) || !value) throw new Error("usage: run.sh [--set held-out] [--run <name>] [--only at01,at22]");
+    if (!["--url", "--set", "--run", "--only"].includes(flag) || !value) throw new Error("usage: run.sh [--set held-out|fresh] [--run <name>] [--only at01,at22]");
     values.set(flag, value);
   }
   const set = values.get("--set") ?? "main";
@@ -96,14 +96,14 @@ async function main(): Promise<void> {
   const { usd: booked } = await state("/eval/state");
   const rounds = Array.from({ length: ROUNDS }, (_, index) => run.rows.filter(({ round }) => round === index + 1).map(({ score }) => score));
   const { passed, gates, ...counts } = summarize(cases, rounds);
-  // The gates are about the 40 questions, so a held-out run has counts and no gates.
+  // The gates are about the 40 questions, so a run of another set has counts and no gates.
   const isGated = set === "main";
   const summary = { set, code, model: run.model, pipeline: run.pipeline, bookedUsd: booked, ...(isGated ? { passed, gates } : {}), ...counts, failedTries: run.failedTries };
   writeJson(path.join(dir, "summary.json"), summary);
   console.log(JSON.stringify(summary, null, 2));
   const result = isGated
     ? passed ? "Every gate is met." : "Not every gate is met."
-    : `Held-out: ${counts.bothSides.good} of ${counts.bothSides.of} with both sides, ${counts.quotes.questionsWithAnExtraQuote.length} answers with a quote where none helps.`;
+    : `${set}: ${counts.bothSides.good} of ${counts.bothSides.of} with both sides, ${counts.quotes.questionsWithAnExtraQuote.length} answers with a quote where none helps.`;
   console.log(`${run.rows.length} of ${cases.length * ROUNDS} answers. ${result} Tries that failed: ${run.failedTries.length}. Saved in ${path.relative(process.cwd(), dir)}`);
   if (stopped) throw stopped;
   if (isGated && !passed && only === null) process.exitCode = 1;

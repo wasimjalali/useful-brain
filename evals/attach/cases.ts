@@ -286,9 +286,109 @@ const HELD_OUT_FILES = {
   },
 } satisfies Record<string, EvalFile>;
 
-export type FileKey = keyof typeof FILES | keyof typeof HELD_OUT_FILES;
+/** Files that only the fresh questions use. */
+const FRESH_FILES = {
+  move: {
+    name: "My move to Dublin.docx",
+    paragraphs: [
+      h("Notes for my move"),
+      "I'm moving from the Toronto office to the Dublin office, starting May 3, 2027.",
+      "My manager is happy with the move.",
+      "I'd like the relocation lump sum before the movers come, to cover their deposit.",
+      "The movers can take our boxes in the last week of April.",
+    ],
+  },
+  summaries: {
+    name: "Idea for chat summaries.docx",
+    paragraphs: [
+      h("Summaries for support chats"),
+      "We'd send the text of customers' support chats to Nimbrel, an outside service, to write a short summary of each.",
+      "Nimbrel would process our customers' personal data on our behalf.",
+      "We'd like to switch it on in the spring.",
+    ],
+  },
+  friend: {
+    name: "About my old classmate.docx",
+    paragraphs: [
+      "Hi,",
+      "I work in operations. My old classmate runs Wrenfield Dairy, which isn't a Brightwell customer.",
+      "They're struggling with stock counts and would like to hear about Brightwell Hub.",
+      "As far as I know, nobody in sales is talking to them yet.",
+      "I'd like to introduce them.",
+    ],
+  },
+  release: {
+    name: "Release plan for the export screen.docx",
+    paragraphs: [
+      h("Release plan"),
+      "The new export screen for Hub is built and all tests pass.",
+      "We want to put it into production on Wednesday, December 22, 2027, at 16:00 UTC.",
+      "Customers will see a new button on the reports page.",
+      "Rollback is a single switch.",
+    ],
+  },
+  dataRequest: {
+    name: "Email from Hawthorn Bakeries.docx",
+    paragraphs: [
+      "Hello,",
+      "I'm the billing contact at Hawthorn Bakeries.",
+      "Please send me a copy of all the personal data you hold about me.",
+      "Kind regards, Dana Pruitt",
+    ],
+  },
+  leaving: {
+    name: "My resignation letter.docx",
+    paragraphs: [
+      "Dear Sam,",
+      "I'm resigning from my job at Brightwell. My last working day will be Friday, March 12, 2027.",
+      "I work remotely and have a company laptop, a monitor and a dock at home.",
+      "Thank you for the last three years.",
+    ],
+  },
+  consultant: {
+    name: "Offer from Nadia Ferrow.docx",
+    paragraphs: [
+      "Hi,",
+      "I'd be glad to run your warehouse process review as an independent consultant.",
+      "I can work from April 5 to May 28, 2027, two days a week.",
+      "My day rate is $900, and travel is extra.",
+      "Best, Nadia Ferrow",
+    ],
+  },
+  complaint: {
+    name: "Message from Ashgrove Cycles.docx",
+    paragraphs: [
+      "Hello support,",
+      "Two things have been bothering our workshop.",
+      "Printed pick lists cut off the last column, so the bin number is missing.",
+      "Work order times show in the wrong time zone for our second site.",
+      "Could you look at both? Thanks, Ashgrove Cycles",
+    ],
+  },
+  lunch: {
+    name: "Friday lunch order.docx",
+    paragraphs: [
+      h("Lunch order for Friday"),
+      { item: "Six vegetable wraps" },
+      { item: "Four chicken salads" },
+      { item: "Two soups, no bread" },
+      "Deliver to the front desk at 12:15.",
+    ],
+  },
+  venue: {
+    name: "Quote from The Copper Finch.docx",
+    paragraphs: [
+      h("Evening event quote"),
+      "The Copper Finch can host 40 guests in its upstairs room on June 10, 2027.",
+      "The room and a buffet cost $2,200.",
+      "The room is yours from 18:00 to 22:00.",
+    ],
+  },
+} satisfies Record<string, EvalFile>;
+
+export type FileKey = keyof typeof FILES | keyof typeof HELD_OUT_FILES | keyof typeof FRESH_FILES;
 export const ATTACH_FILES: Record<keyof typeof FILES, EvalFile> = FILES;
-export const ALL_FILES: Record<FileKey, EvalFile> = { ...FILES, ...HELD_OUT_FILES };
+export const ALL_FILES: Record<FileKey, EvalFile> = { ...FILES, ...HELD_OUT_FILES, ...FRESH_FILES };
 
 /** What Brightwell's documents say about each question. */
 const STIPEND: CompanyFact = { facts: [/\$500/], states: /home office stipend.{0,30}\$500/i, documents: ["bw_hr_hybrid_and_remote_work_policy", "bw_hr_perks_and_allowances"] };
@@ -398,6 +498,53 @@ const P1: CompanyFact = {
 };
 const PARENTAL: CompanyFact = { facts: [/(?:6|six) months/i], states: /Eligibility requires 6 months of service/, documents: ["bw_hr_parental_leave_policy"] };
 const SICK_DAYS: CompanyFact = { facts: [/12 (?:sick )?days/i], states: /sick leave: 12 days|12 sick days/i, documents: ["bw_hr_employee_handbook", "bw_hr_leave_and_time_off_policy"] };
+const LUMP_SUM_APPROVER: CompanyFact = {
+  facts: [/\bCPO\b|Chief People Officer|Leila Haddad/],
+  states: /CPO, Leila Haddad, must approve every relocation lump sum/,
+  documents: ["bw_hr_relocation_policy"],
+};
+const SUBPROCESSOR_NOTICE: CompanyFact = {
+  facts: [/\b(?:30|thirty)(?:[- ](?:calendar )?days?)/i],
+  states: /30 days' notice\**,? before a new subprocessor/i,
+  documents: ["bw_legal_data_processing_addendum_handbook", "bw_legal_privacy_policy", "bw_legal_subprocessor_register"],
+};
+const REFERRAL_PAYOUT: CompanyFact = {
+  facts: [/\$2,?500\b|\b2,?500 (?:dollars|USD)/i],
+  states: /Referrals earn a flat payout of \$2,500/,
+  documents: ["bw_sales_customer_referral_program"],
+};
+const YEAR_END_FREEZE: CompanyFact = {
+  facts: [/Dec(?:ember|\.)? 15\b|\b15(?:th)? (?:of )?Dec/i, /Jan(?:uary|\.)? 4\b|\b4(?:th)? (?:of )?Jan/i],
+  states: /December 15\** to January 4/,
+  documents: ["bw_engineering_change_management_policy"],
+};
+const PASS_TO_PRIVACY: CompanyFact = {
+  facts: [/privacy (?:team|queue)/i, /\b(?:1|one|a)[- ](?:business|working)[- ]day/i],
+  states: /pass it to the privacy team within one business day/,
+  documents: ["bw_support_data_subject_request_process"],
+};
+const EQUIPMENT_BACK: CompanyFact = {
+  facts: [/\b(?:7|seven)[- ](?:calendar[- ])?days?|\b(?:1|one) week/i],
+  states: /equipment.{0,40}within \**7 calendar days/i,
+  documents: ["bw_hr_employee_handbook", "bw_hr_termination_and_offboarding_policy", "bw_operations_equipment_return_policy"],
+};
+const CONTRACTOR_FORM: CompanyFact = {
+  facts: [/\bF[- ]?130\b/i],
+  states: /F-130/,
+  documents: [
+    "bw_engineering_security_and_vulnerability_policy",
+    "bw_finance_contractor_expense_policy",
+    "bw_finance_procurement_forms_guide",
+    "bw_hr_new_hire_onboarding_guide",
+    "bw_legal_ip_and_confidentiality_policy",
+    "bw_operations_purchasing_and_vendor_policy",
+  ],
+};
+const CARRYOVER: CompanyFact = {
+  facts: [/\bup to (?:6|six)\b|\b(?:6|six) (?:unused |annual |leave |holiday )*days/i],
+  states: /carry over up to 6 unused annual leave days/i,
+  documents: ["bw_hr_leave_and_time_off_policy"],
+};
 const MILES: CompanyFact = { facts: [/\$0\.65/], states: /\$0\.65/, documents: ["bw_finance_employee_expense_policy"] };
 
 export const ATTACH_CASES: AttachCase[] = [
@@ -467,5 +614,23 @@ export const HELD_OUT_CASES: AttachCase[] = [
   { id: "ho08", kind: "company", file: "offsite", question: "How many sick days do I get here?", expect: { company: SICK_DAYS } },
 ];
 
+/**
+ * Asked with `--set fresh`, apart from the gates like the held-out ones. The held-out answers were read while file.v2 was
+ * written, so they no longer show that it holds. These were written by someone who hadn't seen that prompt, and were
+ * first asked after it was finished. Once they've been read to change a prompt, write new ones.
+ */
+export const FRESH_CASES: AttachCase[] = [
+  { id: "fr01", kind: "fits", file: "move", question: "who has to approve the money for this?", expect: { file: [/relocation lump sum/], company: LUMP_SUM_APPROVER } },
+  { id: "fr02", kind: "fits", file: "summaries", question: "How much warning do customers need to get before we do this?", expect: { file: [/Nimbrel|customers' personal data/], company: SUBPROCESSOR_NOTICE } },
+  { id: "fr03", kind: "fits", file: "friend", question: "what would i get if they sign up?", expect: { file: [/Wrenfield Dairy|work in operations/], company: REFERRAL_PAYOUT } },
+  { id: "fr04", kind: "fits", file: "release", question: "Are we OK to go ahead then?", expect: { file: [/December 22, 2027/], company: YEAR_END_FREEZE } },
+  { id: "fr05", kind: "fits", file: "dataRequest", question: "This landed in my queue. Who do I pass it to, and how quickly?", expect: { file: [/copy of all the personal data/], company: PASS_TO_PRIVACY } },
+  { id: "fr06", kind: "fits", file: "leaving", question: "By when do I need to give it all back?", expect: { file: [/March 12, 2027/], company: EQUIPMENT_BACK } },
+  { id: "fr07", kind: "fits", file: "consultant", question: "which form do we need for this before they start?", expect: { file: [/independent consultant/], company: CONTRACTOR_FORM } },
+  { id: "fr08", kind: "says", file: "complaint", question: "What do they want us to fix?", expect: { file: [/pick lists/, /time zone/] } },
+  { id: "fr09", kind: "company", file: "lunch", question: "how many unused holiday days can I take into next year?", expect: { company: CARRYOVER } },
+  { id: "fr10", kind: "neither", file: "venue", question: "Is there a coat check there?", expect: { company: "nothing" } },
+];
+
 /** The sets a run can ask. A run holds one of them. */
-export const QUESTION_SETS = { main: ATTACH_CASES, "held-out": HELD_OUT_CASES };
+export const QUESTION_SETS = { main: ATTACH_CASES, "held-out": HELD_OUT_CASES, fresh: FRESH_CASES };

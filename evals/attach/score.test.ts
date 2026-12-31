@@ -6,7 +6,7 @@ import { CHAT_FILE_MAX_CHARS } from "../../src/lib/contracts/chat-files";
 import { brightwellSeedDocuments } from "../../src/lib/eval/brightwell-seed";
 import { extractUploadText } from "../../src/lib/ingest/extract";
 import { createFileQuotePass } from "../../src/lib/models/workers-ai-file-quotes";
-import { ALL_FILES, ATTACH_CASES, ATTACH_FILES, HELD_OUT_CASES, type AttachCase, type FileKey } from "./cases";
+import { ALL_FILES, ATTACH_CASES, ATTACH_FILES, FRESH_CASES, HELD_OUT_CASES, type AttachCase, type FileKey } from "./cases";
 import { bytesOf } from "./files";
 import { pageLines } from "./pdf";
 import { PICTURES } from "./pictures";
@@ -31,7 +31,7 @@ const READ = new Map(
 );
 const textOf = (key: FileKey) => READ.get(key)!.text;
 
-const EVERY_CASE = [...ATTACH_CASES, ...HELD_OUT_CASES];
+const EVERY_CASE = [...ATTACH_CASES, ...HELD_OUT_CASES, ...FRESH_CASES];
 const caseOf = (id: string) => EVERY_CASE.find((test) => test.id === id)!;
 
 type Claim = { text: string; citations?: string[]; kind?: "missing_part" };
@@ -69,11 +69,13 @@ describe("the questions", () => {
     for (const { id, expect: wanted } of ATTACH_CASES) expect(Object.keys(wanted).length, id).toBeGreaterThan(0);
   });
 
-  it("have a held-out set beside them: 6 that need both sides, and 2 where the file has nothing that helps", () => {
-    expect(new Set(EVERY_CASE.map(({ id }) => id)).size).toBe(48);
+  it("have two sets beside them, most of whose questions need both sides", () => {
+    expect(new Set(EVERY_CASE.map(({ id }) => id)).size).toBe(58);
     expect(HELD_OUT_CASES.map(({ kind }) => kind)).toEqual([...Array(6).fill("fits"), "neither", "company"]);
     const { bothSides, right } = summarize(HELD_OUT_CASES, []);
     expect([bothSides.of, right.of]).toEqual([18, 24]);
+    expect(FRESH_CASES.map(({ kind }) => kind)).toEqual([...Array(7).fill("fits"), "says", "company", "neither"]);
+    expect(summarize(FRESH_CASES, []).bothSides.of).toBe(21);
     for (const key of Object.keys(ALL_FILES)) expect(EVERY_CASE.some(({ file }) => file === key), key).toBe(true);
   });
 

@@ -35,19 +35,22 @@ HEAVY_MAX_SECONDS=7200 ~/.agents/tools/heavy-lock.sh evals/attach/run.sh
 
 Results land in `eval-output/attach/runs/<run>/`: `run.json` (every answer, quote, search and cost) and `summary.json`. After a run, copy both to `evals/results/<date>-attach/` and add a write-up.
 
-## The held-out questions
+## Two more sets
 
-Eight more questions, on six files, that only point at something in the file: "it", "they", "here", "this supplier". They show whether a change to the file prompt holds for questions it wasn't written from, so never word the prompt after them. Six need the file's fact and the company's rule. In the other two the file has nothing that helps, so quoting nothing is right.
+They mostly hold questions that only point at something in the file: "it", "they", "here", "this". They show whether a change to the file prompt holds for questions it wasn't written from, so never word the prompt after them.
+
+- **Held-out,** 8 questions on 6 files: 6 need both sides, and in 2 the file has nothing that helps. Their answers were read while `file.v2` was written, so they can't prove it any more.
+- **Fresh,** 10 questions on 10 files, written by someone who hadn't seen that prompt and first asked once it was finished: 7 need both sides, 1 is only in the file, 1 only in a company document and 1 in neither.
 
 ```bash
-# The 8 questions, once in each of 3 rounds.
+# Each set, every question once in each of 3 rounds.
 HEAVY_MAX_SECONDS=3600 ~/.agents/tools/heavy-lock.sh evals/attach/run.sh --set held-out
+HEAVY_MAX_SECONDS=3600 ~/.agents/tools/heavy-lock.sh evals/attach/run.sh --set fresh
 ```
 
-- **Cost:** about $0.05 for the 24 answers, an estimate: the first 96 answers of run-1 cost $0.13. It spends from the same $1.50, so run it in the checkout that has the ledger. In a new one, embedding the library comes on top.
-- **Time:** about 7 minutes, an estimate, with the library already embedded.
-- **Apart from the 40:** the same scorer, but its own run (`runs/held-out/`) and no gates. The 40 questions and the seven gates don't change. A run holds one set and refuses the other.
-- **What to look at:** `bothSides` (of 18) and `questionsWithAnExtraQuote`, which should be empty. The scorer counts a quote there and doesn't fail it, as in the 40.
+- **Cost and time:** about $0.06 and 8 to 10 minutes a set, with the library already embedded. They spend from the same $1.50, so run them in the checkout that has the ledger.
+- **Apart from the 40:** the same scorer, but runs of their own and no gates. The 40 questions and the seven gates don't change. A run holds one set and refuses the others.
+- **What to look at:** `bothSides`, and `questionsWithAnExtraQuote`. The scorer counts a quote where none helps and doesn't fail it, as in the 40.
 - **Another version of the code** needs another name: add `--run held-out-2`.
 
 ## The gates
