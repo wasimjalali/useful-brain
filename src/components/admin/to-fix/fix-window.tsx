@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { problemText } from "@/components/auth/sign-in-again";
 import type {
   AddFixBody,
   FixAddedResponse,
@@ -61,7 +62,10 @@ export function FixWindow({
     setFailed(false);
     const result = await actions.suggestFix(target).catch((cause: unknown) => rejectedAction("to_fix_suggest", cause));
     if (result.ok) onSuggested({ draft: fixDraftFrom(result.data), uploadKeys: {} });
-    else setFailed(true);
+    else {
+      setFailed(true);
+      setError(result.error.code === "AUTH_REQUIRED" ? problemText(result.error) : null);
+    }
   }
   const asked = useRef(kept !== undefined && !limitOf(kept.draft));
   useEffect(() => {
@@ -113,5 +117,5 @@ export function FixWindow({
 }
 
 function messageOf(result: ActionResult<unknown>): { ok: true } | { ok: false; message: string } {
-  return result.ok ? { ok: true } : { ok: false, message: result.error.message };
+  return result.ok ? { ok: true } : { ok: false, message: problemText(result.error) };
 }

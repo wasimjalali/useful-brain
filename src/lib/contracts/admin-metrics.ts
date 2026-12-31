@@ -49,7 +49,7 @@ export type OverviewResponse = {
   daily: OverviewDay[];
   /** Tokens answers spent this week, whatever the range. Absent from a Brain older than migration 0020. */
   tokenUsage?: OverviewTokenUsage;
-  /** The company's questions today (UTC), evals included. Absent from a Brain older than migration 0032. */
+  /** The company's questions today (UTC), evals included. Absent where no daily limit holds: the demo and a local run. */
   questionsToday?: number;
 };
 
@@ -78,7 +78,7 @@ export type OverviewTokenUsage = {
 
 export type HealthStatus = "ok" | "warning" | "error";
 
-export type HealthService = "corpus_db" | "vector_index" | "index" | "connector_sync" | "workers_ai" | "ai_gateway";
+export type HealthService = "corpus_db" | "vector_index" | "index" | "workers_ai" | "ai_gateway";
 
 /** The latest reconciliation audit of the active generation is stale past this age. */
 export const STALE_AUDIT_MS = 14 * 24 * 60 * 60 * 1000;
@@ -102,9 +102,9 @@ export const HEALTH_DETAIL_CODES = [
   "active",
   "draft_failed",
   "draft_in_progress",
-  "sync_ok",
-  "sync_running",
-  "sync_failed",
+  "draft_checks_failed",
+  "draft_checks_paused",
+  "draft_ready",
 ] as const;
 export type HealthDetailCode = (typeof HEALTH_DETAIL_CODES)[number];
 
@@ -114,7 +114,7 @@ export type HealthRow = {
   detail: HealthDetailCode;
   /** Active generation id for the vector index row. */
   generationId?: string;
-  /** Epoch ms of the evidence behind the row, when there is one: the audit, the promotion, the draft or the sync. */
+  /** Epoch ms of the evidence behind the row, when there is one: the audit, the promotion or the draft. */
   at?: number;
 };
 

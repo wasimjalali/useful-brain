@@ -66,6 +66,8 @@ const fail = (message: string): ActionResult<never> => ({
   error: { code: "INTERNAL_ERROR", message, retryable: true },
 });
 
+const signedOut: ActionResult<never> = { ok: false, error: { code: "AUTH_REQUIRED", message: "Sign in to continue.", retryable: false } };
+
 function actions(over: Partial<SourcesActions> = {}): SourcesActions {
   return {
     loadSources: vi.fn(async () => ok(sources())),
@@ -152,6 +154,16 @@ describe("SourcesWorkspace rendering", () => {
     await tick(0);
     expect(a.reindex).toHaveBeenCalledOnce();
     expect(screen.getByRole("alert")).toHaveTextContent("A draft is open. Promote or discard it before you re-index.");
+  });
+
+  it("offers Sign in, once, when the session ended", async () => {
+    const ended = async () => signedOut;
+    mount(sources(), actions({ promoteDraft: vi.fn(ended), loadSources: vi.fn(ended), reindex: vi.fn(ended) }));
+    fireEvent.click(screen.getByRole("button", { name: "Re-index" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Re-index" }));
+    await tick(0);
+    expect(screen.getByRole("alert")).toHaveTextContent("Your session has ended. Sign in to continue.");
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
   });
 
   it("shows an error and frees the buttons when the action call itself rejects", async () => {
@@ -736,6 +748,13 @@ describe("SourcesWorkspace upload", () => {
     expect(screen.getByText("The request is invalid.")).toBeInTheDocument();
   });
 
+  it("offers Sign in when the session ended before an upload could start", async () => {
+    mount(sources(), actions({ createUpload: vi.fn(async () => signedOut) }), { initialUploadOpen: true });
+    addFiles([md("a.md")]);
+    await tick(0);
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
+  });
+
   it("rejects an unsupported file inline and never uploads it", async () => {
     const a = actions();
     mount(sources(), a, { initialUploadOpen: true });
@@ -1092,9 +1111,9 @@ describe("SourcesWorkspace admin changes", () => {
             { id: "g-b", kind: "reindex", createdAt: NOW, closedAt: NOW, outcome: "promoted", errorCode: null, checksErrorCode: null },
           ],
           syncs: [
-            { id: "s-1", provider: "github", name: "brightwell/handbook", status: "failed", errorCode: "TOKEN_REJECTED", errorItem: null, createdAt: NOW, finishedAt: NOW },
-            { id: "s-2", provider: "drive", name: "Policies", status: "failed", errorCode: "FOLDER_TRASHED", errorItem: null, createdAt: NOW, finishedAt: NOW },
-            { id: "s-3", provider: "drive", name: "Contracts", status: "failed", errorCode: "FOLDER_NOT_SHARED", errorItem: null, createdAt: NOW, finishedAt: NOW },
+            { id: "s-1", provider: "github", name: "brightwell/handbook", status: "failed", errorCode: "TOKEN_REJECTED", errorItem: null, skipped: 0, createdAt: NOW, finishedAt: NOW },
+            { id: "s-2", provider: "drive", name: "Policies", status: "failed", errorCode: "FOLDER_TRASHED", errorItem: null, skipped: 0, createdAt: NOW, finishedAt: NOW },
+            { id: "s-3", provider: "drive", name: "Contracts", status: "failed", errorCode: "FOLDER_NOT_SHARED", errorItem: null, skipped: 0, createdAt: NOW, finishedAt: NOW },
           ],
         },
       }),

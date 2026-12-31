@@ -1,10 +1,16 @@
 import { activityHref } from "@/app/(app)/admin/activity/mappers";
 import type { CardState, EvalsSummaryView, SystemRowView, ToFixSummaryView } from "@/lib/contracts/admin-insights-view";
 import { ADD_DOCUMENTS, NOTHING_LIVE } from "@/lib/empty-library";
-import type { OverviewDay } from "@/lib/contracts/admin-metrics";
+import type { OverviewResponse } from "@/lib/contracts/admin-metrics";
+import { QUESTIONS_PER_COMPANY } from "@/lib/contracts/question-limits";
 
 /** Answers that failed over the last 7 days, whatever the page's period: the status is about now. */
-export type RecentAnswers = { questions: number; failed: number };
+export type RecentAnswers = {
+  questions: number;
+  failed: number;
+  /** The company's questions today; left out where no daily limit holds. */
+  today?: number;
+};
 
 export type ProblemView = {
   id: string;
@@ -19,16 +25,19 @@ export type ProblemView = {
 export type StatusView = { headline: string; href: string | null; note: string | null; problems: ProblemView[] };
 
 const RECENT_DAYS = 7;
+/** From here on, today's questions are nearly used up. */
+const NEARLY = QUESTIONS_PER_COMPANY * 0.9;
 
 /** Rows as mapHealth names them, `<service>-<detail>`. */
 const NO_LIVE_INDEX = "vector_index-no_active_generation";
 const UNUSED_YET = new Set([NO_LIVE_INDEX, "workers_ai-no_calls_yet", "ai_gateway-no_calls_yet"]);
 
-export function mapRecentAnswers(daily: OverviewDay[]): RecentAnswers {
+export function mapRecentAnswers({ daily, questionsToday }: Pick<OverviewResponse, "daily" | "questionsToday">): RecentAnswers {
   const days = daily.slice(-RECENT_DAYS);
   return {
     questions: days.reduce((sum, day) => sum + day.questions, 0),
     failed: days.reduce((sum, day) => sum + day.errors, 0),
+    ...(questionsToday === undefined ? {} : { today: questionsToday }),
   };
 }
 
@@ -50,7 +59,7 @@ export function mapStatus(
   if (system.ok) {
     for (const row of system.data) {
       // With nothing live there's nothing to search or answer yet: that's where to start, not a fault.
-      if (row.status === "ok" || (nothingLive && UNUSED_YET.has(row.id))) continue;
+      if (row.status === "ok" || row.status === "idle" || (nothingLive && UNUSED_YET.has(row.id))) continue;
       problems.push({
         id: row.id,
         name: row.name,
@@ -68,6 +77,20 @@ export function mapStatus(
       detail: `of ${questions} ${questions === 1 ? "question" : "questions"} in the last ${RECENT_DAYS} days`,
       tone: "danger",
       href: activityHref("error"),
+    });
+  }
+  const today = answers.ok ? (answers.data.today ?? 0) : 0;
+  if (today >= NEARLY) {
+    const usedUp = today >= QUESTIONS_PER_COMPANY;
+    const limit = QUESTIONS_PER_COMPANY.toLocaleString("en");
+    problems.push({
+      id: "questions-today",
+      name: usedUp ? "Today's questions are used up" : "Today's questions are nearly used up",
+      detail: usedUp
+        ? `nobody can ask until midnight UTC, the company's limit is ${limit} a day`
+        : `${today.toLocaleString("en")} of the company's ${limit}, back at midnight UTC`,
+      tone: usedUp ? "danger" : "warning",
+      href: null,
     });
   }
   const change = evals?.ok ? evals.data.latest?.change : null;
@@ -105,7 +128,8 @@ export function mapStatus(
     return { headline: "Some checks couldn't load", href: null, note: toFix.ok ? "Nothing else needs a look." : null, problems };
   }
   return {
-    headline: "Everything is healthy",
+    // Something idle, such as a paused folder, needs nobody, but it isn't working either.
+    headline: system.data.some((row) => row.status === "idle") ? "Nothing needs a look" : "Everything is healthy",
     href: null,
     note:
       answers.data.questions === 0

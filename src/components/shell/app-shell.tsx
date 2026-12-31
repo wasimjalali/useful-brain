@@ -48,6 +48,7 @@ import {
   type PanelRegistration,
   type ShellContextValue,
   useAddressWrite,
+  opensSettings,
 } from "./shell-context";
 import { GlobalShortcuts, modalLayerOpen } from "./shortcuts";
 import { Toasts, useToastStack } from "./toasts";
@@ -314,7 +315,8 @@ export function AppShell({
     void prefetchSearch();
   }, []);
 
-  const settingsOpen = searchParams?.get("settings") === "1";
+  const settingsParam = searchParams?.get("settings");
+  const settingsOpen = opensSettings(settingsParam);
   // history.pushState/replaceState, not the router: Next folds them into
   // useSearchParams without navigating, so a mounted chat and its in-flight
   // answer survive opening Settings.
@@ -325,7 +327,7 @@ export function AppShell({
     (section?: "workspace") =>
       writeAddress(() => {
         const params = new URLSearchParams(window.location.search);
-        if (params.get("settings") === "1") return;
+        if (opensSettings(params.get("settings"))) return;
         setSettingsAt(section);
         params.set("settings", "1");
         window.history.pushState(null, "", `${window.location.pathname}?${params}`);
@@ -755,7 +757,7 @@ export function AppShell({
                 await Promise.all(deleting.current);
               }}
               identity={identity}
-              initialSection={settingsAt}
+              initialSection={settingsParam === "connectors" ? "connectors" : settingsAt}
               onClose={closeSettings}
               onSaveWorkspace={saveWorkspace}
               onSignOutFailed={() =>

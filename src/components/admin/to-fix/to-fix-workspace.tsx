@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+import { ProblemAlert } from "@/components/auth/problem-alert";
+import { problemText } from "@/components/auth/sign-in-again";
 import { uploadHref } from "@/app/(app)/admin/overview/mappers";
 import { DocumentPanel } from "@/components/chat/evidence/document-panel";
 import { CheckIcon, EllipsisIcon } from "@/components/icons";
@@ -31,7 +33,6 @@ import { effectiveLabel } from "@/lib/library/mappers";
 import { rejectedAction, type ActionResult } from "@/lib/rag/app-errors";
 import { Button, IconButton } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
-import { InlineAlert } from "@/ui/inline-alert";
 import { SectionHeader, SectionLink } from "@/ui/section-header";
 
 import { AnswerDialog, answerDraftFrom, type AnswerDraft } from "./answer-dialog";
@@ -90,7 +91,7 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
     const result = await work().catch((cause: unknown) => rejectedAction("to_fix", cause));
     setBusy(null);
     if (!result.ok) {
-      setError(result.error.message);
+      setError(problemText(result.error));
       return false;
     }
     settled(row, say(result.data));
@@ -230,7 +231,7 @@ export function ToFixWorkspace({ view, actions }: { view: ToFixView; actions: To
         <DocumentPanel documentId={openDoc.id} key={openDoc.id} onClose={() => setOpenDoc(null)} title={openDoc.title} />
       ) : null}
       <div className="flex flex-col gap-4">
-        {error && !open ? <InlineAlert>{error}</InlineAlert> : null}
+        {error && !open ? <ProblemAlert>{error}</ProblemAlert> : null}
         {notice ? (
           <p className="m-0 text-sm leading-5 text-foreground-3 outline-none" ref={noticeRef} role="status" tabIndex={-1}>
             {notice}

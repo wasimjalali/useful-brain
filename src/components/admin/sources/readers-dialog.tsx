@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { ProblemAlert } from "@/components/auth/problem-alert";
 import { ReadersField } from "@/components/admin/readers-field";
 import { LayersIcon, XIcon } from "@/components/icons";
 import { DialogClose, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -11,7 +12,6 @@ import type { UploadReaders } from "@/lib/contracts/sources";
 import { sameDates } from "@/lib/document-dates";
 import { Button, IconButton } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
-import { InlineAlert } from "@/ui/inline-alert";
 
 import { DateFields } from "./date-fields";
 
@@ -74,7 +74,7 @@ export function ReadersDialog({
       >
         <ReadersField disabled={busy} onChange={setChoice} peopleCount={peopleCount} value={choice} />
         <DateFields disabled={busy} onChange={setDates} value={dates} />
-        {error ? <InlineAlert>{error}</InlineAlert> : null}
+        {error ? <ProblemAlert>{error}</ProblemAlert> : null}
         <div className="flex items-start gap-2 text-[13px] leading-5 text-foreground-3">
           <LayersIcon className="mt-0.5 size-[15px] shrink-0" />
           <span>The change goes into a draft. Nothing changes for readers until you promote it.</span>

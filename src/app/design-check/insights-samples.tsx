@@ -3,6 +3,7 @@
 import { mapFeedbackFilters, mapFilters, mapRows, mapTrace } from "@/app/(app)/admin/activity/mappers";
 import { mapChanges } from "@/app/(app)/admin/activity/changes";
 import { mapEvalsSummary, mapHealth, mapKpis, mapToFixSummary } from "@/app/(app)/admin/overview/mappers";
+import { connectorRows } from "@/app/(app)/admin/overview/connector-rows";
 import { mapRecentAnswers, mapStatus } from "@/app/(app)/admin/overview/status-mapper";
 import { ActivityEmpty } from "@/components/admin/activity/activity-empty";
 import { ActivityError } from "@/components/admin/activity/activity-error";
@@ -24,6 +25,7 @@ import { mapToFix } from "@/app/(app)/admin/to-fix/mappers";
 import { OverviewView } from "@/components/admin/overview/overview-view";
 import { StatusPanel } from "@/components/admin/overview/status-panel";
 import type { AdminChange } from "@/lib/contracts/admin-changes";
+import type { DriveFolderStatus } from "@/lib/contracts/drive-connector";
 import type {
   ActivityRow,
   EvalRunListItem,
@@ -85,14 +87,15 @@ const HEALTHY: HealthRow[] = [
   { service: "corpus_db", status: "ok", detail: "ok" },
   { service: "vector_index", status: "ok", detail: "synced", generationId: GENERATION },
   { service: "index", status: "ok", detail: "active", at: NOW - 3 * DAY },
-  { service: "connector_sync", status: "ok", detail: "sync_ok", at: NOW - 2 * 3_600_000 },
   { service: "workers_ai", status: "ok", detail: "last_call_ok" },
 ];
-const SYNC_FAILED = HEALTHY.map((row) =>
-  row.service === "connector_sync"
-    ? { ...row, status: "warning" as const, detail: "sync_failed" as const, at: NOW - 5 * 60_000 }
-    : row,
-);
+const folder = (lastSync: DriveFolderStatus["lastSync"]): DriveFolderStatus => ({
+  id: "hr", name: "HR policies", url: "https://drive.google.com/drive/folders/hr", state: "connected", readers: { kind: "everyone" },
+  autoPublish: { on: false, by: null, stopped: false, held: false }, revision: 1, documents: 12, waiting: false, unsynced: false,
+  rereadsWaiting: 0, nextCheckAt: null, lastSync, lastChange: null, issues: [],
+});
+const SYNCED = folder({ status: "no_changes", startedAt: NOW - 2 * 3_600_000, finishedAt: NOW - 2 * 3_600_000, error: null });
+const SYNC_FAILED = folder({ status: "failed", startedAt: NOW - 5 * 60_000, finishedAt: NOW - 5 * 60_000, error: "Google Drive didn't answer." });
 
 function run(id: string, passed: number, finishedAt: number): EvalRunListItem {
   return {
@@ -117,9 +120,12 @@ function run(id: string, passed: number, finishedAt: number): EvalRunListItem {
   };
 }
 
-const system = (services: HealthRow[]) => ok(mapHealth({ services, checkedAt: NOW }));
+function system(drive: DriveFolderStatus) {
+  const rows = mapHealth({ services: HEALTHY, checkedAt: NOW });
+  return ok([...rows, ...connectorRows({ drive: { shareAddress: null, folders: [drive] }, github: null }, rows, NOW)]);
+}
 const EVALS = ok(mapEvalsSummary([{ ...run("eval-b", 96, NOW - DAY), previousId: "eval-a" }, run("eval-a", 95, NOW - 4 * DAY)]));
-const QUIET_WEEK = ok(mapRecentAnswers(WEEK.map((day) => ({ ...day, errors: 0 }))));
+const QUIET_WEEK = ok(mapRecentAnswers({ daily: WEEK.map((day) => ({ ...day, errors: 0 })) }));
 
 export function OverviewSamples() {
   return (
@@ -127,7 +133,7 @@ export function OverviewSamples() {
       <OverviewView
         evals={EVALS}
         kpis={ok(mapKpis(OVERVIEW))}
-        status={mapStatus(system(SYNC_FAILED), ok(mapRecentAnswers(WEEK)), EVALS, ok(mapToFixSummary({ questions: 6, documents: 3, conflicts: 0 })))}
+        status={mapStatus(system(SYNC_FAILED), ok(mapRecentAnswers({ daily: WEEK })), EVALS, ok(mapToFixSummary({ questions: 6, documents: 3, conflicts: 0 })))}
         system={system(SYNC_FAILED)}
         tokens={ok({
           rows: [
@@ -138,7 +144,7 @@ export function OverviewSamples() {
         })}
         toFix={ok(mapToFixSummary({ questions: 6, documents: 3, conflicts: 0 }))}
       />
-      <StatusPanel status={mapStatus(system(HEALTHY), QUIET_WEEK, EVALS, ok(mapToFixSummary({ questions: 0, documents: 0, conflicts: 0 })))} system={system(HEALTHY)} />
+      <StatusPanel status={mapStatus(system(SYNCED), QUIET_WEEK, EVALS, ok(mapToFixSummary({ questions: 0, documents: 0, conflicts: 0 })))} system={system(SYNCED)} />
     </div>
   );
 }

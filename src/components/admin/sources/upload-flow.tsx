@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { problemText, SESSION_ENDED } from "@/components/auth/sign-in-again";
 import { readersFor, type UploadFileView, type UploadScope, type UploadStage } from "@/lib/contracts/admin-manage-view";
 import type { DocumentDates } from "@/lib/contracts/library";
 import type {
@@ -202,7 +203,7 @@ export function UploadFlow({
       .createUpload(request)
       .catch((error: unknown) => rejectedAction("upload_create", error));
     if (!created.ok) {
-      patch(keys, { stage: "failed", error: created.error.message });
+      patch(keys, { stage: "failed", error: problemText(created.error) });
       return;
     }
     if ("datesNeeded" in created.data) {
@@ -336,6 +337,7 @@ export async function putFileToRoute(
     if (response.ok) {
       return { ok: true };
     }
+    if (response.status === 401) return { ok: false, message: SESSION_ENDED };
     const body: unknown = await response.json().catch(() => null);
     const message = body && typeof body === "object" ? (body as { message?: unknown }).message : null;
     return { ok: false, message: typeof message === "string" ? message : "The file couldn't be uploaded." };

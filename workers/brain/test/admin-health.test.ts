@@ -77,13 +77,12 @@ describe("GET /admin/health", () => {
     await env.OPERATIONS_DB.prepare(`DELETE FROM service_health_events`).run();
   });
 
-  it("reports when the active generation went live, and no sync row before any connector synced", async () => {
+  it("reports when the active generation went live", async () => {
     const active = await env.CORPUS_DB.prepare(`SELECT updated_at FROM corpus_generations WHERE id = ?`)
       .bind(generationId)
       .first<{ updated_at: number }>();
     const rows = await health();
     expect(row(rows, "index")).toMatchObject({ status: "ok", detail: "active", generationId, at: active!.updated_at });
-    expect(rows.map((item) => item.service)).not.toContain("connector_sync");
   });
 
   it("flags a draft that failed after the active generation, but not one an admin discarded", async () => {
@@ -104,33 +103,35 @@ describe("GET /admin/health", () => {
     await env.CORPUS_DB.prepare(`DELETE FROM corpus_generations WHERE id IN ('gen-discarded', 'gen-building')`).run();
   });
 
-  it("reports the latest connector sync, and a failed one as a warning", async () => {
-    await env.CORPUS_DB.prepare(
-      "INSERT INTO sources (id, kind, display_name, config_json, created_at) VALUES ('src-health', 'github', 'brightwell-synthetic/handbook', '{}', 1)",
-    ).run();
-    await env.CORPUS_DB.prepare(
-      `INSERT INTO connectors (id, kind, source_id, owner, repo, branch, path_prefix, access_scope, status,
-         token_ciphertext, token_iv, token_wrapped_key, token_key_id, created_by, updated_by, created_at, updated_at)
-       VALUES ('conn-health', 'github', 'src-health', 'brightwell-synthetic', 'handbook', 'main', 'docs', 'public', 'connected',
-         'c', 'i', 'w', 'k', 'member-jordan', 'member-jordan', 1, 1)`,
-    ).run();
-    const sync = (id: string, status: string, errorCode: string | null, at: number) =>
-      env.CORPUS_DB.prepare(
-        `INSERT INTO connector_syncs (id, connector_id, idempotency_key, status, owner, repo, branch, path_prefix, access_scope,
-           generation_id, error_code, requested_by, deadline_at, created_at, updated_at, finished_at)
-         VALUES (?, 'conn-health', ?, ?, 'brightwell-synthetic', 'handbook', 'main', 'docs', 'public', NULL, ?, 'member-jordan', ?, ?, ?, ?)`,
-      )
-        .bind(id, id, status, errorCode, at + 1000, at, at, status === "queued" ? null : at + 10)
-        .run();
-    await sync("sync-ok", "succeeded", null, 1000);
-    expect(row(await health(), "connector_sync")).toMatchObject({ status: "ok", detail: "sync_ok", at: 1010 });
-    await sync("sync-bad", "failed", "GITHUB_UNAVAILABLE", 2000);
-    expect(row(await health(), "connector_sync")).toMatchObject({ status: "warning", detail: "sync_failed", at: 2010 });
-    // A sync an admin discarded with its draft is not a failure: the one before it stands.
-    await sync("sync-discarded", "failed", "DISCARDED", 3000);
-    expect(row(await health(), "connector_sync")).toMatchObject({ detail: "sync_failed", at: 2010 });
-    await sync("sync-queued", "queued", null, 4000);
-    expect(row(await health(), "connector_sync")).toMatchObject({ status: "ok", detail: "sync_running", at: 4000 });
+  it("says when an open draft waits for an admin, and stays quiet while it's still being checked", async () => {
+    const at = Date.now() + 1000;
+    await env.CORPUS_DB.prepare(`INSERT INTO corpus_generations (id, state, created_at, updated_at) VALUES ('gen-open', 'reconciling', ?, ?)`)
+      .bind(at, at)
+      .run();
+    const checks = async (state: string, status: string | null) => {
+      await env.CORPUS_DB.batch([
+        env.CORPUS_DB.prepare(`UPDATE corpus_generations SET state = ? WHERE id = 'gen-open'`).bind(state),
+        env.CORPUS_DB.prepare(`DELETE FROM draft_checks WHERE generation_id = 'gen-open'`),
+      ]);
+      if (status) {
+        await env.CORPUS_DB.prepare(`INSERT INTO draft_checks (generation_id, status, started_at) VALUES ('gen-open', ?, 1)`).bind(status).run();
+      }
+      return row(await health(), "index");
+    };
+    try {
+      expect(await checks("reconciling", null)).toMatchObject({ status: "ok", detail: "draft_in_progress" });
+      expect(await checks("reconciling", "running")).toMatchObject({ status: "ok", detail: "draft_in_progress" });
+      expect(await checks("reconciling", "failed")).toMatchObject({ status: "warning", detail: "draft_checks_failed", at });
+      expect(await checks("reconciling", "paused")).toMatchObject({ status: "warning", detail: "draft_checks_paused" });
+      expect(await checks("ready", "passed")).toMatchObject({ status: "warning", detail: "draft_ready" });
+      // Files were added after a check that failed: it's being built again.
+      expect(await checks("indexing", "failed")).toMatchObject({ status: "ok", detail: "draft_in_progress" });
+    } finally {
+      await env.CORPUS_DB.batch([
+        env.CORPUS_DB.prepare(`DELETE FROM draft_checks WHERE generation_id = 'gen-open'`),
+        env.CORPUS_DB.prepare(`DELETE FROM corpus_generations WHERE id = 'gen-open'`),
+      ]);
+    }
   });
 
   it("reports a partial audit as a warning and drift as an error", async () => {

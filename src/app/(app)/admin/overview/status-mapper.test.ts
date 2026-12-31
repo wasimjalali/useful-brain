@@ -103,9 +103,32 @@ describe("mapStatus", () => {
   });
 });
 
+describe("mapStatus with the company's questions today", () => {
+  const today = (count: number) => mapStatus(ok(healthy), answers({ today: count }), evals(0), toFix());
+
+  it("isn't healthy once they're used up, or nearly", () => {
+    expect(today(1799).headline).toBe("Everything is healthy");
+    expect(today(1800)).toMatchObject({
+      headline: "1 thing needs a look",
+      problems: [{ name: "Today's questions are nearly used up", detail: "1,800 of the company's 2,000, back at midnight UTC", tone: "warning", href: null }],
+    });
+    expect(today(2000).problems).toMatchObject([
+      { name: "Today's questions are used up", detail: "nobody can ask until midnight UTC, the company's limit is 2,000 a day", tone: "danger" },
+    ]);
+  });
+});
+
+describe("mapStatus with something idle", () => {
+  it("is no problem, but isn't called healthy either", () => {
+    const paused: SystemRowView = { id: "connector-drive", name: "Google Drive", status: "idle", detail: "Paused" };
+    expect(mapStatus(ok([...healthy, paused]), answers(), evals(0), toFix())).toMatchObject({ headline: "Nothing needs a look", problems: [] });
+  });
+});
+
 describe("mapRecentAnswers", () => {
   it("counts the last 7 days whatever the period", () => {
     const daily = Array.from({ length: 30 }, () => ({ questions: 10, errors: 1 }) as OverviewDay);
-    expect(mapRecentAnswers(daily)).toEqual({ questions: 70, failed: 7 });
+    expect(mapRecentAnswers({ daily })).toEqual({ questions: 70, failed: 7 });
+    expect(mapRecentAnswers({ daily, questionsToday: 12 }).today).toBe(12);
   });
 });

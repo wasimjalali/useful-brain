@@ -2134,13 +2134,33 @@ describe("Sources history", () => {
     try {
       const view = (await (await call("/admin/sources", admin())).json()) as SourcesResponse;
       expect(view.history.syncs.filter((sync) => sync.id === "cs-older" || sync.id === "ds-newer")).toEqual([
-        { id: "ds-newer", provider: "drive", name: "Policies", status: "failed", errorCode: "SUBFOLDER_CLOSED", errorItem: "Archive", createdAt: 7, finishedAt: 8 },
-        { id: "cs-older", provider: "github", name: "brightwell/handbook", status: "no_changes", errorCode: null, errorItem: null, createdAt: 5, finishedAt: 6 },
+        { id: "ds-newer", provider: "drive", name: "Policies", status: "failed", errorCode: "SUBFOLDER_CLOSED", errorItem: "Archive", skipped: 0, createdAt: 7, finishedAt: 8 },
+        { id: "cs-older", provider: "github", name: "brightwell/handbook", status: "no_changes", errorCode: null, errorItem: null, skipped: 0, createdAt: 5, finishedAt: 6 },
       ]);
+      // Only a folder's newest finished sync still knows which files it left out.
+      const finished = (id: string, at: number) =>
+        env.CORPUS_DB.prepare(
+          `INSERT INTO drive_syncs (id, drive_folder_id, idempotency_key, trigger_kind, status, access_scope, requested_by, deadline_at, created_at, updated_at, finished_at)
+           VALUES (?, 'df-history', ?, 'manual', 'succeeded', 'public', 'member-jordan', 99, ?, ?, ?)`,
+        ).bind(id, id, at, at, at);
+      await env.CORPUS_DB.batch([
+        finished("ds-past", 5),
+        finished("ds-last", 6),
+        env.CORPUS_DB.prepare(
+          `INSERT INTO drive_file_issues (drive_folder_id, file_id, version, name, error_code, updated_at) VALUES ('df-history', 'f-1', '1', 'Recording.mp4', 'UNSUPPORTED_TYPE', 6)`,
+        ),
+      ]);
+      const after = (await (await call("/admin/sources", admin())).json()) as SourcesResponse;
+      expect(Object.fromEntries(after.history.syncs.filter(({ id }) => id.startsWith("ds-")).map(({ id, skipped }) => [id, skipped]))).toEqual({
+        "ds-newer": 0,
+        "ds-last": 1,
+        "ds-past": 0,
+      });
     } finally {
       await env.CORPUS_DB.batch(
         [
-          "DELETE FROM drive_syncs WHERE id = 'ds-newer'",
+          "DELETE FROM drive_file_issues WHERE drive_folder_id = 'df-history'",
+          "DELETE FROM drive_syncs WHERE drive_folder_id = 'df-history'",
           "DELETE FROM drive_folders WHERE id = 'df-history'",
           "DELETE FROM sources WHERE id = 'source-df-history'",
           "DELETE FROM connector_syncs WHERE id = 'cs-older'",

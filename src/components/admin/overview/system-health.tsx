@@ -1,10 +1,10 @@
 import type { SystemRowView } from "@/lib/contracts/admin-insights-view";
 import { StatusDot } from "@/ui/status";
 
-const DOT = { ok: "success", warning: "warning", error: "danger" } as const;
-const TEXT = { ok: "text-foreground-3", warning: "text-warning-text", error: "text-destructive" } as const;
+const DOT = { ok: "success", idle: "faint", warning: "warning", error: "danger" } as const;
+const TEXT = { ok: "text-foreground-3", idle: "text-foreground-3", warning: "text-warning-text", error: "text-destructive" } as const;
 
-/** What Brain checks, on one quiet line: each service with its state and what the state rests on. */
+/** What Brain checks, on one quiet line: each service and connector with its state and what the state rests on. */
 export function SystemHealth({ rows }: { rows: SystemRowView[] }) {
   return (
     <ul aria-label="System" className="m-0 flex list-none flex-wrap gap-x-5 gap-y-1.5 p-0 text-xs leading-4">

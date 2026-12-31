@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 
+import { ProblemAlert } from "@/components/auth/problem-alert";
+import { problemText, SESSION_ENDED } from "@/components/auth/sign-in-again";
 import { ConfirmDialog } from "@/components/admin/sources/confirm-dialog";
 import type {
   InvitedRowView,
@@ -32,7 +34,6 @@ import { departmentLabel } from "@/lib/labels";
 import { rejectedAction } from "@/lib/rag/app-errors";
 import { Button } from "@/ui/button";
 import { useShell } from "@/components/shell/shell-context";
-import { InlineAlert } from "@/ui/inline-alert";
 
 import { AccessDialog } from "./access-dialog";
 import { InviteDialog } from "./invite-dialog";
@@ -109,9 +110,9 @@ function confirmCopy(confirm: Confirm): { title: string; body: string; confirmLa
 function PeopleFooter({ list, searched }: { list: PeopleList; searched: boolean }) {
   if (list.failed) {
     return (
-      <InlineAlert action={{ label: "Retry search", onClick: list.retry }}>
-        Couldn&apos;t load people. Try again.
-      </InlineAlert>
+      <ProblemAlert action={{ label: "Retry search", onClick: list.retry }}>
+        {list.signedOut ? SESSION_ENDED : "Couldn't load people. Try again."}
+      </ProblemAlert>
     );
   }
   if (list.searching) return null;
@@ -119,7 +120,9 @@ function PeopleFooter({ list, searched }: { list: PeopleList; searched: boolean 
   if (shown >= list.matched) return null;
   return (
     <div className="flex flex-col items-center gap-2">
-      {list.moreFailed ? (
+      {list.moreFailed && list.signedOut ? (
+        <ProblemAlert>{SESSION_ENDED}</ProblemAlert>
+      ) : list.moreFailed ? (
         <p className="text-[13px] text-destructive" role="alert">
           Couldn&apos;t load more people. Try again.
         </p>
@@ -193,7 +196,7 @@ export function PeopleWorkspace({
   async function changeRow(id: string, run: () => Promise<PeopleChangeResult>) {
     const result = await change(id, run);
     if (!result.ok) {
-      setNotice(result.error.message);
+      setNotice(problemText(result.error));
     }
     return result;
   }
@@ -225,7 +228,7 @@ export function PeopleWorkspace({
     // Only touch the dialog if it's still this person's: a late answer never reopens a cancelled one.
     setAccess((current) => {
       if (current?.person.id !== person.id) return current;
-      return result.ok ? null : { person, error: result.error.message };
+      return result.ok ? null : { person, error: problemText(result.error) };
     });
   }
 
@@ -239,7 +242,7 @@ export function PeopleWorkspace({
     if (result.ok) {
       setShownLink({ ...words, link: absoluteInviteLink(window.location.origin, result.data.url) });
     } else {
-      setNotice(result.error.message);
+      setNotice(problemText(result.error));
     }
   }
 
@@ -296,9 +299,9 @@ export function PeopleWorkspace({
         note: INVITE_WORKS,
       });
       router.refresh();
-    } else if (result.error.code === "FORBIDDEN") {
-      // A refusal says why (the demo: "Changes are turned off in this demo."); validation text stays generic.
-      setInvite({ status: "form", error: result.error.message });
+    } else if (result.error.code === "FORBIDDEN" || result.error.code === "AUTH_REQUIRED") {
+      // A refusal says why (the demo: "Changes are turned off in this demo."), and so does an ended session; validation text stays generic.
+      setInvite({ status: "form", error: problemText(result.error) });
     } else {
       setInvite(inviteFailure(result.error.reason));
     }
@@ -331,7 +334,7 @@ export function PeopleWorkspace({
         headline={`${people.enabledTotal} ${people.enabledTotal === 1 ? "person" : "people"} can sign in`}
         noMatch={!list.searching && !list.failed && list.matched === 0 && shownInvites.length === 0}
         note={peopleNote(people.adminTotal, inviteRows)}
-        notice={notice ? <InlineAlert>{notice}</InlineAlert> : undefined}
+        notice={notice ? <ProblemAlert>{notice}</ProblemAlert> : undefined}
         onFilterChange={setFilter}
         onInvite={() => setInviteOpen(true)}
         onQueryChange={setQuery}

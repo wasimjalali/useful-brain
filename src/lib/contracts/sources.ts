@@ -178,6 +178,8 @@ export type SyncHistoryEntry = {
   errorCode: string | null;
   /** The Drive item a Drive error is about. */
   errorItem: string | null;
+  /** Files a Drive folder's newest sync left out. Only the newest one's are kept, so it's 0 on any other. */
+  skipped: number;
   createdAt: number;
   finishedAt: number | null;
 };

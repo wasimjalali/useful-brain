@@ -136,7 +136,9 @@ describe("mapHealth", () => {
       row({ service: "vector_index", status: "warning", detail: "drift" }),
       row({ service: "vector_index", status: "warning", detail: "stale_audit" }),
       row({ service: "index", detail: "draft_in_progress" }),
-      row({ service: "connector_sync", detail: "sync_running" }),
+      row({ service: "index", status: "warning", detail: "draft_checks_failed" }),
+      row({ service: "index", status: "warning", detail: "draft_checks_paused" }),
+      row({ service: "index", status: "warning", detail: "draft_ready" }),
     ]);
     expect(rows[0]).toMatchObject({ name: "Search index", detail: "Up to date" });
     expect(rows[1].detail).toBe("No calls yet");
@@ -145,19 +147,19 @@ describe("mapHealth", () => {
     expect(rows[4].detail).toBe("Out of sync");
     expect(rows[5].detail).toBe("Last audit over 14 days ago");
     expect(rows[6]).toMatchObject({ name: "Live documents", detail: "Building a draft", href: "/admin/sources" });
-    expect(rows[7]).toMatchObject({ name: "Connector sync", detail: "Syncing" });
+    expect(rows.slice(7).map((r) => r.detail)).toEqual([
+      "The draft failed its checks",
+      "The draft's checks are paused for today",
+      "A draft is ready to promote",
+    ]);
   });
-  it("says how long ago the index went live and the last sync ran or failed", () => {
+  it("says how long ago the index went live or a draft failed", () => {
     const rows = health([
       row({ service: "index", detail: "active", at: now - 3 * 86_400_000 }),
-      row({ service: "connector_sync", detail: "sync_ok", at: now - 2 * 3_600_000 }),
-      row({ service: "connector_sync", status: "warning", detail: "sync_failed", at: now - 5 * 60_000 }),
       row({ service: "index", status: "warning", detail: "draft_failed", at: now - 86_400_000 }),
     ]);
     expect(rows.map((r) => r.detail)).toEqual([
       "Updated 3 days ago",
-      "Synced 2 hours ago",
-      "Last sync failed 5 min ago",
       "A newer draft failed 1 day ago",
     ]);
   });

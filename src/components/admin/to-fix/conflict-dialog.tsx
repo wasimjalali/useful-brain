@@ -2,12 +2,12 @@
 
 import { Component, lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
+import { ProblemAlert } from "@/components/auth/problem-alert";
 import { DialogClose, DialogFooter } from "@/components/ui/dialog";
 import type { ConflictSideView, ToFixConflict, ToFixDocument } from "@/lib/contracts/to-fix";
 import { effectiveLabel } from "@/lib/library/mappers";
 import { Button } from "@/ui/button";
 import { Highlight } from "@/ui/highlight";
-import { InlineAlert } from "@/ui/inline-alert";
 
 import { DocumentLink, WritingWindow } from "./writing-parts";
 
@@ -41,7 +41,7 @@ export function ConflictForm({ conflict, busy, error, onFix, onNotAConflict }: C
           <Side busy={busy} key={side.document.id} onFix={() => onFix(side.document)} side={side} />
         ))}
       </div>
-      {error ? <InlineAlert>{error}</InlineAlert> : null}
+      {error ? <ProblemAlert>{error}</ProblemAlert> : null}
       <DialogFooter className="items-center pt-1">
         <span className="mr-auto min-w-0 text-sm leading-5 text-foreground-3">
           Both right? It stays away until one of the passages changes.

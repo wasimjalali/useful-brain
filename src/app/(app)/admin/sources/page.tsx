@@ -3,6 +3,7 @@ import { SourcesPageClient } from "@/components/admin/sources/sources-page-clien
 import { brainJson } from "@/lib/cf/brain-client";
 import type { PeopleCountResponse } from "@/lib/contracts/people";
 import type { SourcesResponse } from "@/lib/contracts/sources";
+import { toPublicAppError } from "@/lib/rag/app-errors";
 import { ScrollPane } from "@/ui/scroll-pane";
 
 export const dynamic = "force-dynamic";
@@ -34,7 +35,7 @@ export default async function SourcesPage({
           peopleTotal={people.status === "fulfilled" ? people.value.enabledTotal : null}
         />
       ) : (
-        <SourcesLoadError />
+        <SourcesLoadError signedOut={toPublicAppError(sources.reason).code === "AUTH_REQUIRED"} />
       )}
     </ScrollPane>
   );

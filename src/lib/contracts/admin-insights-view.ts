@@ -31,7 +31,8 @@ export type ToFixSummaryView = { total: number; headline: string; detail: string
 export type SystemRowView = {
   id: string;
   name: string;
-  status: "ok" | "warning" | "error";
+  /** `idle`: nothing to fix, but nothing to vouch for either, such as a paused folder. It's never shown as healthy. */
+  status: "ok" | "idle" | "warning" | "error";
   detail?: string;
   /** The screen where a problem with it can be looked into. */
   href?: string;

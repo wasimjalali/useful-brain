@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { ProblemAlert } from "@/components/auth/problem-alert";
+import { problemText, SESSION_ENDED } from "@/components/auth/sign-in-again";
 import { checkDocumentsAction } from "@/app/admin-to-fix-actions";
 import { ConfirmDialog } from "@/components/admin/sources/confirm-dialog";
 import type { CheckView } from "@/lib/contracts/to-fix-view";
@@ -30,13 +32,15 @@ export function CheckDocumentsButton({ check }: { check: CheckView }) {
     const result = await checkDocumentsAction(null).catch((cause: unknown) => rejectedAction("to_fix_check", cause));
     setBusy(false);
     setConfirming(false);
-    setError(result.ok ? null : result.error.message);
+    setError(result.ok ? null : problemText(result.error));
     if (result.ok) router.refresh();
   }
 
   return (
     <div className="flex items-center gap-3">
-      {error ? (
+      {error === SESSION_ENDED ? (
+        <ProblemAlert>{error}</ProblemAlert>
+      ) : error ? (
         <p className="m-0 max-w-72 text-right text-xs max-md:text-left leading-4 text-destructive" role="alert">
           {error}
         </p>

@@ -93,6 +93,16 @@ describe("folderSummary", () => {
     );
   });
 
+  it("isn't up to date while files in the folder didn't sync", () => {
+    const issue = { name: "Recording.mp4", url: "https://drive.google.com/a", reason: "r" };
+    const synced = { ...sync("succeeded"), finishedAt: AT };
+    const summary = folderSummary(folder({ issues: [issue, issue], lastSync: synced }));
+    expect(summary).toMatchObject({ label: "2 files didn't sync", tone: "muted", detail: "Everything else in the folder is up to date.", next: "sync" });
+    // Beside a folder with nothing left out, it's the one named.
+    const fine = folder({ id: "fine", name: "Fine", lastSync: synced });
+    expect(driveOverview([fine, folder({ id: "left", name: "Left", issues: [issue], lastSync: synced })])).toMatchObject({ subject: "Left" });
+  });
+
   it("gives a failed sync's reason", () => {
     expect(folderSummary(folder({ lastSync: sync("failed", "Google Drive didn't answer.") })).detail).toBe("Google Drive didn't answer.");
   });
@@ -111,7 +121,8 @@ it("counts changes and files in plain words", () => {
   expect(changeCounts([file("removed")])).toBe("1 removed");
   const issue = { name: "a", url: "https://drive.google.com/a", reason: "r" };
   const synced = { ...sync("succeeded"), finishedAt: AT };
-  expect(folderLine(folder({ issues: [issue], lastSync: synced }), AT + 2 * 3_600_000)).toBe("Up to date, 2 hours ago · 1 file didn't sync");
+  expect(folderLine(folder({ issues: [issue], lastSync: synced }), AT + 2 * 3_600_000)).toBe("1 file didn't sync, 2 hours ago");
+  expect(folderLine(folder({ issues: [issue], state: "paused" }), AT)).toBe("Paused · 1 file didn't sync");
   expect(folderLine(folder({ state: "paused" }), AT)).toBe("Paused");
 });
 

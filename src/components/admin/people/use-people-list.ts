@@ -16,11 +16,15 @@ export type PeopleList = {
   /** The server hasn't answered this search yet. */
   searching: boolean;
   failed: boolean;
+  /** The last read was refused because the session ended. */
+  signedOut: boolean;
   loadingMore: boolean;
   moreFailed: boolean;
   loadMore: () => void;
   retry: () => void;
 };
+
+class SignedOut extends Error {}
 
 /** `sent` counts the server's rows, repeats included: the next page starts there, not at how many are shown. */
 type Answer = { key: string; rows: PersonView[]; sent: number; matched: number; first: PeopleResponse };
@@ -28,6 +32,7 @@ type Answer = { key: string; rows: PersonView[]; sent: number; matched: number; 
 async function fetchPage(query: string, admins: boolean, offset: number, signal: AbortSignal): Promise<PeopleResponse> {
   const params = new URLSearchParams({ q: query, offset: String(offset), ...(admins ? { role: "admin" } : {}) });
   const response = await fetch(`/api/admin/people?${params}`, { signal });
+  if (response.status === 401) throw new SignedOut("the session ended");
   if (!response.ok) {
     throw new Error(`people page failed with ${response.status}`);
   }
@@ -52,6 +57,7 @@ export function usePeopleList(first: PeopleResponse, search: string, admins: boo
   // Carries the search and screen load it belongs to, so a new search or a reload drops it by itself.
   const [failure, setFailure] = useState<{ key: string; first: PeopleResponse; attempt: number } | null>(null);
   const [more, setMore] = useState<"loading" | "failed" | null>(null);
+  const [signedOut, setSignedOut] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const request = useRef<AbortController | null>(null);
 
@@ -88,6 +94,7 @@ export function usePeopleList(first: PeopleResponse, search: string, admins: boo
           (error: unknown) => {
             if (controller.signal.aborted) return;
             console.error("people search failed", error);
+            setSignedOut(error instanceof SignedOut);
             setFailure({ key, first, attempt });
           },
         );
@@ -125,6 +132,7 @@ export function usePeopleList(first: PeopleResponse, search: string, admins: boo
       (error: unknown) => {
         if (controller.signal.aborted) return;
         console.error("loading more people failed", error);
+        setSignedOut(error instanceof SignedOut);
         setMore("failed");
       },
     );
@@ -138,6 +146,7 @@ export function usePeopleList(first: PeopleResponse, search: string, admins: boo
     failed: failure?.key === key && failure.first === first && failure.attempt === attempt,
     // Also while the rows on show are being refetched: a page appended to them would be out of date.
     loadingMore: more === "loading" || (current !== null && stale),
+    signedOut,
     moreFailed: more === "failed",
     loadMore,
     retry: () => setAttempt((count) => count + 1),
