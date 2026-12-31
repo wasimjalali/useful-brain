@@ -42,6 +42,8 @@ const handbook: DocumentResponse = {
 function renderPanel(identity = member, onClose = vi.fn(), readDraft?: ComponentProps<typeof DocumentPanel>["readDraft"]) {
   render(
     <AppShell
+      canInvite={false}
+      connectedApps={null}
       deleteConversation={async () => actionSuccess(null)}
       embeddingStorageStatus={emptyEmbeddingStorageStatus}
       identity={identity}
@@ -72,6 +74,8 @@ function Opener() {
 function renderOpener() {
   render(
     <AppShell
+      canInvite={false}
+      connectedApps={null}
       deleteConversation={async () => actionSuccess(null)}
       embeddingStorageStatus={emptyEmbeddingStorageStatus}
       identity={member}

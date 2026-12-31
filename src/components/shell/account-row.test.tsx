@@ -27,10 +27,11 @@ function renderRow(props: Partial<Parameters<typeof AccountRow>[0]> = {}) {
     onMenuFailed: vi.fn(),
     onNavigate: vi.fn(),
     onSettings: vi.fn(),
-    onSignOut: vi.fn(),
+    onSignOutFailed: vi.fn(),
   };
   render(
     <AccountRow
+      beforeSignOut={async () => {}}
       canInvite={false}
       connectedApps={null}
       email="maya.chen@brightwell.example"
@@ -84,7 +85,7 @@ it("holds only what works for the person: no apps while that's off, invites only
   const { row } = renderRow();
   fireEvent.click(row, { detail: 1 });
   expect(items()).toEqual(["Settings", "Your requests", "Light", "Dark", "System", "Sign out"]);
-  expect(screen.getByRole("menu")).toHaveTextContent("maya.chen@brightwell.example");
+  expect(screen.getByRole("menu")).toHaveAccessibleDescription("maya.chen@brightwell.example");
 });
 
 it("names the one connected app, counts more, and marks a new answer", () => {
@@ -137,10 +138,25 @@ it("a pick gives the row focus before anything opens, so a window gives it back 
   expect(row).toHaveFocus();
 });
 
-it("its row closes it again", () => {
+it("its row closes it again", async () => {
   const { row } = renderRow();
   fireEvent.click(row, { detail: 1 });
-  fireEvent.pointerDown(row);
+  // Radix listens for a press outside only from the next tick.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  fireEvent.pointerDown(row, { button: 0 });
+  expect(screen.getByRole("menu")).toBeInTheDocument();
   fireEvent.click(row, { detail: 1 });
   expect(screen.queryByRole("menu")).toBeNull();
+});
+
+it("closing leaves the focus with what a click elsewhere chose", async () => {
+  const { row } = renderRow();
+  const field = document.body.appendChild(document.createElement("input"));
+  fireEvent.click(row, { detail: 1 });
+  act(() => field.focus());
+  await vi.waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  // Radix gives the focus back in a timer after its menu is gone.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+  expect(field).toHaveFocus();
+  field.remove();
 });

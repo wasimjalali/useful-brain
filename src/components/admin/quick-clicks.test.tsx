@@ -53,6 +53,8 @@ function open(start: string, page: ReactNode) {
       pages={(href) => (href === start ? page : next.promise)}
       shell={(children) => (
         <AppShell
+          canInvite={false}
+          connectedApps={null}
           deleteConversation={async () => actionSuccess(null)}
           embeddingStorageStatus={emptyEmbeddingStorageStatus}
           identity={admin}

@@ -37,6 +37,8 @@ it("opening another document doesn't cancel the page on its way", async () => {
       pages={(href) => (href.startsWith("/chat") ? chat : <LibraryClient documents={documents} requests={[]} />)}
       shell={(children) => (
         <AppShell
+          canInvite={false}
+          connectedApps={null}
           deleteConversation={async () => actionSuccess(null)}
           embeddingStorageStatus={emptyEmbeddingStorageStatus}
           identity={member}

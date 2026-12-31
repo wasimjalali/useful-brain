@@ -49,6 +49,8 @@ afterEach(() => {
 function open(chat: string | null, ask: AskAction = vi.fn<AskAction>(async () => refusal())) {
   return render(
     <AppShell
+      canInvite={false}
+      connectedApps={null}
       chatFiles={false}
       embeddingStorageStatus={emptyEmbeddingStorageStatus}
       identity={member}

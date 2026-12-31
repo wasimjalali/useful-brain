@@ -3,7 +3,7 @@ import type { ReactNode, SVGProps } from "react";
 
 type IconProps = SVGProps<SVGSVGElement>;
 
-function Icon({ children, ...props }: IconProps & { children: React.ReactNode }) {
+export function Icon({ children, ...props }: IconProps & { children: React.ReactNode }) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -661,24 +661,6 @@ export function ChevronsUpDownIcon(props: IconProps) {
     <Icon {...props}>
       <path d="m7 15 5 5 5-5" />
       <path d="m7 9 5-5 5 5" />
-    </Icon>
-  );
-}
-
-export function InboxIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />
-      <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11" />
-    </Icon>
-  );
-}
-
-export function ContrastIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <circle cx="12" cy="12" r="10" />
-      <path d="M12 18a6 6 0 0 0 0-12z" />
     </Icon>
   );
 }

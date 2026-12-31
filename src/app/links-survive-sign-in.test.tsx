@@ -282,6 +282,8 @@ describe("Copy link", () => {
     window.history.replaceState(null, "", address);
     render(
       <AppShell
+        canInvite={false}
+        connectedApps={null}
         deleteConversation={async () => actionSuccess(null)}
         embeddingStorageStatus={emptyEmbeddingStorageStatus}
         identity={member}

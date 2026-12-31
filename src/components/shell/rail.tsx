@@ -28,9 +28,11 @@ import { useWorkspaceBranding } from "./workspace-branding";
 const noopSubscribe = () => () => {};
 
 export type RailProps = {
-  canInvite?: boolean;
+  /** Finishes what still needs the session. */
+  beforeSignOut: () => Promise<void>;
+  canInvite: boolean;
   /** The names of the person's own connected apps. Null while that's off here. */
-  connectedApps?: string[] | null;
+  connectedApps: string[] | null;
   conversations: ConversationSummary[];
   conversationError?: string | null;
   identity: WorkspaceIdentity | null;
@@ -52,7 +54,7 @@ export type RailProps = {
   onRenameConversation: (id: string, title: string) => void;
   onSearch: () => void;
   onSettings: () => void;
-  onSignOut: () => void;
+  onSignOutFailed: () => void;
 };
 
 function isActive(item: NavItem, pathname: string): boolean {
@@ -65,8 +67,9 @@ function isActive(item: NavItem, pathname: string): boolean {
 }
 
 export function Rail({
-  canInvite = false,
-  connectedApps = null,
+  beforeSignOut,
+  canInvite,
+  connectedApps,
   conversationError = null,
   conversations,
   identity,
@@ -82,7 +85,7 @@ export function Rail({
   onRenameConversation,
   onSearch,
   onSettings,
-  onSignOut,
+  onSignOutFailed,
   pathname,
 }: RailProps) {
   const isMac = useIsMac();
@@ -247,6 +250,7 @@ export function Rail({
 
       <div className="ub-rail-profile">
         <AccountRow
+          beforeSignOut={beforeSignOut}
           canInvite={canInvite}
           connectedApps={connectedApps}
           email={identity?.email ?? null}
@@ -256,7 +260,7 @@ export function Rail({
           onMenuFailed={onMenuFailed}
           onNavigate={onNavigate}
           onSettings={onSettings}
-          onSignOut={onSignOut}
+          onSignOutFailed={onSignOutFailed}
           role={role}
         />
       </div>

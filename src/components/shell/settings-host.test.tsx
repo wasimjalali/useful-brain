@@ -162,6 +162,15 @@ describe("SettingsHost", () => {
     expect(setChatFilesAction).toHaveBeenLastCalledWith("active");
   });
 
+  it("the account menu follows Claude and ChatGPT at once", async () => {
+    const row = { id: "connected-apps", name: "Claude and ChatGPT", description: "People connect their own account", status: "off" };
+    loadAdminSettingsAction.mockResolvedValue({ ok: true, data: { ...adminData, connectors: [row] } });
+    setConnectedAppsAction.mockResolvedValue({ ok: true, data: { status: "on" } });
+    render(<SettingsHost beforeSignOut={async () => {}} identity={admin} initialSection="workspace" onClose={vi.fn()} onSaveWorkspace={vi.fn()} onSignOutFailed={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("switch", { name: "Claude and ChatGPT" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+  });
+
   it("offers Sign in when the session ended before a feature or Support desk was changed", async () => {
     const ended = { ok: false, error: { code: "AUTH_REQUIRED", message: "Sign in to continue.", retryable: false } };
     const connectors = [

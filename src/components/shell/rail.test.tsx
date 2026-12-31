@@ -51,10 +51,13 @@ function renderRail(props: Partial<RailProps> = {}) {
     onRenameConversation: vi.fn(),
     onSearch: vi.fn(),
     onSettings: vi.fn(),
-    onSignOut: vi.fn(),
+    onSignOutFailed: vi.fn(),
   };
   render(
     <Rail
+      beforeSignOut={async () => {}}
+      canInvite={false}
+      connectedApps={null}
       conversations={[]}
       identity={member}
       now={NOW}
@@ -88,6 +91,9 @@ describe("Rail", () => {
     const tree = (
       <Provider>
         <Rail
+          beforeSignOut={async () => {}}
+          canInvite={false}
+          connectedApps={null}
           conversations={conversations}
           identity={member}
           now={now}
@@ -100,7 +106,7 @@ describe("Rail", () => {
           onRenameConversation={vi.fn()}
           onSearch={vi.fn()}
           onSettings={vi.fn()}
-          onSignOut={vi.fn()}
+          onSignOutFailed={vi.fn()}
           pathname="/chat"
         />
       </Provider>
@@ -246,6 +252,9 @@ describe("Rail", () => {
   it("marks New chat on /chat, Library on /library and Sources on /admin/sources", () => {
     const { unmount } = render(
       <Rail
+        beforeSignOut={async () => {}}
+        canInvite={false}
+        connectedApps={null}
         conversations={[]}
         identity={admin}
         now={NOW}
@@ -258,7 +267,7 @@ describe("Rail", () => {
         onRenameConversation={vi.fn()}
         onSearch={vi.fn()}
         onSettings={vi.fn()}
-        onSignOut={vi.fn()}
+        onSignOutFailed={vi.fn()}
         pathname="/chat"
       />,
       { wrapper: Provider },
@@ -273,6 +282,9 @@ describe("Rail", () => {
   it("shows the profile row with department, or Admin for an admin", () => {
     const { unmount } = render(
       <Rail
+        beforeSignOut={async () => {}}
+        canInvite={false}
+        connectedApps={null}
         conversations={[]}
         identity={member}
         now={NOW}
@@ -285,7 +297,7 @@ describe("Rail", () => {
         onRenameConversation={vi.fn()}
         onSearch={vi.fn()}
         onSettings={vi.fn()}
-        onSignOut={vi.fn()}
+        onSignOutFailed={vi.fn()}
         pathname="/chat"
       />,
       { wrapper: Provider },
@@ -346,6 +358,13 @@ describe("Rail", () => {
       expect(handlers.onRenameConversation).toHaveBeenCalledExactlyOnceWith("a", "Leave");
       expect(screen.getByRole("link", { name: "Refunds" })).toHaveFocus();
     });
+  });
+
+  it("a new outcome marks Library and the menu's Your requests", () => {
+    renderRail({ newOutcome: true });
+    expect(screen.getByRole("link", { name: /Library/ })).toContainElement(screen.getByRole("img", { name: "New outcome in Your requests" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Account menu/ }));
+    expect(screen.getByRole("menuitem", { name: "Your requests New outcome" })).toBeInTheDocument();
   });
 
   it("fetches the Settings code when the account menu opens, not before", () => {
