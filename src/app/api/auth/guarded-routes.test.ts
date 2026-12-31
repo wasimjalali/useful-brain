@@ -9,7 +9,7 @@ vi.mock("@opennextjs/cloudflare", () => ({ getCloudflareContext: async () => ({ 
 import { POST as acceptInvite } from "./invite/route";
 import { POST as signIn } from "./login/route";
 
-const HOST = "brain-app.usefulbuild.com";
+const HOST = "brain-staging.usefulbuild.com";
 const siteverify = vi.fn();
 
 function guardedEnv() {
