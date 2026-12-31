@@ -4,7 +4,7 @@ import { ProofStage } from "@/components/auth/proof-stage";
 import { UsefulBrainLogo } from "@/components/useful-brain-logo";
 import type { WorkspaceBranding } from "@/lib/workspace-branding";
 
-/** The invite page's frame: logo, a narrow column and company name beside the proof stage. */
+/** The invite and reset pages' frame: logo, a narrow column and company name beside the proof stage. */
 export function AuthStage({ branding, children }: { branding: WorkspaceBranding; children: ReactNode }) {
   return (
     <main className="flex min-h-full flex-1 bg-background">

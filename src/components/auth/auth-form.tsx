@@ -112,9 +112,10 @@ export function AuthForm({
           <p className="text-xs leading-[18px] text-muted-foreground">
             You&apos;ll only see documents your department and role can read.
           </p>
-          <p className="text-base leading-5 text-foreground-3">
-            No account yet? Ask your admin for an invite.
-          </p>
+          <div className="flex flex-col gap-1.5 text-base leading-5 text-foreground-3">
+            <p>Forgot your password? Ask your admin for a reset link.</p>
+            <p>No account yet? Ask your admin for an invite.</p>
+          </div>
         </div>
         <p className="text-xs leading-4 text-muted-foreground">{branding.companyName}</p>
       </div>

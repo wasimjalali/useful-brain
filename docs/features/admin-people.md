@@ -18,7 +18,7 @@ People: list people and groups
 
 People: change someone's role
   Selector: button "More for <name>", menu item "Make admin" or "Remove admin role"
-  Expected: the role reads as text on each row; a row's actions (View as and More) show while it's hovered or has focus. More changes the role on every row but your own and removed people's. Removing admin asks first ("Remove <first>'s admin role?", which ends "Open invites they sent close too."); granting it doesn't. Granting admin leaves what they can read unchanged. A refusal shows above the table (the last admin, yourself, a removed person); a change whose call fails (offline, a deploy) says "Couldn't save the change. Try again." there too.
+  Expected: the role reads as text on each row; a row's actions (View as and More) show while it's hovered or has focus. More changes the role on every row but your own and removed people's. Removing admin asks first ("Remove <first>'s admin role?", which ends "Open invites and reset links they made close too."); granting it doesn't. Granting admin leaves what they can read unchanged. A refusal shows above the table (the last admin, yourself, a removed person); a change whose call fails (offline, a deploy) says "Couldn't save the change. Try again." there too.
   Covered:  src/components/admin/people/people-workspace.test.tsx, workers/brain/test/admin-people.test.ts
 
 People: edit access
@@ -28,9 +28,15 @@ People: edit access
 
 People: remove and re-enable
   Selector: button "More for <name>", menu item "Remove", then "Remove"; button "Re-enable <name>"
-  Expected: Remove asks first ("<first> loses access. Past chats and activity stay. Open invites they sent close too."), never offered on your own row. A removed person can't sign in (the same error as an unknown account) and their live sessions end at once. The emails on those closed invites can be invited again. Their grants, chats and activity stay, so Re-enable restores them as they were, except that apps they had connected (Claude, ChatGPT) stay disconnected and closed invites stay closed.
+  Expected: Remove asks first ("<first> loses access. Past chats and activity stay. Open invites and reset links they made close too."), never offered on your own row. A removed person can't sign in (the same error as an unknown account) and their live sessions end at once. The emails on those closed invites can be invited again. Their grants, chats and activity stay, so Re-enable restores them as they were, except that apps they had connected (Claude, ChatGPT) stay disconnected and closed invites stay closed.
   Covered:  src/components/admin/people/people-workspace.test.tsx, src/components/admin/people/people.test.tsx,
             workers/brain/test/admin-people.test.ts, workers/brain/test/session-auth.test.ts
+
+People: make a password reset link
+  Selector: button "More for <name>", menu item "Make reset link", dialog "Reset link for <name>" with field "Reset link", buttons "Copy" and "Done"
+  Expected: for someone who forgot their password. The link shows once, for the admin to pass on, and says it works once, for 24 hours. It replaces an older one. Whoever has the link can set the password and sign in as that person, so it goes only to them. Their password, sessions and connected apps stay as they are until it's used ([sign-in](auth.md)). Then the old password stops working, which is how the person notices a reset they didn't ask for. Not offered on your own row (change your own in Settings, Account) or a removed person's, and Brain refuses both. Any admin can make one for another admin. Each is a line in Activity ("made a password reset link for Priya Shah"), never with the link.
+  Covered:  src/components/admin/people/people-workspace.test.tsx, src/components/admin/people/people.test.tsx,
+            src/app/admin-people-actions.test.ts, workers/brain/test/passwords.test.ts, workers/brain/test/admin-people.test.ts
 
 People: invite someone
   Selector: button "Invite people", label "Email", comboboxes "Role" and "Department", button "Create invite", button "Copy"

@@ -170,9 +170,9 @@ function Panel({ name, phone = false, children }: { name: string; phone?: boolea
 }
 
 const CONNECTORS: SettingsConnector[] = [
-  { id: "uploads", name: "Uploads", description: "Built in · 65 documents", status: "active" },
+  { id: "uploads", name: "Uploads", description: "Add files in Sources · 65 documents", status: "active" },
   { id: "support-desk", name: "Support desk", description: "Creates tickets, each one needs your approval", status: "connected" },
-  { id: "github", name: "GitHub", description: "Sync a repository folder into a draft", status: "connected", connectable: true },
+  { id: "github", name: "GitHub", description: "Bring in files from a repository. They go live once you promote them in Sources.", status: "connected", connectable: true },
   {
     id: "google-drive",
     name: "Google Drive",

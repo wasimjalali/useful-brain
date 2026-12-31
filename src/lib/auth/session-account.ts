@@ -1,11 +1,12 @@
 import { sha256Hex } from "../ingest/digests";
 import type { DirectoryRecord } from "./principal";
-import { verifyPassword } from "./password";
-import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "./password-rules";
+import { hashPassword, verifyPassword } from "./password";
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, PASSWORD_TOO_SHORT } from "./password-rules";
 import {
   AuthInvalidCredentialsError,
   AuthRateLimitedError,
   AuthValidationError,
+  SessionRequiredError,
 } from "./session-errors";
 import { SESSION_TTL_SECONDS } from "./session-cookie";
 import { newBoundedId, type OperationsDatabase } from "../store/conversations";
@@ -15,6 +16,7 @@ const MAX_EMAIL_LENGTH = 254;
 const MAX_NAME_LENGTH = 80;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const MAX_FAILED_LOGINS = 5;
+const WRONG_CURRENT_PASSWORD = "That isn't your current password.";
 
 type AuthUserView = {
   id: string;
@@ -77,7 +79,7 @@ export function normalizePassword(raw: unknown): string {
     throw new AuthValidationError("Enter a password.");
   }
   if (raw.length < MIN_PASSWORD_LENGTH) {
-    throw new AuthValidationError(`Use at least ${MIN_PASSWORD_LENGTH} characters.`);
+    throw new AuthValidationError(PASSWORD_TOO_SHORT);
   }
   if (raw.length > MAX_PASSWORD_LENGTH) {
     throw new AuthValidationError("That password is too long.");
@@ -156,15 +158,16 @@ export async function authenticateAccount(
   const sessionToken = newSessionToken();
   const hashedToken = await tokenHash(sessionToken);
   const expiresAt = now + SESSION_TTL_SECONDS * 1000;
-  // Removed while the password was checked: no session is issued, and the attempt stays counted.
+  // Removed, or given a new password, while this one was checked: no session is issued, and the attempt stays counted.
   // A sign-in takes back only its own attempt; earlier failures still count.
   const results = (await db.batch([
     db
       .prepare(
         `INSERT INTO auth_sessions (id, user_id, token_hash, expires_at, created_at)
-         SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM auth_users WHERE id = ? AND disabled_at IS NULL)`,
+         SELECT ?, ?, ?, ?, ?
+         WHERE EXISTS (SELECT 1 FROM auth_users WHERE id = ? AND disabled_at IS NULL AND password_hash = ?)`,
       )
-      .bind(sessionId, user.id, hashedToken, expiresAt, now, user.id),
+      .bind(sessionId, user.id, hashedToken, expiresAt, now, user.id, user.password_hash),
     db
       .prepare(
         `DELETE FROM auth_login_attempts
@@ -179,6 +182,63 @@ export async function authenticateAccount(
     user: { id: user.id, email: user.email, name: user.name },
     sessionToken,
   };
+}
+
+/**
+ * Changes the signed-in person's own password. Every other session of theirs ends and an unused reset link dies; the
+ * session that asked stays. A wrong current password counts against the same limit as a wrong one at sign-in, so a
+ * session left open gives nobody extra guesses.
+ */
+export async function changePassword(
+  db: OperationsDatabase,
+  input: { userId: string; sessionToken: string | null; currentPassword: unknown; newPassword: unknown },
+  now = Date.now(),
+): Promise<void> {
+  const { userId, sessionToken, currentPassword } = input;
+  if (!sessionToken) {
+    throw new SessionRequiredError();
+  }
+  const newPassword = normalizePassword(input.newPassword);
+  if (typeof currentPassword !== "string" || currentPassword.length === 0 || currentPassword.length > MAX_PASSWORD_LENGTH) {
+    throw new AuthValidationError(WRONG_CURRENT_PASSWORD);
+  }
+  const user = await db
+    .prepare(`SELECT email, password_hash FROM auth_users WHERE id = ? AND disabled_at IS NULL`)
+    .bind(userId)
+    .first<{ email: string; password_hash: string }>();
+  if (!user) {
+    throw new SessionRequiredError();
+  }
+  const attempt = await claimLoginAttempt(db, user.email, now);
+  if (attempt === null) {
+    throw new AuthRateLimitedError();
+  }
+  // Not the sign-in error: that one means signed out.
+  if (!(await verifyPassword(currentPassword, user.password_hash))) {
+    throw new AuthValidationError(WRONG_CURRENT_PASSWORD);
+  }
+  const passwordHash = await hashPassword(newPassword);
+  const hashedToken = await tokenHash(sessionToken);
+  // The session is still open and the password is still the one just checked, so a reset or a removal in between wins.
+  // The rest run only when this hash landed, and its random salt makes it this request's own.
+  const landed = `EXISTS (SELECT 1 FROM auth_users WHERE id = ? AND password_hash = ?)`;
+  const results = (await db.batch([
+    db
+      .prepare(
+        `UPDATE auth_users SET password_hash = ?, updated_at = ?
+         WHERE id = ? AND disabled_at IS NULL AND password_hash = ?
+           AND EXISTS (SELECT 1 FROM auth_sessions WHERE token_hash = ? AND user_id = ? AND expires_at > ?)`,
+      )
+      .bind(passwordHash, now, userId, user.password_hash, hashedToken, userId, now),
+    db
+      .prepare(`DELETE FROM auth_sessions WHERE user_id = ? AND token_hash <> ? AND ${landed}`)
+      .bind(userId, hashedToken, userId, passwordHash),
+    db.prepare(`DELETE FROM password_resets WHERE user_id = ? AND ${landed}`).bind(userId, userId, passwordHash),
+    db.prepare(`DELETE FROM auth_login_attempts WHERE rowid = ? AND ${landed}`).bind(attempt, userId, passwordHash),
+  ])) as Array<{ meta?: { changes?: number } }>;
+  if (results[0]?.meta?.changes !== 1) {
+    throw new AuthValidationError("Your password was changed somewhere else. Reload and try again.");
+  }
 }
 
 /** Every demo visitor's principal id starts with this; People lists leave them out. */

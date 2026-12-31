@@ -277,11 +277,11 @@ export function FormEnd({
       {problem ? <ProblemAlert>{problem}</ProblemAlert> : null}
       <div className="flex justify-end gap-2">
         {onCancel ? (
-          <Button onClick={onCancel} size={32}>
+          <Button onClick={onCancel} size={32} touch>
             Cancel
           </Button>
         ) : null}
-        <Button disabled={disabled} size={onCancel ? 32 : undefined} type="submit" variant="primary">
+        <Button disabled={disabled} size={onCancel ? 32 : undefined} touch type="submit" variant="primary">
           {submitLabel}
         </Button>
       </div>
@@ -322,7 +322,7 @@ export function EditableRow({
     return (
       <SettingsRow description={value} title={title} wrap>
         {onEdit ? (
-          <Button aria-label={editLabel} data-focus-key={editLabel} disabled={disabled} onClick={onEdit} size={32}>
+          <Button aria-label={editLabel} data-focus-key={editLabel} disabled={disabled} onClick={onEdit} size={32} touch>
             {buttonLabel}
           </Button>
         ) : undefined}

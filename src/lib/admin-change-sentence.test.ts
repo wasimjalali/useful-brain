@@ -18,6 +18,8 @@ describe("adminChangeSentence", () => {
     ["person.access", "Priya", { access: { roles: [], departments: [] } }, "Wasim changed Priya's access to nothing"],
     ["person.remove", "Priya", {}, "Wasim removed Priya"],
     ["person.reenable", "Priya", {}, "Wasim let Priya sign in again"],
+    ["person.reset_link", "Priya", {}, "Wasim made a password reset link for Priya"],
+    ["invite.first_admin", "ana@brightwell.example", {}, "Wasim made the first admin's link for ana@brightwell.example"],
     ["person.role", null, { role: "member" }, "Wasim changed someone's role to member"],
     ["invite.create", "lee@brightwell.example", { access: { roles: ["standard"], departments: ["sales"] } }, "Wasim invited lee@brightwell.example as Standard in Sales"],
     ["invite.revoke", "lee@brightwell.example", {}, "Wasim revoked the invite for lee@brightwell.example"],

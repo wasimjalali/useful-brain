@@ -6,12 +6,10 @@ import { OFFLINE_MESSAGE, refusalMessage } from "@/components/auth/sign-in-error
 import { AuthStage } from "@/components/auth/auth-stage";
 import { TURNSTILE_FAILED_MESSAGE, useTurnstile } from "@/components/auth/use-turnstile";
 import { Button } from "@/ui/button";
-import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password-rules";
+import { MIN_PASSWORD_LENGTH, PASSWORD_HINT, PASSWORD_TOO_SHORT } from "@/lib/auth/password-rules";
 import { Field, PasswordField } from "@/ui/field";
 import { fullLoad } from "@/lib/full-load";
 import { companyWords, type WorkspaceBranding } from "@/lib/workspace-branding";
-
-const TOO_SHORT = `Use at least ${MIN_PASSWORD_LENGTH} characters.`;
 
 export function InviteAcceptForm({
   branding,
@@ -40,7 +38,7 @@ export function InviteAcceptForm({
     };
     // Brain checks this too; saying it here saves the round trip and the single-use bot check.
     if (password.length < MIN_PASSWORD_LENGTH) {
-      fail(TOO_SHORT);
+      fail(PASSWORD_TOO_SHORT);
       return;
     }
     setError(null);
@@ -92,7 +90,7 @@ export function InviteAcceptForm({
         <PasswordField
           autoComplete="new-password"
           error={shownError ?? undefined}
-          hint={`At least ${MIN_PASSWORD_LENGTH} characters`}
+          hint={PASSWORD_HINT}
           label="Password"
           minLength={MIN_PASSWORD_LENGTH}
           name="password"

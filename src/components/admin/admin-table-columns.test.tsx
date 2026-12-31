@@ -20,6 +20,7 @@ const actions = {
   onViewAs: () => {},
   onRoleChange: () => {},
   onEditAccess: () => {},
+  onResetLink: () => {},
   onRemove: () => {},
   onReenable: () => {},
   onRevokeInvite: () => {},

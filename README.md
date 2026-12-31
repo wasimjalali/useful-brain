@@ -160,7 +160,7 @@ You don't edit any file in your copy, so our updates merge cleanly. [docs/ci.md]
 1. **Create the resources** in your account: two D1 databases, an R2 bucket, four queues, a Vectorize index and a Turnstile widget.
 2. **Add your values** to a GitHub Environment named `production`: your Cloudflare token, your address and your Turnstile keys. GitHub sync, Google Drive sync, and Claude and ChatGPT access are optional and stay off until you add theirs.
 3. **Deploy.** Set the repository variable `DEPLOY_ENABLED` to `true`, then run the **Deploy** workflow by hand with target `production`, from a version tag or `main`. It runs CI, copies the 284 MB speech model for dictation into your bucket (the first time only), applies the migrations, deploys the three Workers and checks that the new version is serving. A push never deploys your install.
-4. **Create the first admin.** Not possible on a new install yet: it comes with the next part of [#630](https://github.com/wasimjalali/useful-brain/issues/630). Until then you can deploy the app, but nobody can sign in to it.
+4. **Create the first admin.** On your own machine, with Wrangler signed in to that Cloudflare account, run `npm ci`, then `npm run admin:link -- first <their email> --url <your address>`. It prints a one-time link where they set a name and a password. They invite everyone else from People. The same script gets an admin back in who is locked out ([operations.md](docs/runbooks/operations.md#the-first-admin)).
 
 To undo a release, see [docs/runbooks/rollback.md](docs/runbooks/rollback.md).
 

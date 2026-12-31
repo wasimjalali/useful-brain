@@ -47,6 +47,7 @@ export type PeopleRowActions = {
   onViewAs: (person: PersonRowView) => void;
   onRoleChange: (person: PersonRowView, role: "Admin" | "Member") => void;
   onEditAccess: (person: PersonRowView) => void;
+  onResetLink: (person: PersonRowView) => void;
   onRemove: (person: PersonRowView) => void;
   onReenable: (person: PersonRowView) => void;
   onRevokeInvite: (invite: InvitedRowView) => void;
@@ -102,18 +103,20 @@ function DepartmentCell({ department, role }: { department: string; role: string
   );
 }
 
-/** A person's rarer actions: the role change (not on your own row), Edit access and Remove (not on your own row). */
+/** A person's rarer actions. Your own row only has Edit access: no role change, reset link or Remove. */
 function PersonMenu({
   person,
   busy,
   onRoleChange,
   onEditAccess,
+  onResetLink,
   onRemove,
 }: {
   person: PersonRowView;
   busy: boolean;
   onRoleChange: (role: "Admin" | "Member") => void;
   onEditAccess: () => void;
+  onResetLink: () => void;
   onRemove: () => void;
 }) {
   // An item that opens a dialog moves focus to the More button first, so the dialog gives focus back there when it
@@ -141,6 +144,7 @@ function PersonMenu({
         <DropdownMenuItem onSelect={then(onEditAccess)}>Edit access</DropdownMenuItem>
         {person.self ? null : (
           <>
+            <DropdownMenuItem onSelect={then(onResetLink)}>Make reset link</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={then(onRemove)} variant="destructive">
               Remove
@@ -231,7 +235,7 @@ export function PeopleTable({
                       >
                         View as
                       </Button>
-                      <PersonMenu busy={busy} onEditAccess={() => actions.onEditAccess(person)} onRemove={() => actions.onRemove(person)} onRoleChange={(role) => actions.onRoleChange(person, role)} person={person} />
+                      <PersonMenu busy={busy} onEditAccess={() => actions.onEditAccess(person)} onRemove={() => actions.onRemove(person)} onResetLink={() => actions.onResetLink(person)} onRoleChange={(role) => actions.onRoleChange(person, role)} person={person} />
                     </>
                   )}
                 </TableRowActions>

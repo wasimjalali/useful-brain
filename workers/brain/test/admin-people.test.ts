@@ -131,6 +131,7 @@ describe("authz", () => {
     ["PUT", "/admin/people/member-priya/access", { roles: ["director"], departments: ["finance"] }],
     ["POST", "/admin/people/member-priya/remove", {}],
     ["POST", "/admin/people/member-priya/reenable", {}],
+    ["POST", "/admin/people/member-priya/reset-link", {}],
     ["DELETE", "/admin/invites/i-anything", undefined],
     ["POST", "/admin/invites/i-anything/renew", {}],
   ];

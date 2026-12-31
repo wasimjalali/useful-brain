@@ -8,6 +8,7 @@ vi.mock("@opennextjs/cloudflare", () => ({ getCloudflareContext: async () => ({ 
 
 import { POST as acceptInvite } from "./invite/route";
 import { POST as signIn } from "./login/route";
+import { POST as resetPassword } from "./reset/route";
 
 const HOST = "brain-staging.usefulbuild.com";
 const siteverify = vi.fn();
@@ -39,6 +40,14 @@ const surfaces = [
     brainPath: "/auth/invite/accept",
     body: { token: "t", name: "Ana", password: "a-long-password" },
   },
+  {
+    name: "password reset",
+    path: "/api/auth/reset",
+    action: "reset",
+    handler: resetPassword,
+    brainPath: "/auth/reset/accept",
+    body: { token: "t", password: "a-long-password" },
+  },
 ] as const;
 
 beforeEach(() => {
@@ -46,6 +55,17 @@ beforeEach(() => {
   siteverify.mockReset();
   vi.stubGlobal("fetch", siteverify);
   env = guardedEnv();
+});
+
+it("signs nobody in on a reset, and refuses a bot check made for another form", async () => {
+  siteverify.mockImplementation(async () => Response.json({ success: true, action: "reset", hostname: HOST }));
+  brainFetch.mockResolvedValue(Response.json({ ok: true }));
+  const request = () => post("/api/auth/reset", { token: "t", password: "a-long-password", turnstileToken: "tok" });
+  const response = await resetPassword(request());
+  expect(response.status).toBe(200);
+  expect(response.headers.get("set-cookie")).toBeNull();
+  siteverify.mockImplementation(async () => Response.json({ success: true, action: "invite", hostname: HOST }));
+  expect((await resetPassword(request())).status).toBe(403);
 });
 
 describe.each(surfaces)("$name route", ({ path, action, handler, brainPath, body }) => {

@@ -51,6 +51,10 @@ export const DEMO_CLEANUP_STATEMENTS: ReadonlyArray<{ table: string; sql: string
     table: "view_as_audits",
     sql: `DELETE FROM view_as_audits WHERE admin_principal_id IN (${VISITORS}) OR assumed_principal_id IN (${VISITORS})`,
   },
+  {
+    table: "password_resets",
+    sql: `DELETE FROM password_resets WHERE user_id IN (${VISITORS}) OR created_by IN (${VISITORS})`,
+  },
   { table: "auth_sessions", sql: `DELETE FROM auth_sessions WHERE user_id IN (${VISITORS})` },
   { table: "auth_users", sql: `DELETE FROM auth_users WHERE id IN (${VISITORS})` },
   { table: "roles", sql: `DELETE FROM roles WHERE principal_id IN (${VISITORS})` },

@@ -12,7 +12,7 @@ import { SUPPORT_DESK_CONNECTOR_ID, type BrainConfig } from "@/lib/contracts/bra
 import { CHAT_FILES_ID } from "@/lib/contracts/chat-files";
 import { CONNECTED_APPS_ID, type ConnectedAppsResponse } from "@/lib/contracts/connected-apps";
 import type { PeopleCountResponse } from "@/lib/contracts/people";
-import type { SettingsConnector, SettingsModelConfig } from "@/lib/contracts/settings-view";
+import type { PasswordChange, SettingsConnector, SettingsModelConfig } from "@/lib/contracts/settings-view";
 import {
   DRIVE_COPY,
   type DriveAutoPublishInput,
@@ -120,6 +120,20 @@ async function setSwitch(
     return actionFailure(error, {
       code: "INTERNAL_ERROR",
       message: failed,
+      retryable: true,
+    });
+  }
+}
+
+/** The caller's own password, never anyone else's: Brain takes the account from the session, View as or not. */
+export async function changePasswordAction({ currentPassword, newPassword }: PasswordChange): Promise<ActionResult<null>> {
+  try {
+    await brainJson("/account/password", { method: "POST", json: { currentPassword, newPassword } });
+    return actionSuccess(null);
+  } catch (error) {
+    return actionFailure(error, {
+      code: "INTERNAL_ERROR",
+      message: "Couldn't change your password. Try again.",
       retryable: true,
     });
   }

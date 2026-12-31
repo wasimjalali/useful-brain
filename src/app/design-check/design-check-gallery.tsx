@@ -54,6 +54,7 @@ import type {
   SourceRowView,
   UploadFileView,
 } from "@/lib/contracts/admin-manage-view";
+import { INVITE_WORKS } from "@/lib/contracts/people";
 
 import { ConnectorSamples } from "./connector-samples";
 import { ActivitySamples, DraftCheckSamples, OverviewSamples, ToFixSamples } from "./insights-samples";
@@ -203,9 +204,9 @@ const MODEL_CONFIG: SettingsModelConfig = {
 // The rows mapAdminSettings can produce. None is `connectable`, as in the demo: a connectable one reads its own state
 // from Brain (connector-samples.tsx shows those).
 const CONNECTORS: SettingsConnector[] = [
-  { id: "uploads", name: "Uploads", description: "Built in · 65 documents", status: "active" },
+  { id: "uploads", name: "Uploads", description: "Add files in Sources · 65 documents", status: "active" },
   { id: "support-desk", name: "Support desk", description: "Creates tickets, each one needs your approval", status: "revoked" },
-  { id: "github", name: "GitHub", description: "Sync a repository folder into a draft", status: "not_connected" },
+  { id: "github", name: "GitHub", description: "Bring in files from a repository. They go live once you promote them in Sources.", status: "not_connected" },
   {
     id: "google-drive",
     name: "Google Drive",
@@ -305,6 +306,7 @@ const PEOPLE_ACTIONS: PeopleRowActions = {
   onEditAccess: noop,
   onRemove: noop,
   onReenable: noop,
+  onResetLink: noop,
   onRevokeInvite: noop,
   onRenewInvite: noop,
   pending: new Set(),
@@ -518,7 +520,7 @@ function ShellDialogs() {
           roles={INVITE_ROLES}
           onClose={() => setInvite(null)}
           onSubmit={noop}
-          state={invite === "form" ? { status: "form" } : { status: "done", link: "https://brain.brightwell.example/invite/7f3c", expiresLabel: "Expires in 7 days" }}
+          state={invite === "form" ? { status: "form" } : { status: "done", link: "https://brain.brightwell.example/invite/7f3c", note: INVITE_WORKS }}
         />
       ) : null}
       {settings ? (

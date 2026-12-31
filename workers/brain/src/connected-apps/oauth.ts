@@ -324,7 +324,8 @@ export async function describeConnectRequest(
 export async function decideConnectRequest(
   runtime: ConnectedAppsRuntime,
   person: DirectoryRecord,
-  input: { query: string; approve: boolean },
+  /** `approvedAt`: when the request came in, before its session was read, so anything that ended the session is later. */
+  input: { query: string; approve: boolean; approvedAt: number },
   requestId: string,
 ): Promise<ConnectDecision> {
   const { oauth, request, about } = await readRequest(runtime, input.query, requestId);
@@ -337,7 +338,7 @@ export async function decideConnectRequest(
     clientId: request.clientId,
     clientName: cleanName(about.clientName),
     redirectHost: about.redirectHost,
-    approvedAt: Date.now(),
+    approvedAt: input.approvedAt,
     replacesEarlier: !about.redirectIsLoopback,
   };
   const authorization = {

@@ -15,14 +15,16 @@ import type {
 import {
   ACCESS_DEPARTMENTS,
   ACCESS_ROLES,
+  INVITE_WORKS,
   READ_ROLE_NAMES,
+  SHORT_LINK_WORKS,
   type CreateInviteRequest,
   type CreateInviteResult,
   type GroupsResponse,
+  type NewLinkResult,
   type OpenInvitesResponse,
   type PeopleChangeResult,
   type PeopleResponse,
-  type RenewInviteResult,
   type SetAccessRequest,
 } from "@/lib/contracts/people";
 import { rememberViewedPerson } from "@/lib/chat/viewed-person";
@@ -34,9 +36,9 @@ import { InlineAlert } from "@/ui/inline-alert";
 
 import { AccessDialog } from "./access-dialog";
 import { InviteDialog } from "./invite-dialog";
+import { LinkDialog, type ShownLink } from "./link-dialog";
 import {
   absoluteInviteLink,
-  expiresLabel,
   filterGroups,
   filterInvites,
   filterPeople,
@@ -62,7 +64,8 @@ export type PeopleActions = {
   removePerson: (personId: string) => Promise<PeopleChangeResult>;
   reenablePerson: (personId: string) => Promise<PeopleChangeResult>;
   revokeInvite: (inviteId: string) => Promise<PeopleChangeResult>;
-  renewInvite: (inviteId: string) => Promise<RenewInviteResult>;
+  renewInvite: (inviteId: string) => Promise<NewLinkResult>;
+  createResetLink: (personId: string) => Promise<NewLinkResult>;
 };
 
 type Confirm =
@@ -75,14 +78,14 @@ function confirmCopy(confirm: Confirm): { title: string; body: string; confirmLa
     const first = firstName(confirm.person.name);
     return {
       title: `Remove ${first}'s admin role?`,
-      body: `${first} won't be able to manage sources or people anymore. What they can read stays the same. Open invites they sent close too.`,
+      body: `${first} won't be able to manage sources or people anymore. What they can read stays the same. Open invites and reset links they made close too.`,
       confirmLabel: "Remove admin",
     };
   }
   if (confirm.kind === "remove") {
     return {
       title: `Remove ${confirm.person.name}?`,
-      body: `${firstName(confirm.person.name)} loses access. Past chats and activity stay. Open invites they sent close too.`,
+      body: `${firstName(confirm.person.name)} loses access. Past chats and activity stay. Open invites and reset links they made close too.`,
       confirmLabel: "Remove",
     };
   }
@@ -145,7 +148,7 @@ export function PeopleWorkspace({
   const [inviteOpen, setInviteOpen] = useState(false);
   const [invite, setInvite] = useState<InviteState>({ status: "form" });
   const inviteRequest = useRef(0);
-  const [renewed, setRenewed] = useState<Extract<InviteState, { status: "done" }> | null>(null);
+  const [shownLink, setShownLink] = useState<ShownLink | null>(null);
   const [notice, setNotice] = useState<string | undefined>();
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
   const [confirm, setConfirm] = useState<Confirm | null>(null);
@@ -157,7 +160,7 @@ export function PeopleWorkspace({
   const groupRows = useMemo(() => mapGroups(groups.groups), [groups.groups]);
 
   /** Runs one change for a row: its controls wait, a refusal shows above the table, success reloads the page data. */
-  async function change<T extends PeopleChangeResult | RenewInviteResult>(
+  async function change<T extends PeopleChangeResult | NewLinkResult>(
     id: string,
     run: () => Promise<T>,
   ): Promise<T | ReturnType<typeof rejectedAction>> {
@@ -209,15 +212,15 @@ export function PeopleWorkspace({
     });
   }
 
-  async function renew(row: InvitedRowView) {
-    const result = await change(row.id, () => actions.renewInvite(row.id));
+  /** Makes a single-use link for a row and shows it, the only time it can be seen. */
+  async function makeLink(
+    id: string,
+    run: () => Promise<NewLinkResult>,
+    words: { title: string; label: string; note: string },
+  ) {
+    const result = await change(id, run);
     if (result.ok) {
-      setRenewed({
-        status: "done",
-        link: absoluteInviteLink(window.location.origin, result.data.url),
-        expiresLabel: expiresLabel(result.data.expiresAt),
-        replaced: true,
-      });
+      setShownLink({ ...words, link: absoluteInviteLink(window.location.origin, result.data.url) });
     } else {
       setNotice(result.error.message);
     }
@@ -245,7 +248,18 @@ export function PeopleWorkspace({
     onRemove: (person) => setConfirm({ kind: "remove", person }),
     onReenable: (person) => void changeRow(person.id, () => actions.reenablePerson(person.id)),
     onRevokeInvite: (row) => setConfirm({ kind: "revoke", invite: row }),
-    onRenewInvite: (row) => void renew(row),
+    onRenewInvite: (row) =>
+      void makeLink(row.id, () => actions.renewInvite(row.id), {
+        title: "New invite link",
+        label: "Invite link",
+        note: `${INVITE_WORKS} The old link no longer works.`,
+      }),
+    onResetLink: (person) =>
+      void makeLink(person.id, () => actions.createResetLink(person.id), {
+        title: `Reset link for ${person.name}`,
+        label: "Reset link",
+        note: `${SHORT_LINK_WORKS} Send it only to ${firstName(person.name)}: whoever has it can set the password and sign in as them. Their password stays the same until it's used.`,
+      }),
   };
 
   async function submit(input: InviteInput) {
@@ -261,7 +275,7 @@ export function PeopleWorkspace({
       setInvite({
         status: "done",
         link: absoluteInviteLink(window.location.origin, result.data.url),
-        expiresLabel: expiresLabel(result.data.expiresAt),
+        note: INVITE_WORKS,
       });
       router.refresh();
     } else if (result.error.code === "FORBIDDEN") {
@@ -322,16 +336,7 @@ export function PeopleWorkspace({
           state={invite}
         />
       ) : null}
-      {renewed ? (
-        <InviteDialog
-          departments={DEPARTMENT_OPTIONS}
-          onClose={() => setRenewed(null)}
-          onSubmit={() => undefined}
-          roles={ROLE_OPTIONS}
-          state={renewed}
-          title="New invite link"
-        />
-      ) : null}
+      {shownLink ? <LinkDialog onClose={() => setShownLink(null)} shown={shownLink} /> : null}
       {access ? (
         <AccessDialog
           busy={pending.has(access.person.id)}

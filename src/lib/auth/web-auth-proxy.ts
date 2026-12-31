@@ -1,6 +1,9 @@
+import { getCloudflareContext } from "@opennextjs/cloudflare";
+
+import { requestIsSecure, serializeSessionCookie } from "@/lib/auth/session-cookie";
+import { readGuardedSignIn, type SignInAction, type SignInGuardEnv } from "@/lib/auth/sign-in-guard";
 import { brainFetch } from "@/lib/cf/brain-client";
 import { AppError } from "@/lib/rag/app-errors";
-import { requestIsSecure, serializeSessionCookie } from "@/lib/auth/session-cookie";
 
 async function readJson(response: Response): Promise<Record<string, unknown>> {
   try {
@@ -14,11 +17,19 @@ async function readJson(response: Response): Promise<Record<string, unknown>> {
   return {};
 }
 
-/** Forwards an already-read sign-in body to Brain and sets the session cookie on success. */
-export async function proxyLoginRequest(request: Request, payload: Record<string, unknown>): Promise<Response> {
+/**
+ * One public auth POST: the sign-in guard, then Brain. Sets the session cookie when Brain opens a session, which
+ * sign-in and invite accept do and a reset link doesn't.
+ */
+export async function proxyGuardedAuth(request: Request, action: SignInAction, path: string): Promise<Response> {
+  const { env } = await getCloudflareContext({ async: true });
+  const guarded = await readGuardedSignIn({ request, env: env as SignInGuardEnv, action });
+  if ("refusal" in guarded) {
+    return guarded.refusal;
+  }
   let response: Response;
   try {
-    response = await brainFetch("/auth/login", { method: "POST", json: payload });
+    response = await brainFetch(path, { method: "POST", json: guarded.payload });
   } catch (error) {
     const message =
       error instanceof AppError ? error.message : "The request could not be completed.";
@@ -35,7 +46,7 @@ export async function proxyLoginRequest(request: Request, payload: Record<string
     );
   }
   const sessionToken = typeof data.sessionToken === "string" ? data.sessionToken : null;
-  const out = Response.json({ user: data.user ?? null });
+  const out = Response.json({ user: data.user ?? null }, { status: response.status });
   if (sessionToken) {
     out.headers.append(
       "Set-Cookie",

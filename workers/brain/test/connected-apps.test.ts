@@ -11,6 +11,7 @@ import type { ConnectDecision, ConnectedAppsResponse, ConnectRequest } from "../
 import { LOOKUPS_PER_MINUTE, REGISTRATIONS_PER_HOUR } from "../../../src/lib/store/connected-apps";
 import { removePerson } from "../../../src/lib/store/people";
 import type { OperationsDatabase } from "../../../src/lib/store/conversations";
+import { acceptResetLink, createAdminResetLink, createResetLink } from "../../../src/lib/store/password-resets";
 import worker from "../src";
 import { MAX_DOCUMENT_TEXT } from "../src/connected-apps/mcp";
 import { seedCorpus, seedPersonas, seedPrincipals, type PersonaId } from "./seed";
@@ -388,6 +389,109 @@ describe("ending access", () => {
     // Removing the person also ended their session: sign them in again for the tests that follow.
     await env.OPERATIONS_DB.prepare("DELETE FROM auth_sessions WHERE user_id = 'member-priya'").run();
     cookies = await seedPersonas();
+  });
+
+  describe("when a reset link sets a new password", () => {
+    const db = env.OPERATIONS_DB as unknown as OperationsDatabase;
+    const linkToken = async (personId: string) => {
+      const made = await createResetLink(db, personId, { actorId: "member-jordan", requestId: crypto.randomUUID() });
+      if (made.status !== "changed") throw new Error(made.status);
+      return made.link.url.split("/").pop()!;
+    };
+    const reset = async (token: string) => acceptResetLink(db, { token, password: "a different long password" });
+
+    // A reset ends the person's sessions too: sign them in again for the tests that follow.
+    afterEach(async () => {
+      cookies = await seedPersonas();
+    });
+
+    it.each<[string, PersonaId, () => Promise<string>]>([
+      ["an admin's", "member-maya", () => linkToken("member-maya")],
+      [
+        "the operator script's",
+        "member-jordan",
+        async () => (await createAdminResetLink(db, { email: "jordan.ellis@brightwell.example", requestId: "r1" }))!.url.split("/").pop()!,
+      ],
+    ])("%s ends every app that person connected, and nobody else's", async (_whose, persona, makeLink) => {
+      const hosted = (await connect(persona)).app;
+      const local = (await connect(persona, LOCAL, "Claude Code")).app;
+      const other = (await connect("member-priya")).app;
+      const token = await makeLink();
+      expect((await callMcp(hosted.saved!.access_token)).status).toBe(200);
+      await reset(token);
+      for (const app of [hosted, local]) {
+        expect((await callMcp(app.saved!.access_token)).status).toBe(401);
+        expect(await (await refresh(app)).json()).toMatchObject({ error: "invalid_grant" });
+      }
+      expect((await callMcp(other.saved!.access_token)).status).toBe(200);
+      cookies = await seedPersonas();
+      expect((await apps(persona))?.apps).toEqual([]);
+      expect(await events("disconnect")).toHaveLength(2);
+    });
+
+    it("leaves the apps alone when that password didn't land", async () => {
+      const { app } = await connect("member-maya");
+      const older = await linkToken("member-maya");
+      const replaced: OperationsDatabase = {
+        prepare: (sql) => db.prepare(sql),
+        batch: async (statements) => {
+          await linkToken("member-maya");
+          return db.batch(statements);
+        },
+      };
+      await expect(acceptResetLink(replaced, { token: older, password: "a different long password" })).rejects.toThrow("no longer valid");
+      expect((await callMcp(app.saved!.access_token)).status).toBe(200);
+    });
+
+    it("starts no app approved before it, and one approved after it works", async () => {
+      const app = new AppSignIn(HOSTED, "Claude");
+      const back = await approve(await askToConnect(app), "member-maya");
+      await reset(await linkToken("member-maya"));
+      await expect(transport(app).finishAuth(back.searchParams.get("code")!)).rejects.toMatchObject({ errorCode: "invalid_grant" });
+      expect(await events("connect")).toEqual([]);
+      cookies = await seedPersonas();
+      const { app: again } = await connect("member-maya");
+      expect((await callMcp(again.saved!.access_token)).status).toBe(200);
+    });
+
+    it("starts no app whose approval was still being answered", async () => {
+      const app = new AppSignIn(HOSTED, "Claude");
+      const query = await askToConnect(app);
+      const token = await linkToken("member-maya");
+      let landed = false;
+      // The session is read, then the reset lands, then the approval is written.
+      const slow = {
+        ...sessionEnv,
+        OAUTH_KV: new Proxy(sessionEnv.OAUTH_KV, {
+          get: (store, name) => {
+            const value = Reflect.get(store, name) as unknown;
+            if (typeof value !== "function") return value;
+            return async (...args: unknown[]) => {
+              if (!landed) {
+                landed = true;
+                await reset(token);
+                await new Promise((resolve) => setTimeout(resolve, 5));
+              }
+              return value.apply(store, args) as unknown;
+            };
+          },
+        }),
+      } as typeof env;
+      const answer = await post("/connected-apps/decision", { query, accountId: "member-maya", approve: true }, "member-maya", slow);
+      expect(answer.status).toBe(200);
+      expect(landed).toBe(true);
+      const code = new URL(((await answer.json()) as ConnectDecision).redirectTo).searchParams.get("code")!;
+      await expect(transport(app).finishAuth(code)).rejects.toMatchObject({ errorCode: "invalid_grant" });
+      expect(await events("connect")).toEqual([]);
+    });
+
+    it("lands later than the request that sent it, so an approval in between is older", async () => {
+      const token = await linkToken("member-maya");
+      const early = Date.now() - 60_000;
+      await acceptResetLink(db, { token, password: "a different long password" }, early);
+      const row = await env.OPERATIONS_DB.prepare("SELECT updated_at FROM auth_users WHERE id = 'member-maya'").first<{ updated_at: number }>();
+      expect(row!.updated_at).toBeGreaterThan(early + 59_000);
+    });
   });
 
   it("lets nobody see or disconnect another person's app", async () => {
