@@ -9,7 +9,9 @@ Two changes were on trial, and neither ships:
 
 ## What ran
 
-30 December 2026, 22:14 to 31 December, 01:21 UTC, in a local Brain with DeepSeek V4.1 Flash 1214 at high effort. 1,001 finished turns, about $1.65 by the usage in each reply; the cap was $3.50. Since 1 December, Cloudflare's startup credits no longer cover Workers AI, so this is paid for.
+30 December 2026, 22:14 to 31 December, 01:21 UTC, in a local Brain with DeepSeek V4.1 Flash 1214 at high effort. 1,001 answered turns, about $1.65 by the usage in each reply; the cap was $3.50.
+
+Not measured: dictation, which #571 also listed. It's #617 now.
 
 | Code | Commit | What it is |
 | --- | --- | --- |

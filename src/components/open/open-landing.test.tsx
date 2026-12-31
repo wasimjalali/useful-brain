@@ -45,7 +45,14 @@ describe("OpenLanding", () => {
     render(<OpenLanding />);
     const { passed, questions, measuredOn, source } = BRIGHTWELL_SCORE;
     expect(screen.getByRole("heading", { name: new RegExp(`^${passed} of ${questions}`) })).toBeInTheDocument();
-    expect(screen.getByText(new RegExp(`Measured on ${measuredOn}`))).toBeInTheDocument();
+    const inWords = (day: string, options: Intl.DateTimeFormatOptions) =>
+      new Date(`${day}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC", ...options });
+    expect(measuredOn).toBe(inWords(FULL_CHECK.measuredOn, { year: "numeric" }));
+    expect(
+      screen.getByText(
+        new RegExp(`Measured on ${measuredOn}\\. We corrected the answer key on ${inWords(FULL_CHECK.keyChangedOn, {})},`),
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Read the full result" })).toHaveAttribute(
       "href",
       `${OPEN_GITHUB_HREF}/blob/main/${source}`,
