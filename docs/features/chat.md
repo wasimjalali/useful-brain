@@ -143,7 +143,7 @@ Chat: ask about one document
             e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
 
 Chat: pick a document to ask about
-  Path:     the composer -> the plus button before the mic, in a new chat and in one that has answers. Not in View as (the list would be the admin's own)
+  Path:     the composer -> the plus button at its left (beside the text on one line, under it once the text wraps), in a new chat and in one that has answers. Not in View as (the list would be the admin's own)
   Selector: button "Ask about a document" (`[data-composer-document]`), dialog "Ask about a document" with combobox "Search titles" and list "Documents", group "Asking about <title>, for this question only"
   Expected: the button opens a list of the documents the person can read, A to Z, over the button, with "Search for a document to ask about" in its search field; under 768px it's a sheet from the bottom with its name, Close and rows at least 44px high. The search has focus at once (on a touch screen after a tap, so the keyboard doesn't cover the list) and looks through every title; the list draws 50 and says under it how many there are, also to a screen reader. A long title takes two lines. Arrows and Enter or a click pick; Escape or a press outside closes the list, with focus back on the button.
             A pick puts the document in the same chip as "Ask about this", in place of any other, and focus goes back to the field with the caret where it was. Its document doesn't open beside the chat. The field reads out what the chip says. The chip's x asks about every document again and leaves focus in the field.

@@ -93,7 +93,7 @@ export function DocumentPicker({
       <PopoverAnchor virtualRef={anchor as RefObject<HTMLButtonElement>} />
       <PopoverContent
         {...place}
-        align="end"
+        align="start"
         aria-label={NAME}
         className="flex h-90 max-h-(--radix-popover-content-available-height) w-90 flex-col overflow-hidden p-0"
         collisionPadding={12}

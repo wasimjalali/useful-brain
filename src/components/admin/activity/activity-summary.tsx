@@ -1,5 +1,3 @@
-import Link from "next/link";
-
 import { toFixHeadline } from "@/app/(app)/admin/overview/mappers";
 import type {
   ActivityFeedbackFilterValue,
@@ -10,7 +8,7 @@ import type {
 import { thumbsPhrase } from "@/app/(app)/admin/activity/mappers";
 import { ADMIN_RANGE_DAYS, type AdminRange } from "@/lib/contracts/admin-metrics";
 import { cn } from "@/lib/utils";
-import { HEADLINE, HEADLINE_LINK } from "@/ui/panel";
+import { ArrowLink, HEADLINE } from "@/ui/panel";
 import type { StatusTone } from "@/ui/status";
 
 import { OUTCOME_TONE, wentWrong } from "./outcome-tone";
@@ -37,11 +35,7 @@ const BAR_ORDER: StatusTone[] = ["success", "faint", "ink", "muted", "warning", 
 const place = (outcome: OutcomeCount) => BAR_ORDER.indexOf(OUTCOME_TONE[outcome.value]);
 
 export function ToFixLink({ total }: { total: number }) {
-  return (
-    <Link className={HEADLINE_LINK} href="/admin/to-fix">
-      {toFixHeadline(total)}
-    </Link>
-  );
+  return <ArrowLink href="/admin/to-fix">{toFixHeadline(total)}</ArrowLink>;
 }
 
 /**

@@ -1,7 +1,6 @@
-import Link from "next/link";
-
 import type { KpiView } from "@/lib/contracts/admin-insights-view";
 import { ColumnChart } from "@/ui/column-chart";
+import { ArrowLink } from "@/ui/panel";
 
 /**
  * The key numbers, each with how it moved, the figure that explains it and one column per day. Days with nothing to
@@ -26,9 +25,9 @@ export function KpiStrip({ kpis }: { kpis: KpiView[] }) {
               {kpi.note ? (
                 <span className="mt-0.5 text-xs leading-4 text-muted-foreground">
                   {kpi.noteHref ? (
-                    <Link className="ub-ring rounded-xs underline underline-offset-2 hover:text-foreground" href={kpi.noteHref}>
+                    <ArrowLink href={kpi.noteHref} small>
                       {kpi.note}
-                    </Link>
+                    </ArrowLink>
                   ) : (
                     kpi.note
                   )}

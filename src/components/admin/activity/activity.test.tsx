@@ -353,7 +353,8 @@ describe("ActivitySummary with something to fix", () => {
     const link = screen.getByRole("link", { name: "7 things to fix" });
     expect(link).toHaveAttribute("href", "/admin/to-fix");
     // It reads as a link before anyone hovers it.
-    expect(link).toHaveClass("underline");
+    expect(link.querySelector("svg")).toBeInTheDocument();
+    expect(link).not.toHaveClass("underline");
     expect(screen.queryByText("Nothing needs a look")).not.toBeInTheDocument();
     expect(screen.getByText("3 questions in the last 7 days")).toBeInTheDocument();
   });
