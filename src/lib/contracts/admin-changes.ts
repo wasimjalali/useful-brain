@@ -1,4 +1,5 @@
-import type { WorkspaceBranding } from "../workspace-branding";
+import type { ChatRetention } from "./chat-retention";
+import type { WorkspaceNames } from "../workspace-branding";
 import type { UploadReaders } from "./sources";
 
 /** The kinds of change Activity filters by, each the audit actions that start with one of these words. */
@@ -37,7 +38,9 @@ export type ChangeDetails = {
   requests?: number;
   outcome?: "answered" | "declined";
   /** Only the names that changed. */
-  workspace?: Partial<WorkspaceBranding>;
+  workspace?: Partial<WorkspaceNames>;
+  /** How long chats are kept from now on. Null: until they're deleted. */
+  keepChats?: ChatRetention;
   /** Only what an edit changed. */
   github?: { repository?: string; branch?: string; pathPrefix?: string };
 };

@@ -23,7 +23,7 @@ describe("LoginPage", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     loadWorkspaceBranding.mockRejectedValue(new Error("Brain is down at 10.0.0.4"));
     render(await LoginPage({ searchParams: Promise.resolve({}) }));
-    expect(screen.getByRole("heading", { name: "Sign in to Brightwell" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Sign in to Useful Brain" })).toBeInTheDocument();
     expect(screen.getByLabelText("Useful Brain")).toHaveTextContent("Useful Brain");
     expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
     expect(log).toHaveBeenCalledTimes(1);

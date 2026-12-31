@@ -1,10 +1,10 @@
-import { authenticateAccount, revokeSession } from "./session-account";
-import { handleInviteAccept, handleInviteCheck, INVITE_ACCEPT_PATH, INVITE_CHECK_PATH } from "./invite-routes";
+import { authenticateAccount, changePassword, revokeSession } from "./session-account";
+import { handleLinkRoute, isLinkPath } from "./link-routes";
 import { readSessionToken } from "./session-cookie";
 import type { IdentityMode } from "./identity-mode";
 import type { OperationsDatabase } from "../store/conversations";
 import { withRequestId } from "../cf/request-id";
-import { workerErrorResponse } from "../cf/worker-errors";
+import { WorkerValidationError, workerErrorResponse } from "../cf/worker-errors";
 
 function json(body: unknown, requestId: string, status = 200): Response {
   return Response.json(body, {
@@ -20,10 +20,7 @@ export function isPublicAuthPath(method: string, path: string): boolean {
   if (path === "/auth/logout" && method === "POST") {
     return true;
   }
-  if ((path === INVITE_ACCEPT_PATH || path === INVITE_CHECK_PATH) && method === "POST") {
-    return true;
-  }
-  return false;
+  return method === "POST" && isLinkPath(path);
 }
 
 export async function handlePublicAuthRoute(input: {
@@ -39,11 +36,8 @@ export async function handlePublicAuthRoute(input: {
   if (input.identityMode !== "session" && input.identityMode !== "loopback") {
     return workerErrorResponse(new Error("auth is not enabled"), input.requestId);
   }
-  if (input.path === INVITE_ACCEPT_PATH) {
-    return handleInviteAccept({ request: input.request, db: input.db, requestId: input.requestId });
-  }
-  if (input.path === INVITE_CHECK_PATH) {
-    return handleInviteCheck({ request: input.request, db: input.db, requestId: input.requestId });
+  if (isLinkPath(input.path)) {
+    return handleLinkRoute(input);
   }
   try {
     await input.db.prepare("PRAGMA foreign_keys = ON").run();
@@ -69,4 +63,27 @@ export async function handlePublicAuthRoute(input: {
   } catch (error) {
     return workerErrorResponse(error, input.requestId);
   }
+}
+
+/**
+ * `POST /account/password`: the signed-in person's own password. It acts on `userId` alone, the account whose session
+ * this is, so nothing in the body (View as included) can point it at someone else.
+ */
+export async function handleChangePassword(input: {
+  request: Request;
+  userId: string;
+  db: OperationsDatabase;
+  requestId: string;
+}): Promise<Response> {
+  const body: unknown = await input.request.json().catch(() => {
+    throw new WorkerValidationError();
+  });
+  const { currentPassword, newPassword } = (body ?? {}) as { currentPassword?: unknown; newPassword?: unknown };
+  await changePassword(input.db, {
+    userId: input.userId,
+    sessionToken: readSessionToken(input.request.headers),
+    currentPassword,
+    newPassword,
+  });
+  return json({ ok: true }, input.requestId);
 }

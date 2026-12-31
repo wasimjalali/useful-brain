@@ -13,12 +13,12 @@ import {
 } from "@/app/settings-actions";
 import { ProblemAlert } from "@/components/auth/problem-alert";
 import { DriveLink } from "@/components/drive-link";
-import { ConnectorHeader, ConnectorLoading, NextButton, SourcesLink, SummaryLine, usePanelFocus } from "@/components/settings/connector-parts";
+import { ConnectorHeader, ConnectorLoading, NextButton, NotSetUp, SourcesLink, SummaryLine, usePanelFocus } from "@/components/settings/connector-parts";
 import { DriveConnectForm } from "@/components/settings/drive-connect-form";
 import { countOf, folderSummary, isMoving } from "@/components/settings/drive-status";
-import { disconnectedNote, FOCUS, FolderList, FolderView, NotSetUp, type FolderStep } from "@/components/settings/drive-views";
+import { disconnectedNote, FOCUS, FolderList, FolderView, type FolderStep } from "@/components/settings/drive-views";
 import { useConnector, type LiveConnector } from "@/components/settings/use-connector";
-import type { DriveConnectorResponse, DriveFolderMutation, DriveFolderStatus } from "@/lib/contracts/drive-connector";
+import { DRIVE_COPY, type DriveConnectorResponse, type DriveFolderMutation, type DriveFolderStatus } from "@/lib/contracts/drive-connector";
 import type { UploadReaders } from "@/lib/contracts/sources";
 import { rejectedAction } from "@/lib/rag/app-errors";
 import { Button } from "@/ui/button";
@@ -208,7 +208,7 @@ export function DriveConnector({ live, onBack }: { live: DriveLive; onBack: () =
         </p>
       ) : null}
       {data === null && !problem ? <ConnectorLoading /> : null}
-      {data && !shareAddress && !folder ? <NotSetUp /> : null}
+      {data && !shareAddress && !folder ? <NotSetUp id="google-drive">{DRIVE_COPY.notSetUp}</NotSetUp> : null}
       {data && shown.name === "list" && folders.length > 0 ? (
         <FolderList
           busy={busy}

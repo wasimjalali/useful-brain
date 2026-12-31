@@ -1,4 +1,4 @@
-# Sign-in and invites
+# Sign-in, invites and passwords
 
 Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format and the open gaps.
 
@@ -9,8 +9,9 @@ Auth: sign in
   Selector: labels "Email" and "Password", button "Sign in" ("Signing in" while it runs), role "alert"
   Expected: a valid account gets an HttpOnly session cookie and lands in the workspace, or back on the page whose link they opened: a chat, the Library, a ticket or an admin page, with its open document, citation, section, filters and settings (the table in `src/lib/auth/return-path.ts` names every page and parameter). So does someone whose session ended while the app was open, from the chat's "Sign in" button or any page that goes to sign-in. Where only an error shows (the Library, search, Settings, the document reader), reloading the page leads to sign-in and back. Anything else in the address is dropped, View as too, and a return address the app didn't build goes home. What they can't read looks the same as what doesn't exist, before and after sign-in.
             A wrong password gets a generic error. An empty email or password is asked for without calling the server. A dropped connection and a fault on our side each say so instead, and after any failure focus is on the password. Sign-in takes the same steps for every email, so a removed account gets the same error as an unknown one, and any session it still holds gets 401. The page names the workspace ("Sign in to <company>", the product name by the logo, the company name in the footer) from Brain's `GET /workspace`; if Brain can't be reached, it still renders with the default names and logs the failed read once.
+            Until an admin names the company, nothing is made up: "Sign in to <product name>" and no name in the footer, and an invite and Connect this app say "your company". Beside the form, staging shows an answer from our made-up company's documents; a company's own install (`RUNTIME_ENV=production`) shows how answers and citations work instead.
             On staging, Turnstile runs invisibly and Sign in stays disabled until it gives a token; a failed check says "We couldn't check that you're not a bot", more than 10 attempts a minute from one IP get "Too many attempts", and the token is reset after every failed try. The password's reveal button ("Show password", then "Hide password") shows or hides it, here and on invite accept.
-  Covered:  src/components/auth/auth-form.test.tsx, src/ui/controls.test.tsx, workers/brain/test/session-auth.test.ts,
+  Covered:  src/app/company-install.test.tsx, src/components/auth/auth-form.test.tsx, src/ui/controls.test.tsx, workers/brain/test/session-auth.test.ts,
             src/lib/auth/session-cookie.test.ts, src/lib/auth/password.test.ts, workers/brain/test/identity.test.ts,
             src/lib/auth/sign-in-guard.test.ts, src/app/api/auth/guarded-routes.test.ts, src/lib/cf/wrangler-config.test.ts,
             src/app/login/page.test.tsx, src/app/auth-branding.test.ts, src/lib/auth/return-path.test.ts,
@@ -26,8 +27,8 @@ Auth: connect an app
 
 Auth: invite only
   Path:     /login
-  Selector: text "No account yet? Ask your admin for an invite."
-  Expected: there is no public signup. Sign-in has no "Create account" link, `/signup` doesn't exist and Brain has no signup route: `POST /auth/signup` is refused (401 in session mode) and creates no account. Accounts come only from admin invites.
+  Selector: texts "No account yet? Ask your admin for an invite." and "Forgot your password? Ask your admin for a reset link."
+  Expected: there is no public signup. Sign-in has no "Create account" link, `/signup` doesn't exist and Brain has no signup route: `POST /auth/signup` is refused (401 in session mode) and creates no account. Accounts come only from admin invites, and the first admin's from the operator's link (below). The app sends no email, so a forgotten password is a reset link from an admin too.
   Covered:  src/components/auth/auth-form.test.tsx, workers/brain/test/session-auth.test.ts
 
 Auth: a dead invite link
@@ -43,6 +44,18 @@ Auth: accept an invite
   Expected: a single-use, expiring invite creates the account with the invited role and department; the password needs at least 12 characters, said under the field before typing and checked before anything is sent, and staging runs the same Turnstile check and per-IP limit as sign-in; a used, expired, revoked or replaced token is refused with "This invite link is no longer valid.", which a dropped connection or a fault on our side never says. The page names the workspace's product and company like sign-in.
   Covered:  src/components/auth/invite-accept-form.test.tsx, src/lib/auth/session-account.test.ts, workers/brain/test/invites.test.ts,
             workers/brain/test/admin-people.test.ts
+
+Auth: use a password reset link
+  Path:     /reset/<token>
+  Selector: heading "Choose a new password", labels "Email" (read-only) and "New password", button "Save password" ("Saving" while it runs), then heading "Your password is changed" and button "Go to sign-in"; headings "This reset link is no longer valid" and "We couldn't check this reset link"
+  Expected: works once, for 24 hours, under the invite's password rules, Turnstile check and per-IP limit. An open link's page says whose account it is, in a field password managers read. Saving ends every session the person has, disconnects every app they connected (Claude, ChatGPT), lifts a sign-in lockout and signs nobody in: they sign in with the new password. An app they had approved but not used yet doesn't start either. Role, departments and a removal stay as they were. A used, expired, replaced or made-up link, a removed person's, and one whose admin was demoted or removed all read the same, with no form and no email. Of two uses at once, one wins. Opening a link doesn't use it up. Closed in the demo.
+  Covered:  src/app/reset/[token]/page.test.tsx, src/components/auth/reset-password-form.test.tsx, workers/brain/test/passwords.test.ts, workers/brain/test/connected-apps.test.ts,
+            src/app/api/auth/guarded-routes.test.ts, workers/brain/test/demo-mode.test.ts
+
+Auth: the first admin, and a locked-out one
+  Path:     a terminal on the company's own machine: `npm run admin:link` (docs/runbooks/operations.md, "The first admin")
+  Expected: `first` prints a one-time invite link that makes an admin with the Standard role and no department. It refuses while an admin can sign in, and the link itself dies if one appears before it's used. `reset` prints a reset link for an existing admin's email. Both last 24 hours, replace an older one, are in Activity as "Operator script" and are the only way to make an admin from a link. It never runs in CI, into a file or for the demo, and only the link's hash leaves the machine.
+  Covered:  workers/brain/test/first-admin.test.ts, scripts/admin-link.test.ts
 
 Auth: sign out
   Path:     the settings dialog

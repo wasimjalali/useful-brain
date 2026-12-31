@@ -1,5 +1,7 @@
 import {
   createInviteAction,
+  createResetLinkAction,
+  erasePersonAction,
   reenablePersonAction,
   removePersonAction,
   renewInviteAction,
@@ -47,8 +49,10 @@ export default async function PeoplePage() {
           setAccess: setAccessAction,
           removePerson: removePersonAction,
           reenablePerson: reenablePersonAction,
+          erasePerson: erasePersonAction,
           revokeInvite: revokeInviteAction,
           renewInvite: renewInviteAction,
+          createResetLink: createResetLinkAction,
         }}
         groups={data.groups}
         invites={data.invites}

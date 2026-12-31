@@ -1,5 +1,5 @@
 /**
- * The public sign-in surfaces (password sign-in and invite accept) are gated
+ * The public sign-in surfaces (password sign-in, invite accept and password reset links) are gated
  * here, in the web Worker, before Brain sees the request: a per-IP rate limit,
  * then a Cloudflare Turnstile token checked with Siteverify. Staging has no
  * outer Access gate, so this is what keeps bots off the sign-in page.
@@ -14,7 +14,7 @@ const SITEVERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverif
 const MAX_TOKEN_LENGTH = 2048;
 const SITEVERIFY_TIMEOUT_MS = 10_000;
 
-export type SignInAction = "login" | "invite";
+export type SignInAction = "login" | "invite" | "reset";
 
 type RateLimiter = { limit(input: { key: string }): Promise<{ success: boolean }> };
 

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { actionSuccess } from "@/lib/rag/app-errors";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
-import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
+import { SAMPLE_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 import type { ReaderDocumentView } from "@/lib/contracts/chat-view";
 
 vi.mock("next/navigation", () => ({
@@ -131,7 +131,7 @@ function renderReader() {
       initialConversations={[]}
       retrievalMode="keyword"
       retrievalReady
-      workspace={DEFAULT_WORKSPACE_BRANDING}
+      workspace={SAMPLE_WORKSPACE_BRANDING}
     >
       <Reader />
     </AppShell>,

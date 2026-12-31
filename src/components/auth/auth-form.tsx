@@ -71,7 +71,7 @@ export function AuthForm({
         <div className="flex max-w-[376px] flex-1 flex-col justify-center gap-7 py-10">
           <div className="flex flex-col gap-1.5">
             <h1 className="text-2xl font-semibold leading-8 tracking-[-0.02em] text-foreground">
-              Sign in to {branding.companyName}
+              Sign in to {branding.companyName ?? branding.productName}
             </h1>
             <p className="text-[15px] leading-6 text-foreground-3">
               Ask about company documents. Every answer shows the passage behind it.
@@ -112,13 +112,14 @@ export function AuthForm({
           <p className="text-xs leading-[18px] text-muted-foreground">
             You&apos;ll only see documents your department and role can read.
           </p>
-          <p className="text-base leading-5 text-foreground-3">
-            No account yet? Ask your admin for an invite.
-          </p>
+          <div className="flex flex-col gap-1.5 text-base leading-5 text-foreground-3">
+            <p>Forgot your password? Ask your admin for a reset link.</p>
+            <p>No account yet? Ask your admin for an invite.</p>
+          </div>
         </div>
         <p className="text-xs leading-4 text-muted-foreground">{branding.companyName}</p>
       </div>
-      <ProofStage />
+      <ProofStage sample={branding.sample} />
     </main>
   );
 }

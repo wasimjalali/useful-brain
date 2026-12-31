@@ -21,6 +21,8 @@ vi.mock("@/components/shell/shell-context", () => ({
   useShell: () => ({ navigate, newChat, openSettings, conversations, identity: { isAdmin: shell.isAdmin } }),
 }));
 
+import { WorkspaceBrandingProvider } from "@/components/shell/workspace-branding";
+import { SAMPLE_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 import { chatHits, groupChatsByTitle, SearchHost } from "./search-host";
 
 const result: SearchResponse = {
@@ -90,7 +92,11 @@ describe("SearchHost before typing", () => {
 
   it("adds the admin pages for an admin", () => {
     shell.isAdmin = true;
-    render(<SearchHost onClose={vi.fn()} />);
+    render(
+      <WorkspaceBrandingProvider value={SAMPLE_WORKSPACE_BRANDING}>
+        <SearchHost onClose={vi.fn()} />
+      </WorkspaceBrandingProvider>,
+    );
     expect(screen.getByRole("group", { name: "Pages" }).textContent).toBe(
       "LibraryOverviewTo fixSourcesPeopleEvalsActivity",
     );

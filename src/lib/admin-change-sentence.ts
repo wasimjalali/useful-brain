@@ -78,7 +78,10 @@ const ACTIONS: Record<string, (target: string | null, details: ChangeDetails) =>
   "person.access": (person, { access }) =>
     `changed ${person ? `${person}'s` : "someone's"} access${access ? ` to ${accessPhrase(access)}` : ""}`,
   "person.remove": (person) => `removed ${person ?? "someone"}`,
+  "person.erase": () => "erased a removed person's data",
   "person.reenable": (person) => `let ${person ?? "someone"} sign in again`,
+  "person.reset_link": (person) => `made a password reset link for ${person ?? "someone"}`,
+  "invite.first_admin": (email) => `made the first admin's link for ${email ?? "someone"}`,
   "invite.create": (email, { access }) => `invited ${email ?? "someone"}${access ? ` as ${accessPhrase(access)}` : ""}`,
   "invite.revoke": (email) => `revoked the invite for ${email ?? "someone"}`,
   "invite.renew": (email) => `made a new invite link for ${email ?? "someone"}`,
@@ -101,6 +104,12 @@ const ACTIONS: Record<string, (target: string | null, details: ChangeDetails) =>
   "generation.rollback": () => "rolled back to a past generation",
 
   "workspace.rename": (_target, { workspace }) => renamed(workspace),
+  "workspace.chat_retention": (_target, { keepChats }) => {
+    if (keepChats === undefined) return "changed how long chats are kept";
+    return keepChats === null
+      ? "set chats to be kept until someone deletes them"
+      : `set chats to be deleted ${keepChats} months after their last message`;
+  },
   "connector.revoke": (connector) => `${isSwitched(connector) ? "turned off" : "revoked"} ${connector ?? "a connector"}`,
   "connector.restore": (connector) => `${isSwitched(connector) ? "turned on" : "restored"} ${connector ?? "a connector"}`,
   "github.connect": (repository) => `connected GitHub${repository ? ` to ${repository}` : ""}`,

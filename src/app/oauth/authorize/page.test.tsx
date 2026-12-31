@@ -3,13 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ConnectRequest } from "@/lib/contracts/connected-apps";
 import { AppError } from "@/lib/rag/app-errors";
-import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
+import { SAMPLE_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
 const brainJson = vi.hoisted(() => vi.fn());
 const fullLoad = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/cf/brain-client", () => ({ brainJson }));
 vi.mock("@/lib/full-load", () => ({ fullLoad }));
-vi.mock("@/app/shell-data", () => ({ loadWorkspaceBranding: async () => DEFAULT_WORKSPACE_BRANDING }));
+vi.mock("@/app/shell-data", () => ({ loadWorkspaceBranding: async () => SAMPLE_WORKSPACE_BRANDING }));
 vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
   redirect: (to: string) => {

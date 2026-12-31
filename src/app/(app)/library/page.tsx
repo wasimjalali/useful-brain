@@ -28,7 +28,7 @@ export default async function LibraryPage() {
   return (
     <div className="ub-library flex min-h-0 flex-1 flex-col overflow-y-auto">
       <PageHeader
-        subtitle={documents ? `${documents.length} documents you can read` : undefined}
+        subtitle={documents?.length ? `${documents.length} ${documents.length === 1 ? "document" : "documents"} you can read` : undefined}
         title="Library"
       />
       {documents ? (

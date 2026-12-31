@@ -1,6 +1,6 @@
-# Operations runbook (Phase 7A staging)
+# Operations runbook
 
-Local portfolio agent. Synthetic data only. No billing or production cutover.
+Written for our own staging, which holds made-up data only. **On a company's own install** (set up with [install.md](../install.md)) these sections apply, with `production` where they say `staging`: The first admin, Health alerts, Vectorize inventory secrets, Google Drive service account, Connector token key pair, Dictation's speech model and Revoking an action connector.
 
 CI deploys every environment (decision 0005, `docs/ci.md`): it applies the D1 migrations, then deploys Brain, Ingestion and web from one commit. Nobody runs `wrangler deploy` from a laptop. Where a step below says a change ships, it means merging it and letting that deploy run.
 
@@ -10,14 +10,52 @@ CI deploys every environment (decision 0005, `docs/ci.md`): it applies the D1 mi
 - Staging: `IDENTITY_MODE=session` with the sign-in guard (below). Never enable loopback on a deployed URL.
 - Email/password accounts live in operations D1 (`auth_users`, `auth_sessions`). Cookie name is `usefulbrain.session`.
 - There is no public signup. Every account comes from a single-use invite an admin issues from People (`/invite/<token>`).
-- Invites never grant admin. To make someone an admin, grant the role once with `wrangler d1 execute useful-brain-operations-<env> --remote --env <env> -c workers/brain/wrangler.jsonc --command "INSERT INTO roles (principal_id, role) SELECT id, 'admin' FROM principals WHERE subject = '<email>'"`.
-- First admin in a new environment: `DEMO_PASSWORD=... npm run seed:demo -- --remote --env <env>` creates Jordan Ellis (`jordan.ellis@brightwell.example`) as an admin who can sign in with that password. Sign in as Jordan, invite yourself from People, accept the invite, then grant yourself admin as above. Staging already has its admins (checked 2026-12-19).
+- An admin's invite never grants admin. Once someone has joined, an admin makes them one in People (More, Make admin).
+- The first admin, and an admin who is locked out: "The first admin" below.
+- Someone else forgot their password: an admin opens People, More, Make reset link, and passes the link on. The app sends no email. Whoever has the link can set the password and sign in as that person, so send it only to them. Each one is a line in Activity, and the person notices a reset they didn't ask for because their old password stops working.
 - Cloudflare Access JWT is optional demonstration code, not a launch gate.
+
+## The first admin
+
+One script makes a one-time link: for the first admin of an install that has none, or for an admin who can't get in when no other admin can help. Run it from your own copy of the repo, on your own machine, in a terminal. It refuses to run in CI, or when its output goes anywhere but a terminal, because the link opens an admin's account. The database only ever gets the link's hash.
+
+**Before you start:** the install has been deployed once, so its database has its tables. Then, in the repo's folder:
+
+```sh
+npm ci
+npx wrangler login
+```
+
+Sign in to the Cloudflare account the install runs in. If your login reaches more than one Cloudflare account, put `CLOUDFLARE_ACCOUNT_ID=<the install's account id>` in front of the commands below.
+
+**The first admin of an empty install:**
+
+```sh
+npm run admin:link -- first ana@example.com --url https://brain.example.com
+```
+
+1. Use the person's own email and the app's own address.
+2. Open the link it prints, or give it only to that person. It works once, for 24 hours.
+3. They pick a name and a password and are signed in as an admin.
+4. They start with no department. They can give themselves one in People, on their own row: More, Edit access. Being an admin doesn't let them read any more documents.
+5. They invite everyone else from People.
+
+It refuses when an admin can already sign in. Running it again replaces the last link, so a typo in the email is fixed by running it again.
+
+**An admin who is locked out:**
+
+```sh
+npm run admin:link -- reset ana@example.com --url https://brain.example.com
+```
+
+It takes the email of an existing admin who hasn't been removed, and prints a link that sets a new password. Whoever has it can sign in as that admin, so it goes only to them. Using it signs them out everywhere and disconnects their connected apps. Nothing changes until then. When another admin can still sign in, they can make the same link in People.
+
+Both runs are lines in Activity's admin changes, made by "Operator script". Anyone who can run Wrangler on the install's Cloudflare account can do this, so keep that account's access as tight as an admin's. Both commands run against `production`; `--env staging` is for our own staging.
 
 ## Staging surfaces
 
-- Web: `https://brain-app.usefulbuild.com`, the `useful-brain-staging` Worker's custom domain (`routes` in `wrangler.jsonc`, so every CI deploy keeps it). `workers.dev` is off, so the host is the only way in.
-- No Cloudflare Access (decision 0012): the app's own sign-in is the only wall. The web Worker's sign-in guard (`src/lib/auth/sign-in-guard.ts`) runs on sign-in and invite accept: a per-IP limit (`AUTH_IP_LIMIT`, configured at 10 attempts a minute; not yet seen tripping live) and then Cloudflare Turnstile, checked with Siteverify. Brain still locks an email after 5 wrong passwords in 15 minutes.
+- Web: `https://brain-staging.usefulbuild.com`, the `useful-brain-staging` Worker's custom domain (`routes` in `wrangler.jsonc`, so every CI deploy keeps it). `workers.dev` is off, so the host is the only way in. Before build loop 6 it was `brain-app.usefulbuild.com`, which older decisions and eval results still name.
+- No Cloudflare Access (decision 0012): the app's own sign-in is the only wall. The web Worker's sign-in guard (`src/lib/auth/sign-in-guard.ts`) runs on sign-in, invite accept and reset links: a per-IP limit (`AUTH_IP_LIMIT`, configured at 10 attempts a minute; not yet seen tripping live) and then Cloudflare Turnstile, checked with Siteverify. Brain still locks an email after 5 wrong passwords in 15 minutes.
 - Turnstile: the widget `useful-brain-staging-auth` (managed, invisible unless Cloudflare needs a click). Its site key is a var in `wrangler.jsonc`; its secret is the `staging` Environment's `TURNSTILE_SECRET_KEY`, which the deploy hands to the web Worker and requires. To rotate it, rotate the widget's secret (`wrangler turnstile widget rotate-secret`), pipe the new one into `gh secret set TURNSTILE_SECRET_KEY --env staging` and let a deploy run; never paste it anywhere.
 - New passwords need at least 12 characters. Older, shorter passwords still sign in.
 - Health: `GET /api/health` (web) answers with the commit each Worker runs, `{"version": "<web>", "brain": "<Brain>"}`. After a rollback of one of them the two differ. Brain's own `/health` is private.
@@ -120,13 +158,13 @@ Verify after setting the secrets: upload one file on staging, let the draft fini
 
 ## Google Drive service account (Ingestion)
 
-Drive sync ([decision 0017](../decisions/0017-google-drive-sync.md)) signs in as a Google service account. Use one per environment. Without its key everything else works and Settings says Google Drive isn't set up.
+Drive sync ([decision 0017](../decisions/0017-google-drive-sync.md)) signs in as a Google service account. Use one per environment (`<env>` is `staging` or `production`). Without its key everything else works and Settings says Google Drive isn't set up.
 
 1. In the Google Cloud project, turn on the Drive API and create the account. Give it no project role and no domain-wide delegation: it only ever sees folders shared with its address.
 
    ```bash
    gcloud services enable drive.googleapis.com
-   gcloud iam service-accounts create drive-sync-staging --display-name "Drive sync (staging)"
+   gcloud iam service-accounts create drive-sync-<env> --display-name "Drive sync (<env>)"
    ```
 
 2. Create a key and send it straight into the GitHub Environment. It never touches disk, the repo or a chat.
@@ -134,10 +172,10 @@ Drive sync ([decision 0017](../decisions/0017-google-drive-sync.md)) signs in as
    ```bash
    gcloud iam service-accounts keys create /dev/stdout --iam-account <the account's address> \
      | jq -c '{client_email, private_key_id, private_key}' \
-     | gh secret set GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY --env staging
+     | gh secret set GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY --env <env>
    ```
 
-3. The next CI deploy uploads it to Ingestion. Settings, Connectors, Google Drive then shows the address to share folders with.
+3. The next CI deploy uploads it to Ingestion (on `production`, one you start). Settings, Connectors, Google Drive then shows the address to share folders with.
 
 Behavior to know:
 
@@ -148,7 +186,7 @@ Behavior to know:
 
 ## Claude and ChatGPT access (Brain)
 
-Decision 0023. Staging has its token store (steps 1 to 3, done 2026-12-29), so an admin can turn access on in Settings. Without a store, `/mcp` and the sign-in paths answer 404, Settings has no Claude and ChatGPT row, and Brain refuses to turn it on. The steps below are how staging was set up, each a Lane 4 step for Wasim. A company's own install does steps 1, 2 and 4 on its own names and sets the id as the `OAUTH_KV_ID` variable instead of step 3 (`docs/ci.md`, "A company's own install"). `src/lib/cf/wrangler-config.test.ts` refuses a committed store or `PUBLIC_ORIGIN` anywhere but staging.
+Decision 0023. Staging has its token store (steps 1 to 3, done 2026-12-29), so an admin can turn access on in Settings. Without a store, `/mcp` and the sign-in paths answer 404, Settings has no Claude and ChatGPT row, and Brain refuses to turn it on. The steps below are how staging was set up, each a Lane 4 step for Wasim. A company's own install follows [install.md](../install.md#14-optional-github-google-drive-claude-and-chatgpt) instead. `src/lib/cf/wrangler-config.test.ts` refuses a committed store or `PUBLIC_ORIGIN` anywhere but staging.
 
 1. Create the store: `npx wrangler kv namespace create useful-brain-connected-apps-staging`. It prints an id. Don't let Wrangler add it to a config.
 2. Give the `staging` Environment's Cloudflare token the account permission **Workers KV Storage: Read**, which the preflight needs to find the store. The plan the token was made from (`docs/plans/2026-12-10-e2e-and-ship.md` §2) has no KV permission, so CI can't create or see a namespace.

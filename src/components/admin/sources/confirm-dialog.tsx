@@ -11,12 +11,13 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
-import { appButton } from "@/ui/button";
+import { appButton, touchTall } from "@/ui/button";
 import { useFocusReturn, windowProps } from "@/ui/dialog";
 
 /**
  * Asks before a step that changes what readers see, on the base AlertDialog: focus starts on Cancel, Escape cancels
  * and a click outside does nothing. Confirm keeps the window open while `busy`; the caller closes it when the step ends.
+ * Nothing else can: a step that runs isn't stopped by Cancel, so closing would say it was.
  * Without `confirmLabel` it only explains why the step can't run now, with one Close button.
  */
 export function ConfirmDialog({
@@ -36,10 +37,11 @@ export function ConfirmDialog({
 }) {
   useFocusReturn();
   const look = windowProps(160, 440);
+  const running = busy && confirmLabel !== undefined;
   return (
     <AlertDialog
       onOpenChange={(open) => {
-        if (!open) onCancel();
+        if (!open && !running) onCancel();
       }}
       open
     >
@@ -56,12 +58,16 @@ export function ConfirmDialog({
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter className="items-center justify-end gap-2 pt-5 pr-4 pb-4 pl-6">
-          <AlertDialogCancel className={appButton({ variant: "secondary", size: 36, icon: false })} variant="soft">
+          <AlertDialogCancel
+            className={cn(appButton({ variant: "secondary", size: 36, icon: false }), touchTall)}
+            disabled={running}
+            variant="soft"
+          >
             {confirmLabel ? "Cancel" : "Close"}
           </AlertDialogCancel>
           {confirmLabel ? (
             <AlertDialogAction
-              className={appButton({ variant: "primary", size: 36, icon: false })}
+              className={cn(appButton({ variant: "primary", size: 36, icon: false }), touchTall)}
               disabled={busy}
               onClick={(event) => {
                 // The action closes the window by default; it stays open until the step ends.

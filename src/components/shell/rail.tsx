@@ -3,12 +3,13 @@
 import { useSyncExternalStore } from "react";
 
 import type { WorkspaceIdentity } from "@/app/actions";
-import { SettingsIcon } from "@/components/icons";
+import { Building2Icon, SettingsIcon } from "@/components/icons";
 import { Empty, EmptyDescription } from "@/components/ui/empty";
 import { MARK_VIEWBOX, UsefulBrainMarkPaths } from "@/components/useful-brain-logo";
 import { IconButton } from "@/ui/button";
 import { ScrollPane } from "@/ui/scroll-pane";
 import { StatusDot } from "@/ui/status";
+import { chatRetentionLine, type ChatRetention } from "@/lib/contracts/chat-retention";
 import { initials } from "@/lib/format";
 import { departmentLabel } from "@/lib/labels";
 import { groupConversations } from "@/lib/chat/groups";
@@ -18,7 +19,7 @@ import { useAnsweringChats } from "../chat/answering-store";
 
 import { ChatRow } from "./chat-row";
 import { prefetchSettings } from "./lazy-overlays";
-import { ADMIN_NAV, PRIMARY_NAV, type NavItem } from "./nav";
+import { adminNav, PRIMARY_NAV, type NavItem } from "./nav";
 import { NavLink } from "./nav-link";
 import { ariaShortcut, shortcutKeys, useIsMac } from "./platform";
 import { Sidebar, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "./rail-parts";
@@ -31,6 +32,8 @@ export type RailProps = {
   conversations: ConversationSummary[];
   conversationError?: string | null;
   identity: WorkspaceIdentity | null;
+  /** How long chats are kept after their last message. Null: until they're deleted, which needs no line. */
+  keepChats?: ChatRetention;
   /** A request of theirs was answered or declined and Your requests hasn't shown it yet. */
   newOutcome?: boolean;
   now: number;
@@ -39,6 +42,8 @@ export type RailProps = {
   onNavigate: (href: string) => void;
   /** A chat's menu couldn't be opened. */
   onMenuFailed: () => void;
+  /** Opens Settings where the company's name is set. */
+  onNameCompany: () => void;
   onNewChat: () => void;
   onRenameConversation: (id: string, title: string) => void;
   onSearch: () => void;
@@ -58,11 +63,13 @@ export function Rail({
   conversationError = null,
   conversations,
   identity,
+  keepChats = null,
   newOutcome = false,
   now,
   onDeleteConversation,
   onNavigate,
   onMenuFailed,
+  onNameCompany,
   onNewChat,
   onRenameConversation,
   onSearch,
@@ -70,7 +77,7 @@ export function Rail({
   pathname,
 }: RailProps) {
   const isMac = useIsMac();
-  const { productName } = useWorkspaceBranding();
+  const { companyName, productName, sample } = useWorkspaceBranding();
   // The server renders in UTC and the browser in its own time zone, so the two can disagree on which chats are from
   // today. The server's render and the hydration over it group by the UTC day, then the rail regroups by the local one.
   const hydrated = useSyncExternalStore(noopSubscribe, () => true, () => false);
@@ -158,7 +165,7 @@ export function Rail({
         <nav aria-label="Admin" className="ub-rail-section">
           <p className="ub-rail-label">Admin</p>
           <SidebarMenu className="ub-rail-group">
-            {ADMIN_NAV.map((item) => {
+            {adminNav(sample).map((item) => {
               const Icon = item.icon;
               const active = isActive(item, pathname);
               return (
@@ -174,6 +181,23 @@ export function Rail({
                 </SidebarMenuItem>
               );
             })}
+            {companyName === null ? (
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  className="ub-row ub-ring"
+                  onClick={onNameCompany}
+                  onFocus={prefetchSettings}
+                  onPointerEnter={prefetchSettings}
+                  type="button"
+                >
+                  <span className="ub-row-icon">
+                    <Building2Icon className="size-4" />
+                  </span>
+                  <span className="ub-row-label">Name your company</span>
+                  <StatusDot tone="ink" />
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            ) : null}
           </SidebarMenu>
         </nav>
       ) : null}
@@ -204,6 +228,7 @@ export function Rail({
             </section>
           ))
         )}
+        {keepChats === null ? null : <p className="ub-rail-note">{chatRetentionLine(keepChats)}</p>}
         {conversationError ? (
           <p className="ub-rail-error" role="alert">
             {conversationError}

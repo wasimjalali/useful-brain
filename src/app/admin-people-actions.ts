@@ -8,10 +8,10 @@ import {
   type CreateInviteResponse,
   type CreateInviteResult,
   type InviteReason,
+  type NewLinkResult,
   type PeopleChangeReason,
   type PeopleChangeResponse,
   type PeopleChangeResult,
-  type RenewInviteResult,
   type SetAccessRequest,
   type SetRoleRequest,
 } from "@/lib/contracts/people";
@@ -84,7 +84,8 @@ async function peopleChange(path: string, method: string, json: unknown, failure
     const response = await brainFetch(path, { method, json });
     const { payload, body } = await readBody(response);
     if (response.ok) {
-      return { ok: true, changed: (payload as PeopleChangeResponse).changed === true };
+      const { changed, finished } = payload as PeopleChangeResponse;
+      return { ok: true, changed: changed === true, ...(finished === undefined ? {} : { finished }) };
     }
     if (response.status === 409) {
       return { ok: false, error: refusal(body) };
@@ -119,13 +120,17 @@ export async function reenablePersonAction(personId: string): Promise<PeopleChan
   return peopleChange(person(personId, "reenable"), "POST", {}, "Couldn't re-enable them.");
 }
 
+export async function erasePersonAction(personId: string): Promise<PeopleChangeResult> {
+  return peopleChange(person(personId, "erase"), "POST", {}, "Couldn't erase their data. Try again.");
+}
+
 export async function revokeInviteAction(inviteId: string): Promise<PeopleChangeResult> {
   return peopleChange(`/admin/invites/${encodeURIComponent(inviteId)}`, "DELETE", undefined, "Couldn't revoke the invite.");
 }
 
-export async function renewInviteAction(inviteId: string): Promise<RenewInviteResult> {
+async function newLink(path: string, failure: string): Promise<NewLinkResult> {
   try {
-    const response = await brainFetch(`/admin/invites/${encodeURIComponent(inviteId)}/renew`, { method: "POST", json: {} });
+    const response = await brainFetch(path, { method: "POST", json: {} });
     const { payload, body } = await readBody(response);
     if (response.ok) {
       return { ok: true, data: payload as CreateInviteResponse };
@@ -133,13 +138,17 @@ export async function renewInviteAction(inviteId: string): Promise<RenewInviteRe
     if (response.status === 409) {
       return { ok: false, error: refusal(body) };
     }
-    throw changeFailure(response, payload, "Couldn't make a new link.");
+    throw changeFailure(response, payload, failure);
   } catch (error) {
-    const { code, message } = toPublicAppError(error, {
-      code: "INTERNAL_ERROR",
-      message: "Couldn't make a new link.",
-      retryable: true,
-    });
+    const { code, message } = toPublicAppError(error, { code: "INTERNAL_ERROR", message: failure, retryable: true });
     return { ok: false, error: { code, message } };
   }
+}
+
+export async function renewInviteAction(inviteId: string): Promise<NewLinkResult> {
+  return newLink(`/admin/invites/${encodeURIComponent(inviteId)}/renew`, "Couldn't make a new link.");
+}
+
+export async function createResetLinkAction(personId: string): Promise<NewLinkResult> {
+  return newLink(person(personId, "reset-link"), "Couldn't make a reset link.");
 }

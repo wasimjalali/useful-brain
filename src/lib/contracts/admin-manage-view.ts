@@ -221,7 +221,6 @@ export type InviteState =
   | {
       status: "done";
       link: string;
-      expiresLabel: string;
-      /** A new link that replaced an older one. */
-      replaced?: boolean;
+      /** How long it works. */
+      note: string;
     };

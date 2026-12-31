@@ -11,6 +11,8 @@ const loadAdminSettingsAction = vi.fn();
 const setSupportDeskAction = vi.fn();
 const setConnectedAppsAction = vi.fn();
 const setChatFilesAction = vi.fn();
+const setChatRetentionAction = vi.fn();
+const changePasswordAction = vi.fn();
 const refresh = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh }) }));
 
@@ -20,6 +22,8 @@ vi.mock("@/app/settings-actions", () => ({
   setSupportDeskAction: (status: string) => setSupportDeskAction(status),
   setConnectedAppsAction: (status: string) => setConnectedAppsAction(status),
   setChatFilesAction: (status: string) => setChatFilesAction(status),
+  setChatRetentionAction: (months: unknown) => setChatRetentionAction(months),
+  changePasswordAction: (change: unknown) => changePasswordAction(change),
   loadConnectedAppsAction: async () => ({ ok: true, data: { access: null } }),
   loadGithubConnectorAction: vi.fn(),
   loadDriveConnectorAction: vi.fn(),
@@ -36,7 +40,7 @@ const adminData = {
     activeGeneration: "g-c305cf57",
     configVersion: "real-stack",
   },
-  connectors: [{ id: "uploads", name: "Uploads", description: "Built in · 62 documents", status: "active" }],
+  connectors: [{ id: "uploads", name: "Uploads", description: "Add files in Sources · 62 documents", status: "active" }],
   totalDocuments: 62,
 };
 
@@ -59,6 +63,39 @@ describe("SettingsHost", () => {
     fireEvent.click(screen.getByRole("button", { name: "Account" }));
     expect(screen.getByText("34")).toBeInTheDocument();
     expect(screen.queryByText(/ of \d+/)).toBeNull();
+  });
+
+  it("shows the saved time chats are kept, and refreshes the line under the chats", async () => {
+    const wouldDelete = { 12: 0, 6: 0, 3: 0 };
+    loadAdminSettingsAction.mockResolvedValue({ ok: true, data: { ...adminData, chats: { months: 6, wouldDelete } } });
+    setChatRetentionAction.mockResolvedValue({ ok: true, data: { months: 12, wouldDelete } });
+    render(<SettingsHost beforeSignOut={async () => {}} identity={admin} initialSection="workspace" onClose={vi.fn()} onSaveWorkspace={vi.fn()} onSignOutFailed={vi.fn()} />);
+    const choice = await screen.findByRole("combobox", { name: "Keep chats for" });
+    expect(choice).toHaveTextContent("6 months");
+    fireEvent.click(choice);
+    await act(async () => {
+      fireEvent.keyDown(screen.getByRole("option", { name: "12 months" }), { key: "Enter" });
+    });
+    expect(setChatRetentionAction).toHaveBeenCalledWith(12);
+    expect(choice).toHaveTextContent("12 months");
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("changes the password of an account, and never offers it to the local operator, who has none", async () => {
+    changePasswordAction.mockRejectedValueOnce(new Error("network down"));
+    vi.spyOn(console, "error").mockImplementationOnce(() => {});
+    const props = { beforeSignOut: async () => {}, onClose: vi.fn(), onSaveWorkspace: vi.fn(), onSignOutFailed: vi.fn() };
+    const { unmount } = render(<SettingsHost {...props} identity={{ ...member, email: "maya.chen@brightwell.example" }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Account" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change password" }));
+    fireEvent.change(screen.getByLabelText("Current password"), { target: { value: "correct horse battery" } });
+    fireEvent.change(screen.getByLabelText("New password"), { target: { value: "a different long password" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save password" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't save the change. Try again.");
+    unmount();
+    render(<SettingsHost {...props} identity={{ ...member, email: null }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Account" }));
+    expect(screen.queryByRole("button", { name: "Change password" })).toBeNull();
   });
 
   it("offers Sign in when the admin data can't load because the session ended", async () => {

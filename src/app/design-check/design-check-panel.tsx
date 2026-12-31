@@ -28,6 +28,8 @@ import {
   TableRow,
   TableRowActions,
 } from "@/ui/table";
+import { WorkspaceBrandingProvider } from "@/components/shell/workspace-branding";
+import { SAMPLE_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 import { DesignCheckGallery } from "./design-check-gallery";
 import { Tip } from "@/ui/tip";
 
@@ -280,7 +282,9 @@ export function DesignCheckPanel({ theme }: { theme: "light" | "dark" }) {
           </Row>
         </Group>
 
-        <DesignCheckGallery />
+        <WorkspaceBrandingProvider value={SAMPLE_WORKSPACE_BRANDING}>
+          <DesignCheckGallery />
+        </WorkspaceBrandingProvider>
       </div>
       {open ? (
         <Dialog ariaLabel="Example dialog" onClose={() => setOpen(false)} top={96} width={480}>

@@ -20,6 +20,7 @@ import {
   parseIngestQueueMessage,
 } from "../../../src/lib/ingest/queue-message";
 import { isWorkflowAlreadyExists, workflowInstanceId } from "../../../src/lib/ingest/workflow-id";
+import { isConflictScanId } from "../../../src/lib/store/conflicts";
 import type { FileTextAnswer, FileTextPort, FileToRead } from "../../../src/lib/ingest/chat-file";
 import { readFileText } from "./file-text";
 import { IngestionWorkflow } from "./workflow";
@@ -94,9 +95,11 @@ export type IngestionEnv = {
   ACCESS_TEAM_DOMAIN?: string;
   ACCESS_AUD?: string;
   INGESTION_WORKFLOW?: {
-    create(options: { id?: string; params: { jobId: string; idempotencyKey: string } }): Promise<{
-      id: string;
-    }>;
+    create(options: {
+      id?: string;
+      params: { jobId: string; idempotencyKey: string };
+      retention?: { successRetention: "1 day"; errorRetention: "1 day" };
+    }): Promise<{ id: string }>;
   };
   CORPUS_DB?: {
     prepare(query: string): {
@@ -177,6 +180,8 @@ const ingestionWorker = {
           await env.INGESTION_WORKFLOW.create({
             id: workflowInstanceId(parsed.idempotencyKey),
             params: parsed,
+            // Its steps hold quotes from documents, and D1 has all that's read later: a finished one is only for debugging.
+            ...(isConflictScanId(parsed.jobId) ? { retention: { successRetention: "1 day", errorRetention: "1 day" } } : {}),
           });
         } catch (error) {
           if (!isWorkflowAlreadyExists(error)) {

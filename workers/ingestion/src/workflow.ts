@@ -57,6 +57,7 @@ import { MAX_UPLOAD_BYTES, uploadSourcePath, type UploadAcl } from "../../../src
 import { acknowledgeIngestJob } from "../../../src/lib/ingest/queue-message";
 import { inventoryFromSettings, type InventorySettings } from "../../../src/lib/ingest/vector-inventory";
 import { UnknownVectorError, type VectorizeIndex } from "../../../src/lib/retrieve/cloudflare-pipeline";
+import { holdsSampleCompany } from "../../../src/lib/sample-company";
 import type { SqlExecutor } from "../../../src/lib/store/corpus-d1";
 import { blobShaOfSyncedObject, getConnectorSync } from "../../../src/lib/store/connector-syncs";
 import { changedReaders, datesOfAction, finishDraftAction, getDraftAction } from "../../../src/lib/store/draft-actions";
@@ -1017,9 +1018,9 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
     });
     const documents = await this.checkDocuments(step, generationId, reconciled.reconciled);
     const questions =
-      parseRuntimeEnv(this.env.RUNTIME_ENV) === "production"
-        ? NOT_ASKED
-        : await this.askBrightwell(step, generationId, reconciled.reconciled);
+      holdsSampleCompany({ RUNTIME_ENV: parseRuntimeEnv(this.env.RUNTIME_ENV) })
+        ? await this.askSampleQuestions(step, generationId, reconciled.reconciled)
+        : NOT_ASKED;
     const verdict = await step.do("finish-checks", STEP_CONFIG, async () => {
       const draft = await getDraft(this.db(), generationId);
       // Synced documents must carry their sync's ACL snapshot; a mismatch is a leak.
@@ -1118,7 +1119,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
   }
 
   /** What our own corpus adds: the locked Brightwell questions, asked of the draft. */
-  private async askBrightwell(step: WorkflowStep, generationId: string, reconciled: boolean): Promise<QuestionCheck> {
+  private async askSampleQuestions(step: WorkflowStep, generationId: string, reconciled: boolean): Promise<QuestionCheck> {
     const { db, ai } = this.context();
     if (!ai || !reconciled) {
       return { ...aggregateRecall([]), available: false };

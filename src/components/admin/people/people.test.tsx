@@ -25,8 +25,10 @@ function rowActions() {
     onViewAs: vi.fn(),
     onRoleChange: vi.fn(),
     onEditAccess: vi.fn(),
+    onResetLink: vi.fn(),
     onRemove: vi.fn(),
     onReenable: vi.fn(),
+    onErase: vi.fn(),
     onRevokeInvite: vi.fn(),
     onRenewInvite: vi.fn(),
     pending: new Set<string>(),
@@ -91,12 +93,15 @@ describe("PeopleView", () => {
     expect(within(row).getByRole("cell", { name: "Member" })).toBeInTheDocument();
     expect(screen.queryByRole("combobox")).toBeNull();
     openMore("Priya Shah");
-    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Make admin", "Edit access", "Remove"]);
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Make admin", "Edit access", "Make reset link", "Remove"]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Make admin" }));
     expect(p.actions.onRoleChange).toHaveBeenCalledWith(people[0], "Admin");
     openMore("Priya Shah");
     fireEvent.click(screen.getByRole("menuitem", { name: "Edit access" }));
     expect(p.actions.onEditAccess).toHaveBeenCalledWith(people[0]);
+    openMore("Priya Shah");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Make reset link" }));
+    expect(p.actions.onResetLink).toHaveBeenCalledWith(people[0]);
     openMore("Priya Shah");
     fireEvent.click(screen.getByRole("menuitem", { name: "Remove" }));
     expect(p.actions.onRemove).toHaveBeenCalledWith(people[0]);
@@ -111,18 +116,21 @@ describe("PeopleView", () => {
     expect(p.actions.onRoleChange).toHaveBeenCalledWith(people[1], "Member");
   });
 
-  it("your own row has no role change and no Remove", () => {
+  it("your own row has no role change, reset link or Remove", () => {
     view({ people: [{ ...people[1]!, self: true }] });
     expect(screen.getByText("You")).toBeInTheDocument();
     openMore("Jordan Ellis");
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Edit access"]);
   });
 
-  it("a removed row is marked and offers only Re-enable", () => {
+  it("a removed row is marked and offers only Re-enable and Erase data", () => {
     const p = view({ people: [{ ...people[0]!, removed: true }] });
     expect(screen.getByText("Removed")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "View as Priya Shah" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "More for Priya Shah" })).toBeNull();
+    openMore("Priya Shah");
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Erase data"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Erase data" }));
+    expect(p.actions.onErase).toHaveBeenCalledWith({ ...people[0], removed: true });
     fireEvent.click(screen.getByRole("button", { name: "Re-enable Priya Shah" }));
     expect(p.actions.onReenable).toHaveBeenCalledWith({ ...people[0], removed: true });
   });
@@ -218,11 +226,6 @@ describe("InviteDialog", () => {
     expect(p.onSubmit).toHaveBeenCalledWith({ email: "new.hire@brightwell.example", role: "manager", department: "support" });
   });
 
-  it("a replaced link says the old one stopped working", () => {
-    invite({ status: "done", link: "https://x.example/invite/new", expiresLabel: "Expires 15 Oct 2026", replaced: true });
-    expect(screen.getByText("Expires 15 Oct 2026. The old link no longer works.")).toBeInTheDocument();
-  });
-
   it("shows a server error and a field error", () => {
     invite({ status: "form", error: "Couldn't create the invite.", fieldErrors: { email: "That email already has an account" } });
     expect(screen.getByRole("alert")).toHaveTextContent("Couldn't create the invite.");
@@ -237,11 +240,11 @@ describe("InviteDialog", () => {
   it("result state: read-only link, expiry and Copy", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    invite({ status: "done", link: "https://x.example/invite/abc", expiresLabel: "Expires 15 Oct 2026" });
+    invite({ status: "done", link: "https://x.example/invite/abc", note: "Works once, for 7 days." });
     const field = screen.getByLabelText("Invite link") as HTMLInputElement;
     expect(field).toHaveAttribute("readonly");
     expect(field.value).toBe("https://x.example/invite/abc");
-    expect(screen.getByText("Expires 15 Oct 2026")).toBeInTheDocument();
+    expect(screen.getByText("Works once, for 7 days.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Copy" }));
     expect(writeText).toHaveBeenCalledWith("https://x.example/invite/abc");
     expect(await screen.findByText("Copied")).toBeInTheDocument();
@@ -249,7 +252,7 @@ describe("InviteDialog", () => {
 
   it("surfaces a clipboard failure instead of claiming it copied", async () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText: vi.fn().mockRejectedValue(new Error("no")) }, configurable: true });
-    invite({ status: "done", link: "https://x.example/i", expiresLabel: "Expires soon" });
+    invite({ status: "done", link: "https://x.example/i", note: "Works once, for 7 days." });
     fireEvent.click(screen.getByRole("button", { name: "Copy" }));
     expect(await screen.findByText("Couldn't copy. Select the link and copy it.")).toBeInTheDocument();
     expect(screen.queryByText("Copied")).not.toBeInTheDocument();

@@ -8,8 +8,9 @@ import { PeopleWorkspace, type PeopleActions } from "./people-workspace";
 
 const navigate = vi.fn();
 const refresh = vi.fn();
+const showToast = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
-vi.mock("@/components/shell/shell-context", () => ({ useShell: () => ({ navigate }) }));
+vi.mock("@/components/shell/shell-context", () => ({ useShell: () => ({ navigate, showToast }) }));
 
 const people: PeopleResponse = {
   matched: 3,
@@ -41,8 +42,10 @@ function actionsWith(over: Partial<PeopleActions> = {}): PeopleActions {
     setAccess: vi.fn().mockResolvedValue(ok),
     removePerson: vi.fn().mockResolvedValue(ok),
     reenablePerson: vi.fn().mockResolvedValue(ok),
+    erasePerson: vi.fn().mockResolvedValue({ ...ok, finished: true }),
     revokeInvite: vi.fn().mockResolvedValue(ok),
     renewInvite: vi.fn(),
+    createResetLink: vi.fn(),
     ...over,
   };
 }
@@ -138,7 +141,7 @@ describe("PeopleWorkspace", () => {
     pickRole("Jordan Ellis", "Member");
     expect(actions.setRole).not.toHaveBeenCalled();
     expect(screen.getByRole("alertdialog", { name: "Remove Jordan's admin role?" })).toHaveTextContent(
-      "What they can read stays the same. Open invites they sent close too.",
+      "What they can read stays the same. Open invites and reset links they made close too.",
     );
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Remove admin" }));
@@ -152,7 +155,7 @@ describe("PeopleWorkspace", () => {
     openMore("Priya Shah");
     fireEvent.click(screen.getByRole("menuitem", { name: "Remove" }));
     const dialog = screen.getByRole("alertdialog", { name: "Remove Priya Shah?" });
-    expect(dialog).toHaveTextContent("Priya loses access. Past chats and activity stay. Open invites they sent close too.");
+    expect(dialog).toHaveTextContent("Priya loses access. Past chats and activity stay. Open invites and reset links they made close too.");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(actions.removePerson).not.toHaveBeenCalled();
     openMore("Priya Shah");
@@ -185,6 +188,31 @@ describe("PeopleWorkspace", () => {
       fireEvent.click(screen.getByRole("button", { name: "Re-enable Sam Ortiz" }));
     });
     expect(actions.reenablePerson).toHaveBeenCalledWith("p3");
+  });
+
+  it.each([
+    [true, "Data erased."],
+    [false, "Name and sign-in erased. Their last chats go in the next minutes."],
+  ])("Erase data asks first, says what goes and what stays, then erases (all at once: %s)", async (finished, says) => {
+    const actions = mountWith({ erasePerson: vi.fn().mockResolvedValue({ ...ok, finished }) });
+    openMore("Sam Ortiz");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Erase data" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Erase Sam Ortiz's data?" });
+    expect(dialog).toHaveTextContent("This can't be undone.");
+    expect(dialog).toHaveTextContent("Private documents they own stay closed to everyone.");
+    expect(dialog).toHaveTextContent("only their full name and email are cut from the text");
+    expect(dialog).toHaveTextContent("sam@brightwell.example");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(actions.erasePerson).not.toHaveBeenCalled();
+    openMore("Sam Ortiz");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Erase data" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Erase data" }));
+    });
+    expect(actions.erasePerson).toHaveBeenCalledWith("p3");
+    expect(showToast).toHaveBeenLastCalledWith(expect.objectContaining({ text: says }));
+    expect(refresh).toHaveBeenCalled();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
   it("Edit access starts from their departments and roles and saves the new lists", async () => {
@@ -230,7 +258,35 @@ describe("PeopleWorkspace", () => {
     });
     expect(screen.getByRole("dialog", { name: "New invite link" })).toBeInTheDocument();
     expect((screen.getByLabelText("Invite link") as HTMLInputElement).value).toBe(`${window.location.origin}/invite/fresh`);
-    expect(screen.getByText("Expires 22 Oct 2026. The old link no longer works.")).toBeInTheDocument();
+    expect(screen.getByText("Works once, for 7 days. The old link no longer works.")).toBeInTheDocument();
+  });
+
+  it("Make reset link shows the link once, says what it does and changes nothing else", async () => {
+    const actions = mountWith({
+      createResetLink: vi.fn().mockResolvedValue({ ok: true, data: { url: "/reset/fresh", expiresAt: Date.UTC(2026, 9, 22) } }),
+    });
+    openMore("Priya Shah");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("menuitem", { name: "Make reset link" }));
+    });
+    expect(actions.createResetLink).toHaveBeenCalledWith("p1");
+    const dialog = screen.getByRole("dialog", { name: "Reset link for Priya Shah" });
+    expect((within(dialog).getByLabelText("Reset link") as HTMLInputElement).value).toBe(`${window.location.origin}/reset/fresh`);
+    expect(dialog).toHaveTextContent(
+      "Works once, for 24 hours. Send it only to Priya: whoever has it can set the password and sign in as them. Their password stays the same until it's used.",
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("a refused reset link says why above the table and shows no link", async () => {
+    mountWith({ createResetLink: vi.fn().mockResolvedValue({ ok: false, error: { code: "FORBIDDEN", message: "Changes are turned off in this demo." } }) });
+    openMore("Priya Shah");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("menuitem", { name: "Make reset link" }));
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("Changes are turned off in this demo.");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("shows counts and switches to groups", () => {
@@ -259,7 +315,7 @@ describe("PeopleWorkspace", () => {
     await waitFor(() => expect(refresh).toHaveBeenCalled());
     const field = (await screen.findByLabelText("Invite link")) as HTMLInputElement;
     expect(field.value).toBe(`${window.location.origin}/invite/abc`);
-    expect(within(screen.getByRole("dialog")).getByText("Expires 15 Oct 2026")).toBeInTheDocument();
+    expect(within(screen.getByRole("dialog")).getByText("Works once, for 7 days.")).toBeInTheDocument();
   });
 
   it.each([

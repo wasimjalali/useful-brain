@@ -75,6 +75,22 @@ describe("mapStatus", () => {
     ]);
   });
 
+  it("on an install with nothing live yet, says to add documents, and calls only a real fault a problem", () => {
+    const system: SystemRowView[] = [
+      { id: "vector_index-no_active_generation", name: "Search index", status: "warning", detail: "Nothing live yet" },
+      { id: "workers_ai-no_calls_yet", name: "Workers AI", status: "warning", detail: "No calls yet" },
+    ];
+    const start = { headline: "No documents are live yet", href: "/admin/sources", note: "Upload documents in Sources, then promote the draft they build." };
+    expect(mapStatus(ok(system), answers({ questions: 0 }), null, toFix())).toEqual({ ...start, problems: [] });
+    const fault: SystemRowView = { id: "workers_ai-last_call_failed", name: "Workers AI", status: "error", detail: "Last call failed" };
+    expect(mapStatus(ok([system[0], fault]), answers({ questions: 0 }), null, toFix())).toEqual({
+      ...start,
+      problems: [expect.objectContaining({ name: "Workers AI", tone: "danger" })],
+    });
+    // Once documents are live, a model nobody has called yet is worth a look again.
+    expect(mapStatus(ok([system[1]]), answers({ questions: 0 }), null, toFix()).headline).toBe("1 thing needs a look");
+  });
+
   it("warns that there may be more when a problem shows but a check couldn't load", () => {
     expect(mapStatus(failed, answers({ failed: 1, questions: 1 }), evals(null), toFix())).toEqual({
       headline: "1 thing needs a look",

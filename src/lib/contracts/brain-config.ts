@@ -1,4 +1,5 @@
 import type { CHAT_FILES_ID } from "./chat-files";
+import type { ChatRetentionView } from "./chat-retention";
 import type { CONNECTED_APPS_ID } from "./connected-apps";
 
 /** The connector state row `create_ticket` writes through: Settings' Support desk. */
@@ -38,4 +39,6 @@ export type BrainConfig = {
   };
   activeGenerationId: string | null;
   connectors: BrainConfigConnector[];
+  /** How long chats are kept. Null in the demo, which keeps none for more than a day. */
+  chats: ChatRetentionView | null;
 };

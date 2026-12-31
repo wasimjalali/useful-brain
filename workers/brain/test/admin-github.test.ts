@@ -147,7 +147,7 @@ afterEach(async () => {
 
 describe("connect", () => {
   it("checks the token against GitHub, stores it sealed with the default branch and starts the first sync", async () => {
-    expect((await call(BASE)).body).toEqual({ connector: null });
+    expect((await call(BASE)).body).toEqual({ connector: null, keyReady: true });
     githubAnswers.push(REPO_OK(), BRANCH_OK());
     const { status, body } = await call(BASE, CONNECT);
     expect(status).toBe(200);
@@ -229,8 +229,10 @@ describe("connect", () => {
 
   it("refuses to seal under a missing or private key, before calling GitHub", async () => {
     for (const key of ["", JSON.stringify({ ...JSON.parse(publicKey), d: "AQAB" })]) {
-      const { status, body } = await call(BASE, CONNECT, cookies["member-jordan"], { CONNECTOR_TOKEN_PUBLIC_KEY: key });
-      expect([status, body.code]).toEqual([503, "KEY_UNAVAILABLE"]);
+      const read = await call(BASE, undefined, cookies["member-jordan"], { CONNECTOR_TOKEN_PUBLIC_KEY: key });
+      expect(read.body.keyReady, "Settings says it isn't set up").toBe(false);
+      const refused = await call(BASE, CONNECT, cookies["member-jordan"], { CONNECTOR_TOKEN_PUBLIC_KEY: key });
+      expect([refused.status, refused.body.code]).toEqual([503, "KEY_UNAVAILABLE"]);
     }
     expect(fetchSpy).not.toHaveBeenCalled();
   });

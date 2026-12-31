@@ -14,6 +14,7 @@ import type { RecentChat } from "../contracts/shell";
 import type { TurnStepName } from "../contracts/admin-metrics";
 import type { GroundedAnswerResponse } from "../rag/grounded-answer";
 import type { SqlExecutor } from "./corpus-d1";
+import type { SqlCondition } from "./admin-audit";
 import { loadApprovalViewForMessage } from "./approval-view";
 import { loadChangedSources } from "./changed-sources";
 import { loadFileAnswers } from "./chat-files";
@@ -648,63 +649,36 @@ export async function renameConversation(
   }
 }
 
+/**
+ * Everything deleting a chat takes with it, children first, for one transaction. `chats` picks rows of `conversations`
+ * and has to pick the same ones until the last statement. A request for a document stays: it's its own thing in Your
+ * requests, no longer tied to the chat. The chat's file and its quotes cascade, also one that's still being read.
+ */
+export function deleteChatsStatements(db: OperationsDatabase, chats: SqlCondition) {
+  const ids = `SELECT id FROM conversations WHERE ${chats.sql}`;
+  const messages = `SELECT id FROM messages WHERE conversation_id IN (${ids})`;
+  return [
+    `DELETE FROM message_feedback WHERE message_id IN (${messages})`,
+    `UPDATE document_requests SET message_id = NULL WHERE message_id IN (${messages})`,
+    `DELETE FROM evidence_snapshots WHERE message_id IN (${messages})`,
+    `DELETE FROM turn_completion_claims WHERE message_id IN (${messages})`,
+    `DELETE FROM tool_calls WHERE run_id IN (SELECT id FROM agent_runs WHERE conversation_id IN (${ids}))`,
+    `DELETE FROM approvals WHERE conversation_id IN (${ids})`,
+    `DELETE FROM agent_runs WHERE conversation_id IN (${ids})`,
+    `DELETE FROM request_id_claims WHERE conversation_id IN (${ids})`,
+    `DELETE FROM turn_steps WHERE message_id IN (${messages})`,
+    `DELETE FROM messages WHERE conversation_id IN (${ids})`,
+    `DELETE FROM conversations WHERE ${chats.sql}`,
+  ].map((sql) => db.prepare(sql).bind(...chats.params));
+}
+
 export async function deleteConversation(
   db: OperationsDatabase,
   conversationId: string,
   ownerPrincipalId: string,
 ): Promise<void> {
   await assertConversationOwner(db, conversationId, ownerPrincipalId);
-  await db.prepare("PRAGMA foreign_keys = ON").run();
-  await db.batch([
-    db
-      .prepare(
-        `DELETE FROM message_feedback WHERE message_id IN (
-           SELECT id FROM messages WHERE conversation_id = ?
-         )`,
-      )
-      .bind(conversationId),
-    db
-      .prepare(
-        `UPDATE document_requests SET message_id = NULL WHERE message_id IN (
-           SELECT id FROM messages WHERE conversation_id = ?
-         )`,
-      )
-      .bind(conversationId),
-    db
-      .prepare(
-        `DELETE FROM evidence_snapshots WHERE message_id IN (
-           SELECT id FROM messages WHERE conversation_id = ?
-         )`,
-      )
-      .bind(conversationId),
-    db
-      .prepare(
-        `DELETE FROM turn_completion_claims WHERE message_id IN (
-           SELECT id FROM messages WHERE conversation_id = ?
-         )`,
-      )
-      .bind(conversationId),
-    db
-      .prepare(
-        `DELETE FROM tool_calls WHERE run_id IN (
-           SELECT id FROM agent_runs WHERE conversation_id = ?
-         )`,
-      )
-      .bind(conversationId),
-    db.prepare(`DELETE FROM approvals WHERE conversation_id = ?`).bind(conversationId),
-    db.prepare(`DELETE FROM agent_runs WHERE conversation_id = ?`).bind(conversationId),
-    db.prepare(`DELETE FROM request_id_claims WHERE conversation_id = ?`).bind(conversationId),
-    db
-      .prepare(
-        `DELETE FROM turn_steps WHERE message_id IN (
-           SELECT id FROM messages WHERE conversation_id = ?
-         )`,
-      )
-      .bind(conversationId),
-    db.prepare(`DELETE FROM messages WHERE conversation_id = ?`).bind(conversationId),
-    // Takes the chat's file with it, also one that's still being read (chat_files cascades).
-    db
-      .prepare(`DELETE FROM conversations WHERE id = ? AND owner_principal_id = ?`)
-      .bind(conversationId, ownerPrincipalId),
-  ]);
+  await db.batch(
+    deleteChatsStatements(db, { sql: `id = ? AND owner_principal_id = ?`, params: [conversationId, ownerPrincipalId] }),
+  );
 }

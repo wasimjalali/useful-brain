@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/message-scroller";
 import { Button } from "@/ui/button";
 import type { SuggestionView } from "@/lib/contracts/chat-view";
+import { ADD_DOCUMENTS, NOTHING_LIVE } from "@/lib/empty-library";
 import { DEFAULT_USEFUL_BRAIN_CONFIG } from "@/lib/useful-brain-config";
 import { cn } from "@/lib/utils";
 import { ScrollPane } from "@/ui/scroll-pane";
@@ -282,9 +283,9 @@ function SetupNotice({ onOpenKnowledge }: { onOpenKnowledge: () => void }) {
       <span className="grid size-10 place-items-center rounded-lg bg-fill text-foreground-3">
         <LayersIcon className="size-5" />
       </span>
-      <h2 className="m-0 text-lg leading-6 font-semibold text-foreground">Set up sources</h2>
+      <h2 className="m-0 text-lg leading-6 font-semibold text-foreground">{NOTHING_LIVE}</h2>
       <p className="m-0 text-base leading-5 text-foreground-3">
-        Chat becomes available after a ready generation is promoted.
+        {ADD_DOCUMENTS} Then people can ask about them.
       </p>
       <Button onClick={onOpenKnowledge} variant="primary">
         Open {DEFAULT_USEFUL_BRAIN_CONFIG.knowledgeLabel}

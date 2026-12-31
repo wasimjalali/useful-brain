@@ -173,7 +173,7 @@ describe("admin settings load", () => {
     ]);
     expect(result).toMatchObject({
       ok: true,
-      data: { totalDocuments: 62, connectors: [{ id: "uploads", description: "Built in · 55 documents" }] },
+      data: { totalDocuments: 62, connectors: [{ id: "uploads", description: "Add files in Sources · 55 documents" }] },
     });
   });
 });
@@ -249,5 +249,25 @@ describe("Google Drive actions", () => {
     expect(await connectDriveAction({ link: "x", readers: { kind: "everyone" } })).toMatchObject({ ok: false, error: { message: notShared } });
     brainFetch.mockResolvedValueOnce(Response.json({ code: "INTERNAL", message: "private_key leaked" }, { status: 500 }));
     expect(await loadDriveConnectorAction()).toMatchObject({ ok: false, error: { message: "Couldn't load Google Drive. Try again." } });
+  });
+});
+
+describe("changePasswordAction", () => {
+  const change = { currentPassword: "correct horse battery", newPassword: "a different long password" };
+
+  it("sends the two passwords and nothing else, and logs neither", async () => {
+    brainFetch.mockResolvedValue(Response.json({ ok: true }));
+    const { changePasswordAction } = await import("./settings-actions");
+    expect(await changePasswordAction({ ...change, assumePrincipalId: "p-1" } as typeof change)).toEqual({ ok: true, data: null });
+    const [request] = brainFetch.mock.calls[0];
+    expect(new URL(request.url).pathname).toBe("/account/password");
+    expect(await request.json()).toEqual(change);
+    expect(logged.join("\n")).not.toMatch(/correct horse|different long/);
+  });
+
+  it("passes on why Brain refused", async () => {
+    brainFetch.mockResolvedValue(Response.json({ code: "VALIDATION_FAILED", message: "That isn't your current password." }, { status: 400 }));
+    const { changePasswordAction } = await import("./settings-actions");
+    expect(await changePasswordAction(change)).toMatchObject({ ok: false, error: { message: "That isn't your current password." } });
   });
 });

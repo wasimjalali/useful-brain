@@ -30,7 +30,7 @@ function mapConnector(connector: BrainConfigConnector, uploadedDocuments: number
       return {
         id: connector.id,
         name: "Uploads",
-        description: `Built in · ${uploadedDocuments} ${uploadedDocuments === 1 ? "document" : "documents"}`,
+        description: `Add files in Sources · ${uploadedDocuments} ${uploadedDocuments === 1 ? "document" : "documents"}`,
         status: connector.status,
       };
     case "support-desk":
@@ -44,7 +44,7 @@ function mapConnector(connector: BrainConfigConnector, uploadedDocuments: number
       return {
         id: connector.id,
         name: "GitHub",
-        description: "Sync a repository folder into a draft",
+        description: "Bring in files from a repository. They go live once you promote them in Sources.",
         status: connector.status,
         connectable: connector.connectable,
       };
@@ -78,7 +78,7 @@ function mapConnector(connector: BrainConfigConnector, uploadedDocuments: number
 export function mapAdminSettings(
   config: BrainConfig,
   uploadedDocuments: number,
-): { config: SettingsModelConfig; connectors: SettingsConnector[] } {
+): { config: SettingsModelConfig; connectors: SettingsConnector[]; chats: BrainConfig["chats"] } {
   return {
     config: {
       answerModel: config.models.answer,
@@ -91,5 +91,6 @@ export function mapAdminSettings(
       configVersion: config.retrieval.configVersion,
     },
     connectors: config.connectors.map((connector) => mapConnector(connector, uploadedDocuments)),
+    chats: config.chats,
   };
 }

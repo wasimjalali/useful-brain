@@ -4,15 +4,16 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { signOutAction, type WorkspaceIdentity } from "@/app/actions";
-import { loadAdminSettingsAction, setChatFilesAction, setConnectedAppsAction, setSupportDeskAction, type AdminSettingsData } from "@/app/settings-actions";
+import { changePasswordAction, loadAdminSettingsAction, setChatFilesAction, setChatRetentionAction, setConnectedAppsAction, setSupportDeskAction, type AdminSettingsData } from "@/app/settings-actions";
 import { problemText } from "@/components/auth/sign-in-again";
 import { ConnectedApps } from "@/components/settings/connected-apps";
 import { mapAccount } from "@/components/settings/settings-mapper";
 import { SETTINGS_WINDOW, SettingsDialog } from "@/components/settings/settings-dialog";
 import { fullLoad } from "@/lib/full-load";
-import type { ActionResult } from "@/lib/rag/app-errors";
-import type { SettingsConnector } from "@/lib/contracts/settings-view";
-import type { WorkspaceBranding } from "@/lib/workspace-branding";
+import { rejectedAction, type ActionResult } from "@/lib/rag/app-errors";
+import type { ChatRetention } from "@/lib/contracts/chat-retention";
+import type { PasswordChange, SettingsConnector, SettingsSection } from "@/lib/contracts/settings-view";
+import type { WorkspaceNames } from "@/lib/workspace-branding";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 
@@ -30,6 +31,7 @@ type AdminState =
 export function SettingsHost({
   beforeSignOut,
   identity,
+  initialSection,
   onClose,
   onSaveWorkspace,
   onSignOutFailed,
@@ -37,10 +39,12 @@ export function SettingsHost({
   /** Finishes what still needs the session. */
   beforeSignOut: () => Promise<void>;
   identity: WorkspaceIdentity | null;
+  /** The section it opens on, General when left out. */
+  initialSection?: SettingsSection;
   onClose: () => void;
   /** The sign-out call itself failed (offline, a deploy), so the session is still open. */
   onSignOutFailed: () => void;
-  onSaveWorkspace: (branding: WorkspaceBranding) => Promise<string | null>;
+  onSaveWorkspace: (names: WorkspaceNames) => Promise<string | null>;
 }) {
   const router = useRouter();
   const isAdmin = identity?.isAdmin === true;
@@ -128,6 +132,25 @@ export function SettingsHost({
     return problem;
   }
 
+  async function setChatRetention(months: ChatRetention): Promise<string | null> {
+    const result = await setChatRetentionAction(months);
+    if (!result.ok) {
+      return problemText(result.error);
+    }
+    markPagesChanged();
+    setAdmin((current) =>
+      current.status === "ready" ? { status: "ready", data: { ...current.data, chats: result.data } } : current,
+    );
+    // The line under the chats says the new rule at once.
+    router.refresh();
+    return null;
+  }
+
+  async function changePassword(change: PasswordChange): Promise<string | null> {
+    const result = await changePasswordAction(change).catch((error: unknown) => rejectedAction("change_password", error));
+    return result.ok ? null : problemText(result.error);
+  }
+
   async function signOut() {
     try {
       await beforeSignOut();
@@ -145,10 +168,14 @@ export function SettingsHost({
       account={mapAccount(identity, data?.totalDocuments)}
       adminError={admin.status === "error" ? admin.message : undefined}
       adminLoading={isAdmin && admin.status === "loading"}
+      chats={data?.chats}
       config={data?.config}
       connectedApps={<ConnectedApps />}
       connectors={data?.connectors}
+      initialSection={initialSection}
       isAdmin={isAdmin}
+      // The local operator has no account, so no password.
+      onChangePassword={identity.email ? changePassword : undefined}
       onClose={onClose}
       onRetryAdmin={
         admin.status === "error" && admin.retryable
@@ -160,6 +187,7 @@ export function SettingsHost({
       }
       onSaveWorkspace={isAdmin ? onSaveWorkspace : undefined}
       onSetChatFiles={isAdmin ? setChatFiles : undefined}
+      onSetChatRetention={isAdmin ? setChatRetention : undefined}
       onSetConnectedApps={isAdmin ? (status) => setConnector("connected-apps", setConnectedAppsAction(status)) : undefined}
       onSetSupportDesk={isAdmin ? (status) => setConnector("support-desk", setSupportDeskAction(status)) : undefined}
       onSignOut={() => void signOut()}

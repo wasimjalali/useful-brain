@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import { seededRandom, type SeededRandom } from "@/test/seeded-random";
 
-import { DEFAULT_USEFUL_BRAIN_CONFIG } from "./useful-brain-config";
+import { holdsSampleCompany } from "./sample-company";
 import {
   DEFAULT_WORKSPACE_BRANDING,
+  SAMPLE_WORKSPACE_BRANDING,
   parseWorkspaceBranding,
   WORKSPACE_NAME_MAX,
 } from "./workspace-branding";
@@ -37,11 +38,13 @@ function expected(raw: string): string | null {
 }
 
 describe("parseWorkspaceBranding", () => {
-  it("defaults to today's product terms, so nothing visible changes until an admin saves", () => {
-    expect(DEFAULT_WORKSPACE_BRANDING).toEqual({
-      companyName: DEFAULT_USEFUL_BRAIN_CONFIG.companyName,
-      productName: DEFAULT_USEFUL_BRAIN_CONFIG.productName,
-    });
+  it("names no company by default, and ours only where our made-up company is", () => {
+    expect(DEFAULT_WORKSPACE_BRANDING).toEqual({ companyName: null, productName: "Useful Brain", sample: false });
+    expect(SAMPLE_WORKSPACE_BRANDING).toEqual({ companyName: "Brightwell", productName: "Useful Brain", sample: true });
+    expect([undefined, "", "production", "development", "staging"].filter((RUNTIME_ENV) => holdsSampleCompany({ RUNTIME_ENV }))).toEqual([
+      "development",
+      "staging",
+    ]);
   });
 
   it("accepts a name exactly when it is 1 to 60 visible characters after trimming, and stores it trimmed", () => {

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { ProblemAlert } from "@/components/auth/problem-alert";
 import { ConnectorLogo } from "@/components/connector-logo";
-import { NextButton, StateTag, StatusLine, SummaryLine } from "@/components/settings/connector-parts";
+import { NextButton, StateTag, StatusLine, StepLink, SummaryLine } from "@/components/settings/connector-parts";
 import type { ConnectorSummary, NextStep } from "@/components/settings/connector-summary";
 import { ConnectorSwitch, type SetConnector } from "@/components/settings/connector-switch";
 import { DriveConnector, resumeDriveFolder, syncDriveFolders, useDrive } from "@/components/settings/drive-connector";
@@ -13,6 +13,9 @@ import { GithubConnector, syncGithub, useGithub } from "@/components/settings/gi
 import { githubSummary } from "@/components/settings/github-status";
 import { SettingsGroup, SettingsRow } from "@/components/settings/settings-rows";
 import type { ConnectorProblem } from "@/components/settings/use-connector";
+import { DRIVE_COPY } from "@/lib/contracts/drive-connector";
+import { GITHUB_COPY } from "@/lib/contracts/github-connector";
+import { CONNECTOR_SETUP_HREF } from "@/lib/open-site";
 import type { SettingsConnector } from "@/lib/contracts/settings-view";
 import { Button } from "@/ui/button";
 import type { StatusTone } from "@/ui/status";
@@ -57,6 +60,8 @@ export type ConnectorRow = {
     extra?: string | null;
     now: number;
   } | null;
+  /** Why it can't be connected here: this install has no key for it. */
+  notSetUp?: string | null;
   busy: boolean;
   onNext: (next: Exclude<NextStep, "sources" | "syncing" | null>) => void;
 };
@@ -91,7 +96,7 @@ export function ConnectorList({
   const actions = connectors.filter((connector) => PLACE[connector.id] === "actions");
   const deskRevoked = actions.some((connector) => connector.status === "revoked");
 
-  const openers = useRef(new Map<PanelId, HTMLButtonElement>());
+  const openers = useRef(new Map<PanelId, HTMLElement>());
   useEffect(() => {
     if (returnTo) openers.current.get(returnTo)?.focus();
   }, [returnTo]);
@@ -105,12 +110,18 @@ export function ConnectorList({
     if (document.activeElement === document.body) openers.current.get(id)?.focus();
   });
 
+  const opener = (id: PanelId) => (node: HTMLElement | null) => {
+    if (node) openers.current.set(id, node);
+    else openers.current.delete(id);
+  };
+
   function renderRow(connector: SettingsConnector) {
     const panel = connector.connectable ? PANELS.find((id) => id === connector.id) : undefined;
     const row = panel && rows[panel];
     const connection = row?.connection;
     const connected = row ? connection !== null : connector.status !== "not_connected";
     const status = CONNECTOR_STATUS[connector.status];
+    const notSetUp = !connected && row?.notSetUp ? row.notSetUp : null;
     return (
       <SettingsRow
         description={
@@ -120,7 +131,7 @@ export function ConnectorList({
             // Its own state is still being read.
             <StatusLine tone={status.tone}>{status.label}</StatusLine>
           ) : (
-            connector.description
+            (notSetUp ?? connector.description)
           )
         }
         key={connector.id}
@@ -140,14 +151,15 @@ export function ConnectorList({
             subject={connector.name}
           />
         ) : null}
-        {panel ? (
+        {panel && notSetUp ? (
+          <StepLink href={CONNECTOR_SETUP_HREF[panel]} label={`${connector.name} setup steps`} ref={opener(panel)}>
+            Setup steps
+          </StepLink>
+        ) : panel ? (
           <Button
             aria-label={`${connected ? "Manage" : "Connect"} ${connector.name}`}
             onClick={() => onOpen(panel)}
-            ref={(node) => {
-              if (node) openers.current.set(panel, node);
-              else openers.current.delete(panel);
-            }}
+            ref={opener(panel)}
             size={32}
             variant={connected ? "ghost" : "secondary"}
           >
@@ -248,6 +260,7 @@ export function ConnectorsSection({
               connector && connector.status !== "revoked"
                 ? { subject: connector.repository.split("/")[1]!, summary: githubSummary(connector), now: github.at }
                 : null,
+            notSetUp: github.data.keyReady === false ? GITHUB_COPY.notSetUp : null,
             busy: github.busy,
             onNext: (next) => (next === "sync" ? void syncGithub(github) : open("github")),
           } satisfies ConnectorRow,
@@ -257,6 +270,7 @@ export function ConnectorsSection({
       ? {
           "google-drive": {
             connection: overview && { subject: overview.subject, summary: overview.summary, extra: overview.extra, now: drive.at },
+            notSetUp: drive.data.shareAddress === null ? DRIVE_COPY.notSetUp : null,
             busy: drive.busy,
             onNext: (next) => {
               if (next === "sync") void syncDriveFolders(drive, overview?.ids ?? []);

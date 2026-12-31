@@ -88,6 +88,9 @@ export type ScanStart =
   /** Today's library checks are used up. */
   | { status: "budget" };
 
+const SCAN_ID = "cs";
+export const isConflictScanId = (jobId: string) => jobId.startsWith(`${SCAN_ID}-`);
+
 /** Adds the scan's row, once: one library check at a time, one check per admin of a draft as it stands. */
 export async function startConflictScan(
   db: SqlExecutor,
@@ -98,7 +101,7 @@ export async function startConflictScan(
   if (target.scope === "draft" && existing && existing.status !== "failed") {
     return { status: "existing", scan: existing };
   }
-  const id = newBoundedId("cs");
+  const id = newBoundedId(SCAN_ID);
   const checkedAt = target.scope === "draft" ? target.checkedAt : null;
   const guard =
     target.scope === "library"

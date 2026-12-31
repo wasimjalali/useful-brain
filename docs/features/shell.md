@@ -3,9 +3,10 @@
 Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format and the open gaps.
 
 Shell: open the workspace
-  Path:     / (routes by identity mode: loopback to the workspace, session to /login without a cookie, public hosts to /open)
+  Path:     / (routes by identity mode: loopback to the workspace, session to /login without a cookie)
   Selector: complementary "Workspace", link "New chat", navigation "Primary"
   Expected: the rail lists recent chats, Library and, for admins, the admin pages, under the workspace's product name (the two-pages mark with the name in the serif wordmark); a dot on Library means a request of theirs was answered or declined ([Library](library.md)); members land in chat, an admin with no ready corpus lands in Sources.
+            When an admin set how long chats are kept, a line under the chats says so ([Settings](settings.md)). Until the company has a name, an admin's rail ends its admin pages with "Name your company", which opens Settings on Workspace and goes once a name is saved. Members never see it. Evals is in the rail and in Search only where our made-up company is ([Evals](admin-evals.md)).
             Chats are grouped Today, Previous 7 days and Older by the viewer's calendar day. The server renders in UTC,
             so its HTML and the hydration over it group by the UTC day, then the rail regroups by the local one: a full
             load doesn't fail hydration when the two days differ (just after local midnight east of UTC, say). On either
@@ -29,7 +30,7 @@ Shell: open the workspace
             A crash inside the evidence panel, search or Settings closes that overlay with a toast and leaves the page
             working; so does a failed load of search's or Settings' code, and the next open loads it again. A crash
             anywhere else shows a short "Something went wrong" page with Reload, never the raw error.
-  Covered:  src/components/shell/app-shell.test.tsx, src/components/shell/rail.test.tsx, src/components/shell/rail-parts.test.tsx, src/lib/chat/groups.test.ts, src/components/shell/panel-grip.test.ts,
+  Covered:  src/app/company-install.test.tsx, src/app/page.test.tsx, src/components/shell/app-shell.test.tsx, src/components/shell/rail.test.tsx, src/components/shell/rail-parts.test.tsx, src/lib/chat/groups.test.ts, src/components/shell/panel-grip.test.ts,
             src/components/shell/lazy-overlays.test.tsx, src/app/shell-data.test.ts, src/proxy.test.ts, src/app/error.test.tsx, src/components/chat/chat-view.test.tsx, src/components/chat/evidence/document-panel.test.tsx, src/components/library/library-client.test.tsx,
             e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
 

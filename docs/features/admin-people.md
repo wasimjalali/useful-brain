@@ -18,7 +18,7 @@ People: list people and groups
 
 People: change someone's role
   Selector: button "More for <name>", menu item "Make admin" or "Remove admin role"
-  Expected: the role reads as text on each row; a row's actions (View as and More) show while it's hovered or has focus. More changes the role on every row but your own and removed people's. Removing admin asks first ("Remove <first>'s admin role?", which ends "Open invites they sent close too."); granting it doesn't. Granting admin leaves what they can read unchanged. A refusal shows above the table (the last admin, yourself, a removed person); a change whose call fails (offline, a deploy) says "Couldn't save the change. Try again." there too.
+  Expected: the role reads as text on each row; a row's actions (View as and More) show while it's hovered or has focus. More changes the role on every row but your own and removed people's. Removing admin asks first ("Remove <first>'s admin role?", which ends "Open invites and reset links they made close too."); granting it doesn't. Granting admin leaves what they can read unchanged. A refusal shows above the table (the last admin, yourself, a removed person); a change whose call fails (offline, a deploy) says "Couldn't save the change. Try again." there too.
   Covered:  src/components/admin/people/people-workspace.test.tsx, workers/brain/test/admin-people.test.ts
 
 People: edit access
@@ -28,9 +28,24 @@ People: edit access
 
 People: remove and re-enable
   Selector: button "More for <name>", menu item "Remove", then "Remove"; button "Re-enable <name>"
-  Expected: Remove asks first ("<first> loses access. Past chats and activity stay. Open invites they sent close too."), never offered on your own row. A removed person can't sign in (the same error as an unknown account) and their live sessions end at once. The emails on those closed invites can be invited again. Their grants, chats and activity stay, so Re-enable restores them as they were, except that apps they had connected (Claude, ChatGPT) stay disconnected and closed invites stay closed.
+  Expected: Remove asks first ("<first> loses access. Past chats and activity stay. Open invites and reset links they made close too."), never offered on your own row. A removed person can't sign in (the same error as an unknown account) and their live sessions end at once. The emails on those closed invites can be invited again. Their grants, chats and activity stay, so Re-enable restores them as they were, except that apps they had connected (Claude, ChatGPT) stay disconnected and closed invites stay closed.
   Covered:  src/components/admin/people/people-workspace.test.tsx, src/components/admin/people/people.test.tsx,
             workers/brain/test/admin-people.test.ts, workers/brain/test/session-auth.test.ts
+
+People: erase a removed person's data
+  Selector: button "More for <name>" on a removed person, menu item "Erase data", alertdialog "Erase <name>'s data?", button "Erase data"
+  Expected: only for someone who was removed. It asks once, with the person's email, says what goes and what stays, and can't be undone. While it runs the confirm can't be closed. Their name, email and sign-in go at once, and so do their connected apps, reset links and question counts; they leave the list. Their chats go in steps: 500 with the click, the rest by the scheduled job every 5 minutes, and until then those read "Removed person" in Activity. The message under the page says which: "Data erased." or "Name and sign-in erased. Their last chats go in the next minutes."
+            What stays has no name: Activity's admin changes, Sources history, evals and tickets say "Removed person", or "someone" when a change was about them. A ticket's text keeps its words except their name and email. Private documents they own stay in the corpus, closed to everyone. They can't be re-enabled. The same email can be invited again, as a new person with nothing of the old one.
+            Overview counts fewer questions, answers, votes and tokens for the days they asked. To fix loses their questions, votes and requests, and one that only they asked goes. A fix that waits in a draft stays when someone else needs it, and a dismissed question stays dismissed when someone else asked it too. Eval runs they started stay as they were. The company's daily question limit gets their questions of today back.
+            Text about them in documents, or in someone else's chat, isn't theirs and stays. The decision is [0033](../decisions/0033-erase-a-person-and-keep-chats-for.md).
+  Covered:  workers/brain/test/erase-person.test.ts, src/components/admin/people/people-workspace.test.tsx,
+            src/components/admin/people/people.test.tsx
+
+People: make a password reset link
+  Selector: button "More for <name>", menu item "Make reset link", dialog "Reset link for <name>" with field "Reset link", buttons "Copy" and "Done"
+  Expected: for someone who forgot their password. The link shows once, for the admin to pass on, and says it works once, for 24 hours. It replaces an older one. Whoever has the link can set the password and sign in as that person, so it goes only to them. Their password, sessions and connected apps stay as they are until it's used ([sign-in](auth.md)). Then the old password stops working, which is how the person notices a reset they didn't ask for. Not offered on your own row (change your own in Settings, Account) or a removed person's, and Brain refuses both. Any admin can make one for another admin. Each is a line in Activity ("made a password reset link for Priya Shah"), never with the link.
+  Covered:  src/components/admin/people/people-workspace.test.tsx, src/components/admin/people/people.test.tsx,
+            src/app/admin-people-actions.test.ts, workers/brain/test/passwords.test.ts, workers/brain/test/admin-people.test.ts
 
 People: invite someone
   Selector: button "Invite people", label "Email", comboboxes "Role" and "Department", button "Create invite", button "Copy"

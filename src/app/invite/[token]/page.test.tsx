@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RATE_LIMITED_MESSAGE } from "@/lib/auth/sign-in-guard";
-import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
+import { SAMPLE_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
 import InvitePage from "./page";
 
@@ -24,12 +24,12 @@ const limit = vi.fn();
 
 beforeEach(() => {
   brainFetch.mockReset();
-  loadWorkspaceBranding.mockReset().mockResolvedValue(DEFAULT_WORKSPACE_BRANDING);
+  loadWorkspaceBranding.mockReset().mockResolvedValue(SAMPLE_WORKSPACE_BRANDING);
   limit.mockReset().mockResolvedValue({ success: true });
   env = {
     TURNSTILE_SITE_KEY: "site-key",
     TURNSTILE_SECRET_KEY: "secret-key",
-    TURNSTILE_HOSTNAMES: "brain-app.usefulbuild.com",
+    TURNSTILE_HOSTNAMES: "brain-staging.usefulbuild.com",
     AUTH_IP_LIMIT: { limit },
   };
 });

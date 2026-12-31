@@ -11,7 +11,7 @@ CI runs the feature map check (`docs/ci.md`): every `Covered:` path exists, no b
 - [Library](docs/features/library.md)
 - [Search (Cmd+K)](docs/features/search.md)
 - [Settings](docs/features/settings.md)
-- [Sign-in and invites](docs/features/auth.md)
+- [Sign-in, invites and passwords](docs/features/auth.md)
 - [Admin: Overview](docs/features/admin-overview.md)
 - [Admin: To fix](docs/features/admin-to-fix.md)
 - [Admin: Sources and uploads](docs/features/admin-sources.md)

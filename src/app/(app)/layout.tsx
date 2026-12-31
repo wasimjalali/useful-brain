@@ -42,6 +42,7 @@ async function LoadedShell({ children }: { children: ReactNode }) {
         embeddingStorageStatus={data.embeddingStorageStatus}
         identity={data.identity}
         initialConversations={data.conversations}
+        keepChats={data.keepChats}
         retrievalMode={data.retrievalMode}
         retrievalReady={data.retrievalReady}
         unseenOutcomeAt={data.unseenOutcomeAt}

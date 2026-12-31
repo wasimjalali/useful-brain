@@ -10,9 +10,10 @@ import {
 } from "@/lib/rag/app-errors";
 import { SUPPORT_DESK_CONNECTOR_ID, type BrainConfig } from "@/lib/contracts/brain-config";
 import { CHAT_FILES_ID } from "@/lib/contracts/chat-files";
+import { isChatRetention, type ChatRetention, type ChatRetentionView } from "@/lib/contracts/chat-retention";
 import { CONNECTED_APPS_ID, type ConnectedAppsResponse } from "@/lib/contracts/connected-apps";
 import type { PeopleCountResponse } from "@/lib/contracts/people";
-import type { SettingsConnector, SettingsModelConfig } from "@/lib/contracts/settings-view";
+import type { PasswordChange, SettingsConnector, SettingsModelConfig } from "@/lib/contracts/settings-view";
 import {
   DRIVE_COPY,
   type DriveAutoPublishInput,
@@ -28,7 +29,7 @@ import {
   type DriveSyncInput,
 } from "@/lib/contracts/drive-connector";
 import type { UploadReaders } from "@/lib/contracts/sources";
-import { parseWorkspaceBranding, type WorkspaceBranding } from "@/lib/workspace-branding";
+import { parseWorkspaceBranding, type WorkspaceBranding, type WorkspaceNames } from "@/lib/workspace-branding";
 import {
   GITHUB_COPY,
   type GithubConnectInput,
@@ -44,6 +45,7 @@ import {
 export type AdminSettingsData = {
   config: SettingsModelConfig;
   connectors: SettingsConnector[];
+  chats: ChatRetentionView | null;
   totalDocuments: number;
 };
 
@@ -125,6 +127,20 @@ async function setSwitch(
   }
 }
 
+/** The caller's own password, never anyone else's: Brain takes the account from the session, View as or not. */
+export async function changePasswordAction({ currentPassword, newPassword }: PasswordChange): Promise<ActionResult<null>> {
+  try {
+    await brainJson("/account/password", { method: "POST", json: { currentPassword, newPassword } });
+    return actionSuccess(null);
+  } catch (error) {
+    return actionFailure(error, {
+      code: "INTERNAL_ERROR",
+      message: "Couldn't change your password. Try again.",
+      retryable: true,
+    });
+  }
+}
+
 /** The caller's own link and connected apps, or no access while an admin has it off. */
 export async function loadConnectedAppsAction(): Promise<ActionResult<ConnectedAppsResponse>> {
   try {
@@ -153,7 +169,7 @@ export async function disconnectAppAction(id: string): Promise<ActionResult<Conn
 }
 
 /** Admin only: renames the company or product. Checked here and again in Brain, which refuses anyone but an admin. */
-export async function saveWorkspaceAction(input: WorkspaceBranding): Promise<ActionResult<WorkspaceBranding>> {
+export async function saveWorkspaceAction(input: WorkspaceNames): Promise<ActionResult<WorkspaceBranding>> {
   const parsed = parseWorkspaceBranding({ companyName: input.companyName, productName: input.productName });
   if (!parsed.ok) {
     return { ok: false, error: { code: "VALIDATION_FAILED", message: parsed.message, retryable: false } };
@@ -162,6 +178,22 @@ export async function saveWorkspaceAction(input: WorkspaceBranding): Promise<Act
     return actionSuccess(await brainJson<WorkspaceBranding>("/admin/workspace", { method: "PUT", json: parsed.value }));
   } catch (error) {
     return actionFailure(error, { code: "INTERNAL_ERROR", message: "Couldn't save the names. Try again.", retryable: true });
+  }
+}
+
+/** Admin only: how long everyone's chats are kept after their last message. Answers the rule as it is now. */
+export async function setChatRetentionAction(months: ChatRetention): Promise<ActionResult<ChatRetentionView>> {
+  if (!isChatRetention(months)) {
+    return { ok: false, error: { code: "VALIDATION_FAILED", message: "Pick how long chats are kept.", retryable: false } };
+  }
+  try {
+    return actionSuccess(await brainJson<ChatRetentionView>("/admin/chat-retention", { method: "PUT", json: { months } }));
+  } catch (error) {
+    return actionFailure(error, {
+      code: "INTERNAL_ERROR",
+      message: "Couldn't change how long chats are kept. Try again.",
+      retryable: true,
+    });
   }
 }
 

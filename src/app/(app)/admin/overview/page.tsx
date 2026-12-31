@@ -1,4 +1,5 @@
 import { OverviewView } from "@/components/admin/overview/overview-view";
+import { loadShellData } from "@/app/shell-data";
 import { PageHeader } from "@/ui/page-header";
 import { brainJson } from "@/lib/cf/brain-client";
 import type { CardState } from "@/lib/contracts/admin-insights-view";
@@ -57,8 +58,9 @@ export default async function OverviewPage({
       card(overviewRead, (o) => mapRecentAnswers(o.daily)),
       card(brainJson<ToFixSummaryResponse>("/admin/to-fix/summary"), mapToFixSummary),
       card(brainJson<HealthResponse>("/admin/health"), mapHealth),
-      card(brainJson<EvalRunsResponse>("/admin/evals/runs"), (r) =>
-        mapEvalsSummary(r.runs),
+      // Evals ask about our made-up company's documents, so a company's own install has none. Only they wait for that.
+      loadShellData().then(({ workspace }) =>
+        workspace.sample ? card(brainJson<EvalRunsResponse>("/admin/evals/runs"), (r) => mapEvalsSummary(r.runs)) : null,
       ),
       card(overviewRead, (o) => mapTokenUsage(o.tokenUsage, o.questionsToday)),
     ],

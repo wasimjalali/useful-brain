@@ -13,6 +13,8 @@ export type SettingsAccount = {
   totalDocuments?: number;
 };
 
+export type PasswordChange = { currentPassword: string; newPassword: string };
+
 export type SettingsModelConfig = {
   answerModel: string;
   embeddingModel: string;

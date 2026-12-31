@@ -21,7 +21,7 @@ import { clearViewport, member } from "@/components/shell/test-support";
 import { actionSuccess } from "@/lib/rag/app-errors";
 import type { GroundedAnswerResponse } from "@/lib/rag/grounded-answer";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
-import { DEFAULT_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
+import { SAMPLE_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 
 import { ChatSession } from "./chat-view";
 import type { AskAction } from "./use-chat-turn";
@@ -50,7 +50,7 @@ afterEach(() => {
 
 function chat(saved: boolean) {
   render(
-    <AppShell chatFiles embeddingStorageStatus={emptyEmbeddingStorageStatus} identity={member} initialConversations={[]} retrievalMode="keyword" retrievalReady workspace={DEFAULT_WORKSPACE_BRANDING}>
+    <AppShell chatFiles embeddingStorageStatus={emptyEmbeddingStorageStatus} identity={member} initialConversations={[]} retrievalMode="keyword" retrievalReady workspace={SAMPLE_WORKSPACE_BRANDING}>
       <ChatSession askAction={ask} initialConversation={saved ? { id: "c-1", title: "Saved chat", turns: [] } : null} />
     </AppShell>,
   );

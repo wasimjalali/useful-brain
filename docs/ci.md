@@ -54,7 +54,7 @@ Worker secrets come only from Environment secrets, through `wrangler deploy --se
 
 **Concurrency:** one run at a time per branch (`deploy-run-<ref>`), so commits normally deploy in push order, plus one group per target on the deploy jobs (`deploy-preview`, `deploy-staging`, `deploy-demo`, `deploy-production`), shared with `ops.yml`. Production runs have their own line (`deploy-run-production`), so one waiting for its reviewers doesn't hold up the pushes to `main`. Both have `cancel-in-progress: false` and `queue: max`: deploys never overlap, a running one is never cut off mid-migration, and later runs queue instead of replacing a pending one. actionlint 1.7.12 doesn't know `queue` yet; run it with `-ignore 'unexpected key "queue" for "concurrency"'`.
 
-**Turning it on** (each a Lane 4 step for Wasim, in order): create the preview resources (`runbooks/preview.md`); create the Cloudflare token(s) from the plan §2; create the `preview`, `staging` and `demo` Environments with the branch rules above and admin bypass off; add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` to each, the preview's Worker secrets to `preview`, and the `APP_URL` variable to each (the preview has no public URL: it runs real models, so before turning it on give it its own token, a hostname and the sign-in guard like staging's: a Turnstile widget for that host and `AUTH_IP_LIMIT`); then set `DEPLOY_ENABLED` to `true` (and `PREVIEW_DEPLOY_ENABLED` to `true` once the preview resources exist) and re-run the latest `main` Deploy run. Staging's `APP_URL` is `https://brain-app.usefulbuild.com`; its token also needs Workers Routes Edit and Zone Read on that zone for the custom domain.
+**Turning it on** (each a Lane 4 step for Wasim, in order): create the preview resources (`runbooks/preview.md`); create the Cloudflare token(s) from the plan §2; create the `preview`, `staging` and `demo` Environments with the branch rules above and admin bypass off; add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` to each, the preview's Worker secrets to `preview`, and the `APP_URL` variable to each (the preview has no public URL: it runs real models, so before turning it on give it its own token, a hostname and the sign-in guard like staging's: a Turnstile widget for that host and `AUTH_IP_LIMIT`); then set `DEPLOY_ENABLED` to `true` (and `PREVIEW_DEPLOY_ENABLED` to `true` once the preview resources exist) and re-run the latest `main` Deploy run. Staging's `APP_URL` is `https://brain-staging.usefulbuild.com`; its token also needs Workers Routes Edit and Zone Read on that zone for the custom domain.
 
 **Today (decision 0005, 2026-12-12 amendment):** `DEPLOY_ENABLED` is on, preview deploys stay off and no `preview` Environment exists, so fleet branches never read a Cloudflare token. No new fleet branches are made (decision 0021), so the preview path in `deploy.yml` and `ops.yml` is unused until it's removed. `staging` (from `main`) holds the deploy token plus `VECTORIZE_API_TOKEN`, `TURNSTILE_SECRET_KEY` and `E2E_GITHUB_TOKEN` (read-only on a synthetic repo) for the staging write-flow and connector specs (#150, #151). `demo` deploys from `main` with admin bypass off and no reviewer since decision 0020. A ruleset refuses force pushes to `fleet/**`. No `production` Environment exists here yet.
 
@@ -62,45 +62,13 @@ Worker secrets come only from Environment secrets, through `wrangler deploy --se
 
 Decision 0030. The company edits no tracked file: the `production` blocks of the three Wrangler configs are generic, and its values live in the GitHub Environment `production` of its own copy of the repo.
 
-**1. Create the resources** in the company's own Cloudflare account (Workers Paid), signed in with Wrangler. In a new account, open Workers & Pages in the dashboard once first: that gives the account its `workers.dev` subdomain, and without one the first deploy stops partway, at Ingestion's workflow. The app is never served there. Keep the names: the configs bind them, D1 by name. No id is copied anywhere.
+The steps, resources, token permissions and every value are in [install.md](install.md), and updates in [updating.md](updating.md). What CI does with them:
 
-```bash
-CI=true npx wrangler d1 create useful-brain-corpus-production --jurisdiction eu
-CI=true npx wrangler d1 create useful-brain-operations-production --jurisdiction eu
-CI=true npx wrangler r2 bucket create useful-brain-sources-production --jurisdiction eu
-CI=true npx wrangler queues create useful-brain-ingest-production
-CI=true npx wrangler queues create useful-brain-ingest-dlq-production
-CI=true npx wrangler queues create useful-brain-approval-resume-production
-CI=true npx wrangler queues create useful-brain-approval-resume-dlq-production
-CI=true npx wrangler vectorize create useful-brain-production-bge-m3 --dimensions=1024 --metric=cosine
-CI=true npx wrangler vectorize create-metadata-index useful-brain-production-bge-m3 --propertyName=acl_group --type=string
-```
-
-The bucket's `--jurisdiction eu` is fixed by the config. Create the metadata index before any document goes in. Then make a Turnstile widget (managed) for the app's host in the dashboard.
-
-**2. Create a Cloudflare API token** for that account: Workers Scripts Edit, D1 Edit, Workers R2 Storage Edit, Queues Edit, Vectorize Edit and Account Settings Read; Workers Routes Edit and Zone Read on the zone of the app's domain; Workers KV Storage Read when `OAUTH_KV_ID` is set.
-
-**3. Create the GitHub Environment `production`** with deployment branches and tags limited to `main` and `v*`. In a private repository, Environments need GitHub Pro or Team, and those plans have [no required reviewers](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments) there. So in a private copy nobody has to approve a deploy: the manual run is the gate, and anyone with write access can start one. Give write access only to people who may deploy. Where reviewers are available, add them. It holds:
-
-| Name | Kind | Needed | What it is |
-|---|---|---|---|
-| `CLOUDFLARE_API_TOKEN` | secret | yes | the token from step 2 |
-| `CLOUDFLARE_ACCOUNT_ID` | secret | yes | the account's id |
-| `APP_URL` | variable | yes | the app's address, such as `https://brain.example.com`: https, on a domain that's a zone in the account, with no path. The Worker's custom domain, `TURNSTILE_HOSTNAMES` and `PUBLIC_ORIGIN` come from it |
-| `TURNSTILE_SITE_KEY` | variable | yes | the widget's site key |
-| `TURNSTILE_SECRET_KEY` | secret | yes | the widget's secret key |
-| `CONNECTOR_TOKEN_PRIVATE_KEY` and `CONNECTOR_TOKEN_PUBLIC_KEY` | secret and variable | GitHub sync | the two halves of one key pair, both or neither (`runbooks/operations.md`, "Connector token key pair") |
-| `OAUTH_KV_ID` | variable | Claude and ChatGPT access | the id `npx wrangler kv namespace create useful-brain-connected-apps-production` prints. An admin still turns access on in Settings |
-| `GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY` | secret | Google Drive sync | `runbooks/operations.md`, "Google Drive service account" |
-| `VECTORIZE_API_TOKEN` | secret | no | lets a draft's check list the whole index (`runbooks/operations.md`, "Vectorize inventory secrets") |
-
-**4. Set the repository variable `DEPLOY_ENABLED` to `true`.**
-
-**5. Deploy:** in the Actions tab run **Deploy** from a version tag or `main` with target `production`, or `gh workflow run deploy.yml --ref v1.0.0 -f target=production`. A missing or wrong required value stops it before the build, and the message names every one. The first run copies dictation's 284 MB model.
-
-Updating is step 5 again from a newer tag. An older version than the one deployed is refused once it lacks a migration the databases have: roll back with `ops.yml` instead.
-
-To turn an option off, remove its values and deploy. `OAUTH_KV_ID` and `CONNECTOR_TOKEN_PUBLIC_KEY` leave the configs with that deploy. A secret stays on its Worker until `npx wrangler secret delete`, since uploads only add. Disconnect GitHub in Settings before removing its key pair.
+- `scripts/production-config.mjs` checks the values before the build and writes them into the configs of this checkout. The message names every missing or wrong one.
+- The databases are bound by name, so no id is copied anywhere. The bucket's `eu` jurisdiction is fixed by the config.
+- A version that lacks a migration the databases have is refused. Going back is `ops.yml`'s `rollback`.
+- `OAUTH_KV_ID` and `CONNECTOR_TOKEN_PUBLIC_KEY` leave the configs with the next deploy once they're removed. A secret stays on its Worker until `npx wrangler secret delete`, since uploads only add.
+- `pr-gates` fails a pull request that brings our commits into a company's copy, since squash merges carry no `Verified:` trailer there. Updates are pushed straight to the copy's `main`.
 
 ## `ops.yml`
 
@@ -108,7 +76,7 @@ Manual jobs (`workflow_dispatch`) behind the same `DEPLOY_ENABLED` gate and the 
 
 | Job | Does |
 |---|---|
-| `rollback` | Rolls one Worker (web, Ingestion or Brain) on a target back to a version: the one given, or by default the version live before the current deployment, read from `wrangler deployments list`. Not wrangler's own default, which is the version uploaded before the latest and isn't the previous deployment after an earlier rollback. Then confirms it's live at 100% and checks `/api/health`. It leaves no GitHub deployment record (`deployment: false`), so the forward-only check still compares with the last real deploy. Runbook: `runbooks/rollback.md` |
+| `rollback` | Puts all of a target's Workers, or one, back on the version of a tag or commit, found by the tag `deploy.yml` gives each version. Never "the one before": a deploy that ran twice or stopped partway leaves the Workers' lists out of step. It finds all of them before it changes one, confirms each is live at 100% and waits until `/api/health` names the commit. One Worker also takes a version ID. It leaves no GitHub deployment record (`deployment: false`), so the forward-only check still compares with the last real deploy. Its steps are tested in `scripts/deploy-preflight-test.mjs`. Runbook: `runbooks/rollback.md` |
 | `demo-data` | Staging or the demo. Preflight, migrations, builds the corpus locally with no model and replaces the remote corpus in one transaction, checks it matches the build, then seeds the 148 people with a thrown-away random password. Runbook: `runbooks/demo.md` |
 
 ## `health.yml`

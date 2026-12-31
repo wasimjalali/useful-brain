@@ -30,6 +30,7 @@ const config: BrainConfig = {
     { id: "support-desk", kind: "action", approval: true, status: "connected" },
     { id: "github", kind: "github", status: "needs_token", connectable: true },
   ],
+  chats: null,
 };
 
 describe("mapAccount", () => {
@@ -70,9 +71,9 @@ describe("mapAdminSettings", () => {
       configVersion: "real-stack|300/30|top8",
     });
     expect(connectors.map((c) => [c.name, c.status, c.description])).toEqual([
-      ["Uploads", "active", "Built in · 65 documents"],
+      ["Uploads", "active", "Add files in Sources · 65 documents"],
       ["Support desk", "connected", "Creates tickets, each one needs your approval"],
-      ["GitHub", "needs_token", "Sync a repository folder into a draft"],
+      ["GitHub", "needs_token", "Bring in files from a repository. They go live once you promote them in Sources."],
     ]);
     expect(connectors[2].connectable).toBe(true);
   });
@@ -86,7 +87,7 @@ describe("mapAdminSettings", () => {
       { id: "connected-apps", kind: "apps", status: "off" },
     ];
     expect(mapAdminSettings({ ...config, connectors: demo }, 1).connectors).toEqual([
-      { id: "github", name: "GitHub", description: "Sync a repository folder into a draft", status: "not_connected", connectable: false },
+      { id: "github", name: "GitHub", description: "Bring in files from a repository. They go live once you promote them in Sources.", status: "not_connected", connectable: false },
       { id: "support-desk", name: "Support desk", description: "Creates tickets", status: "revoked" },
       {
         id: "google-drive",
@@ -117,7 +118,7 @@ describe("mapAdminSettings", () => {
 
   it("says document, not documents, for a single upload", () => {
     const { connectors } = mapAdminSettings(config, 1);
-    expect(connectors[0].description).toBe("Built in · 1 document");
+    expect(connectors[0].description).toBe("Add files in Sources · 1 document");
   });
 
   it("shows keyword retrieval and no generation honestly", () => {

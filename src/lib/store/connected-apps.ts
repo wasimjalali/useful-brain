@@ -76,7 +76,8 @@ export function disconnectStatement(db: OperationsDatabase, when: SqlCondition, 
 
 /**
  * Starts a connection when the app first uses its approval, so one that was approved and never used isn't listed.
- * It counts from the approval: turned off since, or for a person removed since, it never starts. False then.
+ * It counts from the approval: turned off since, or for a person removed or given a new password since, it never starts.
+ * False then. An account's updated_at moves with its password, a removal and a re-enable, never with roles or access.
  */
 export async function startConnection(db: OperationsDatabase, approved: ApprovedConnection, now: number): Promise<boolean> {
   const { connectionId, principalId, clientId, clientName, redirectHost, approvedAt } = approved;
@@ -86,10 +87,10 @@ export async function startConnection(db: OperationsDatabase, approved: Approved
         `INSERT INTO connected_app_events
            (id, action, connection_id, principal_id, client_id, client_name, redirect_host, created_at)
          SELECT ?, 'connect', ?, ?, ?, ?, ?, ?
-         WHERE ? >= ${ON_SINCE} AND EXISTS (SELECT 1 FROM auth_users WHERE id = ? AND disabled_at IS NULL)
+         WHERE ? >= ${ON_SINCE} AND EXISTS (SELECT 1 FROM auth_users WHERE id = ? AND disabled_at IS NULL AND updated_at < ?)
          ON CONFLICT (id) DO NOTHING`,
       )
-      .bind(connectionId, connectionId, principalId, clientId, clientName, redirectHost, approvedAt, approvedAt, principalId),
+      .bind(connectionId, connectionId, principalId, clientId, clientName, redirectHost, approvedAt, approvedAt, principalId, approvedAt),
     ...(approved.replacesEarlier
       ? [
           disconnectStatement(

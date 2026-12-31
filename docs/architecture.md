@@ -4,7 +4,22 @@ The short version. The full contract (data model, generation state machine, retr
 
 ## Shape
 
-One application and one Cloudflare resource set for this operator. Three Workers:
+```mermaid
+flowchart LR
+    U[Browser] --> W[Web Worker: Next.js on OpenNext]
+    W --> B[Brain Worker: retrieval, grounding, policy, Pi Agent Core]
+    B --> CDB[(Corpus D1: documents, ACL, FTS5)]
+    B --> ODB[(Operations D1: conversations, runs, evals)]
+    B --> V[(Vectorize: rebuildable vector projection)]
+    B --> WA[Workers AI: chat, embeddings, reranker, image reading]
+    B --> Q[(R2 and Queues: uploads and syncs)] --> I[Ingestion Worker]
+    B -- Service Binding: Drive access --> I
+    I --> CDB
+    I --> V
+    I --> WA
+```
+
+One application and one Cloudflare resource set for each install. Three Workers:
 
 - **Web** (`wrangler.jsonc`, `src/`): Next.js 16 App Router on OpenNext. UI, server actions, the auth proxy (`src/proxy.ts`) and thin API routes. Talks to Brain over a Service Binding.
 - **Brain** (`workers/brain/`): identity, conversations (Durable Object run lock), retrieval, grounding, the Pi agent loop, tool policy and approvals, admin routes (`workers/brain/src/routes/`). Most logic lives in shared `src/lib/` modules that Brain imports: `acl`, `auth`, `agent`, `answer`, `retrieve`, `store`, `connectors`, `models`, `demo`.
@@ -17,7 +32,7 @@ Storage and services:
 - **Vectorize**: a rebuildable projection of corpus chunks, filtered by generation and `acl_group`.
 - **R2**: uploaded source files and, under `dictation-model/`, the speech model the browser downloads for dictation (decision 0025). **Queues and Workflows**: ingestion and approval resume.
 - **Workers AI**: chat (DeepSeek V4.1 Flash), embeddings (BGE-M3) and reranking (BGE reranker base). Choices and evidence: [model-selection-report.md](model-selection-report.md) and `evals/`.
-- **KV** (`OAUTH_KV`, bound on staging only): sign-in codes, hashed tokens and app registrations for connected apps. It never decides access: D1 does, on every request.
+- **KV** (`OAUTH_KV`, bound on staging, and on a company's install that sets it up): sign-in codes, hashed tokens and app registrations for connected apps. It never decides access: D1 does, on every request.
 - **Pi Agent Core** (`@earendil-works/pi-agent-core`): owns the model and tool loop. Cloudflare services give it durability.
 
 Migrations: `migrations/corpus/` and `migrations/operations/`, forward-only, one history per database.
@@ -25,7 +40,7 @@ Migrations: `migrations/corpus/` and `migrations/operations/`, forward-only, one
 ## Identity modes
 
 - **Loopback** (`IDENTITY_MODE=loopback`, `LOOPBACK_RUNTIME=true`): the local operator on 127.0.0.1. Never on a public URL.
-- **Session** (`IDENTITY_MODE=session`): email and password, HttpOnly cookie, rows in operations D1. Staging uses it, with no Cloudflare Access in front: the web Worker guards sign-in and invite accept with Turnstile and a per-IP limit (decision 0012). There is no public signup: accounts come only from admin-issued, single-use invites.
+- **Session** (`IDENTITY_MODE=session`): email and password, HttpOnly cookie, rows in operations D1. Staging uses it, with no Cloudflare Access in front: the web Worker guards sign-in, invite accept and password reset links with Turnstile and a per-IP limit (decision 0012). There is no public signup: accounts come only from admin-issued, single-use invites, and the first admin's from a link the operator makes with Wrangler (`npm run admin:link`).
 - **Access JWT**: optional ported code, not a launch requirement.
 - **Demo** (`--env demo`, `DEMO_MODE=true`): each visitor gets their own demo admin, the shared data is read-only, and no model or vector index is bound. Runbook: [runbooks/demo.md](runbooks/demo.md).
 
