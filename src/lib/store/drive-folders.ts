@@ -21,8 +21,10 @@ import { GenerationTransitionError } from "./generations";
 export const MAX_DRIVE_FOLDERS = 20;
 /** How often a folder is checked for changes. */
 export const DRIVE_CHECK_EVERY_MS = 60 * 60 * 1000;
-/** How long a Drive sync's draft waits for a person before it gives way. */
+/** How long a Drive sync's draft waits for a person before it gives way, the first time. */
 export const DRIVE_DRAFT_WAITS_MS = 24 * 60 * 60 * 1000;
+/** Each further time it waits twice as long, at most this many times doubled. */
+const MAX_DOUBLINGS = 5;
 
 type Statement = ReturnType<SqlExecutor["prepare"]>;
 type AclColumns = { access_scope: UploadAcl["accessScope"]; allowed_roles: string; allowed_departments: string };
@@ -278,10 +280,10 @@ export async function setDriveFolderState(
   const now = input.now ?? Date.now();
   const change = {
     pause: { from: `state = 'connected'`, set: `state = 'paused'`, params: [] },
-    resume: { from: `state = 'paused'`, set: `state = 'connected', next_sync_at = ?`, params: [now] },
+    resume: { from: `state = 'paused'`, set: `state = 'connected', sync_failing_since = NULL, next_sync_at = ?`, params: [now] },
     disconnect: {
       from: `state <> 'disconnected'`,
-      set: `state = 'disconnected', auto_publish_by = NULL, auto_publish_stopped = 0`,
+      set: `state = 'disconnected', sync_failing_since = NULL, auto_publish_by = NULL, auto_publish_stopped = 0`,
       params: [],
     },
   }[input.action];
@@ -617,11 +619,45 @@ const holdsOnlySync = (generationId: string, syncId: string): SqlCondition => ({
   params: [generationId, syncBatchId(syncId), syncId, generationId],
 });
 
+const PUBLISHED = `(g.promoted_at IS NOT NULL OR g.state IN ('active', 'archived'))`;
+
+/**
+ * What connected folders' syncs found and nobody has published: every result since the folder was connected, last went
+ * live or last matched what's live. One that gave way and was made again keeps its first row here, so how long a change
+ * has waited never starts over. `takes_away`: it removes documents or gives them other readers than the folder's live
+ * ones, which the owner hears about sooner.
+ */
+export const WAITING_DRIVE_SYNCS = `
+  SELECT s.drive_folder_id, s.finished_at,
+    EXISTS (SELECT 1 FROM json_each(s.changes_json) WHERE value ->> 'kind' = 'removed') OR EXISTS (
+      SELECT 1 FROM (
+        SELECT p.access_scope, p.allowed_roles, p.allowed_departments
+        FROM drive_syncs p JOIN corpus_generations g ON g.id = p.generation_id
+        WHERE p.drive_folder_id = s.drive_folder_id AND p.status = 'succeeded' AND ${PUBLISHED}
+        ORDER BY p.created_at DESC LIMIT 1
+      ) live
+      WHERE live.access_scope <> s.access_scope OR live.allowed_roles <> s.allowed_roles
+        OR live.allowed_departments <> s.allowed_departments
+    ) AS takes_away
+  FROM drive_syncs s JOIN drive_folders f ON f.id = s.drive_folder_id AND f.state = 'connected'
+  WHERE s.status = 'succeeded'
+    AND NOT EXISTS (
+      SELECT 1 FROM drive_syncs p LEFT JOIN corpus_generations g ON g.id = p.generation_id
+      WHERE p.drive_folder_id = s.drive_folder_id AND p.created_at >= s.created_at
+        AND (p.status = 'no_changes' OR (p.status = 'succeeded' AND ${PUBLISHED}))
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM admin_audit a
+      WHERE a.action = 'drive.connect' AND a.target_id = s.drive_folder_id AND a.created_at > s.created_at
+    )`;
+
 /**
  * Discards the open draft when a Drive sync made it, nobody added to it and it has waited a day for a person: its checks
  * failed, or they passed and another folder waits behind it. Nothing is lost, since its folder syncs again by itself, an
- * hour later so that the ones that waited go first. An admin's draft never gives way, nor does a GitHub sync's: an admin
- * starts those, and nothing would start them again. True when it gave way.
+ * hour later so that the ones that waited go first. That reads and embeds the same files again, so each time it waits
+ * twice as long, until something of the folder goes live. A folder that isn't connected makes no other draft, so its one
+ * stays. So does an admin's draft and a GitHub sync's: an admin starts those, and nothing would start them again. True
+ * when it gave way.
  */
 export async function letDriveDraftGiveWay(db: SqlExecutor, now = Date.now()): Promise<boolean> {
   const draft = await db
@@ -629,11 +665,14 @@ export async function letDriveDraftGiveWay(db: SqlExecutor, now = Date.now()): P
       `SELECT d.generation_id, s.id AS sync_id, s.drive_folder_id, ${draftRevisionSql("d.generation_id")} AS revision
        FROM drafts d JOIN draft_checks c ON c.generation_id = d.generation_id
        JOIN drive_syncs s ON s.generation_id = d.generation_id AND s.status = 'succeeded'
-       WHERE d.closed_at IS NULL AND c.finished_at <= ? AND (c.status = 'failed' OR (c.status = 'passed' AND EXISTS (
+       JOIN drive_folders own ON own.id = s.drive_folder_id AND own.state = 'connected'
+       WHERE d.closed_at IS NULL AND c.finished_at <= ? - ? * (1 << MIN(MAX((
+         SELECT COUNT(*) FROM (${WAITING_DRIVE_SYNCS}) w WHERE w.drive_folder_id = own.id
+       ) - 1, 0), ${MAX_DOUBLINGS})) AND (c.status = 'failed' OR (c.status = 'passed' AND EXISTS (
          SELECT 1 FROM drive_folders f WHERE f.id <> s.drive_folder_id AND f.state = 'connected' AND f.next_sync_at <= ?
        )))`,
     )
-    .bind(now - DRIVE_DRAFT_WAITS_MS, now)
+    .bind(now, DRIVE_DRAFT_WAITS_MS, now)
     .first<{ generation_id: string; sync_id: string; drive_folder_id: string; revision: number }>();
   if (!draft) {
     return false;

@@ -5,6 +5,7 @@ import { withRequestId } from "../../../../src/lib/cf/request-id";
 import { CHAT_RETENTION_MONTHS } from "../../../../src/lib/contracts/chat-retention";
 import { AI_GATEWAY_SERVICE, WORKERS_AI_SERVICE } from "../../../../src/lib/models/ai-health";
 import { retentionCutoff } from "../../../../src/lib/store/chat-retention";
+import { WAITING_DRIVE_SYNCS } from "../../../../src/lib/store/drive-folders";
 import { ERASE_UNFINISHED } from "../../../../src/lib/store/erase-person";
 
 /** Every code the check can answer with. docs/runbooks/operations.md says what each means and what to do. */
@@ -16,6 +17,7 @@ type HealthCode =
   | "DRAFT_STUCK"
   | "DRAFT_WAITING"
   | "SYNC_STUCK"
+  | "SYNC_FAILING"
   | "OPERATIONS_DB_DOWN"
   | "OPERATIONS_DB_NEARLY_FULL"
   | "APPROVAL_STUCK"
@@ -44,7 +46,9 @@ export type DeepHealthEnv = {
 const HOUR_MS = 60 * 60 * 1000;
 /** Work nothing has touched for this long is stuck: each step retries for minutes. It's also how far back "failing now" looks. */
 const STUCK_AFTER_MS = 3 * HOUR_MS;
-/** How long a checked draft may wait for someone to publish it: the syncs behind it wait too. */
+/** How long a connection may fail to sync, or a Drive sync that removes documents or changes readers may wait. */
+const NOT_ARRIVING_MS = 24 * HOUR_MS;
+/** How long a checked draft, or what a Drive sync found, may wait for someone to publish it: the syncs behind it wait too. */
 const READY_DRAFT_WAITS_MS = 48 * HOUR_MS;
 /** How far behind the deleting of old chats may be: a rule that was just set can leave many, a bounded number a run. */
 const OLD_CHATS_GRACE_MS = 24 * HOUR_MS;
@@ -56,8 +60,10 @@ const NEARLY_FULL_BYTES = 8_000_000_000;
 /**
  * One row, one column per problem. A draft counts as moving while its state, files, passages, changes or checks do. One
  * that is ready or failed its checks waits for a person, who is told in time, and a paused one tries again every UTC day.
+ * What a Drive sync found counts from when it was first found, however often its draft gave way and was made again. A
+ * connection fails when its syncs do, or when a due folder isn't checked at all with no draft in the way.
  * Binds: ?1 the time work is stuck from, ?2 the same for a sync's deadline, ?3 a day in ms, ?4 the time a ready draft
- * has waited too long from.
+ * has waited too long from, ?5 the same for removed documents, changed readers and failing syncs.
  */
 const CORPUS_SQL = `SELECT
   EXISTS (SELECT 1 FROM corpus_generations WHERE state IN ('active', 'archived') OR promoted_at IS NOT NULL)
@@ -86,9 +92,17 @@ const CORPUS_SQL = `SELECT
   EXISTS (
     SELECT 1 FROM drafts d JOIN draft_checks c ON c.generation_id = d.generation_id
     WHERE d.closed_at IS NULL AND ((c.status = 'failed' AND c.finished_at < ?1) OR (c.status = 'passed' AND c.finished_at < ?4))
+  ) OR EXISTS (
+    SELECT 1 FROM (${WAITING_DRIVE_SYNCS}) WHERE finished_at < ?4 OR (takes_away AND finished_at < ?5)
   ) AS DRAFT_WAITING,
   EXISTS (SELECT 1 FROM connector_syncs WHERE status IN ('queued', 'running') AND deadline_at < ?2)
-    OR EXISTS (SELECT 1 FROM drive_syncs WHERE status IN ('queued', 'running') AND deadline_at < ?2) AS SYNC_STUCK`;
+    OR EXISTS (SELECT 1 FROM drive_syncs WHERE status IN ('queued', 'running') AND deadline_at < ?2) AS SYNC_STUCK,
+  EXISTS (SELECT 1 FROM connectors WHERE status <> 'revoked' AND sync_failing_since < ?5)
+    OR EXISTS (
+      SELECT 1 FROM drive_folders WHERE state = 'connected' AND (sync_failing_since < ?5 OR (
+        next_sync_at < ?5 AND NOT EXISTS (SELECT 1 FROM drafts WHERE closed_at IS NULL OR closed_at > ?1)
+      ))
+    ) AS SYNC_FAILING`;
 
 /** True when a service's newest three calls since ?1 all failed. One bad call is no outage. */
 const lastCallsFailed = (service: string) => `(
@@ -208,7 +222,7 @@ export async function handleDeepHealthRoute(input: {
     databaseProblems(
       env.CORPUS_DB,
       CORPUS_SQL,
-      [stuckBefore, now - SYNC_GRACE_MS, 24 * HOUR_MS, now - READY_DRAFT_WAITS_MS],
+      [stuckBefore, now - SYNC_GRACE_MS, 24 * HOUR_MS, now - READY_DRAFT_WAITS_MS, now - NOT_ARRIVING_MS],
       { down: "CORPUS_DB_DOWN", nearlyFull: "CORPUS_DB_NEARLY_FULL" },
       requestId,
     ),

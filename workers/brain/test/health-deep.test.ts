@@ -230,8 +230,9 @@ describe("GET /health/deep: what it finds", () => {
     await corpus
       .prepare(
         `INSERT INTO drive_folders (id, source_id, folder_id, name, access_scope, state, next_sync_at, created_by, updated_by, created_at, updated_at)
-         VALUES ('df-1', 'src-d', 'folder', 'Handbook', 'public', 'connected', 1, 'member-jordan', 'member-jordan', 1, 1)`,
+         VALUES ('df-1', 'src-d', 'folder', 'Handbook', 'public', 'connected', ?, 'member-jordan', 'member-jordan', 1, 1)`,
       )
+      .bind(now)
       .run();
     await corpus
       .prepare(
@@ -243,6 +244,55 @@ describe("GET /health/deep: what it finds", () => {
     expect(await ask()).toEqual(healthy);
     await corpus.prepare(`UPDATE drive_syncs SET deadline_at = ?`).bind(now - 2 * HOUR).run();
     expect(await ask()).toEqual(failing("SYNC_STUCK"));
+  });
+
+  describe("a connection whose syncs fail", () => {
+    async function folder(state: string, failingSince: number | null, nextSyncAt = now) {
+      await corpus.prepare(`INSERT INTO sources (id, kind, display_name, config_json, created_at) VALUES ('src-d', 'http', 'Handbook', '{}', 1)`).run();
+      await corpus
+        .prepare(
+          `INSERT INTO drive_folders (id, source_id, folder_id, name, access_scope, state, next_sync_at, sync_failing_since, created_by, updated_by, created_at, updated_at)
+           VALUES ('df-1', 'src-d', 'folder', 'Handbook', 'public', ?, ?, ?, 'member-jordan', 'member-jordan', 1, 1)`,
+        )
+        .bind(state, nextSyncAt, failingSince)
+        .run();
+    }
+
+    it.each([
+      ["for a day", "connected", now - 25 * HOUR, now, failing("SYNC_FAILING")],
+      ["since this morning", "connected", now - 23 * HOUR, now, healthy],
+      ["while it's paused", "paused", now - 25 * HOUR, now - 25 * HOUR, healthy],
+      ["to be checked at all", "connected", null, now - 25 * HOUR, failing("SYNC_FAILING")],
+    ])("reads a Drive folder that fails %s", async (_name, state, since, next, expected) => {
+      await folder(state, since, next);
+      expect(await ask()).toEqual(expected);
+    });
+
+    it("leaves a folder that waits behind an open draft, or one that just closed, to that draft's own code", async () => {
+      await folder("connected", null, now - 25 * HOUR);
+      await draft("ready", now - 2 * HOUR);
+      await check("passed", now - 2 * HOUR);
+      expect(await ask()).toEqual(healthy);
+      await corpus.prepare(`UPDATE drafts SET closed_at = ?`).bind(now - 60_000).run();
+      expect(await ask()).toEqual(healthy);
+      await corpus.prepare(`UPDATE drafts SET closed_at = ?`).bind(LONG_AGO).run();
+      expect(await ask()).toEqual(failing("SYNC_FAILING"));
+    });
+
+    it.each([
+      ["needs_token", failing("SYNC_FAILING")],
+      ["revoked", healthy],
+    ])("reads GitHub that's %s", async (status, expected) => {
+      await corpus.prepare(`INSERT INTO sources (id, kind, display_name, config_json, created_at) VALUES ('src-g', 'github', 'Handbook', '{}', 1)`).run();
+      await corpus
+        .prepare(
+          `INSERT INTO connectors (id, kind, source_id, owner, repo, branch, access_scope, status, sync_failing_since, revoked_at, created_by, updated_by, created_at, updated_at)
+           VALUES ('conn-1', 'github', 'src-g', 'brightwell-synthetic', 'handbook', 'main', 'public', ?1, ?2, CASE ?1 WHEN 'revoked' THEN 1 END, 'member-jordan', 'member-jordan', 1, 1)`,
+        )
+        .bind(status, now - 25 * HOUR)
+        .run();
+      expect(await ask()).toEqual(expected);
+    });
   });
 
   it("flags an approved action that never ran, not one nobody decided on", async () => {

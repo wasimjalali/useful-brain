@@ -8,10 +8,10 @@ import type { DriveFolderCheck, OuterFoldersAnswer, SharedFoldersAnswer } from "
 import { DRIVE_COPY, type DriveFolderStatus } from "../../../src/lib/contracts/drive-connector";
 import { rereadChecksPerDay } from "../../../src/lib/ingest/draft-checks";
 import { PDF_READER } from "../../../src/lib/ingest/pdf-reader";
-import { syncBatchId } from "../../../src/lib/store/connector-syncs";
+import { DRIVE_LEDGER, failSync, finishSync as finishStoredSync, syncBatchId } from "../../../src/lib/store/connector-syncs";
 import { getGeneration } from "../../../src/lib/store/corpus-d1";
 import { ensureOpenDraft, failDraft, getOpenDraft } from "../../../src/lib/store/drafts";
-import { DRIVE_CHECK_EVERY_MS, DRIVE_DRAFT_WAITS_MS } from "../../../src/lib/store/drive-folders";
+import { DRIVE_CHECK_EVERY_MS, DRIVE_DRAFT_WAITS_MS, failDriveSync, tidyDriveSyncs } from "../../../src/lib/store/drive-folders";
 import { seedPersonas, seedPrincipals, seedSessionUser, type PersonaId } from "./seed";
 
 const IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
@@ -398,6 +398,8 @@ describe("a Drive sync's draft nobody looks at", () => {
           `INSERT INTO draft_actions (id, generation_id, kind, document_id, status, requested_by, created_at, finished_at) VALUES ('da-mine', ?, 'remove', 'doc-1', 'done', 'member-jordan', 1, 2)`,
         ).bind(generationId).run(),
     ],
+    ["its folder was disconnected", async () => env.CORPUS_DB.prepare(`UPDATE drive_folders SET state = 'disconnected' WHERE folder_id = ?`).bind(FOLDER).run()],
+    ["its folder is paused", async () => env.CORPUS_DB.prepare(`UPDATE drive_folders SET state = 'paused' WHERE folder_id = ?`).bind(FOLDER).run()],
     ["it isn't a Drive sync's", async () => env.CORPUS_DB.prepare(`UPDATE drive_syncs SET generation_id = NULL WHERE status = 'succeeded'`).run()],
   ] as const)("stays when %s", async (_what, change) => {
     const { generationId } = await draftOf("failed");
@@ -405,6 +407,201 @@ describe("a Drive sync's draft nobody looks at", () => {
     await maintain();
     expect(await isOpen()).toBe(true);
     expect((await syncs()).filter((row) => row.status === "queued")).toEqual([]);
+  });
+});
+
+describe("a week in which nobody publishes", () => {
+  const HOUR = 60 * 60 * 1000;
+  const DAY = 24 * HOUR;
+  // Behind us, so the personas' sessions hold for all of it.
+  const START = Date.now() - 8 * DAY;
+  type Change = "added" | "removed";
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(START);
+    await env.CORPUS_DB.batch(["draft_checks", "upload_batches", "draft_actions"].map((table) => env.CORPUS_DB.prepare(`DELETE FROM ${table}`)));
+  });
+  afterEach(async () => {
+    const open = await getOpenDraft(env.CORPUS_DB as never);
+    if (open) await failDraft(env.CORPUS_DB as never, open.generationId, "DISCARDED");
+    vi.useRealTimers();
+  });
+
+  const ids = ["1BrightwellPolicies", "1BrightwellRunbooks", "1BrightwellPlaybooks"];
+  async function connectFolders(count: number): Promise<string[]> {
+    const folders: string[] = [];
+    for (const id of ids.slice(0, count)) {
+      const { status: code, body } = await call(BASE, { ...CONNECT, link: `https://drive.google.com/drive/folders/${id}` });
+      expect(code).toBe(200);
+      folders.push(body.folder.id);
+    }
+    return folders;
+  }
+
+  /** What Ingestion does with each queued sync: a checked draft for a folder with changes, unless another draft is open. */
+  async function ingest(changes: Map<string, Change>, passed: boolean) {
+    const now = Date.now();
+    for (const sync of (await syncs()).filter((row) => row.status === "queued")) {
+      const change = changes.get(sync.drive_folder_id);
+      if (!change) {
+        await finishStoredSync(env.CORPUS_DB as never, sync.id, "no_changes", now, DRIVE_LEDGER);
+        await tidyDriveSyncs(env.CORPUS_DB as never, { id: sync.id, folderId: sync.drive_folder_id });
+      } else if (await getOpenDraft(env.CORPUS_DB as never)) {
+        await failDriveSync(env.CORPUS_DB as never, { id: sync.id, folderId: sync.drive_folder_id }, "DRAFT_BUSY", null, now);
+      } else {
+        const { draft } = await ensureOpenDraft(env.CORPUS_DB as never, { kind: "upload", createdBy: "member-jordan" });
+        const { generationId } = draft;
+        await env.CORPUS_DB.batch([
+          env.CORPUS_DB.prepare(`UPDATE drive_syncs SET status = 'running', generation_id = ?, changes_json = ? WHERE id = ?`).bind(
+            generationId, JSON.stringify([{ kind: change, name: "Leave.pdf", documentId: "doc-leave" }]), sync.id,
+          ),
+          env.CORPUS_DB.prepare(`UPDATE corpus_generations SET state = ?, updated_at = ? WHERE id = ?`).bind(passed ? "ready" : "reconciling", now, generationId),
+          env.CORPUS_DB.prepare(`INSERT INTO draft_checks (generation_id, status, error_code, started_at, finished_at) VALUES (?, ?, ?, ?, ?)`).bind(
+            generationId, passed ? "passed" : "failed", passed ? null : "RECONCILIATION_FAILED", now, now,
+          ),
+        ]);
+        await finishStoredSync(env.CORPUS_DB as never, sync.id, "succeeded", now, DRIVE_LEDGER);
+      }
+    }
+  }
+
+  const alerts = async () => {
+    const response = await worker.fetch(
+      new Request("https://brain.internal/health/deep", { headers: { authorization: "Bearer t" } }),
+      driveEnv({ HEALTH_CHECK_TOKEN: "t" }) as never,
+    );
+    return ((await response.json()) as { codes: string[] }).codes;
+  };
+
+  /** Maintenance every hour: how many drafts each folder made, and in which hours the owner was told. */
+  async function week(changes: Map<string, Change>, { passed = true, hours = 7 * 24 } = {}) {
+    const told: number[] = [];
+    for (let hour = 0; hour <= hours; hour += 1) {
+      vi.setSystemTime(START + hour * HOUR);
+      await maintain(Date.now());
+      await ingest(changes, passed);
+      if ((await alerts()).includes("DRAFT_WAITING")) told.push(hour);
+    }
+    const drafts = (await syncs()).filter((row) => row.generation_id !== null).map((row) => row.drive_folder_id as string);
+    return { told, drafts };
+  }
+  const from = (hour: number) => Array.from({ length: 7 * 24 + 1 - hour }, (_, index) => hour + index);
+
+  it.each([
+    [1, 1],
+    [2, 3],
+    [3, 3],
+  ])("with %i folders tells the owner from the second day on, and makes few drafts of the same changes", async (count, drafts) => {
+    const [changed] = await connectFolders(count);
+    const result = await week(new Map([[changed!, "added"]]));
+    expect(result.told).toEqual(from(49));
+    expect(result.drafts).toHaveLength(drafts);
+  });
+
+  it("gives every folder with changes its turn", async () => {
+    const folders = await connectFolders(3);
+    const { told, drafts } = await week(new Map(folders.map((id) => [id, "added"])));
+    expect(told).toEqual(from(49));
+    expect(new Set(drafts)).toEqual(new Set(folders));
+    expect(drafts.length).toBeLessThanOrEqual(6);
+  });
+
+  it("tells the owner after a day when documents are to be taken away", async () => {
+    const [changed] = await connectFolders(2);
+    expect((await week(new Map([[changed!, "removed"]]))).told).toEqual(from(25));
+  });
+
+  it("keeps telling the owner while the checks fail, through each new draft", async () => {
+    const [changed] = await connectFolders(1);
+    const { told, drafts } = await week(new Map([[changed!, "added"]]), { passed: false });
+    expect(told.filter((hour) => hour > 48)).toEqual(from(49));
+    expect(drafts).toHaveLength(3);
+  });
+
+  it("starts over once it's published, found unchanged or connected again", async () => {
+    const [changed] = await connectFolders(2);
+    const waits = async () => (await alerts()).includes("DRAFT_WAITING");
+    const changes = new Map<string, Change>([[changed!, "added"]]);
+    await week(changes, { hours: 50 });
+    expect(await waits()).toBe(true);
+    await env.CORPUS_DB.prepare(
+      `UPDATE corpus_generations SET promoted_at = ? WHERE id = (SELECT generation_id FROM drafts WHERE closed_at IS NULL)`,
+    ).bind(Date.now()).run();
+    // Published, so its draft is no longer open.
+    const open = await getOpenDraft(env.CORPUS_DB as never);
+    await env.CORPUS_DB.prepare(`UPDATE drafts SET closed_at = ? WHERE generation_id = ?`).bind(Date.now(), open!.generationId).run();
+    expect(await waits()).toBe(false);
+
+    await env.CORPUS_DB.prepare(`UPDATE corpus_generations SET promoted_at = NULL`).run();
+    expect(await waits()).toBe(true);
+    await env.CORPUS_DB.prepare(
+      `INSERT INTO drive_syncs (id, drive_folder_id, idempotency_key, trigger_kind, status, access_scope, requested_by, deadline_at, created_at, updated_at, finished_at)
+       VALUES ('ds-same', ?, 'k-same', 'schedule', 'no_changes', 'public', 'member-jordan', 1, ?2, ?2, ?2)`,
+    ).bind(changed, Date.now()).run();
+    expect(await waits()).toBe(false);
+
+    await env.CORPUS_DB.prepare(`DELETE FROM drive_syncs WHERE id = 'ds-same'`).run();
+    expect((await call(`${BASE}/${changed}/disconnect`, {})).status).toBe(200);
+    expect(await waits()).toBe(false);
+    vi.setSystemTime(Date.now() + 1000);
+    expect((await call(BASE, { ...CONNECT, link: `https://drive.google.com/drive/folders/${ids[0]}` })).status).toBe(200);
+    expect(await waits()).toBe(false);
+  });
+
+  it("counts new readers as taking away, once the folder has something live", async () => {
+    const [changed] = await connectFolders(1);
+    const changes = new Map<string, Change>([[changed!, "added"]]);
+    await week(changes, { hours: 1 });
+    const { generationId } = (await getOpenDraft(env.CORPUS_DB as never))!;
+    await env.CORPUS_DB.batch([
+      env.CORPUS_DB.prepare(`UPDATE corpus_generations SET promoted_at = ? WHERE id = ?`).bind(Date.now(), generationId),
+      env.CORPUS_DB.prepare(`UPDATE drafts SET closed_at = ? WHERE generation_id = ?`).bind(Date.now(), generationId),
+      env.CORPUS_DB.prepare(`UPDATE drive_folders SET allowed_departments = '["finance"]'`),
+    ]);
+    const at = Date.now();
+    for (const hour of [1, 24, 26, 27]) {
+      vi.setSystemTime(at + hour * HOUR);
+      await maintain(Date.now());
+      await ingest(changes, true);
+      expect((await alerts()).includes("DRAFT_WAITING")).toBe(hour > 25);
+    }
+  });
+});
+
+describe("a folder whose syncs fail", () => {
+  const since = async () => (await rows("SELECT sync_failing_since AS at FROM drive_folders"))[0]!.at;
+  let due = 0;
+  const next = async (end: (id: string) => Promise<unknown>) => {
+    // Due again, at another time than before: one time makes one sync.
+    await env.CORPUS_DB.prepare("UPDATE drive_folders SET next_sync_at = ?").bind((due += 1)).run();
+    await maintain();
+    const queued = (await syncs()).find((row) => row.status === "queued")!;
+    await end(queued.id);
+  };
+  const fail = (code: string, at: number) => (id: string) => failSync(env.CORPUS_DB as never, id, code, { now: at }, DRIVE_LEDGER);
+
+  it("remembers when that started, until one works again", async () => {
+    await connect();
+    await finishSync();
+    await next(fail("DRAFT_BUSY", 10));
+    expect(await since()).toBeNull();
+    await next(fail("FOLDER_NOT_SHARED", 20));
+    await next(fail("DRIVE_UNAVAILABLE", 30));
+    await next(fail("DRAFT_BUSY", 40));
+    expect(await since()).toBe(20);
+    await next((id) => finishStoredSync(env.CORPUS_DB as never, id, "no_changes", 50, DRIVE_LEDGER));
+    expect(await since()).toBeNull();
+  });
+
+  it("forgets it on resume and on disconnect", async () => {
+    const { id } = await connect();
+    await finishSync();
+    for (const [first, second] of [["pause", "resume"], ["disconnect", null]] as const) {
+      await env.CORPUS_DB.prepare("UPDATE drive_folders SET sync_failing_since = 5").run();
+      for (const action of [first, second]) if (action) expect((await call(`${BASE}/${id}/${action}`, {})).status).toBe(200);
+      expect(await since()).toBeNull();
+    }
   });
 });
 

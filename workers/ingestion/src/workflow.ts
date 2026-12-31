@@ -127,6 +127,7 @@ export async function withIndexWait<T extends Record<string, number>>(
   step: Pick<WorkflowStep, "do" | "sleep">,
   name: string,
   run: () => Promise<T>,
+  waits: readonly number[] = RECONCILE_WAITS_S,
 ): Promise<T> {
   for (let attempt = 0; ; attempt += 1) {
     const result = await step.do(`${name}-${attempt}`, STEP_CONFIG, async (): Promise<{ found: Record<string, number> | null }> => {
@@ -142,10 +143,10 @@ export async function withIndexWait<T extends Record<string, number>>(
     if (result.found) {
       return result.found as T;
     }
-    if (attempt >= RECONCILE_WAITS_S.length) {
+    if (attempt >= waits.length) {
       throw new UploadFailure("INDEX_UNAVAILABLE");
     }
-    await step.sleep(`${name}-wait-${attempt}`, `${RECONCILE_WAITS_S[attempt]} seconds`);
+    await step.sleep(`${name}-wait-${attempt}`, `${waits[attempt]} seconds`);
   }
 }
 type ReconcileAttempt = { outcome: ReconcileOutcome } | { pending: string };
@@ -153,7 +154,8 @@ type ReconcileAttempt = { outcome: ReconcileOutcome } | { pending: string };
 /**
  * Seconds before a draft's checks run again by themselves after they failed because a service didn't answer: search
  * couldn't be tried, or the index couldn't be compared. Nothing is recorded meanwhile, so the draft stays "checking".
- * With the first round's own waits it ends within 2 hours, before health calls the draft stuck (STUCK_AFTER_MS).
+ * Only the first round waits for the index too, so all rounds' waits come to about 2 hours, before health calls the draft
+ * stuck (STUCK_AFTER_MS).
  */
 export const CHECK_AGAIN_WAITS_S = [5 * 60, 15 * 60, 60 * 60] as const;
 
@@ -1041,6 +1043,8 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
     const mayRecover = context.ai !== null && !partlyConfigured && round < CHECK_AGAIN_WAITS_S.length;
     // A MutationPendingError is thrown on purpose: the step retries until every
     // ledger vector is visible in the index.
+    // The first round waits for the index to catch up with the draft's writes. There are none after that.
+    const indexWaits = round === 0 ? RECONCILE_WAITS_S : [];
     const reconciled = await reconcileWithFinalRecord(
       step,
       (missingIsPending) =>
@@ -1054,14 +1058,13 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
           missingIsPending,
         }),
       context.vectors ? "ledger_getbyids" : "keyword_only",
-      // The first round waited for the index to catch up with the draft's writes. There were none since.
-      round === 0 ? RECONCILE_WAITS_S : [],
+      indexWaits,
     );
     const probe = await step.do("acl-parity", STEP_CONFIG, async () => {
       const documents = await this.probedAclDocuments(generationId);
       return aclParityProbe(this.db(), generationId, documents);
     });
-    const documents = await this.checkDocuments(step, generationId, reconciled.reconciled);
+    const documents = await this.checkDocuments(step, generationId, reconciled.reconciled, indexWaits);
     const questions =
       holdsSampleCompany({ RUNTIME_ENV: parseRuntimeEnv(this.env.RUNTIME_ENV) })
         ? await this.askSampleQuestions(step, generationId, reconciled.reconciled)
@@ -1121,7 +1124,12 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
    * still counts. The search waits while the index still returns a document the draft no longer has: reconciliation
    * only sees those where it can list the whole index.
    */
-  private async checkDocuments(step: ChecksStep, generationId: string, reconciled: boolean): Promise<DocumentCheck> {
+  private async checkDocuments(
+    step: ChecksStep,
+    generationId: string,
+    reconciled: boolean,
+    indexWaits: readonly number[],
+  ): Promise<DocumentCheck> {
     const { db, ai } = this.context();
     const orNull = async <T>(what: string, run: Promise<T>): Promise<T | null> => {
       try {
@@ -1150,13 +1158,17 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       ai && reconciled
         ? await orNull(
             "search",
-            withIndexWait(step, "search-probe", async () =>
-              probeDraftSearch({
-                db,
-                ai,
-                vectorize: (this.env.VECTORIZE as unknown as VectorizeIndex | undefined) ?? null,
-                generationId,
-              }),
+            withIndexWait(
+              step,
+              "search-probe",
+              async () =>
+                probeDraftSearch({
+                  db,
+                  ai,
+                  vectorize: (this.env.VECTORIZE as unknown as VectorizeIndex | undefined) ?? null,
+                  generationId,
+                }),
+              indexWaits,
             ),
           )
         : null;

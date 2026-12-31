@@ -30,7 +30,8 @@ People keep documents in Google Drive. An admin uploaded every file by hand, so 
 
 - Each folder is checked every hour, by Brain's existing five-minute maintenance cron. Sync now runs it at once.
 - A sync never adds to a draft it didn't open. While one is open it waits, says so, and starts when that draft closes.
-- A Drive sync's draft that nobody added to is discarded after a day without a click, when its checks failed or when it's ready and another folder waits (added 2026-12-31, #630). Its folder syncs again an hour later, so nothing is lost. An admin's draft and a GitHub sync's stay: nothing would start those again.
+- A Drive sync's draft that nobody added to is discarded after a day without a click, when its checks failed or when it's ready and another folder waits (added 2026-12-31, #630). Its folder syncs again an hour later, so nothing is lost. The wait doubles each time (32 days at most) until something of that folder goes live, since each new draft embeds the same files again. An admin's draft, a GitHub sync's and one whose folder is paused or disconnected stay: nothing would make those again.
+- The owner is told when what a Drive sync found isn't live 2 days after it was first found, 1 day when it removes documents or changes readers, and when a connection's syncs have failed for a day (`sync_failing_since`; added 2026-12-31, #630).
 
 **Publishing by itself**
 
