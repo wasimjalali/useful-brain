@@ -1,8 +1,10 @@
 # Deploys Useful Brain from CI (decision 0005, plan docs/plans/2026-12-10-e2e-and-ship.md §2; mechanics in docs/ci.md).
 #   push to fleet/**          -> preview  (GitHub Environment `preview`)
 #   push to main              -> staging, then the public demo (GitHub Environments `staging` and `demo`)
-#   manual run from main      -> demo     (the same demo deploy by hand, to retry it)
-# The demo deploys only from wasimjalali/useful-brain: a copy of this repo deploys staging alone.
+#   manual run, `production`  -> production, a company's own install, from main or a version tag (decision 0030)
+#   manual run, `demo`        -> demo     (the same demo deploy by hand from main, to retry it)
+# Staging and the demo are this project's own, so they deploy only from wasimjalali/useful-brain. A push never deploys
+# production, in any repository.
 #
 # OFF until the repository variable DEPLOY_ENABLED is 'true'; the preview also needs PREVIEW_DEPLOY_ENABLED to be
 # 'true'. The gate is the first job and names no environment. It only sets `target` and `demo` when deploys are on;
@@ -19,12 +21,19 @@ on:
   push:
     branches: [main, 'fleet/**']
   workflow_dispatch:
+    inputs:
+      target:
+        description: What to deploy. Production runs from main or a version tag, the demo from main
+        type: choice
+        options: [demo, production]
+        required: true
 
 # One run at a time per branch, normally in push order, so an older commit doesn't land on top of a newer one. A running one is
 # never cancelled (it may be mid-migration), and later runs wait their turn instead of replacing a pending one.
+# Production has its own line: a run waiting for its reviewers must not hold up the pushes to main.
 # The deploy jobs also join their target's own queue, shared with ops.yml.
 concurrency:
-  group: deploy-run-${{ github.ref }}
+  group: deploy-run-${{ inputs.target == 'production' && 'production' || github.ref }}
   cancel-in-progress: false
   queue: max
 
@@ -47,19 +56,22 @@ jobs:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
           REPOSITORY: ${{ github.repository }}
+          CHOSEN: ${{ inputs.target }}
         run: |
-          case "$EVENT:$REF" in
-            workflow_dispatch:refs/heads/main) target='' demo=true ;;
-            workflow_dispatch:*) echo "::error::Run the demo deploy from main."; exit 1 ;;
-            push:refs/heads/main) target=staging demo=true ;;
-            push:refs/heads/fleet/*) target=preview demo=false ;;
+          case "$EVENT:$CHOSEN:$REF" in
+            workflow_dispatch:production:refs/heads/main | workflow_dispatch:production:refs/tags/v*) target=production demo=false ;;
+            workflow_dispatch:production:*) echo "::error::Deploy production from main or a version tag, such as v1.0.0."; exit 1 ;;
+            workflow_dispatch:demo:refs/heads/main) target='' demo=true ;;
+            workflow_dispatch:demo:*) echo "::error::Run the demo deploy from main."; exit 1 ;;
+            push::refs/heads/main) target=staging demo=true ;;
+            push::refs/heads/fleet/*) target=preview demo=false ;;
             *) echo "::error::No deploy target for $EVENT on $REF."; exit 1 ;;
           esac
-          # The demo is this project's own public site, so only its repository deploys it. A copy deploys staging alone.
+          # Staging and the demo are this project's own sites, so only its repository deploys them.
           if [ "$demo" = true ] && [ "$REPOSITORY" != "wasimjalali/useful-brain" ]; then
-            [ "$EVENT" = push ] || { echo "::error::A manual run deploys the public demo, which only wasimjalali/useful-brain does. Staging deploys on a push to main."; exit 1; }
-            demo=false
-            echo "::notice::The public demo deploys only from wasimjalali/useful-brain, so it's skipped here."
+            [ "$EVENT" = push ] || { echo "::error::Only wasimjalali/useful-brain deploys the public demo. Choose production to deploy your own install."; exit 1; }
+            target='' demo=false
+            echo "::notice::A push deploys nothing here. To deploy your own install, run this workflow by hand and choose production (docs/ci.md)."
           fi
           # The preview has its own switch: its resources (docs/runbooks/preview.md) may not exist yet.
           if [ "$ENABLED" = "true" ] && [ "$target" = preview ] && [ "$PREVIEW_ENABLED" != "true" ]; then
@@ -67,6 +79,8 @@ jobs:
           elif [ "$ENABLED" = "true" ]; then
             { echo "target=$target"; echo "demo=$demo"; echo "ci=true"; } >> "$GITHUB_OUTPUT"
             echo "Deploying: target '$target', demo $demo."
+          elif [ "$EVENT" = workflow_dispatch ]; then
+            echo "::error::Deploys are off, so nothing was deployed. Set the repository variable DEPLOY_ENABLED to 'true' first (docs/ci.md)."; exit 1
           else
             echo "::notice::Deploys are off: the repository variable DEPLOY_ENABLED isn't 'true', so nothing is deployed."
             # main keeps its CI run on every push, deploy or not.
@@ -81,7 +95,7 @@ jobs:
       contents: read
     uses: ./.github/workflows/ci.yml
 
-  # Staging or the preview.
+  # Staging, the preview or production.
   deploy:
     needs: [gate, run-ci]
     # Implicit success(): a failed or skipped CI run skips the deploy.
@@ -118,6 +132,17 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
+      # Production's configs are generic (decision 0030). This checks the company's values and writes them into this
+      # checkout, so every step below reads one complete config and is the same for every target.
+      - name: The company's own values
+        if: env.TARGET == 'production'
+        env:
+          TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+          TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
+          CONNECTOR_TOKEN_PUBLIC_KEY: ${{ vars.CONNECTOR_TOKEN_PUBLIC_KEY }}
+          CONNECTOR_TOKEN_PRIVATE_KEY: ${{ secrets.CONNECTOR_TOKEN_PRIVATE_KEY }}
+          OAUTH_KV_ID: ${{ vars.OAUTH_KV_ID }}
+        run: node scripts/production-config.mjs
       - run: npm ci
         env:
           RCLONE_EXECUTABLE: /usr/bin/true
@@ -144,7 +169,9 @@ jobs:
             echo "::notice::No earlier successful CI deploy to $TARGET; the preflight's database check is the forward-only check this time."
             exit 0
           fi
-          git fetch --no-tags --depth=1 origin "$last"
+          # The checkout keeps no credentials, and a private copy of the repo needs some to fetch. gh hands git this step's
+          # GH_TOKEN for this one command, so nothing is written down for the later steps.
+          git -c credential.helper= -c credential.helper='!gh auth git-credential' fetch --no-tags --depth=1 origin "$last"
           changed=$(git diff --name-status --diff-filter=DMRT "$last" HEAD -- migrations/)
           if [ -n "$changed" ]; then
             echo "$changed"
@@ -160,26 +187,11 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node scripts/dictation-model.mjs "$TARGET"
-      - name: Apply D1 migrations (corpus, then operations)
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CI: 'true'
-        run: |
-          npx wrangler d1 migrations apply "useful-brain-corpus-$TARGET" --remote --env "$TARGET" -c workers/brain/wrangler.jsonc
-          npx wrangler d1 migrations apply "useful-brain-operations-$TARGET" --remote --env "$TARGET" -c workers/brain/wrangler.jsonc
-      # Before the Workers: if the data fails to load, the demo keeps its old data and its old version.
-      - name: Demo data
-        if: env.TARGET == 'demo'
-        uses: ./.github/actions/demo-data
-        with:
-          target: demo
-          replace: if-changed
-          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      # Additive: secrets left out of a file stay on the Worker (wrangler deploy --secrets-file).
+      # Additive: secrets left out of a file stay on the Worker (wrangler deploy --secrets-file). Before the migrations, so
+      # a missing one stops the deploy with nothing changed.
       - name: Worker secrets from the Environment
         env:
+          CONNECTOR_TOKEN_PRIVATE_KEY: ${{ secrets.CONNECTOR_TOKEN_PRIVATE_KEY }}
           VECTORIZE_API_TOKEN: ${{ secrets.VECTORIZE_API_TOKEN }}
           GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY: ${{ secrets.GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -202,11 +214,13 @@ jobs:
             mv "$RUNNER_TEMP/brain-secrets.next.json" "$RUNNER_TEMP/brain-secrets.json"
           fi
           # Ingestion's inventory check needs the Vectorize read token and the account id together.
-          # The Drive service account key goes to Ingestion alone (decision 0017), and never with the demo.
+          # The connector private key (decision 0006) and the Drive service account key (decision 0017) go to Ingestion
+          # alone, and never with the demo. Without the first, GitHub sync stays off.
           jq -n '(if env.VECTORIZE_API_TOKEN != "" then {VECTORIZE_API_TOKEN: env.VECTORIZE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID: env.CLOUDFLARE_ACCOUNT_ID} else {} end)
+            + (if env.CONNECTOR_TOKEN_PRIVATE_KEY != "" and env.TARGET != "demo" then {CONNECTOR_TOKEN_PRIVATE_KEY: env.CONNECTOR_TOKEN_PRIVATE_KEY} else {} end)
             + (if env.GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY != "" and env.TARGET != "demo" then {GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY: env.GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY} else {} end)' > "$RUNNER_TEMP/ingestion-secrets.json"
-          # Staging's sign-in has no Access gate in front: Turnstile's secret is required there (sign-in guard).
-          # The demo signs visitors in without a form, so it never gets one.
+          # Staging's sign-in has no Access gate in front: Turnstile's secret is required there (sign-in guard), and
+          # production-config.mjs requires production's. The demo signs visitors in without a form, so it never gets one.
           if [ "$TARGET" = staging ] && [ -z "$TURNSTILE_SECRET_KEY" ]; then
             echo "::error::The staging Environment has no TURNSTILE_SECRET_KEY secret."; exit 1
           fi
@@ -214,6 +228,23 @@ jobs:
           for worker in brain ingestion web; do
             echo "$worker: $(jq -r 'keys | if length == 0 then "no secrets uploaded (existing ones kept)" else join(", ") end' "$RUNNER_TEMP/$worker-secrets.json")"
           done
+      - name: Apply D1 migrations (corpus, then operations)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CI: 'true'
+        run: |
+          npx wrangler d1 migrations apply "useful-brain-corpus-$TARGET" --remote --env "$TARGET" -c workers/brain/wrangler.jsonc
+          npx wrangler d1 migrations apply "useful-brain-operations-$TARGET" --remote --env "$TARGET" -c workers/brain/wrangler.jsonc
+      # Before the Workers: if the data fails to load, the demo keeps its old data and its old version.
+      - name: Demo data
+        if: env.TARGET == 'demo'
+        uses: ./.github/actions/demo-data
+        with:
+          target: demo
+          replace: if-changed
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       # In binding order, so every Service Binding has its target: Brain calls Ingestion's DriveAccess entrypoint
       # and web calls Brain. --tag maps each version to its commit. The demo has no Ingestion Worker.
       - name: Deploy Ingestion
@@ -244,15 +275,21 @@ jobs:
       - name: Remove the secrets files
         if: always()
         run: rm -f "$RUNNER_TEMP/brain-secrets.json" "$RUNNER_TEMP/ingestion-secrets.json" "$RUNNER_TEMP/web-secrets.json"
-      # Web answers through Brain's Service Binding, so a 200 proves both. Up to about 60 seconds for the
-      # new versions to serve.
-      - name: Health check
+      # Web answers through Brain's Service Binding and names the commit each of them runs, so the old version's 200
+      # never passes. Up to about 5 minutes: a first deploy waits for its domain's certificate.
+      - name: Health check (this commit is serving)
         run: |
-          curl --fail-with-body --silent --show-error --max-time 10 \
-            --retry 11 --retry-delay 5 --retry-all-errors \
-            "${APP_URL%/}/api/health"
-          echo
-          echo "$TARGET is healthy at $APP_URL."
+          commit=$(git rev-parse --short=12 HEAD)
+          for _ in {1..60}; do
+            if answer=$(curl --fail-with-body --silent --show-error --max-time 10 "${APP_URL%/}/api/health") &&
+              jq -e --arg commit "$commit" '.version == $commit and .brain == $commit' <<< "$answer" > /dev/null 2>&1; then
+              echo "$TARGET is healthy at $APP_URL, on $commit."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::$APP_URL isn't serving $commit. The last answer from /api/health: ${answer:-none}"
+          exit 1
 
   # The public demo, with the same steps. On a push it needs staging's deploy of this commit to have passed, so a
   # deploy that breaks staging never reaches the public site. By hand there is no staging deploy to wait for.

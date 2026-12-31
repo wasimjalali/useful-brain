@@ -20,7 +20,7 @@ CI deploys every environment (decision 0005, `docs/ci.md`): it applies the D1 mi
 - No Cloudflare Access (decision 0012): the app's own sign-in is the only wall. The web Worker's sign-in guard (`src/lib/auth/sign-in-guard.ts`) runs on sign-in and invite accept: a per-IP limit (`AUTH_IP_LIMIT`, configured at 10 attempts a minute; not yet seen tripping live) and then Cloudflare Turnstile, checked with Siteverify. Brain still locks an email after 5 wrong passwords in 15 minutes.
 - Turnstile: the widget `useful-brain-staging-auth` (managed, invisible unless Cloudflare needs a click). Its site key is a var in `wrangler.jsonc`; its secret is the `staging` Environment's `TURNSTILE_SECRET_KEY`, which the deploy hands to the web Worker and requires. To rotate it, rotate the widget's secret (`wrangler turnstile widget rotate-secret`), pipe the new one into `gh secret set TURNSTILE_SECRET_KEY --env staging` and let a deploy run; never paste it anywhere.
 - New passwords need at least 12 characters. Older, shorter passwords still sign in.
-- Health: `GET /api/health` (web) and Brain `/health`
+- Health: `GET /api/health` (web) answers with the commit each Worker runs, `{"version": "<web>", "brain": "<Brain>"}`. After a rollback of one of them the two differ. Brain's own `/health` is private.
 - Brain/Ingestion: `workers_dev: false`
 - **Corpus D1:** the config label `useful-brain-corpus-staging`.
   - **Since 2026-12-19** that label points at the D1 database named `useful-brain-corpus-staging-fra`: an exact copy, served from Frankfurt beside the operations database. The first copy sat in Bucharest, about 40 ms a round trip from Frankfurt against 10. It was deleted on 2026-12-19, after the switch.
@@ -53,9 +53,8 @@ Seed Brightwell, don't upload it. The promote guard scores its questions against
 ## Daily checks
 
 1. `GET /api/health` returns 200.
-2. Confirm `RESOURCES_PROVISIONED=true` only on staging.
-3. Confirm no real company objects in R2.
-4. Record gross Cloudflare spend before credits. Idle should stay at the existing Workers Paid minimum.
+2. Confirm no real company objects in R2.
+3. Record gross Cloudflare spend before credits. Idle should stay at the existing Workers Paid minimum.
 
 ## Health alerts
 
@@ -149,7 +148,7 @@ Behavior to know:
 
 ## Claude and ChatGPT access (Brain)
 
-Decision 0023. Staging has its token store (steps 1 to 3, done 2026-12-29), so an admin can turn access on in Settings. Without a store, `/mcp` and the sign-in paths answer 404, Settings has no Claude and ChatGPT row, and Brain refuses to turn it on. The steps below are how staging was set up, each a Lane 4 step for Wasim. They're for staging only: `src/lib/cf/wrangler-config.test.ts` refuses the store and `PUBLIC_ORIGIN` in any other environment, so adding one means changing that test in the same PR.
+Decision 0023. Staging has its token store (steps 1 to 3, done 2026-12-29), so an admin can turn access on in Settings. Without a store, `/mcp` and the sign-in paths answer 404, Settings has no Claude and ChatGPT row, and Brain refuses to turn it on. The steps below are how staging was set up, each a Lane 4 step for Wasim. A company's own install does steps 1, 2 and 4 on its own names and sets the id as the `OAUTH_KV_ID` variable instead of step 3 (`docs/ci.md`, "A company's own install"). `src/lib/cf/wrangler-config.test.ts` refuses a committed store or `PUBLIC_ORIGIN` anywhere but staging.
 
 1. Create the store: `npx wrangler kv namespace create useful-brain-connected-apps-staging`. It prints an id. Don't let Wrangler add it to a config.
 2. Give the `staging` Environment's Cloudflare token the account permission **Workers KV Storage: Read**, which the preflight needs to find the store. The plan the token was made from (`docs/plans/2026-12-10-e2e-and-ship.md` §2) has no KV permission, so CI can't create or see a namespace.
@@ -167,7 +166,7 @@ Decision 0023. Staging has its token store (steps 1 to 3, done 2026-12-29), so a
 The GitHub connector token is stored envelope-encrypted in corpus D1 ([decision 0006](../decisions/0006-github-connector-token-storage.md)). Brain encrypts with the public key; only Ingestion holds the private key and can decrypt. Use one key pair per environment.
 
 1. CI applies corpus migration `0007_connectors.sql` (additive) before the deploy, so there's nothing to run.
-2. Generate an RSA-OAEP key pair (SHA-256, 3072 bits or more) and send the private JWK straight into the Ingestion secret. It never touches disk, the repo or a chat. Only the public members (`kty`, `n`, `e`) go to `connector-public-key.json`:
+2. Generate an RSA-OAEP key pair (SHA-256, 3072 bits or more) and send the private JWK straight into the GitHub Environment (`staging` or `production`). It never touches disk, the repo or a chat. Only the public members (`kty`, `n`, `e`) go to `connector-public-key.json`:
 
    ```bash
    node --input-type=module -e '
@@ -178,15 +177,17 @@ The GitHub connector token is stored envelope-encrypted in corpus D1 ([decision 
    const pub = await crypto.subtle.exportKey("jwk", publicKey);
    writeFileSync("connector-public-key.json", JSON.stringify({ kty: pub.kty, n: pub.n, e: pub.e }));
    process.stdout.write(JSON.stringify(await crypto.subtle.exportKey("jwk", privateKey)));
-   ' | npx wrangler secret put CONNECTOR_TOKEN_PRIVATE_KEY -c workers/ingestion/wrangler.jsonc --env staging
+   ' | gh secret set CONNECTOR_TOKEN_PRIVATE_KEY --env <env>
    ```
 
-3. Put the contents of `connector-public-key.json` (a JSON string, quotes escaped) into `CONNECTOR_TOKEN_PUBLIC_KEY` in that environment's `vars` in `workers/brain/wrangler.jsonc`, through a PR. It's public, so it's committed. `src/lib/cf/wrangler-config.test.ts` refuses anything but `kty`, `n` and `e`, a non-RSA key or a modulus under 3072 bits. Then delete the file.
-4. Merge the PR. CI deploys Brain and Ingestion from that commit; the private key is already on Ingestion, so the order doesn't matter.
+3. Give Brain the public half, then delete the file.
+   - **Production:** `gh variable set CONNECTOR_TOKEN_PUBLIC_KEY --env production < connector-public-key.json`. The deploy checks that the two halves match.
+   - **Staging:** put the file's contents (a JSON string, quotes escaped) into `CONNECTOR_TOKEN_PUBLIC_KEY` in the `staging` block of `workers/brain/wrangler.jsonc`, through a PR. It's public, so it's committed. `src/lib/cf/wrangler-config.test.ts` refuses anything but `kty`, `n` and `e`, a non-RSA key or a modulus under 3072 bits.
+4. The next deploy gives Ingestion and Brain their halves together: the PR's merge on staging, a **Deploy** run on production.
 
 Behavior to know:
 
-- Every Ingestion block lists `CONNECTOR_TOKEN_PRIVATE_KEY` under `secrets.required`, so **an Ingestion deploy fails until the secret is set** in that environment. Set it before the first CI deploy of Ingestion in that environment. `wrangler secret put` also deploys a new version of the Worker it targets; it's the one laptop step left, since the deploy workflow doesn't carry this key yet (#453). Production also requires `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`, since it runs with `IDENTITY_MODE=access`.
+- Staging's and the preview's Ingestion blocks list `CONNECTOR_TOKEN_PRIVATE_KEY` under `secrets.required`, so an Ingestion deploy there fails when neither the Worker nor the GitHub Environment has it. Staging's Worker has held its key since before CI carried it, so its Environment needs none until the next rotation. In production it's optional: without the pair, GitHub sync stays off.
 - Once `secrets` is declared, local dev loads only the listed keys from `workers/ingestion/.dev.vars`. The local blocks (top level and `development`) therefore also list `VECTORIZE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`; a missing one only warns. Deployed blocks don't list them, since they're optional there. For local connector work, generate a separate local pair and put the private JWK in `.dev.vars` as `CONNECTOR_TOKEN_PRIVATE_KEY`.
 - While `CONNECTOR_TOKEN_PUBLIC_KEY` is empty, Brain can't store a token: connecting fails with `KEY_UNAVAILABLE`.
 - The key id is the RFC 7638 thumbprint of the key, computed by both Workers, so there's no key id to set.
@@ -257,8 +258,6 @@ Development already points at `useful-brain-development-bge-m3`, created on 2026
 npx wrangler vectorize create useful-brain-development-bge-m3 --dimensions=1024 --metric=cosine
 npx wrangler vectorize create-metadata-index useful-brain-development-bge-m3 --propertyName=acl_group --type=string
 ```
-
-Production has no index yet.
 
 ## Incidents (fail closed)
 

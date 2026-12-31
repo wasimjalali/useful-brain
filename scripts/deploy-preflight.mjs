@@ -1,5 +1,5 @@
 /**
- * Deploy preflight for one target (preview, staging or demo). The deploy workflow runs it before any
+ * Deploy preflight for one target (preview, staging, demo or production). The deploy workflow runs it before any
  * migration or deploy (docs/plans/2026-12-10-e2e-and-ship.md §2, steps 3 and 4).
  *   node scripts/deploy-preflight.mjs <target>          run the checks against Cloudflare
  *   node scripts/deploy-preflight.mjs <target> --list   print the checks, touch nothing
@@ -20,9 +20,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-export const TARGETS = ["preview", "staging", "demo"];
+export const TARGETS = ["preview", "staging", "demo", "production"];
 const CONFIGS = ["workers/brain/wrangler.jsonc", "workers/ingestion/wrangler.jsonc"];
-const RUNBOOK = { preview: "docs/runbooks/preview.md", staging: "docs/runbooks/operations.md", demo: "docs/runbooks/demo.md" };
+const RUNBOOK = {
+  preview: "docs/runbooks/preview.md",
+  staging: "docs/runbooks/operations.md",
+  demo: "docs/runbooks/demo.md",
+  production: "docs/ci.md",
+};
 const METADATA_INDEX = "acl_group";
 
 /** The target's block of one Wrangler config, or undefined when that Worker doesn't exist there. */
@@ -139,7 +144,7 @@ function run(target) {
       if (resource.kind !== "kv") wrangler(check);
       else if (!hasNamespace(resource, JSON.parse(wrangler(check, { capture: true })))) throw new Error("no such namespace");
     } catch {
-      failures.push(`${resource.kind} ${resource.name} is missing or unreadable. Create it from ${RUNBOOK[target]} (Lane 4).`);
+      failures.push(`${resource.kind} ${resource.name} is missing or unreadable. Create it from ${RUNBOOK[target]}.`);
       continue;
     }
     if (resource.kind === "vectorize") {
