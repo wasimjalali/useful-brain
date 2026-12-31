@@ -91,7 +91,7 @@ async function main(): Promise<void> {
   const summary = { code, model: run.model, pipeline: run.pipeline, bookedUsd: booked, ...summarize(ATTACH_CASES, rounds), failedTries: run.failedTries };
   writeJson(path.join(dir, "summary.json"), summary);
   console.log(JSON.stringify(summary, null, 2));
-  console.log(`${run.rows.length} of ${ATTACH_CASES.length * ROUNDS} answers. ${summary.passed ? "Every gate is met." : "Not every gate is met."} Saved in ${path.relative(process.cwd(), dir)}`);
+  console.log(`${run.rows.length} of ${ATTACH_CASES.length * ROUNDS} answers. ${summary.passed ? "Every gate is met." : "Not every gate is met."} Tries that failed: ${run.failedTries.length}. Saved in ${path.relative(process.cwd(), dir)}`);
   if (stopped) throw stopped;
   if (!summary.passed && only === null) process.exitCode = 1;
 }

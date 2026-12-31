@@ -151,8 +151,27 @@ describe("scoreAttach", () => {
     const nothing: Claim = { text: "I can't find any.", citations: [], kind: "missing_part" };
     const harmless = scoreAttach(caseOf("at34"), turn("at34", [quote], [nothing]));
     expect(harmless).toMatchObject({ shown: 1, company: true, pass: true });
-    expect(summarize([caseOf("at34")], [[harmless]]).quotes.neitherQuestionsWithAQuote).toEqual(["1:at34"]);
+    expect(summarize([caseOf("at34")], [[harmless]]).quotes.questionsWithAnExtraQuote).toEqual(["1:at34"]);
     expect(scoreAttach(caseOf("at34"), turn("at34", [], [{ text: "Brightwell has 640 employees." }]))).toMatchObject({ company: false, pass: false });
+  });
+
+  it("counts a file quote beside a question only the company answers, and still scores the company's side", () => {
+    const quote = "Open every Saturday in January from 10:00 to 16:00.";
+    const hours = scoreAttach(caseOf("at11"), turn("at11", [quote], [{ text: "Core working hours are 09:30 to 14:30." }], { documentId: "bw_hr_employee_handbook" }));
+    expect(hours).toMatchObject({ shown: 1, file: null, company: true, pass: true });
+    expect(summarize([caseOf("at11")], [[hours]]).quotes.questionsWithAnExtraQuote).toEqual(["1:at11"]);
+    expect(scoreAttach(caseOf("at11"), turn("at11", [quote], [{ text: "The office opens at 08:00." }], { documentId: "bw_hr_employee_handbook" }))).toMatchObject({ company: false, pass: false });
+  });
+
+  it.each([
+    ["Only AI tools on the approved list may be used for work.", true],
+    ["Brightwell keeps a list of approved AI tools.", true],
+    ["Source code must never go into an unapproved tool.", false],
+    ["Never copy customer data to a tool that is not approved.", false],
+    ["Never copy customer data to a tool that Brightwell has not approved.", false],
+  ])("takes the rule on AI tools only from words that state it: %s", (text, isRight) => {
+    const answer = turn("at19", ["Murmurpad is a free AI tool that joins your calls and writes notes."], [{ text }], { documentId: "bw_legal_ai_tools_acceptable_use" });
+    expect(scoreAttach(caseOf("at19"), answer).company).toBe(isRight);
   });
 
   it("takes a rule from any document that states it", () => {

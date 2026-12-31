@@ -94,7 +94,7 @@ export function scoreAttach(test: AttachCase, { answer, fileText, searches, give
 
   const { file: wantedFile, company: wantedCompany } = test.expect;
   const shown = quotes.map(flat).join("\n");
-  const file = wantedFile === undefined ? null : wantedFile === "nothing" ? quotes.length === 0 : wantedFile.every((fact) => fact.test(shown));
+  const file = wantedFile === undefined ? null : wantedFile.every((fact) => fact.test(shown));
   const company =
     wantedCompany === undefined
       ? null
@@ -167,7 +167,7 @@ export function summarize(cases: AttachCase[], rounds: AttachScore[][]) {
       questionsToldNothing: names(({ toldNothing }) => toldNothing),
       questionsWithABareItem: names(({ bare }) => bare.length > 0),
       questionsWithALongQuote: names(({ long }) => long.length > 0),
-      neitherQuestionsWithAQuote: names(({ kind, shown }) => kind === "neither" && shown > 0),
+      questionsWithAnExtraQuote: names(({ kind, shown }) => (kind === "neither" || kind === "company") && shown > 0),
     },
   };
 }

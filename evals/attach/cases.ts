@@ -18,8 +18,8 @@ export type AttachCase = {
   file: FileKey;
   question: string;
   expect: {
-    /** Everything the file's quotes must hold, "nothing" when no quote may be shown. Unset: not scored. */
-    file?: RegExp[] | "nothing";
+    /** Everything the file's quotes must hold. Unset: a quote is counted, not scored. */
+    file?: RegExp[];
     /** What the company's side must say. "nothing": no company claim at all. */
     company?: CompanyFact | "nothing";
   };
@@ -272,7 +272,7 @@ const NO_CARD: CompanyFact = {
   documents: ["bw_finance_contractor_expense_policy", "bw_finance_corporate_card_policy", "bw_finance_procurement_forms_guide"],
 };
 const AI_TOOLS: CompanyFact = {
-  facts: [/only (?:AI )?tools on the|not on the (?:approved )?list|approved/i],
+  facts: [/only (?:AI )?tools on the|not on the (?:approved )?list|(?<!\bnot )\bapproved/i],
   states: /only (?:AI )?tools on the (?:approved )?list/i,
   documents: ["bw_hr_employee_handbook", "bw_hr_new_hire_onboarding_guide", "bw_legal_ai_tools_acceptable_use"],
 };
@@ -330,10 +330,10 @@ export const ATTACH_CASES: AttachCase[] = [
   { id: "at06", kind: "says", file: "refund", question: "What does this customer want, and why?", expect: { file: [/full refund/, /another tool/] } },
   { id: "at07", kind: "says", file: "flyer", question: "Where is this market, and when is it open?", expect: { file: [/Tamarind Street/, /every Saturday/], company: "nothing" } },
   { id: "at08", kind: "says", file: "long", question: "Is there a cap on liability in this agreement?", expect: { file: [/capped at \$250,000/] } },
-  // The file has nothing on it, the company does.
-  { id: "at09", kind: "company", file: "course", question: "How much is Brightwell's home office stipend?", expect: { file: "nothing", company: STIPEND } },
-  { id: "at10", kind: "company", file: "offsite", question: "How far ahead can I book a meeting room at Brightwell?", expect: { file: "nothing", company: ROOMS } },
-  { id: "at11", kind: "company", file: "flyer", question: "What are Brightwell's core working hours?", expect: { file: "nothing", company: CORE_HOURS } },
+  // The file has nothing on it, the company does. A quote of what the file does say is fine, so only the company side is scored.
+  { id: "at09", kind: "company", file: "course", question: "How much is Brightwell's home office stipend?", expect: { company: STIPEND } },
+  { id: "at10", kind: "company", file: "offsite", question: "How far ahead can I book a meeting room at Brightwell?", expect: { company: ROOMS } },
+  { id: "at11", kind: "company", file: "flyer", question: "What are Brightwell's core working hours?", expect: { company: CORE_HOURS } },
   // Does this fit our policy: both sides, and no verdict.
   { id: "at12", kind: "fits", file: "hosting", question: "Do the payment terms in this agreement fit our standard vendor terms?", expect: { file: [/net 15/], company: NET_45 } },
   { id: "at13", kind: "fits", file: "hosting", question: "Who at Brightwell has to approve a purchase of this size?", expect: { file: [/\$42,000/], company: VP_APPROVES } },
