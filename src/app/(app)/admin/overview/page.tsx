@@ -60,7 +60,7 @@ export default async function OverviewPage({
       card(brainJson<EvalRunsResponse>("/admin/evals/runs"), (r) =>
         mapEvalsSummary(r.runs),
       ),
-      card(overviewRead, (o) => mapTokenUsage(o.tokenUsage)),
+      card(overviewRead, (o) => mapTokenUsage(o.tokenUsage, o.questionsToday)),
     ],
   );
   return (

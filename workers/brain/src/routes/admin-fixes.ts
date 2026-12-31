@@ -64,6 +64,7 @@ import {
   type QueueLike,
   type RequestLog,
 } from "../draft-files";
+import { countQuestion } from "../../../../src/lib/store/question-counts";
 import { settleFixes } from "./admin-sources";
 
 export type FixesEnv = ChatBackendEnv & {
@@ -207,7 +208,7 @@ const HANDLERS = {
     const { question, askedAfter } = parseDraftBody(body);
     const [askers, drafted] = await Promise.all([
       loadAskers(work.operations, question, work.log.started),
-      draftFor(work, question, askedAfter),
+      withinLimits(work, (allowed) => draftFor(allowed, question, askedAfter)),
     ]);
     return { ...drafted, askers };
   },
@@ -231,7 +232,9 @@ const HANDLERS = {
   "/admin/to-fix/suggest": async (work: Work, body: Body): Promise<SuggestFixResponse> => {
     const { question, conflictId, documentId } = parseSuggestBody(body);
     const target = await loadTarget(work, documentId);
-    return question === null ? settleConflict(work, conflictId, target) : suggestFor(work, question, target);
+    return withinLimits(work, (allowed) =>
+      question === null ? settleConflict(allowed, conflictId, target) : suggestFor(allowed, question, target),
+    );
   },
 
   "/admin/to-fix/fix": async (work: Work, body: Body): Promise<FixAddedResponse> => {
@@ -428,6 +431,17 @@ async function loadTarget({ corpus, admin }: Work, documentId: string): Promise<
     throw new WorkerNotFoundError();
   }
   return loadTargetDocument(corpus, generationId, admin, documentId);
+}
+
+/**
+ * One draft or suggestion counts as one of the admin's questions. Over a daily limit it's made without the model, so the
+ * admin can still write it alone, and says so.
+ */
+async function withinLimits<T extends object>(work: Work, write: (work: Work) => Promise<T>): Promise<T & { overLimit?: true }> {
+  if (!work.env.AI || (await countQuestion(work.operations, { principalId: work.admin.userId, now: work.log.started }))) {
+    return write(work);
+  }
+  return { ...(await write({ ...work, env: { ...work.env, AI: undefined } })), overLimit: true };
 }
 
 /** Search and the answer model, or null with no library or no model: the admin then writes alone. */

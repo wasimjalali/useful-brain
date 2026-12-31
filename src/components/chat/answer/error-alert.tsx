@@ -1,4 +1,5 @@
 import { CHAT_FILE_GONE_MESSAGE } from "@/lib/contracts/chat-files";
+import { limitReason, type QuestionLimit } from "@/lib/contracts/question-limits";
 import type { AppErrorCode } from "@/lib/rag/app-errors";
 import { InlineAlert } from "@/ui/inline-alert";
 
@@ -15,6 +16,12 @@ const RETRYABLE: Partial<Record<AppErrorCode, string>> = {
   RATE_LIMITED: "This chat was still answering another question. Your question is saved.",
 };
 
+/** "tomorrow at 02:00", in the reader's own zone. The next UTC day starts within 24 hours, so it's today or tomorrow. */
+function opening(opensAt: number, now: number): string {
+  const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(opensAt);
+  return `${new Date(opensAt).toDateString() === new Date(now).toDateString() ? "today" : "tomorrow"} at ${time}`;
+}
+
 /** Why a turn has no answer, and the way on. */
 export function ErrorAlert({
   onRetry,
@@ -26,6 +33,7 @@ export function ErrorAlert({
   waitsForFile = false,
   message,
   code,
+  limit,
   retryable = true,
   retryDisabled = false,
   stopped = false,
@@ -44,6 +52,8 @@ export function ErrorAlert({
   /** Reason to show for a failure that retrying will not fix. */
   message?: string | null;
   code?: AppErrorCode;
+  /** The daily limit that refused the question, and the page's clock: Retry comes back when questions open again. */
+  limit?: QuestionLimit & { now: number };
   retryable?: boolean;
   retryDisabled?: boolean;
   /** The person pressed Stop: nothing failed. */
@@ -59,6 +69,18 @@ export function ErrorAlert({
   }
   if (code === "AUTH_REQUIRED") {
     return <InlineAlert action={onSignIn ? { label: "Sign in", onClick: onSignIn } : undefined}>{SIGNED_OUT}</InlineAlert>;
+  }
+  if (limit) {
+    // Brain stored nothing, so only this page has the question.
+    return limit.now >= limit.opensAt ? (
+      <InlineAlert action={retry} quiet>
+        You can ask this again now.
+      </InlineAlert>
+    ) : (
+      <InlineAlert quiet>
+        {limitReason(limit.scope)} You can ask again {opening(limit.opensAt, limit.now)}. Your question stays here while this page is open.
+      </InlineAlert>
+    );
   }
   if (code === "NOT_FOUND" && onAskEveryDocument) {
     return (

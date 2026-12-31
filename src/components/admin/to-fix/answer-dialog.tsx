@@ -13,7 +13,7 @@ import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { InlineAlert } from "@/ui/inline-alert";
 
-import { Drafting, GivesAway, reachLabel, SourceList, WritingBox, WritingWindow } from "./writing-parts";
+import { Drafting, GivesAway, OverLimit, reachLabel, SourceList, WritingBox, WritingWindow } from "./writing-parts";
 
 /** What an admin is writing for one question. It lives with the page, so closing the window loses nothing. */
 export type AnswerDraft = {
@@ -27,6 +27,8 @@ export type AnswerDraft = {
   idempotencyKey: string;
   /** The model couldn't be reached: the admin writes from nothing, or asks again while nothing is changed. */
   failed: boolean;
+  /** A daily limit is used up: the admin writes it alone. */
+  overLimit: boolean;
 };
 
 /** Today and the same day a year on, in the browser's own calendar. */
@@ -51,6 +53,7 @@ export function answerDraftFrom(response: DraftAnswerResponse | null, question: 
     dates: yearFromToday(),
     idempotencyKey: crypto.randomUUID(),
     failed: response === null,
+    overLimit: response?.overLimit ?? false,
   };
 }
 
@@ -116,7 +119,7 @@ export function AnswerForm({
   onRetry: () => void;
   onSave: (answer: Omit<AddAnswerBody, "question">) => void;
 }) {
-  const { title, body, sources, restricted, askers, dates, idempotencyKey, failed } = draft;
+  const { title, body, sources, restricted, askers, dates, idempotencyKey, failed, overLimit } = draft;
   // Another try would replace what the admin changed, so it's only offered before the first change.
   const edit = (change: Partial<AnswerDraft>) => onChange({ ...draft, ...change, failed: false });
   const readers = readersFor(draft.readers.scope, draft.readers.groups);
@@ -139,6 +142,7 @@ export function AnswerForm({
           Couldn&apos;t draft this one. Write it yourself or try again.
         </InlineAlert>
       ) : null}
+      {overLimit ? <OverLimit>Write this one yourself.</OverLimit> : null}
       <div className={sources.length > 0 ? "grid gap-6 lg:grid-cols-3" : undefined}>
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-2">
           <Field

@@ -265,6 +265,24 @@ describe("chat states copy", () => {
     expect(onRetry).toHaveBeenCalled();
   });
 
+  it("ErrorAlert for a daily limit says whose and when it opens, and has Retry only once it can work", () => {
+    const noon = new Date(2026, 11, 31, 12).getTime();
+    const limit = { scope: "person" as const, opensAt: new Date(2027, 0, 1, 2).getTime(), now: noon };
+    const alert = (over: { scope?: "person" | "company"; opensAt?: number; now?: number }) => (
+      <ErrorAlert code="DAILY_LIMIT" limit={{ ...limit, ...over }} onRetry={vi.fn()} retryable={false} />
+    );
+    const { rerender } = render(alert({}));
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "You've used your 200 questions for today. You can ask again tomorrow at 02:00. Your question stays here while this page is open.",
+    );
+    expect(screen.queryByRole("button")).toBeNull();
+    rerender(alert({ scope: "company", opensAt: new Date(2026, 11, 31, 17).getTime() }));
+    expect(screen.getByRole("status")).toHaveTextContent("Your company has used its 2,000 questions for today. You can ask again today at 17:00.");
+    rerender(alert({ now: limit.opensAt }));
+    expect(screen.getByRole("status")).toHaveTextContent("You can ask this again now.");
+    expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
+  });
+
   it("ErrorAlert for a file that's gone always leaves a way on, and none that can't work", () => {
     const ways = () => screen.getAllByRole("button").map((button) => button.textContent);
     const props = { code: "FILE_GONE" as const, onRetry: vi.fn(), onAskWithoutFile: vi.fn(), retryable: false };

@@ -1,4 +1,5 @@
 import type { ChatTurnExtras, RunningTurnView } from "@/lib/contracts/chat";
+import type { QuestionLimit } from "@/lib/contracts/question-limits";
 import type { AdminDiagnosticMatch, AssumedPersonEcho } from "@/lib/contracts/turn";
 import type { AppErrorCode } from "@/lib/rag/app-errors";
 import type { ChatTurn } from "@/lib/rag/chat-history";
@@ -18,6 +19,8 @@ export type ChatTurnState = ChatTurn &
     chatFileId?: string;
     /** Code of the failure that replaced the answer, when the server gave one. */
     errorCode?: AppErrorCode;
+    /** The daily limit that refused it. Brain stored nothing of it. */
+    limit?: QuestionLimit;
     assumedPerson?: AssumedPersonEcho;
     adminDiagnostic?: AdminDiagnosticMatch[];
     /** Paragraphs the person read before this turn ended: its answer starts with them, and a failed or stopped turn keeps them. */

@@ -12,6 +12,8 @@ import {
 import { IngestQueueMessageError } from "../ingest/queue-message";
 import { BoundedIdError } from "./bounded-id";
 import { CHAT_FILE_GONE_MESSAGE } from "../contracts/chat-files";
+import type { QuestionLimit } from "../contracts/question-limits";
+import { QuestionLimitError } from "../store/question-counts";
 import { UnsignedPrincipalError } from "./service-binding-identity";
 import { StartupConfigError } from "./startup";
 
@@ -94,6 +96,7 @@ type WorkerErrorCode =
   | "VALIDATION_FAILED"
   | "INTERNAL_ERROR"
   | "RATE_LIMITED"
+  | "DAILY_LIMIT"
   | "CANCELLED";
 
 export type PublicWorkerError = {
@@ -102,6 +105,8 @@ export type PublicWorkerError = {
   retryable: boolean;
   requestId: string;
   turn?: FailedTurnRef;
+  /** Set with DAILY_LIMIT. */
+  limit?: QuestionLimit;
 };
 
 const HOST_LEAK = /https?:\/\/|:\d{2,5}|cloudflareaccess\.com|127\.0\.0\.1/i;
@@ -157,6 +162,9 @@ export function toPublicWorkerError(error: unknown, requestId: string): PublicWo
       retryable: true,
       requestId,
     };
+  }
+  if (error instanceof QuestionLimitError) {
+    return { code: "DAILY_LIMIT", message: error.message, retryable: false, requestId, limit: error.limit };
   }
   if (error instanceof WorkerBusyError) {
     return {
@@ -247,7 +255,7 @@ export function workerErrorResponse(error: unknown, requestId: string): Response
         ? 503
         : body.code === "VALIDATION_FAILED"
           ? 400
-          : body.code === "RATE_LIMITED"
+          : body.code === "RATE_LIMITED" || body.code === "DAILY_LIMIT"
             ? 429
             : body.code === "CANCELLED"
               ? 409

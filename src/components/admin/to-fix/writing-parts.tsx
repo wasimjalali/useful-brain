@@ -14,6 +14,7 @@ import { newBlanks } from "@/lib/fix/blanks";
 import { readersLabel } from "@/lib/library/mappers";
 import { Button, IconButton } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
+import { InlineAlert } from "@/ui/inline-alert";
 import { Skeleton } from "@/ui/skeleton";
 
 // The parts "Write the answer" and "Suggest a fix" share.
@@ -76,6 +77,11 @@ export function GivesAway({ what, titles }: { what: "answer" | "wording"; titles
       </AlertDescription>
     </Alert>
   );
+}
+
+/** The model wrote nothing because a daily limit is used up. */
+export function OverLimit({ children }: { children: ReactNode }) {
+  return <InlineAlert quiet>Today&apos;s AI questions are used up. {children}</InlineAlert>;
 }
 
 /** Text to edit, with a button under it for each blank that selects it. */

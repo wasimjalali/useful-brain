@@ -324,6 +324,18 @@ describe("Write the answer", () => {
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByDisplayValue("Parking in Dublin")).toBeInTheDocument();
   });
+
+  it("says when today's questions are used up, with no Try again", async () => {
+    const good = actions().draftAnswer;
+    const draftAnswer = vi.fn(async (...args: Parameters<typeof good>) => {
+      const result = await good(...args);
+      return result.ok ? actionSuccess({ ...result.data, overLimit: true as const }) : result;
+    });
+    render(<ToFixWorkspace actions={actions({ draftAnswer })} view={view()} />);
+    write(gym.title);
+    expect(await screen.findByText("Today's AI questions are used up. Write this one yourself.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
 });
 
 describe("Suggest a fix", () => {

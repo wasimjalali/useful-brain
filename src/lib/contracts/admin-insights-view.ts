@@ -82,7 +82,7 @@ export type ActivityRowView = {
   feedbackReason: FeedbackReason | null;
 };
 
-/** The Overview's token row: one line per answer model this week, then today. */
+/** The Overview's token row: one line per answer model this week, then today and the questions asked today. */
 export type TokenUsageView = {
   rows: Array<{ id: string; name: string; detail: string }>;
   /** Set when some answers this week recorded no usage. */

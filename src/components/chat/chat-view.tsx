@@ -1016,11 +1016,18 @@ function ChatView({
 
   const [now, setNow] = useState(() => Date.now());
   const hasPendingApproval = turns.some((turn) => turn.approval?.state === "pending");
+  const watchesClock = turns.some((turn) => turn.limit) || hasPendingApproval;
   useEffect(() => {
-    if (!hasPendingApproval) return;
-    const timer = setInterval(() => setNow(Date.now()), 15_000);
-    return () => clearInterval(timer);
-  }, [hasPendingApproval]);
+    if (!watchesClock) return;
+    const tick = () => setNow(Date.now());
+    // At once too: the clock stood still until now.
+    const first = setTimeout(tick, 0);
+    const timer = setInterval(tick, 15_000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+    };
+  }, [watchesClock]);
 
   async function decide(turn: ChatTurnState, decision: "approve" | "reject") {
     const approval = turn.approval;

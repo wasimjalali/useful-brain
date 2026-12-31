@@ -24,6 +24,7 @@ export type ViewAsTurnInput = Pick<
   | "requestId"
   | "scopeDocumentId"
   | "runtime"
+  | "uncounted"
 > & {
   /** The admin who asked. Retrieval runs with the assumed person's grants, without private documents; tool policy stays with the admin. */
   admin: DirectoryRecord;
@@ -66,6 +67,7 @@ export async function runViewAsTurn(
       lockFor: input.lockFor,
       eventsFor: input.eventsFor,
       runtime: input.runtime,
+      uncounted: input.uncounted,
       scopeDocumentId: input.scopeDocumentId,
       principal: input.admin,
       assumedPrincipal: person.reader,

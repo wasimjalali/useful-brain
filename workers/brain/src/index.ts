@@ -16,6 +16,7 @@ import { writeOperationalLog, errorCause } from "../../../src/lib/cf/operational
 import { resolveRequestId, withRequestId } from "../../../src/lib/cf/request-id";
 import { turnFailureCode, type TurnProgress, type TurnProgressReply } from "../../../src/lib/cf/turn-progress";
 import { turnChannelName } from "../../../src/lib/cf/turn-events";
+import { parseIdentityMode } from "../../../src/lib/auth/identity-mode";
 import { assertWorkerStartup } from "../../../src/lib/cf/startup";
 import { toPublicWorkerError, WorkerForbiddenError, WorkerValidationError, workerErrorResponse } from "../../../src/lib/cf/worker-errors";
 import { isWorkflowAlreadyExists, workflowInstanceId } from "../../../src/lib/ingest/workflow-id";
@@ -91,6 +92,7 @@ import {
   seedCorpusDocuments,
   type SeedDocumentInput,
 } from "../../../src/lib/store/corpus-seed";
+import { pruneQuestionCounts } from "../../../src/lib/store/question-counts";
 import { sweepChatFiles } from "../../../src/lib/store/chat-files";
 import { interruptStaleEvalRuns } from "../../../src/lib/store/eval-runs";
 import { getGithubConnector } from "../../../src/lib/store/connectors";
@@ -279,6 +281,8 @@ function turnDeps(env: BrainEnv, principal: DirectoryRecord) {
     // One live channel per turn, named by the asker: no one else can open it.
     eventsFor: (turnRequestId: string) => env.CONVERSATION.getByName(turnChannelName(principal.id, turnRequestId)),
     principal,
+    // The demo has no model to pay for, and a local eval asks more than a day's questions as one person.
+    uncounted: isDemoMode(env) || parseIdentityMode(env.IDENTITY_MODE) === "loopback",
   };
 }
 
@@ -1426,6 +1430,11 @@ const brainWorker = {
       await sweepChatFiles(env.OPERATIONS_DB as OperationsDatabase, Date.now());
     } catch {
       console.error("chat_files_sweep_failed");
+    }
+    try {
+      await pruneQuestionCounts(env.OPERATIONS_DB as OperationsDatabase, Date.now());
+    } catch {
+      console.error("question_counts_prune_failed");
     }
     if (isDemoMode(env)) {
       try {

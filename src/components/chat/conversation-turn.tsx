@@ -133,6 +133,7 @@ function AssistantBody({
         {turn.shownEarly?.length ? <AnswerText live paragraphs={liveParagraphViews(turn.shownEarly)} /> : null}
         <ErrorAlert
           code={turn.errorCode}
+          limit={turn.limit && { ...turn.limit, now }}
           message={turn.error}
           onAddFile={onAddFile}
           onAskWithFile={onAskWithFile}
