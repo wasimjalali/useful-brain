@@ -98,6 +98,23 @@ for (const theme of THEMES) {
     test.use({ colorScheme: theme });
     test("a document is picked by keyboard, and a second press or Escape closes the list", async ({ page }) => {
       const field = await openComposer(page);
+      // At the left, before the text. Once the text wraps it's under it, in the same corner.
+      const corner = () =>
+        field.evaluate((el) => {
+          const box = el.closest("[data-slot=input-group]")!.getBoundingClientRect();
+          const button = document.querySelector("[data-composer-document]")!.getBoundingClientRect();
+          const text = el.getBoundingClientRect();
+          return {
+            left: Math.round(button.left - box.left),
+            bottom: Math.round(box.bottom - button.bottom),
+            beside: button.right <= text.left,
+            under: button.top >= text.bottom,
+          };
+        });
+      expect(await corner()).toEqual({ left: 8, bottom: 8, beside: true, under: false });
+      await field.fill("How much leave do new parents get? ".repeat(6));
+      await expect.poll(corner).toEqual({ left: 8, bottom: 8, beside: false, under: true });
+      await field.fill("");
       await page.keyboard.type("How much leave?");
       await page.keyboard.press("Tab");
       await expect(plus(page)).toBeFocused();
