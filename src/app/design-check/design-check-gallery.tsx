@@ -304,6 +304,7 @@ const PEOPLE_ACTIONS: PeopleRowActions = {
   onRoleChange: noop,
   onEditAccess: noop,
   onRemove: noop,
+  onErase: noop,
   onReenable: noop,
   onResetLink: noop,
   onRevokeInvite: noop,
@@ -834,12 +835,14 @@ export function DesignCheckGallery() {
             <SettingsPanel
               account={ADMIN_ACCOUNT}
               config={MODEL_CONFIG}
+              chats={{ months: 12, wouldDelete: { 12: 0, 6: 4, 3: 9 } }}
               connectors={CONNECTORS}
               initialSection="workspace"
               isAdmin
               onClose={noop}
               onSaveWorkspace={async () => null}
               onSetChatFiles={async () => null}
+              onSetChatRetention={async () => null}
               onSetConnectedApps={async () => null}
               onSignOut={noop}
             />

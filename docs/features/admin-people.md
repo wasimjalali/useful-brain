@@ -32,6 +32,15 @@ People: remove and re-enable
   Covered:  src/components/admin/people/people-workspace.test.tsx, src/components/admin/people/people.test.tsx,
             workers/brain/test/admin-people.test.ts, workers/brain/test/session-auth.test.ts
 
+People: erase a removed person's data
+  Selector: button "More for <name>" on a removed person, menu item "Erase data", alertdialog "Erase <name>'s data?", button "Erase data"
+  Expected: only for someone who was removed. It asks once, says what goes and what stays, and can't be undone. Their name, email and sign-in go at once, and so do their connected apps, reset links and question counts; they leave the list. Their chats go in steps: 500 with the click, the rest by the scheduled job every 5 minutes, and until then those read "Removed person" in Activity. The message under the page says which: "Data erased." or "Name and sign-in erased. Their last chats go in the next minutes."
+            What stays has no name: Activity's admin changes, Sources history, evals and tickets say "Removed person", or "someone" when a change was about them. A ticket's text keeps its words except their name and email. Private documents they own stay in the corpus, closed to everyone. They can't be re-enabled. The same email can be invited again, as a new person with nothing of the old one.
+            Overview counts fewer questions, answers, votes and tokens for the days they asked. To fix loses their questions, votes and requests, and one that only they asked goes. A fix that waits in a draft stays when someone else needs it. A question dismissed for everyone can come back when someone else asked it too. Eval runs they started stay as they were. The company's daily question limit gets their questions of today back.
+            Text about them in documents, or in someone else's chat, isn't theirs and stays. The decision is [0033](../decisions/0033-erase-a-person-and-keep-chats-for.md).
+  Covered:  workers/brain/test/erase-person.test.ts, src/components/admin/people/people-workspace.test.tsx,
+            src/components/admin/people/people.test.tsx
+
 People: make a password reset link
   Selector: button "More for <name>", menu item "Make reset link", dialog "Reset link for <name>" with field "Reset link", buttons "Copy" and "Done"
   Expected: for someone who forgot their password. The link shows once, for the admin to pass on: it works once, for 24 hours, and replaces an older one. Their password and sessions stay as they are until it's used ([sign-in](auth.md)). Not offered on your own row (change your own in Settings, Account) or a removed person's, and Brain refuses both. Any admin can make one for another admin. Each is a line in Activity ("made a password reset link for Priya Shah"), never with the link.

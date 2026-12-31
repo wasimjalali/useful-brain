@@ -78,7 +78,7 @@ function mapConnector(connector: BrainConfigConnector, uploadedDocuments: number
 export function mapAdminSettings(
   config: BrainConfig,
   uploadedDocuments: number,
-): { config: SettingsModelConfig; connectors: SettingsConnector[] } {
+): { config: SettingsModelConfig; connectors: SettingsConnector[]; chats: BrainConfig["chats"] } {
   return {
     config: {
       answerModel: config.models.answer,
@@ -91,5 +91,6 @@ export function mapAdminSettings(
       configVersion: config.retrieval.configVersion,
     },
     connectors: config.connectors.map((connector) => mapConnector(connector, uploadedDocuments)),
+    chats: config.chats,
   };
 }

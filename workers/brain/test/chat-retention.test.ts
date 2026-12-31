@@ -1,0 +1,124 @@
+import { createExecutionContext, createScheduledController, waitOnExecutionContext } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import { adminChangeSentence } from "../../../src/lib/admin-change-sentence";
+import type { AdminChangesResponse } from "../../../src/lib/contracts/admin-changes";
+import type { BrainConfig } from "../../../src/lib/contracts/brain-config";
+import type { ShellResponse } from "../../../src/lib/contracts/shell";
+import { deleteQuietChats, retentionCutoff } from "../../../src/lib/store/chat-retention";
+import worker from "../src";
+import { seedTurn } from "./admin-helpers";
+import { seedPersonas, seedPrincipals, type PersonaId } from "./seed";
+
+const db = env.OPERATIONS_DB;
+const sessionEnv = { ...env, IDENTITY_MODE: "session", LOOPBACK_RUNTIME: "false", LOOPBACK_SUBJECT: "" } as typeof env;
+const demoEnv = { ...sessionEnv, DEMO_MODE: "true" } as typeof env;
+const NOW = Date.now();
+const DAY = 24 * 60 * 60 * 1000;
+let cookies: Record<PersonaId, string>;
+
+async function send(method: string, path: string, json?: unknown, who: PersonaId = "member-jordan", workerEnv = sessionEnv) {
+  const ctx = createExecutionContext();
+  const response = await worker.fetch(
+    new Request(`https://brain.internal${path}`, {
+      method,
+      headers: { cookie: cookies[who], "content-type": "application/json" },
+      body: json === undefined ? undefined : JSON.stringify(json),
+    }) as never,
+    workerEnv,
+    ctx,
+  );
+  await waitOnExecutionContext(ctx);
+  return response;
+}
+const keepFor = (months: unknown, who?: PersonaId, workerEnv?: typeof env) => send("PUT", "/admin/chat-retention", { months }, who, workerEnv);
+const chatIds = async () =>
+  (await db.prepare(`SELECT id FROM conversations ORDER BY id`).all<{ id: string }>()).results.map(({ id }) => id);
+
+beforeAll(async () => {
+  await seedPrincipals();
+  cookies = await seedPersonas();
+});
+
+beforeEach(async () => {
+  for (const table of ["chat_file_quotes", "chat_files", "message_feedback", "document_requests", "evidence_snapshots", "approvals", "agent_runs", "messages", "conversations", "chat_retention"]) {
+    await db.prepare(`DELETE FROM ${table}`).run();
+  }
+});
+
+describe("the day a chat's time is up", () => {
+  it.each([
+    ["2026-12-31T10:00:00Z", 3, "2026-09-30T10:00:00Z"],
+    ["2027-05-31T10:00:00Z", 3, "2027-02-28T10:00:00Z"],
+    ["2027-01-15T00:00:00Z", 12, "2026-01-15T00:00:00Z"],
+    ["2028-02-29T00:00:00Z", 12, "2027-02-28T00:00:00Z"],
+  ])("%s less %i months is %s", (now, months, expected) => {
+    expect(new Date(retentionCutoff(Date.parse(now), months)).toISOString()).toBe(new Date(expected).toISOString());
+  });
+});
+
+describe("how long chats are kept", () => {
+  it("deletes nothing until an admin picks a time", async () => {
+    await seedTurn({ id: "ancient", question: "Old?", at: NOW - 2000 * DAY });
+    await worker.scheduled(createScheduledController(), sessionEnv);
+    expect(await chatIds()).toEqual(["conv-ancient"]);
+    expect(((await (await send("GET", "/shell", undefined, "member-maya")).json()) as ShellResponse).keepChats).toBeNull();
+  });
+
+  it("says how many chats each choice would delete, then the job deletes those and what's in them", async () => {
+    await seedTurn({ id: "old", question: "Old?", at: NOW - 200 * DAY, evidenceDocuments: ["d"], approval: "expired" });
+    await seedTurn({ id: "older", owner: "member-priya", question: "Older?", at: NOW - 400 * DAY });
+    await seedTurn({ id: "new", question: "New?", at: NOW - 10 * DAY });
+    await db.batch([
+      db.prepare(`INSERT INTO message_feedback (message_id, principal_id, value, created_at) VALUES ('old', 'member-maya', 'up', 1)`),
+      db.prepare(`INSERT INTO document_requests (id, principal_id, message_id, question_normalized, created_at) VALUES ('dr-old', 'member-maya', 'old', 'old?', 1)`),
+      db.prepare(`INSERT INTO chat_files (id, owner_principal_id, conversation_id, request_id, file_name, byte_size, state, text, created_at, expires_at) VALUES ('cf-old', 'member-maya', 'conv-old', 'r', 'a.pdf', 1, 'ready', 'words', 1, ?)`).bind(NOW + DAY),
+    ]);
+    const config = (await (await send("GET", "/config")).json()) as BrainConfig;
+    expect(config.chats).toEqual({ months: null, wouldDelete: { 12: 1, 6: 2, 3: 2 } });
+
+    expect((await keepFor(6)).status).toBe(200);
+    expect(await chatIds()).toHaveLength(3);
+    await worker.scheduled(createScheduledController(), sessionEnv);
+    expect(await chatIds()).toEqual(["conv-new"]);
+    for (const table of ["message_feedback", "evidence_snapshots", "approvals", "agent_runs", "chat_files"]) {
+      expect((await db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first<{ n: number }>())?.n, table).toBe(0);
+    }
+    // As when its owner deletes the chat: the request stays in Your requests.
+    expect(await db.prepare(`SELECT message_id FROM document_requests WHERE id = 'dr-old'`).first()).toEqual({ message_id: null });
+    expect(((await (await send("GET", "/shell", undefined, "member-maya")).json()) as ShellResponse).keepChats).toBe(6);
+  });
+
+  it("keeps a chat with a new message, even one that hasn't moved the chat yet", async () => {
+    await seedTurn({ id: "retried", question: "Old?", at: NOW - 200 * DAY });
+    await db.prepare(`INSERT INTO messages (id, conversation_id, role, content, status, created_at, updated_at) VALUES ('retry', 'conv-retried', 'assistant', '', 'pending', ?1, ?1)`).bind(NOW).run();
+    await keepFor(3);
+    expect(await deleteQuietChats(db, NOW)).toBe(0);
+    expect(await chatIds()).toEqual(["conv-retried"]);
+  });
+
+  it("puts each change in Activity once, and going back to until deleted stops the job", async () => {
+    await seedTurn({ id: "old", question: "Old?", at: NOW - 200 * DAY });
+    await keepFor(3);
+    await keepFor(3);
+    await keepFor(null);
+    await worker.scheduled(createScheduledController(), sessionEnv);
+    expect(await chatIds()).toEqual(["conv-old"]);
+    const { changes } = (await (await send("GET", "/admin/changes?kind=settings")).json()) as AdminChangesResponse;
+    expect(changes.slice(0, 2).map(adminChangeSentence)).toEqual([
+      "Jordan Ellis set chats to be kept until someone deletes them",
+      "Jordan Ellis set chats to be deleted 3 months after their last message",
+    ]);
+  });
+
+  it("refuses a member, the demo and any other time", async () => {
+    expect((await keepFor(3, "member-maya")).status).toBe(403);
+    expect((await keepFor(3, undefined, demoEnv)).status).toBe(403);
+    for (const months of [1, 0, "3", undefined]) {
+      expect((await keepFor(months)).status).toBe(400);
+    }
+    expect(((await (await send("GET", "/config", undefined, undefined, demoEnv)).json()) as BrainConfig).chats).toBeNull();
+    expect((await db.prepare(`SELECT COUNT(*) AS n FROM chat_retention`).first<{ n: number }>())?.n).toBe(0);
+  });
+});

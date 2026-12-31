@@ -1,0 +1,33 @@
+# 0033: Erase a removed person's data, and choose how long chats are kept
+
+Date: 2026-12-31. Status: accepted with build loop 6 (tracking issue #630, Lane 4). Changes one line of the master plan: chats were planned to be kept 90 days, and are kept until deleted unless an admin picks a shorter time.
+
+## Context
+
+Removing someone only closes their account. A company has to be able to delete what it holds about a person who asks, or who left, and to stop keeping old chats. At the same time it has to keep a record of what its admins did and where its documents came from.
+
+## Decision
+
+**Erasing a person**
+
+- Only someone who was removed can be erased, by an admin, after one confirm. It can't be undone.
+- **Their rows in `principals` and `auth_users` stay, with nothing in them.** The name becomes "Removed person", the email a made-up one, the password goes and `erased_at` is set. More than ten tables point at those rows, so every record that stays leads to "Removed person" by itself, and every check that refuses a removed account goes on refusing this one.
+- **What's theirs is deleted**: chats and all that hangs on them, files in chats, votes, requests, sessions, sign-in attempts, reset links, connected apps, roles, departments and question counts. A request goes whole: without the person, their words and the chat, nothing useful is left of it.
+- **What the company needs stays, without the name**: the audit trail, view-as audits, documents' history, eval runs and tickets. Invite rows in the audit trail lose the email. A ticket was already sent to the desk, so it keeps its words, except the person's full name and email.
+- **Their question's words in To fix's own tables go too.** A fix that waits in a draft stays when someone else needs it.
+- **Private documents they own stay in the corpus, closed to everyone.** Nobody else may read them, so nobody could check what a delete would take. Uploads, GitHub and Drive can't make a private document, so a company's own install has none.
+- **The list of tables is a test.** `workers/brain/test/person-data.ts` names every table of both databases and what an erase does to it. A new table, or a new column that points at a person, fails the test until someone decides.
+
+**Keeping chats**
+
+- One rule for the whole workspace: until deleted (the default), or 12, 6 or 3 calendar months after a chat's last message.
+- The scheduled job deletes, with the same statements as a person's own Delete.
+
+**Both work in bounded steps.** One transaction deletes 25 chats and one run at most 20 of those. An erase does the first run with the click, and Brain's 5-minute job goes on until nothing is left. Every step can stop anywhere and be repeated. The job repeats an erase's deletes for an hour, which catches an answer that was still running.
+
+## What follows
+
+- **An erase in the middle of something.** A running answer finds its chat gone and stores nothing. An open or approved ticket goes with its chat, and none is created. A Drive or GitHub sync goes on: it holds only an id. A folder that published on that admin's word already stopped when they were removed.
+- **Numbers change.** After an erase, Overview, Activity and To fix count less for the days that person asked. After a shorter time, none of them changes: they look back at most 60 days. People's "Last active" can: it falls back to the last sign-in, or "Never".
+- **Copies we don't hold in a table.** A turn's live steps go within 20 minutes. An app's encrypted token records in KV expire by themselves, name no person and stopped working when the person was removed. Files in chats never reach R2. D1's Time Travel can restore the database to any minute of the last 30 days, so an erased person is in that history until then: after a restore, erase them again.
+- **Not covered:** what documents or other people's chats say about the person, exports, legal holds, rules per person, and how long documents are kept.

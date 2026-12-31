@@ -93,6 +93,8 @@ import {
   type SeedDocumentInput,
 } from "../../../src/lib/store/corpus-seed";
 import { limitsHold, pruneQuestionCounts } from "../../../src/lib/store/question-counts";
+import { deleteQuietChats, loadChatRetention, loadChatRetentionView } from "../../../src/lib/store/chat-retention";
+import { finishErases } from "../../../src/lib/store/erase-person";
 import { sweepChatFiles } from "../../../src/lib/store/chat-files";
 import { interruptStaleEvalRuns } from "../../../src/lib/store/eval-runs";
 import { getGithubConnector } from "../../../src/lib/store/connectors";
@@ -125,7 +127,7 @@ import { handleConnectedAppsProtocol } from "./connected-apps/oauth";
 import { handleAdminDriveRoute, runDriveMaintenance, type DriveEnv } from "./routes/admin-drive";
 import { handleAdminGithubRoute } from "./routes/admin-github";
 import { handleAdminPeopleRoute } from "./routes/admin-people";
-import { handleAdminWorkspaceRoute, handleWorkspaceRoute } from "./routes/workspace";
+import { handleAdminWorkspaceRoute, handleChatRetentionRoute, handleWorkspaceRoute } from "./routes/workspace";
 import { handleAdminMetricsRoute } from "./routes/admin-metrics";
 import { handleAdminFixesRoute } from "./routes/admin-fixes";
 import { handleAdminToFixRoute } from "./routes/admin-to-fix";
@@ -610,7 +612,7 @@ const brainWorker = {
         // Wired only when policy allows it and the durable approval-resume dispatcher can execute it. The demo binds
         // no approval workflow, so Support desk isn't connected there.
         const deskWired = !demo && ticketPolicy.action !== "deny" && DURABLE_RESUME_TOOLS.has("create_ticket");
-        const [activeId, github, driveFolders, deskState, filesState, appsState] = await Promise.all([
+        const [activeId, github, driveFolders, deskState, filesState, appsState, chats] = await Promise.all([
           env.CORPUS_DB ? activeGenerationId(env.CORPUS_DB as SqlExecutor) : null,
           // GitHub is wired through the admin GitHub routes, which the demo doesn't serve.
           env.CORPUS_DB && !demo ? getGithubConnector(env.CORPUS_DB as SqlExecutor) : null,
@@ -618,6 +620,8 @@ const brainWorker = {
           deskWired ? connectorStatus(env.OPERATIONS_DB as OperationsDatabase, SUPPORT_DESK_CONNECTOR_ID) : null,
           chatFilesCanRun(env) ? connectorStatus(env.OPERATIONS_DB as OperationsDatabase, CHAT_FILES_ID) : null,
           connectedApps ? connectorStatus(env.OPERATIONS_DB as OperationsDatabase, CONNECTED_APPS_ID) : null,
+          // The demo removes its visitors, chats and all, after a day.
+          demo ? null : loadChatRetentionView(env.OPERATIONS_DB as OperationsDatabase, started),
         ]);
         // Exactly the rows Settings shows, in its order.
         const connectors: BrainConfig["connectors"] = [
@@ -674,6 +678,7 @@ const brainWorker = {
             },
             activeGenerationId: activeId,
             connectors,
+            chats,
           } satisfies BrainConfig,
           requestId,
         );
@@ -696,7 +701,7 @@ const brainWorker = {
         operation = "shell";
         // One sign-in check for the whole app shell; every read below runs side by side.
         const retrievalMode: CorpusStatus["retrievalMode"] = env.VECTORIZE ? "hybrid" : "keyword";
-        const [identity, conversations, workspace, corpus, unseenOutcomeAt, chatFiles] = await Promise.all([
+        const [identity, conversations, workspace, corpus, unseenOutcomeAt, chatFiles, keepChats] = await Promise.all([
           identityBody(env, principal),
           listRecentConversations(env.OPERATIONS_DB as OperationsDatabase, principal.id),
           loadWorkspaceBranding(env.OPERATIONS_DB as OperationsDatabase, env),
@@ -708,6 +713,7 @@ const brainWorker = {
               : { embeddingStorageStatus: NO_CORPUS_STATUS, retrievalMode },
           latestUnseenOutcomeAt(env.OPERATIONS_DB as OperationsDatabase, principal.id),
           chatFilesOn(env, principal),
+          loadChatRetention(env.OPERATIONS_DB as OperationsDatabase),
         ]);
         writeOperationalLog({
           requestId,
@@ -716,7 +722,7 @@ const brainWorker = {
           status: "ok",
           durationMs: Date.now() - started,
         });
-        return json({ identity, conversations, workspace, corpus, unseenOutcomeAt, chatFiles } satisfies ShellResponse, requestId);
+        return json({ identity, conversations, workspace, corpus, unseenOutcomeAt, chatFiles, keepChats } satisfies ShellResponse, requestId);
       }
 
       if (path === "/approvals/start" && request.method === "POST") {
@@ -1339,6 +1345,11 @@ const brainWorker = {
         return workspaceAdminResponse;
       }
 
+      const chatRetentionResponse = await handleChatRetentionRoute({ request, path, env, principal, requestId, started });
+      if (chatRetentionResponse) {
+        return chatRetentionResponse;
+      }
+
       const githubResponse = await handleAdminGithubRoute({ request, path, env, demo, principal, requestId, started });
       if (githubResponse) {
         return githubResponse;
@@ -1469,6 +1480,19 @@ const brainWorker = {
       await pruneQuestionCounts(env.OPERATIONS_DB as OperationsDatabase, Date.now());
     } catch {
       console.error("question_counts_prune_failed");
+    }
+    // Erases first: what a person was promised goes before what's only old.
+    if (!isDemoMode(env)) {
+      try {
+        await finishErases(env.OPERATIONS_DB as OperationsDatabase, Date.now());
+      } catch (error) {
+        console.error("erase_finish_failed", error instanceof Error ? error.message : String(error));
+      }
+      try {
+        await deleteQuietChats(env.OPERATIONS_DB as OperationsDatabase, Date.now());
+      } catch (error) {
+        console.error("chat_retention_failed", error instanceof Error ? error.message : String(error));
+      }
     }
     if (isDemoMode(env)) {
       try {

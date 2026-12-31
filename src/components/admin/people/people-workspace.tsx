@@ -62,6 +62,7 @@ export type PeopleActions = {
   setAccess: (personId: string, access: SetAccessRequest) => Promise<PeopleChangeResult>;
   removePerson: (personId: string) => Promise<PeopleChangeResult>;
   reenablePerson: (personId: string) => Promise<PeopleChangeResult>;
+  erasePerson: (personId: string) => Promise<PeopleChangeResult>;
   revokeInvite: (inviteId: string) => Promise<PeopleChangeResult>;
   renewInvite: (inviteId: string) => Promise<NewLinkResult>;
   createResetLink: (personId: string) => Promise<NewLinkResult>;
@@ -70,6 +71,7 @@ export type PeopleActions = {
 type Confirm =
   | { kind: "demote"; person: PersonRowView }
   | { kind: "remove"; person: PersonRowView }
+  | { kind: "erase"; person: PersonRowView }
   | { kind: "revoke"; invite: InvitedRowView };
 
 function confirmCopy(confirm: Confirm): { title: string; body: string; confirmLabel: string } {
@@ -86,6 +88,13 @@ function confirmCopy(confirm: Confirm): { title: string; body: string; confirmLa
       title: `Remove ${confirm.person.name}?`,
       body: `${firstName(confirm.person.name)} loses access. Past chats and activity stay. Open invites and reset links they made close too.`,
       confirmLabel: "Remove",
+    };
+  }
+  if (confirm.kind === "erase") {
+    return {
+      title: `Erase ${confirm.person.name}'s data?`,
+      body: "Their name, email, chats, answers, votes, requests, files in chats and connected apps are deleted. This can't be undone. What admins did, documents' history and tickets stay, without their name. Private documents they own stay closed to everyone. You can invite the same email again later.",
+      confirmLabel: "Erase data",
     };
   }
   return {
@@ -140,7 +149,7 @@ export function PeopleWorkspace({
   actions: PeopleActions;
 }) {
   const router = useRouter();
-  const { navigate } = useShell();
+  const { navigate, showToast } = useShell();
   const [tab, setTab] = useState<PeopleTab>("people");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<PeopleFilter>("all");
@@ -180,12 +189,12 @@ export function PeopleWorkspace({
     }
   }
 
-  async function changeRow(id: string, run: () => Promise<PeopleChangeResult>): Promise<boolean> {
+  async function changeRow(id: string, run: () => Promise<PeopleChangeResult>) {
     const result = await change(id, run);
     if (!result.ok) {
       setNotice(result.error.message);
     }
-    return result.ok;
+    return result;
   }
 
   async function confirmed() {
@@ -194,6 +203,14 @@ export function PeopleWorkspace({
       await changeRow(confirm.person.id, () => actions.setRole(confirm.person.id, "member"));
     } else if (confirm.kind === "remove") {
       await changeRow(confirm.person.id, () => actions.removePerson(confirm.person.id));
+    } else if (confirm.kind === "erase") {
+      const result = await changeRow(confirm.person.id, () => actions.erasePerson(confirm.person.id));
+      if (result.ok) {
+        showToast({
+          key: "person-erased",
+          text: result.finished === false ? "Name and sign-in erased. Their last chats go in the next minutes." : "Data erased.",
+        });
+      }
     } else {
       await changeRow(confirm.invite.id, () => actions.revokeInvite(confirm.invite.id));
     }
@@ -249,6 +266,7 @@ export function PeopleWorkspace({
     },
     onEditAccess: (person) => setAccess({ person }),
     onRemove: (person) => setConfirm({ kind: "remove", person }),
+    onErase: (person) => setConfirm({ kind: "erase", person }),
     onReenable: (person) => void changeRow(person.id, () => actions.reenablePerson(person.id)),
     onRevokeInvite: (row) => setConfirm({ kind: "revoke", invite: row }),
     onRenewInvite: (row) =>

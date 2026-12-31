@@ -3,12 +3,14 @@ import type { DirectoryRecord } from "../../../../src/lib/auth/principal";
 import { writeOperationalLog } from "../../../../src/lib/cf/operational-log";
 import { withRequestId } from "../../../../src/lib/cf/request-id";
 import { WorkerValidationError } from "../../../../src/lib/cf/worker-errors";
+import { isChatRetention, type ChatRetentionView } from "../../../../src/lib/contracts/chat-retention";
+import { loadChatRetentionView, saveChatRetention } from "../../../../src/lib/store/chat-retention";
 import type { OperationsDatabase } from "../../../../src/lib/store/conversations";
 import { loadWorkspaceBranding, saveWorkspaceBranding } from "../../../../src/lib/store/workspace-settings";
 import { parseWorkspaceBranding, type WorkspaceBranding } from "../../../../src/lib/workspace-branding";
 
-function brandingResponse(branding: WorkspaceBranding, requestId: string): Response {
-  const response = Response.json(branding, { headers: withRequestId(new Headers(), requestId) });
+function freshJson(body: WorkspaceBranding | ChatRetentionView, requestId: string): Response {
+  const response = Response.json(body, { headers: withRequestId(new Headers(), requestId) });
   response.headers.set("cache-control", "no-store");
   return response;
 }
@@ -30,7 +32,7 @@ export async function handleWorkspaceRoute(input: {
   }
   const branding = await loadWorkspaceBranding(env.OPERATIONS_DB as OperationsDatabase, env);
   writeOperationalLog({ requestId, operation: "workspace", status: "ok", durationMs: Date.now() - started });
-  return brandingResponse(branding, requestId);
+  return freshJson(branding, requestId);
 }
 
 /**
@@ -77,5 +79,42 @@ export async function handleAdminWorkspaceRoute(input: {
     status: "ok",
     durationMs: Date.now() - started,
   });
-  return brandingResponse(saved, requestId);
+  return freshJson(saved, requestId);
+}
+
+/**
+ * `PUT /admin/chat-retention`: how long chats are kept after their last message. It deletes nothing here: the scheduled
+ * job does, within minutes. Admin only (the `/admin/` gate and here), refused in the demo by its write allowlist.
+ */
+export async function handleChatRetentionRoute(input: {
+  request: Request;
+  path: string;
+  env: { OPERATIONS_DB: unknown };
+  principal: DirectoryRecord;
+  requestId: string;
+  started: number;
+}): Promise<Response | null> {
+  const { request, path, env, principal, requestId, started } = input;
+  if (path !== "/admin/chat-retention" || request.method !== "PUT") {
+    return null;
+  }
+  requireAdmin(principal);
+  const body: unknown = await request.json().catch(() => {
+    throw new WorkerValidationError();
+  });
+  const months = body !== null && typeof body === "object" && "months" in body ? body.months : undefined;
+  if (!isChatRetention(months)) {
+    throw new WorkerValidationError("Pick how long chats are kept.");
+  }
+  const db = env.OPERATIONS_DB as OperationsDatabase;
+  await saveChatRetention(db, { months, principalId: principal.id, requestId, now: Date.now() });
+  const view = await loadChatRetentionView(db, Date.now());
+  writeOperationalLog({
+    requestId,
+    principalKind: principal.kind,
+    operation: "admin-chat-retention-update",
+    status: "ok",
+    durationMs: Date.now() - started,
+  });
+  return freshJson(view, requestId);
 }

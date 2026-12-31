@@ -50,6 +50,7 @@ export type PeopleRowActions = {
   onResetLink: (person: PersonRowView) => void;
   onRemove: (person: PersonRowView) => void;
   onReenable: (person: PersonRowView) => void;
+  onErase: (person: PersonRowView) => void;
   onRevokeInvite: (invite: InvitedRowView) => void;
   onRenewInvite: (invite: InvitedRowView) => void;
   /** Row ids with a change in flight: their controls wait. */
@@ -103,7 +104,7 @@ function DepartmentCell({ department, role }: { department: string; role: string
   );
 }
 
-/** A person's rarer actions. Your own row only has Edit access: no role change, reset link or Remove. */
+/** A person's rarer actions. Your own row only has Edit access, and a removed person's only Erase data. */
 function PersonMenu({
   person,
   busy,
@@ -111,6 +112,7 @@ function PersonMenu({
   onEditAccess,
   onResetLink,
   onRemove,
+  onErase,
 }: {
   person: PersonRowView;
   busy: boolean;
@@ -118,6 +120,7 @@ function PersonMenu({
   onEditAccess: () => void;
   onResetLink: () => void;
   onRemove: () => void;
+  onErase: () => void;
 }) {
   // An item that opens a dialog moves focus to the More button first, so the dialog gives focus back there when it
   // closes (the menu item it would otherwise remember is gone by then).
@@ -135,23 +138,31 @@ function PersonMenu({
           </IconButton>
         </DropdownMenuTrigger>
       </Tip>
-      <DropdownMenuContent align="end">
-        {person.self ? null : (
-          <DropdownMenuItem onSelect={then(() => onRoleChange(person.role === "Admin" ? "Member" : "Admin"))}>
-            {person.role === "Admin" ? "Remove admin role" : "Make admin"}
+      {person.removed ? (
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={then(onErase)} variant="destructive">
+            Erase data
           </DropdownMenuItem>
-        )}
-        <DropdownMenuItem onSelect={then(onEditAccess)}>Edit access</DropdownMenuItem>
-        {person.self ? null : (
-          <>
-            <DropdownMenuItem onSelect={then(onResetLink)}>Make reset link</DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={then(onRemove)} variant="destructive">
-              Remove
+        </DropdownMenuContent>
+      ) : (
+        <DropdownMenuContent align="end">
+          {person.self ? null : (
+            <DropdownMenuItem onSelect={then(() => onRoleChange(person.role === "Admin" ? "Member" : "Admin"))}>
+              {person.role === "Admin" ? "Remove admin role" : "Make admin"}
             </DropdownMenuItem>
-          </>
-        )}
-      </DropdownMenuContent>
+          )}
+          <DropdownMenuItem onSelect={then(onEditAccess)}>Edit access</DropdownMenuItem>
+          {person.self ? null : (
+            <>
+              <DropdownMenuItem onSelect={then(onResetLink)}>Make reset link</DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={then(onRemove)} variant="destructive">
+                Remove
+              </DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenuContent>
+      )}
     </DropdownMenu>
   );
 }
@@ -225,19 +236,25 @@ export function PeopleTable({
                       Re-enable
                     </Button>
                   ) : (
-                    <>
-                      <Button
-                        aria-label={`View as ${person.name}`}
-                        icon={<SpriteIcon className="size-3.5" id="people-icon-view-as" />}
-                        onClick={() => actions.onViewAs(person)}
-                        size={32}
-                        variant="secondary"
-                      >
-                        View as
-                      </Button>
-                      <PersonMenu busy={busy} onEditAccess={() => actions.onEditAccess(person)} onRemove={() => actions.onRemove(person)} onResetLink={() => actions.onResetLink(person)} onRoleChange={(role) => actions.onRoleChange(person, role)} person={person} />
-                    </>
+                    <Button
+                      aria-label={`View as ${person.name}`}
+                      icon={<SpriteIcon className="size-3.5" id="people-icon-view-as" />}
+                      onClick={() => actions.onViewAs(person)}
+                      size={32}
+                      variant="secondary"
+                    >
+                      View as
+                    </Button>
                   )}
+                  <PersonMenu
+                    busy={busy}
+                    onEditAccess={() => actions.onEditAccess(person)}
+                    onErase={() => actions.onErase(person)}
+                    onRemove={() => actions.onRemove(person)}
+                    onResetLink={() => actions.onResetLink(person)}
+                    onRoleChange={(role) => actions.onRoleChange(person, role)}
+                    person={person}
+                  />
                 </TableRowActions>
               </TableRow>
             );

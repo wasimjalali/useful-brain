@@ -28,6 +28,7 @@ function rowActions() {
     onResetLink: vi.fn(),
     onRemove: vi.fn(),
     onReenable: vi.fn(),
+    onErase: vi.fn(),
     onRevokeInvite: vi.fn(),
     onRenewInvite: vi.fn(),
     pending: new Set<string>(),
@@ -122,11 +123,14 @@ describe("PeopleView", () => {
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Edit access"]);
   });
 
-  it("a removed row is marked and offers only Re-enable", () => {
+  it("a removed row is marked and offers only Re-enable and Erase data", () => {
     const p = view({ people: [{ ...people[0]!, removed: true }] });
     expect(screen.getByText("Removed")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "View as Priya Shah" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "More for Priya Shah" })).toBeNull();
+    openMore("Priya Shah");
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Erase data"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Erase data" }));
+    expect(p.actions.onErase).toHaveBeenCalledWith({ ...people[0], removed: true });
     fireEvent.click(screen.getByRole("button", { name: "Re-enable Priya Shah" }));
     expect(p.actions.onReenable).toHaveBeenCalledWith({ ...people[0], removed: true });
   });

@@ -13,6 +13,7 @@ import {
   type ReactNode,
 } from "react";
 
+import type { ChatRetention } from "@/lib/contracts/chat-retention";
 import type { WorkspaceIdentity } from "@/app/actions";
 import { saveWorkspaceAction } from "@/app/settings-actions";
 import { problemText } from "@/components/auth/sign-in-again";
@@ -104,6 +105,8 @@ export type AppShellProps = {
   embeddingStorageStatus: EmbeddingStorageStatus;
   identity: WorkspaceIdentity | null;
   initialConversations: ConversationSummary[];
+  /** How long chats are kept after their last message: a line under them says so. */
+  keepChats?: ChatRetention;
   /** Defaults to PATCH /api/conversations/<id>. */
   renameConversation?: (id: string, title: string) => Promise<ActionResult<ConversationTitle>>;
   retrievalMode: KnowledgeInventory["retrievalMode"];
@@ -120,6 +123,7 @@ export function AppShell({
   embeddingStorageStatus,
   identity,
   initialConversations,
+  keepChats = null,
   renameConversation = renameChat,
   retrievalMode,
   retrievalReady,
@@ -610,6 +614,7 @@ export function AppShell({
       conversationError={conversationError}
       conversations={conversations}
       identity={identity}
+      keepChats={keepChats}
       now={now}
       onDeleteConversation={removeConversation}
       newOutcome={unseenOutcomeAt !== null && unseenOutcomeAt > outcomesSeenThrough}

@@ -432,7 +432,7 @@ These are planning assumptions for the first isolated company deployment, not cu
 - Create D1 databases and R2 buckets with the `eu` jurisdiction.
 - Do not onboard a company requiring strict EU-only processing until Vectorize, Workers AI, AI Gateway, Worker execution and outbound model calls have a documented compliant path.
 - Source documents remain until deleted by the company. Purge deleted source objects and obsolete parser artifacts within 30 days.
-- Retain conversations and exact evidence snapshots for 90 days.
+- Retain conversations and exact evidence snapshots until deleted, or for the 3, 6 or 12 months an admin picks (decision 0033).
 - Retain operational logs for 30 days.
 - Retain approval, security and mutating-action audit records for 365 days.
 - Disable AI Gateway prompt and response payload storage. Retain metadata-only usage records.
