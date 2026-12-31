@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import worker from "../src";
 import { advanceEvalRun, type EvalRunMessage } from "../../../src/lib/brain/eval-run";
-import type { OverviewResponse } from "../../../src/lib/contracts/admin-metrics";
+import type { EvalRunStartResponse, OverviewResponse } from "../../../src/lib/contracts/admin-metrics";
 import { QUESTIONS_PER_COMPANY, QUESTIONS_PER_PERSON } from "../../../src/lib/contracts/question-limits";
 import { createDemoRuntime } from "../../../src/lib/demo/demo-runtime";
 import { deleteConversation } from "../../../src/lib/store/conversation-queries";
@@ -160,7 +160,17 @@ describe("the daily question limits", () => {
     expect(await refused.json()).toMatchObject({ message: expect.stringContaining("today's 2,000 questions") });
     expect(sent).toEqual([]);
 
-    await env.OPERATIONS_DB.prepare(`UPDATE question_counts SET questions = 0`).run();
+    const set = (questions: number) => env.OPERATIONS_DB.prepare(`UPDATE question_counts SET questions = ?`).bind(questions).run();
+    await set(0);
+    const first = await start();
+    expect(first.status).toBe(202);
+    const { total: asks } = ((await first.json()) as EvalRunStartResponse).run;
+    await env.OPERATIONS_DB.prepare(`DELETE FROM eval_runs`).run();
+    sent.length = 0;
+    // One question short, then an exact fit.
+    await set(QUESTIONS_PER_COMPANY - asks + 1);
+    expect((await start()).status).toBe(429);
+    await set(QUESTIONS_PER_COMPANY - asks);
     expect((await start()).status).toBe(202);
     await env.OPERATIONS_DB.prepare(`UPDATE question_counts SET questions = ?`).bind(QUESTIONS_PER_COMPANY).run();
     await advanceEvalRun({

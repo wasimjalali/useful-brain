@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { XIcon } from "@/components/icons";
 import { documentHref } from "@/components/search/document-href";
@@ -9,6 +9,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { DialogClose, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
+import { openingTime, type QuestionLimit } from "@/lib/contracts/question-limits";
 import { ANSWER_BODY_MAX, type FixSource } from "@/lib/contracts/to-fix";
 import { newBlanks } from "@/lib/fix/blanks";
 import { readersLabel } from "@/lib/library/mappers";
@@ -80,8 +81,13 @@ export function GivesAway({ what, titles }: { what: "answer" | "wording"; titles
 }
 
 /** The model wrote nothing because a daily limit is used up. */
-export function OverLimit({ children }: { children: ReactNode }) {
-  return <InlineAlert quiet>Today&apos;s AI questions are used up. {children}</InlineAlert>;
+export function OverLimit({ limit, children }: { limit: QuestionLimit; children: ReactNode }) {
+  const [now] = useState(() => Date.now());
+  return (
+    <InlineAlert quiet>
+      Today&apos;s AI questions are used up. They&apos;re back {openingTime(limit.opensAt, now)}. {children}
+    </InlineAlert>
+  );
 }
 
 /** Text to edit, with a button under it for each blank that selects it. */

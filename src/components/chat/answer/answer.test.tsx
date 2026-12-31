@@ -267,17 +267,18 @@ describe("chat states copy", () => {
 
   it("ErrorAlert for a daily limit says whose and when it opens, and has Retry only once it can work", () => {
     const noon = new Date(2026, 11, 31, 12).getTime();
-    const limit = { scope: "person" as const, opensAt: new Date(2027, 0, 1, 2).getTime(), now: noon };
-    const alert = (over: { scope?: "person" | "company"; opensAt?: number; now?: number }) => (
+    const limit = { scope: "person" as const, opensAt: new Date(2027, 0, 1, 2).getTime(), now: noon, putBack: true };
+    const alert = (over: { scope?: "person" | "company"; opensAt?: number; now?: number; putBack?: boolean }) => (
       <ErrorAlert code="DAILY_LIMIT" limit={{ ...limit, ...over }} onRetry={vi.fn()} retryable={false} />
     );
     const { rerender } = render(alert({}));
     expect(screen.getByRole("status")).toHaveTextContent(
-      "You've used your 200 questions for today. You can ask again tomorrow at 02:00. Your question stays here while this page is open.",
+      "You've used your 200 questions for today. You can ask again tomorrow at 02:00. Your question is back in the message box.",
     );
     expect(screen.queryByRole("button")).toBeNull();
-    rerender(alert({ scope: "company", opensAt: new Date(2026, 11, 31, 17).getTime() }));
+    rerender(alert({ putBack: false, scope: "company", opensAt: new Date(2026, 11, 31, 17).getTime() }));
     expect(screen.getByRole("status")).toHaveTextContent("Your company has used its 2,000 questions for today. You can ask again today at 17:00.");
+    expect(screen.getByRole("status")).not.toHaveTextContent("message box");
     rerender(alert({ now: limit.opensAt }));
     expect(screen.getByRole("status")).toHaveTextContent("You can ask this again now.");
     expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();

@@ -13,6 +13,12 @@ export function limitReason(scope: QuestionLimit["scope"]): string {
     : `Your company has used its ${QUESTIONS_PER_COMPANY.toLocaleString("en")} questions for today.`;
 }
 
+/** "tomorrow at 02:00", in the reader's own zone. The next UTC day starts within 24 hours, so it's today or tomorrow. */
+export function openingTime(opensAt: number, now: number): string {
+  const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(opensAt);
+  return `${new Date(opensAt).toDateString() === new Date(now).toDateString() ? "today" : "tomorrow"} at ${time}`;
+}
+
 /** The limit in an answer from Brain, or undefined when it isn't one. */
 export function parseQuestionLimit(value: unknown): QuestionLimit | undefined {
   if (!value || typeof value !== "object") return undefined;

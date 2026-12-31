@@ -1,8 +1,14 @@
 import { limitReason, QUESTIONS_PER_COMPANY, QUESTIONS_PER_PERSON, type QuestionLimit } from "../contracts/question-limits";
+import { parseIdentityMode } from "../auth/identity-mode";
+import { isDemoMode } from "../demo/demo-mode";
 import type { OperationsDatabase } from "./conversations";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const dayOf = (now: number) => Math.floor(now / DAY_MS);
+
+/** False on the demo, which has no model to pay for, and on a local run, where an eval asks more than a day's questions as one person. */
+export const limitsHold = (env: { DEMO_MODE?: string; IDENTITY_MODE?: string }): boolean =>
+  !isDemoMode(env) && parseIdentityMode(env.IDENTITY_MODE) !== "loopback";
 
 const COMPANY_TOTAL = `SELECT COALESCE(SUM(questions + eval_questions), 0) FROM question_counts WHERE day = ?`;
 
@@ -66,12 +72,18 @@ export async function countQuestion(db: OperationsDatabase, asked: Asked): Promi
   return ((await countStatement(db, asked).run()).meta?.changes ?? 0) === 1;
 }
 
-/** `countQuestion`, for a caller with nothing to do without the model. */
-export async function requireQuestion(db: OperationsDatabase, asked: Asked): Promise<void> {
-  if (await countQuestion(db, asked)) return;
+/** `countQuestion`, naming the limit that refused it. Null when it was counted. */
+export async function refusedBy(db: OperationsDatabase, asked: Asked): Promise<QuestionLimit | null> {
+  if (await countQuestion(db, asked)) return null;
   const limit = await reachedLimit(db, asked);
   if (!limit) throw new Error("a question was refused with room left");
-  throw new QuestionLimitError(limit);
+  return limit;
+}
+
+/** `countQuestion`, for a caller with nothing to do without the model. */
+export async function requireQuestion(db: OperationsDatabase, asked: Asked): Promise<void> {
+  const limit = await refusedBy(db, asked);
+  if (limit) throw new QuestionLimitError(limit);
 }
 
 /** The whole company's questions today, evals included. */

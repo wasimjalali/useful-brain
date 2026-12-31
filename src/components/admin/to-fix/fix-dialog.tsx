@@ -26,6 +26,9 @@ export const fixDraftFrom = (suggestion: SuggestFixResponse): FixDraft => ({
   idempotencyKey: crypto.randomUUID(),
 });
 
+/** The limit that left this without a suggestion, until the admin changes the wording. Opening the window asks again. */
+export const limitOf = ({ suggestion, after }: FixDraft) => (after === suggestion.before ? suggestion.overLimit : undefined);
+
 const NEXT: Record<FixRoute, (fileName: string) => string> = {
   edit: () => "Nobody can read the change until you promote the draft.",
   upload: (fileName) => `Correct ${fileName} and upload it. It keeps its readers and dates.`,
@@ -102,7 +105,8 @@ export function FixForm({
 }) {
   const beforeId = useId();
   const { suggestion, after } = draft;
-  const { document, route, section, before, sources, tooWide, overLimit } = suggestion;
+  const { document, route, section, before, sources, tooWide } = suggestion;
+  const limit = limitOf(draft);
   const ready = !busy && after.trim() !== before.trim() && newBlanks(after, before).length === 0;
 
   return (
@@ -117,7 +121,7 @@ export function FixForm({
         <DocumentLink id={document.id} section={section} title={document.title} />
         <span className="min-w-0 truncate"> · {section}</span>
       </p>
-      {overLimit ? <OverLimit>Change the wording yourself.</OverLimit> : null}
+      {limit ? <OverLimit limit={limit}>Change the wording yourself.</OverLimit> : null}
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-1.5">
           <span className="text-xs leading-4 font-medium text-muted-foreground" id={beforeId}>
@@ -142,7 +146,7 @@ export function FixForm({
       </div>
       {sources.length > 0 ? (
         <SourceList label="Evidence" numbered={false} sources={sources} />
-      ) : (
+      ) : suggestion.overLimit ? null : (
         <p className="m-0 text-sm leading-5 text-foreground-3">
           No passage was found to back a change. Check it before you change it.
         </p>

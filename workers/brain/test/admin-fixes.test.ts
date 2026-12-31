@@ -174,11 +174,20 @@ describe("drafting an answer", () => {
       expect(await count()).toBe(2);
       await env.OPERATIONS_DB.prepare(`UPDATE question_counts SET questions = 200`).run();
       sent = [];
-      expect(await draft({ question: QUESTION })).toMatchObject({ body: "[Fill in: the answer]", sources: [], overLimit: true });
+      expect(await draft({ question: QUESTION })).toMatchObject({ body: "[Fill in: the answer]", sources: [], overLimit: { scope: "person", opensAt: expect.any(Number) } });
       const { before, after, overLimit } = await suggest();
-      expect([after, overLimit]).toEqual([before, true]);
+      expect(after).toBe(before);
+      expect(overLimit).toMatchObject({ scope: "person" });
       expect(sent).toEqual([]);
       expect(await count()).toBe(200);
+      // A local run has no limits.
+      const local = await worker.fetch(
+        new Request("https://brain.internal/admin/to-fix/draft", { method: "POST", body: JSON.stringify({ question: QUESTION, askedAfter: null }) }),
+        { ...testEnv, IDENTITY_MODE: "loopback", LOOPBACK_RUNTIME: "true", LOOPBACK_SUBJECT: "dev@localhost" } as never,
+      );
+      expect(local.status).toBe(200);
+      expect(await local.json()).not.toHaveProperty("overLimit");
+      expect(await env.OPERATIONS_DB.prepare(`SELECT COUNT(*) AS n FROM question_counts`).first("n")).toBe(1);
     } finally {
       await env.OPERATIONS_DB.prepare(`DELETE FROM question_counts`).run();
     }

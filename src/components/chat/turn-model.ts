@@ -36,6 +36,9 @@ const UNSAVED = "unsaved_";
 export const unsavedTurnId = (index: number) => `${UNSAVED}${index}`;
 export const isUnsavedTurn = (turn: ChatTurnState) => turn.id.startsWith(UNSAVED);
 
+/** Whether it only stands here. A question retried or asked again is still in the chat as it was before. */
+export const isNewQuestion = (turn: ChatTurnState) => !turn.repeatOf && !turn.replaces?.length;
+
 /** Server id of the assistant message behind a turn, or null for a turn Brain never stored. */
 export function messageIdOf(turn: ChatTurnState): string | null {
   return turn.answer?.assistantMessageId ?? turn.messageId ?? null;

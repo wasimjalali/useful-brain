@@ -6,6 +6,7 @@ import { LayersIcon } from "@/components/icons";
 import { DialogClose, DialogFooter } from "@/components/ui/dialog";
 import { groupsFor, readersFor } from "@/lib/contracts/admin-manage-view";
 import type { DocumentDates } from "@/lib/contracts/library";
+import type { QuestionLimit } from "@/lib/contracts/question-limits";
 import { ANSWER_TITLE_MAX, type AddAnswerBody, type DraftAnswerResponse, type FixSource } from "@/lib/contracts/to-fix";
 import { blanksIn } from "@/lib/fix/blanks";
 import { reachesPast, reachOf, startingReaders } from "@/lib/fix/readers";
@@ -27,8 +28,8 @@ export type AnswerDraft = {
   idempotencyKey: string;
   /** The model couldn't be reached: the admin writes from nothing, or asks again while nothing is changed. */
   failed: boolean;
-  /** A daily limit is used up: the admin writes it alone. */
-  overLimit: boolean;
+  /** A daily limit is used up: the admin writes it alone. Until the first change, opening the window asks again. */
+  overLimit: QuestionLimit | null;
 };
 
 /** Today and the same day a year on, in the browser's own calendar. */
@@ -53,7 +54,7 @@ export function answerDraftFrom(response: DraftAnswerResponse | null, question: 
     dates: yearFromToday(),
     idempotencyKey: crypto.randomUUID(),
     failed: response === null,
-    overLimit: response?.overLimit ?? false,
+    overLimit: response?.overLimit ?? null,
   };
 }
 
@@ -121,7 +122,7 @@ export function AnswerForm({
 }) {
   const { title, body, sources, restricted, askers, dates, idempotencyKey, failed, overLimit } = draft;
   // Another try would replace what the admin changed, so it's only offered before the first change.
-  const edit = (change: Partial<AnswerDraft>) => onChange({ ...draft, ...change, failed: false });
+  const edit = (change: Partial<AnswerDraft>) => onChange({ ...draft, ...change, failed: false, overLimit: null });
   const readers = readersFor(draft.readers.scope, draft.readers.groups);
   const tooWide = readers
     ? [...new Set(restricted.filter((document) => reachesPast(readers, document.readers)).map(({ title: name }) => name))]
@@ -142,7 +143,7 @@ export function AnswerForm({
           Couldn&apos;t draft this one. Write it yourself or try again.
         </InlineAlert>
       ) : null}
-      {overLimit ? <OverLimit>Write this one yourself.</OverLimit> : null}
+      {overLimit ? <OverLimit limit={overLimit}>Write this one yourself.</OverLimit> : null}
       <div className={sources.length > 0 ? "grid gap-6 lg:grid-cols-3" : undefined}>
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-2">
           <Field

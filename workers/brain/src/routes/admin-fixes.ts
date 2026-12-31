@@ -8,6 +8,7 @@ import { withRequestId } from "../../../../src/lib/cf/request-id";
 import { WorkerNotFoundError, WorkerValidationError } from "../../../../src/lib/cf/worker-errors";
 import { REQUEST_WORDING_MAX_CHARS } from "../../../../src/lib/contracts/document-requests";
 import type { DocumentReaders } from "../../../../src/lib/contracts/library";
+import type { QuestionLimit } from "../../../../src/lib/contracts/question-limits";
 import { UPLOAD_MAX_BYTES, type UploadReaders } from "../../../../src/lib/contracts/sources";
 import {
   ANSWER_BODY_MAX,
@@ -64,7 +65,7 @@ import {
   type QueueLike,
   type RequestLog,
 } from "../draft-files";
-import { countQuestion } from "../../../../src/lib/store/question-counts";
+import { limitsHold, refusedBy } from "../../../../src/lib/store/question-counts";
 import { settleFixes } from "./admin-sources";
 
 export type FixesEnv = ChatBackendEnv & {
@@ -73,6 +74,8 @@ export type FixesEnv = ChatBackendEnv & {
   VECTORIZE?: unknown;
   AI?: unknown;
   SOURCES?: BucketLike;
+  DEMO_MODE?: string;
+  IDENTITY_MODE?: string;
   INGEST_QUEUE?: QueueLike;
 };
 
@@ -437,11 +440,13 @@ async function loadTarget({ corpus, admin }: Work, documentId: string): Promise<
  * One draft or suggestion counts as one of the admin's questions. Over a daily limit it's made without the model, so the
  * admin can still write it alone, and says so.
  */
-async function withinLimits<T extends object>(work: Work, write: (work: Work) => Promise<T>): Promise<T & { overLimit?: true }> {
-  if (!work.env.AI || (await countQuestion(work.operations, { principalId: work.admin.userId, now: work.log.started }))) {
-    return write(work);
-  }
-  return { ...(await write({ ...work, env: { ...work.env, AI: undefined } })), overLimit: true };
+async function withinLimits<T extends object>(work: Work, write: (work: Work) => Promise<T>): Promise<T & { overLimit?: QuestionLimit }> {
+  const overLimit =
+    work.env.AI && limitsHold(work.env)
+      ? await refusedBy(work.operations, { principalId: work.admin.userId, now: work.log.started })
+      : null;
+  if (!overLimit) return write(work);
+  return { ...(await write({ ...work, env: { ...work.env, AI: undefined } })), overLimit };
 }
 
 /** Search and the answer model, or null with no library or no model: the admin then writes alone. */

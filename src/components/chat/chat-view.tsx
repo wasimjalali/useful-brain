@@ -34,7 +34,7 @@ import {
 import type { ComposerFile } from "./chat-composer";
 import { useChatFiles } from "./chat-file-link";
 import { rememberChat, type ChatPaint } from "./chat-memory";
-import { draftAbout, NEW_CHAT, readDraft, typeDraft, writeDraft, type AboutDocument } from "./drafts";
+import { draftAbout, NEW_CHAT, readDraft, typeDraft, unsentThen, writeDraft, type AboutDocument } from "./drafts";
 import { ChatWorkspace, type QuestionField } from "./chat-workspace";
 import type { AssistantTurnProps } from "./conversation-turn";
 import type { DictationOption } from "./dictation/use-dictation";
@@ -43,7 +43,7 @@ import type { CitationKey, CitationPreview } from "./evidence/citation-link";
 import { applyEvidenceUrl, parseEvidenceUrl } from "./evidence-url";
 import { AnswerEvidence, AssistantTurn, DocumentReader, ReaderIndex, warmLateParts } from "./late-parts";
 import { postTurn } from "./post-turn";
-import { messageIdOf, runningIndex, type ChatTurnState } from "./turn-model";
+import { isNewQuestion, messageIdOf, runningIndex, type ChatTurnState } from "./turn-model";
 import { useSavedChat } from "./use-saved-chat";
 import {
   useChatTurn,
@@ -335,11 +335,24 @@ function ChatView({
 
   // Asked, retried or stopped in this view: its running turn is newer than what the reread found.
   const acted = useRef(false);
+  /** What the last question was about, with its title. */
+  const lastAbout = useRef<AboutDocument | null>(null);
+  const putBackRef = useRef<typeof putBack>(() => undefined);
   const askAction = useCallback<AskAction>(
     async (input) => {
       acted.current = true;
+      const asked = lastAbout.current;
       try {
-        return await post(input);
+        const result = await post(input);
+        // Brain stored nothing of it, so it's this chat's unsent question again, also once the person has left.
+        if (!result.ok && result.error.limit && !input.assumePrincipalId && !input.retryOfMessageId && !input.repeatOfMessageId) {
+          const id = input.scopeDocumentId;
+          const unsent = { text: input.question, about: id ? (asked?.id === id ? asked : { id }) : undefined };
+          const key = input.conversationId ?? NEW_CHAT;
+          if (questionField.current) putBackRef.current(unsent);
+          else writeDraft(key, unsentThen(unsent.text, readDraft(key)), undefined, draftAbout(key) ?? unsent.about);
+        }
+        return result;
       } finally {
         markPagesChanged();
       }
@@ -608,15 +621,30 @@ function ChatView({
       return;
     }
     if (fileId && fileKey) files?.markAsked(fileKey);
-    void chat.submit(question, { repeatOf, scopeDocumentId: asked?.id, chatFileId: fileId ?? undefined });
+    lastAbout.current = asked;
+    // One a daily limit put back in the field goes out in its own place.
+    const refused = turns.findLast((turn) => turn.limit && isNewQuestion(turn) && turn.question === question);
+    void chat.submit(question, { replaceTurnId: refused?.id, repeatOf, scopeDocumentId: asked?.id, chatFileId: fileId ?? undefined });
     // View as has no chat to move to, which would end it.
     if (viewAsId && scoped) dropScope();
   }
 
-  function putBack({ text, about: held }: NonNullable<typeof heldQuestion>) {
+  function putBack({ text, about: held }: { text: string; about?: AboutDocument }) {
     questionField.current?.putBack(text);
     // Not in View as, which offers no pick.
     if (held && !picked && !viewAsId) askAbout(held);
+  }
+  useEffect(() => {
+    putBackRef.current = putBack;
+  });
+
+  function retry(turn: ChatTurnState) {
+    // It was put back in the field, and goes out from here instead.
+    if (turn.limit && draftKey && readDraft(draftKey) === turn.question) {
+      setPicked(null);
+      fillField("");
+    }
+    void chat.retryTurn(turn.id);
   }
   const taken = useRef(false);
   useEffect(() => {
@@ -627,7 +655,6 @@ function ChatView({
     const meant = new URLSearchParams(heldQuestion.to.split("?")[1]);
     if (meant.get("scope") === scopeDocumentId && meant.get("viewAs") === viewAsId) ask(heldQuestion.text, undefined, heldQuestion.about ?? null);
     // Follows the page that landed, once per held question.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     else putBack(heldQuestion);
   });
 
@@ -1237,7 +1264,7 @@ function ChatView({
                 // document too, unless its request was answered: Brain searches everything then.
                 onEditQuestion={() => editQuestion(turn)}
                 onRequestDocument={() => void requestDocument(turn)}
-                onRetry={() => void chat.retryTurn(turn.id)}
+                onRetry={() => retry(turn)}
                 onAskEveryDocument={() => {
                   if (scoped) dropScope();
                   askAnew(turn.id, fileId, true);

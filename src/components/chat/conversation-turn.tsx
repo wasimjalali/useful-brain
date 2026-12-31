@@ -18,7 +18,7 @@ import { liveParagraphViews, paragraphDisplayViews, sourceRefs } from "./answer-
 import { RecordAnswerText } from "./record-answer-text";
 import type { LiveParagraph } from "./live-turn";
 import { readersPhrase } from "./reader-view";
-import type { ChatTurnState } from "./turn-model";
+import { isNewQuestion, type ChatTurnState } from "./turn-model";
 import { SquarePenIcon } from "@/components/icons";
 import { Message, MessageContent } from "@/components/ui/message";
 import { onlyMissing, type ClosestDocument } from "@/lib/contracts/chat";
@@ -133,7 +133,7 @@ function AssistantBody({
         {turn.shownEarly?.length ? <AnswerText live paragraphs={liveParagraphViews(turn.shownEarly)} /> : null}
         <ErrorAlert
           code={turn.errorCode}
-          limit={turn.limit && { ...turn.limit, now }}
+          limit={turn.limit && { ...turn.limit, now, putBack: !viewingAs && isNewQuestion(turn) }}
           message={turn.error}
           onAddFile={onAddFile}
           onAskWithFile={onAskWithFile}

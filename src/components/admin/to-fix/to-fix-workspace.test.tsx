@@ -64,6 +64,7 @@ const view = (over: Partial<ToFixView> = {}): ToFixView => ({
   canAct: true,
   ...over,
 });
+const LIMIT = { scope: "person" as const, opensAt: Date.now() + 3_600_000 };
 const ADDED = { ok: true as const, generationId: "g-1", documentId: "upl-1" };
 const suggestion = (over: Partial<SuggestFixResponse> = {}): SuggestFixResponse => ({
   document: { id: "d-7", title: "Travel Policy", fileName: "travel.md" },
@@ -325,16 +326,19 @@ describe("Write the answer", () => {
     expect(await screen.findByDisplayValue("Parking in Dublin")).toBeInTheDocument();
   });
 
-  it("says when today's questions are used up, with no Try again", async () => {
+  it("says when today's questions are used up and when they're back, and drafts on the next press after that", async () => {
     const good = actions().draftAnswer;
-    const draftAnswer = vi.fn(async (...args: Parameters<typeof good>) => {
-      const result = await good(...args);
-      return result.ok ? actionSuccess({ ...result.data, overLimit: true as const }) : result;
-    });
+    const draftAnswer = vi.fn(good).mockImplementationOnce(async () =>
+      actionSuccess({ title: gym.title, body: "", sources: [], restricted: [], askers: [], overLimit: LIMIT }),
+    );
     render(<ToFixWorkspace actions={actions({ draftAnswer })} view={view()} />);
     write(gym.title);
-    expect(await screen.findByText("Today's AI questions are used up. Write this one yourself.")).toBeInTheDocument();
+    expect(await screen.findByText(/^Today's AI questions are used up\. They're back (today|tomorrow) at \d\d:\d\d\. Write this one yourself\.$/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    write(gym.title);
+    expect(await screen.findByDisplayValue("Parking in Dublin")).toBeInTheDocument();
+    expect(screen.queryByText(/used up/)).toBeNull();
   });
 });
 
@@ -439,6 +443,36 @@ describe("Suggest a fix", () => {
     expect(screen.getByText("No passage was found to back a change. Check it before you change it.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy wording" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Add to draft|Upload/ })).toBeNull();
+  });
+
+  it("over a daily limit says only that, keeps wording written alone, and asks again on the next press if none was", async () => {
+    const alone = suggestion({ sources: [], overLimit: LIMIT });
+    const over = actionSuccess({ ...alone, after: alone.before });
+    const a = show({ suggestFix: vi.fn(async () => actionSuccess(suggestion())).mockResolvedValueOnce(over).mockResolvedValueOnce(over) });
+    const cancel = () => fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    open();
+    expect(await screen.findByText(/^Today's AI questions are used up\. They're back .* Change the wording yourself\.$/)).toBeInTheDocument();
+    expect(screen.queryByText(/No passage was found/)).toBeNull();
+    cancel();
+    open();
+    await waitFor(() => expect(a.suggestFix).toHaveBeenCalledTimes(2));
+    await act(async () => {});
+    cancel();
+    open();
+    await waitFor(() => expect(screen.queryByText(/used up/)).toBeNull());
+    expect(a.suggestFix).toHaveBeenCalledTimes(3);
+  });
+
+  it("over a daily limit, wording written alone survives closing the window", async () => {
+    const alone = suggestion({ sources: [], overLimit: LIMIT });
+    const a = show({ suggestFix: vi.fn(async () => actionSuccess({ ...alone, after: alone.before })) });
+    open();
+    fireEvent.change(await newWording(), { target: { value: "The limit is $75." } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    open();
+    expect(await newWording()).toHaveValue("The limit is $75.");
+    expect(screen.queryByText(/No passage was found/)).toBeNull();
+    expect(a.suggestFix).toHaveBeenCalledOnce();
   });
 
   it("keeps the wording when it's refused, and asks again when no suggestion came", async () => {
