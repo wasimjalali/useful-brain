@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import { canAccessChunk, type Principal } from "../acl/access";
 import { askedFactCount } from "../agent/partial-answer";
+import { chunkDocument } from "../ingest/chunker";
 import { loadBrightwellCorpus, type BrightwellDocument, type BrightwellFormat } from "./brightwell-corpus";
 import {
   BRIGHTWELL_CATEGORIES,
+  BRIGHTWELL_COMBINED_FILE,
   BRIGHTWELL_LOCKED_FILE,
   BRIGHTWELL_PARTIAL_FILE,
   BRIGHTWELL_SILENT_LOSS_FILE,
@@ -17,6 +19,7 @@ import {
   parseBrightwellQuestion,
   type BrightwellQuestion,
 } from "./brightwell-questions";
+import { brightwellSeedDocuments } from "./brightwell-seed";
 import { toEvalQuestion } from "./live-brightwell-eval";
 import { acceptedDocuments, makesStatement, scoreNorthwindAnswer, statesFact } from "./score-northwind-answer";
 
@@ -27,7 +30,8 @@ const twoDocument = loadBrightwellQuestions(BRIGHTWELL_TWO_DOCUMENT_FILE).questi
 const partial = loadBrightwellQuestions(BRIGHTWELL_PARTIAL_FILE).questions;
 const whole = loadBrightwellQuestions(BRIGHTWELL_WHOLE_FILE).questions;
 const silentLoss = loadBrightwellQuestions(BRIGHTWELL_SILENT_LOSS_FILE).questions;
-const all = [...locked, ...tuning, ...twoDocument, ...partial, ...whole, ...silentLoss];
+const combined = loadBrightwellQuestions(BRIGHTWELL_COMBINED_FILE).questions;
+const all = [...locked, ...tuning, ...twoDocument, ...partial, ...whole, ...silentLoss, ...combined];
 
 /** Per question, the figure no document states and the two quoted ones it comes from. It's the last expected fact. */
 const WORKED_OUT: Record<string, { from: [string, string]; figure: string }> = {
@@ -36,6 +40,7 @@ const WORKED_OUT: Record<string, { from: [string, string]; figure: string }> = {
   bs013: { from: ["$2,500", "5"], figure: "$12,500" },
   bs014: { from: ["18 weeks", "4 weeks"], figure: "22 weeks" },
   bs015: { from: ["30 days", "15-day"], figure: "45 days" },
+  cq011: { from: ["2 hours", "2 hours"], figure: "4 hours" },
 };
 
 const FORMATS_FOR: Partial<Record<BrightwellQuestion["category"], BrightwellFormat[]>> = {
@@ -274,7 +279,40 @@ describe("Brightwell question sets", () => {
         }
       }
     }
-    expect(silentLoss.filter(({ questionId }) => WORKED_OUT[questionId]).map(({ questionId }) => questionId)).toEqual(Object.keys(WORKED_OUT));
+    expect(silentLoss.filter(({ questionId }) => WORKED_OUT[questionId]).map(({ questionId }) => questionId)).toEqual(Object.keys(WORKED_OUT).filter((id) => id.startsWith("bs")));
+  });
+
+  it("keeps the combined-eval questions apart from every other set, with each fact and section in the text Brain is seeded with", () => {
+    const words = (query: string) => new Set(flat(query).toLowerCase().match(/[a-z0-9$€-]{3,}/g));
+    const alike = (left: Set<string>, right: Set<string>) =>
+      [...left].filter((word) => right.has(word)).length / new Set([...left, ...right]).size;
+    const others = [...locked, ...tuning, ...twoDocument, ...partial, ...whole, ...silentLoss];
+    const seed = new Map(brightwellSeedDocuments().map((document) => [document.documentId, document.body]));
+    expect(combined).toHaveLength(16);
+    for (const question of combined) {
+      const id = question.questionId;
+      // cq006 is b2047's question on purpose, asked by someone who may not read one of its documents.
+      const near = others.filter((other) => alike(words(question.query), words(other.query)) >= 0.5).map((other) => other.questionId);
+      expect(near, id).toEqual(id === "cq006" ? ["b2047"] : []);
+      for (const spellings of question.expectedFacts ?? []) {
+        if (WORKED_OUT[id]?.figure === spellings[0]) {
+          for (const documentId of question.expectedDocumentIds) expect(statesFact(seed.get(documentId)!, spellings), id).toBe(false);
+          WORKED_OUT[id].from.forEach((figure, at) => expect(statesFact(question.evidence[at].quote, [figure]), id).toBe(true));
+          continue;
+        }
+        const quotes = question.evidence.map((item) => item.quote).join("\n");
+        // A CSV row's quote has no column names, so only the seeded text, which has them, can state it.
+        if (question.category !== "table") expect(statesFact(quotes, spellings), `${id}: ${spellings[0]} is quoted`).toBe(true);
+        expect(question.expectedDocumentIds.some((documentId) => statesFact(seed.get(documentId)!, spellings)), `${id}: ${spellings[0]}`).toBe(true);
+      }
+      const sections = question.expectedDocumentIds.flatMap((documentId) =>
+        chunkDocument({ documentId, content: seed.get(documentId)! }).map((chunk) => chunk.sectionHeading),
+      );
+      for (const section of question.expectedSections) expect(sections, id).toContain(section);
+      for (const [, ...accepted] of acceptedDocuments(question)) {
+        for (const documentId of accepted) expect(canRead(question.principal, doc(documentId)), `${id}: ${documentId}`).toBe(true);
+      }
+    }
   });
 
   it.each(all.map((question) => [question.questionId, question] as const))(

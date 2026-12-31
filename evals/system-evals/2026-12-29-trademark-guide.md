@@ -6,7 +6,7 @@ missed the original rule, because they answered bw117, which must be refused. On
 Both runs were also slower than earlier runs at 0.05. A paired run on the 100 tuning questions doesn't show that the floor is the cause: median
 +0.12 s, 95% interval -0.17 to +0.37 s. It also didn't change the number of right answers there, 99 of 100 at each floor.
 
-**116 of 120 is the current score**, from run 2, the newest locked run on the settings that ship. It isn't a clean pass: bw117 was
+**116 of 120** (the current score until [the combined eval](2026-12-31-combined-eval.md) two days later), from run 2, the newest locked run on the settings that ship. It isn't a clean pass: bw117 was
 answered where it must be refused, from documents its asker may read.
 
 ## The question
