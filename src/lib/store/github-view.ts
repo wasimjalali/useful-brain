@@ -78,7 +78,8 @@ async function liveFromElsewhere(db: SqlExecutor, view: ConnectorView): Promise<
 
 /** The connector as Settings shows it. */
 export async function githubConnectorStatus(db: SqlExecutor, view: ConnectorView): Promise<GithubConnectorStatus> {
-  const [lastSync, change, draftOpen, elsewhere, otherReaders] = await Promise.all([
+  const [failing, lastSync, change, draftOpen, elsewhere, otherReaders] = await Promise.all([
+    db.prepare("SELECT sync_failing_since AS since FROM connectors WHERE id = ?").bind(view.id).first<{ since: number | null }>(),
     latestConnectorSync(db, view.id),
     db
       .prepare(
@@ -121,5 +122,6 @@ export async function githubConnectorStatus(db: SqlExecutor, view: ConnectorView
       : null,
     draftOpen,
     unsynced: elsewhere || otherReaders,
+    failingSince: failing?.since ?? null,
   };
 }

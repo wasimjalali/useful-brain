@@ -65,7 +65,7 @@ function PasswordForm({ email, onSave, onCancel }: { email: string; onSave: Chan
         value={newPassword}
       />
       <p className="text-xs leading-4 text-muted-foreground">
-        Any apps you connected stay connected. You can disconnect them under Your connected apps, further down.
+        Any apps you connected stay connected until you disconnect them.
       </p>
       <FormEnd
         disabled={saving || !currentPassword || !newPassword}

@@ -165,6 +165,7 @@ describe("connect", () => {
         lastChange: null,
         draftOpen: false,
         unsynced: false,
+        failingSince: null,
       },
     });
     expect(sent).toEqual([{ jobId: expect.stringMatching(/^cs-/), idempotencyKey: expect.stringMatching(/^cs-/) }]);
@@ -339,7 +340,8 @@ describe("edit, replace token and disconnect", () => {
     const { revision } = await connected();
     githubAnswers.push(REPO_OK(), BRANCH_OK());
     expect((await call(`${BASE}/token`, { token: CANARY_2, revision })).body.connector.lastSync).toBeNull();
-    await env.CORPUS_DB.prepare("UPDATE connectors SET status = 'needs_token'").run();
+    await env.CORPUS_DB.prepare("UPDATE connectors SET status = 'needs_token', sync_failing_since = 7").run();
+    expect((await call(BASE)).body.connector.failingSince).toBe(7);
     githubAnswers.push(REPO_OK(), BRANCH_OK());
     const replaced = await call(`${BASE}/token`, { token: CANARY, revision: revision + 1 });
     expect(replaced.body.connector).toMatchObject({ status: "connected", lastSync: { status: "queued" } });

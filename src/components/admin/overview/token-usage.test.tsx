@@ -54,6 +54,14 @@ describe("mapTokenUsage with today's questions", () => {
   });
 });
 
+describe("mapTokenUsage with no model listed", () => {
+  it("still shows today's questions where a daily limit holds", () => {
+    const row = { id: "questions", name: "Questions today", detail: "3 of 2,000" };
+    expect(mapTokenUsage(usage({}), 3)).toEqual({ rows: [row] });
+    expect(mapTokenUsage(undefined, 3)).toEqual({ rows: [row] });
+  });
+});
+
 describe("mapTokenUsage with renamed models", () => {
   it("shows one row for two model ids with one name, numbers added and re-sorted", () => {
     const view = mapTokenUsage(
@@ -85,7 +93,7 @@ describe("TokenUsage", () => {
         }}
       />,
     );
-    const section = screen.getByRole("region", { name: "Tokens" });
+    const section = screen.getByRole("region", { name: "Usage" });
     const rows = within(section).getAllByRole("listitem");
     expect(rows.map((row) => row.textContent)).toEqual([
       "Gemini 3.8 Flash1.2M in · 41.2K out",

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { problemText } from "@/components/auth/sign-in-again";
 import { ConflictDialog } from "@/components/admin/to-fix/conflict-dialog";
 import { FixWindow, type FixActions, type KeptFix } from "@/components/admin/to-fix/fix-window";
 import { CircleAlertIcon, CircleCheckIcon } from "@/components/icons";
@@ -86,7 +87,7 @@ export function DraftCheck({
     const done = await actions.notAConflict(conflict.id).catch((cause: unknown) => rejectedAction("draft_check", cause));
     setBusy(false);
     if (!done.ok) {
-      setError(done.error.message);
+      setError(problemText(done.error));
       return;
     }
     setOpen(null);

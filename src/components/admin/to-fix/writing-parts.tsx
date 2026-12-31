@@ -9,7 +9,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { DialogClose, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
-import { openingTime, type QuestionLimit } from "@/lib/contracts/question-limits";
+import { limitReason, openingTime, type QuestionLimit } from "@/lib/contracts/question-limits";
 import { ANSWER_BODY_MAX, type FixSource } from "@/lib/contracts/to-fix";
 import { newBlanks } from "@/lib/fix/blanks";
 import { readersLabel } from "@/lib/library/mappers";
@@ -85,7 +85,7 @@ export function OverLimit({ limit, children }: { limit: QuestionLimit; children:
   const [now] = useState(() => Date.now());
   return (
     <InlineAlert quiet>
-      Today&apos;s AI questions are used up. They&apos;re back {openingTime(limit.opensAt, now)}. {children}
+      {limitReason(limit.scope)} Drafting is back {openingTime(limit.opensAt, now)}. {children}
     </InlineAlert>
   );
 }

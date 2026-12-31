@@ -3,8 +3,8 @@ import { SectionHeader } from "@/ui/section-header";
 
 export function TokenUsage({ usage }: { usage: TokenUsageView }) {
   return (
-    <section aria-label="Tokens" className="flex flex-col">
-      <SectionHeader right="This week" title="Tokens" />
+    <section aria-label="Usage" className="flex flex-col">
+      <SectionHeader right="This week" title="Usage" />
       <ul className="m-0 list-none p-0">
         {usage.rows.map((row) => (
           <li className="flex h-10 items-center justify-between gap-3 border-b border-border" key={row.id}>

@@ -116,6 +116,8 @@ export type SourcesDraft = {
   };
   /** The checks failed because the search index hadn't caught up: they can run again without rebuilding. */
   canRerunChecks: boolean;
+  /** Its checks have run for over 10 minutes: a service didn't answer, so they wait and try again by themselves. */
+  slowChecks?: true;
 };
 
 export type SourcesDocument = {
@@ -182,6 +184,8 @@ export type SyncHistoryEntry = {
   errorCode: string | null;
   /** The Drive item a Drive error is about. */
   errorItem: string | null;
+  /** Files a Drive folder's newest sync left out. Only the newest one's are kept, so it's 0 on any other. */
+  skipped: number;
   createdAt: number;
   finishedAt: number | null;
 };

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 
@@ -59,6 +59,16 @@ beforeEach(() => {
 });
 
 describe("SettingsDialog", () => {
+  it("opens on a connector's own panel for an admin, and on General for a member", async () => {
+    drive.loadDriveConnectorAction.mockResolvedValue({ ok: true, data: { shareAddress: "drive@brightwell.example", folders: [] } });
+    const connectors = [{ id: "google-drive" as const, name: "Google Drive", description: "Folders", status: "connected" as const, connectable: true }];
+    setup({ isAdmin: true, connectors, initialPanel: "google-drive", initialSection: "workspace" });
+    expect(await screen.findByRole("textbox", { name: "Folder" })).toBeInTheDocument();
+    cleanup();
+    setup({ initialPanel: "google-drive" });
+    expect(screen.getByText("Follows your device (light now).")).toBeInTheDocument();
+  });
+
   it("hides the admin group for members and refuses admin sections", () => {
     setup({ initialSection: "model" });
     expect(screen.queryByText("Admin")).toBeNull();

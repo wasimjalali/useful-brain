@@ -26,7 +26,7 @@ export const HELD = "Publishing by itself is on hold since the rollback. Promote
  * failed, and so does a wait, since it's what Sync now just did. Last sync still says why the failed one failed.
  */
 export function folderSummary(folder: DriveFolderStatus): ConnectorSummary {
-  const { state, lastSync, lastChange, autoPublish, documents, waiting, unsynced } = folder;
+  const { state, lastSync, lastChange, autoPublish, documents, waiting, unsynced, issues } = folder;
   const say = (label: string, more: Partial<Omit<ConnectorSummary, "label">> = {}): ConnectorSummary => ({
     label,
     tone: "faint",
@@ -87,7 +87,10 @@ export function folderSummary(folder: DriveFolderStatus): ConnectorSummary {
     });
   }
   if (lastSync?.status === "failed") {
-    return say("Sync failed", { tone: "danger", detail: lastSync.error, at: lastSync.finishedAt });
+    // A discarded draft or a newer version ended it: the folder itself is fine.
+    return folder.failingSince === null
+      ? say("Sync stopped", { detail: lastSync.error, at: lastSync.finishedAt })
+      : say("Sync failed", { tone: "danger", detail: lastSync.error, at: lastSync.finishedAt });
   }
   if (lastSync === null) {
     return say("Not synced yet");
@@ -101,15 +104,23 @@ export function folderSummary(folder: DriveFolderStatus): ConnectorSummary {
   if (unsynced) {
     return say(UNSYNCED, { tone: "warning", detail: "Files already live keep the old readers until the next sync is published." });
   }
+  // Not green, and not a warning either: a video in the folder is no fault, and it would never clear.
+  if (issues.length > 0) {
+    return say(leftOut(issues.length), { tone: "muted", detail: "Everything else in the folder is up to date.", at: lastSync.finishedAt });
+  }
   return say("Up to date", { tone: "success", at: lastSync.finishedAt });
 }
 
 /** The line under a folder's name in the list. */
 export function folderLine(folder: DriveFolderStatus, now: number): string {
-  const line = statusLine(folderSummary(folder), now);
-  return folder.state !== "disconnected" && folder.issues.length > 0
-    ? `${line} · ${countOf(folder.issues.length, "file")} didn't sync`
-    : line;
+  const summary = folderSummary(folder);
+  const line = statusLine(summary, now);
+  const left = leftOut(folder.issues.length);
+  return folder.state !== "disconnected" && folder.issues.length > 0 && summary.label !== left ? `${line} · ${left}` : line;
+}
+
+function leftOut(files: number): string {
+  return `${countOf(files, "file")} didn't sync`;
 }
 
 /** Why a disconnected folder's files don't come back through the connected folder around it. */

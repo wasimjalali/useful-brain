@@ -11,6 +11,8 @@ import {
   AttachmentMedia,
   AttachmentTitle,
 } from "@/components/ui/attachment";
+import { ProblemAlert } from "@/components/auth/problem-alert";
+import { SESSION_ENDED } from "@/components/auth/sign-in-again";
 import { DialogClose, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { Button, IconButton } from "@/ui/button";
@@ -402,6 +404,11 @@ export function UploadDialog({
         </div>
       </div>
 
+      {files.some((file) => file.error === SESSION_ENDED) ? (
+        <div className="px-6 pt-5">
+          <ProblemAlert>{SESSION_ENDED}</ProblemAlert>
+        </div>
+      ) : null}
       <DialogFooter className="mt-1 items-center pt-5 pr-4 pb-4 pl-6">
         <span className="flex-1 text-xs leading-4 text-muted-foreground">
           {files.length > 0 ? `${readyCount} of ${files.length} ready` : ""}

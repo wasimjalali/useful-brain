@@ -497,6 +497,10 @@ describe("a week in which nobody publishes", () => {
     const result = await week(new Map([[changed!, "added"]]));
     expect(result.told).toEqual(from(49));
     expect(result.drafts).toHaveLength(drafts);
+    // Overview counts from the same moment: the first draft's, not the one that's open now.
+    const { folders } = (await call(BASE)).body as { folders: { id: string; unpublishedSince: number | null }[] };
+    expect(folders.find((folder) => folder.id === changed)!.unpublishedSince).toBe(START);
+    expect(folders.filter((folder) => folder.unpublishedSince !== null)).toHaveLength(1);
   });
 
   it("gives every folder with changes its turn", async () => {
@@ -616,6 +620,7 @@ describe("a folder whose syncs fail", () => {
     await next(fail("DRIVE_UNAVAILABLE", 30));
     await next(fail("DRAFT_BUSY", 40));
     expect(await since()).toBe(20);
+    expect((await status()).failingSince).toBe(20);
     await next((id) => finishStoredSync(env.CORPUS_DB as never, id, "no_changes", 50, DRIVE_LEDGER));
     expect(await since()).toBeNull();
   });
@@ -635,6 +640,11 @@ describe("a folder whose syncs fail", () => {
     await finishSync();
     for (const [first, second] of [["pause", "resume"], ["disconnect", null]] as const) {
       await env.CORPUS_DB.prepare("UPDATE drive_folders SET sync_failing_since = 5").run();
+      if (first === "pause") {
+        // Paused on purpose: it isn't failing meanwhile.
+        expect((await call(`${BASE}/${id}/pause`, {})).body.folder.failingSince).toBeNull();
+        expect(await since()).toBe(5);
+      }
       for (const action of [first, second]) if (action) expect((await call(`${BASE}/${id}/${action}`, {})).status).toBe(200);
       expect(await since()).toBeNull();
     }

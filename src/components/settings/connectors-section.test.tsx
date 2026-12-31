@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DriveFolderStatus } from "@/lib/contracts/drive-connector";
 import type { GithubConnectorStatus } from "@/lib/contracts/github-connector";
-import type { SettingsConnector } from "@/lib/contracts/settings-view";
+import type { ConnectorPanel, SettingsConnector } from "@/lib/contracts/settings-view";
 
 const actions = vi.hoisted(() => ({
   loadGithubConnectorAction: vi.fn(),
@@ -23,7 +23,7 @@ const actions = vi.hoisted(() => ({
 vi.mock("@/app/settings-actions", () => actions);
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }), usePathname: () => "/chat" }));
 
-import { ConnectorsSection, type PanelId } from "./connectors-section";
+import { ConnectorsSection } from "./connectors-section";
 
 const HOUR = 3_600_000;
 const CONNECTORS: SettingsConnector[] = [
@@ -42,6 +42,7 @@ const github = (over: Partial<GithubConnectorStatus> = {}): GithubConnectorStatu
   lastChange: null,
   draftOpen: false,
   unsynced: false,
+  failingSince: null,
   ...over,
 });
 const folder = (id: string, over: Partial<DriveFolderStatus> = {}): DriveFolderStatus => ({
@@ -55,6 +56,8 @@ const folder = (id: string, over: Partial<DriveFolderStatus> = {}): DriveFolderS
   documents: 3,
   waiting: false,
   unsynced: false,
+  failingSince: null,
+  unpublishedSince: null,
   rereadsWaiting: 0,
   nextCheckAt: null,
   lastSync: { status: "no_changes", startedAt: Date.now() - HOUR, finishedAt: Date.now() - HOUR, error: null },
@@ -67,7 +70,7 @@ function setup(connector: GithubConnectorStatus | null, folders: DriveFolderStat
   actions.loadGithubConnectorAction.mockResolvedValue({ ok: true, data: { connector, keyReady: true } });
   actions.loadDriveConnectorAction.mockResolvedValue({ ok: true, data: { shareAddress: "drive-sync@brightwell-synthetic.iam.gserviceaccount.com", folders } });
   function Host() {
-    const [panel, setPanel] = useState<PanelId | null>(null);
+    const [panel, setPanel] = useState<ConnectorPanel | null>(null);
     return <ConnectorsSection connectors={connectors} onPanel={setPanel} panel={panel} />;
   }
   return render(<Host />);

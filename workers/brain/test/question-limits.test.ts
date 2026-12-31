@@ -1,3 +1,4 @@
+import { createExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -187,6 +188,13 @@ describe("the daily question limits", () => {
     await used("member-maya", 90, 0, TODAY - 1);
     const overview = await call("/admin/overview?range=7d", cookies["member-jordan"]);
     expect(((await overview.json()) as OverviewResponse).questionsToday).toBe(20);
+    // The demo has no limit, so it shows no count.
+    const demo = await worker.fetch(
+      new Request("https://brain.internal/admin/overview?range=7d", { headers: { cookie: cookies["member-jordan"] } }) as never,
+      { ...sessionEnv, DEMO_MODE: "true" } as never,
+      createExecutionContext(),
+    );
+    expect(((await demo.json()) as OverviewResponse).questionsToday).toBeUndefined();
     await worker.scheduled({}, { ...sessionEnv, CORPUS_DB: undefined, APPROVAL_RESUME_QUEUE: undefined } as never);
     expect(await counts()).toEqual([
       { id: "member-jordan", questions: 1, evals: 12 },

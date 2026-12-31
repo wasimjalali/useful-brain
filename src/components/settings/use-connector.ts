@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { problemText } from "@/components/auth/sign-in-again";
@@ -44,6 +45,7 @@ export function useConnector<T, M>({
   moving: (data: T) => boolean;
   merge: (data: T, change: M) => T;
 }): LiveConnector<T, M> {
+  const router = useRouter();
   const [state, setState] = useState<{ data: T; at: number } | null>(null);
   const [problem, setProblem] = useState<ConnectorProblem | null>(null);
   const [busy, setBusy] = useState(false);
@@ -89,8 +91,9 @@ export function useConnector<T, M>({
       if (!live) return;
       if (result?.ok) {
         setState({ data: result.data, at: Date.now() });
-        // Sources and Overview show the draft too.
+        // Sources and Overview show the draft too, also when they're the page behind this one.
         markPagesChanged();
+        if (!moving(result.data)) router.refresh();
       } else if (result && !result.error.retryable) {
         setProblem({ message: problemText(result.error), retry: false });
         return;
@@ -102,7 +105,7 @@ export function useConnector<T, M>({
       live = false;
       clearTimeout(timer);
     };
-  }, [polling, read]);
+  }, [polling, read, moving, router]);
 
   async function write(work: () => Promise<ActionResult<M>>): Promise<M | null> {
     if (writing.current) return null;
@@ -119,6 +122,7 @@ export function useConnector<T, M>({
     }
     setState((current) => (current ? { data: merge(current.data, result.data), at: Date.now() } : current));
     markPagesChanged();
+    router.refresh();
     return result.data;
   }
 

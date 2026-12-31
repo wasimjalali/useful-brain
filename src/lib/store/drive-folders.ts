@@ -658,6 +658,14 @@ export const WAITING_DRIVE_SYNCS = `
     )`;
 
 /**
+ * When a connected folder `f`'s syncs started failing, or when it was due if nothing has checked it since `dayAgo` with
+ * no draft in the way since `recently`. NULL while they work.
+ */
+export const driveFailingSince = (dayAgo: string, recently: string) => `COALESCE(f.sync_failing_since, CASE
+  WHEN f.next_sync_at < ${dayAgo} AND NOT EXISTS (SELECT 1 FROM drafts WHERE closed_at IS NULL OR closed_at > ${recently})
+  THEN f.next_sync_at END)`;
+
+/**
  * Discards the open draft when a Drive sync made it, nobody added to it and it has waited a day for a person: its checks
  * failed, or they passed and another folder waits behind it. Nothing is lost, since its folder syncs again by itself, an
  * hour later so that the ones that waited go first. That reads and embeds the same files again, so each time it waits

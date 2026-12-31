@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { viewedPerson } from "@/lib/chat/viewed-person";
@@ -363,6 +363,20 @@ describe("PeopleWorkspace", () => {
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "new@brightwell.example" } });
     fireEvent.click(screen.getByRole("button", { name: "Create invite" }));
     await waitFor(() => expect(screen.getByText(shown)).toBeInTheDocument());
+  });
+
+  it("offers Sign in when the session ended, in the window and on the page", async () => {
+    const signedOut = { ok: false as const, error: { code: "AUTH_REQUIRED" as const, message: "Sign in to continue.", retryable: false } };
+    mountWith({ createInvite: vi.fn().mockResolvedValue(signedOut) });
+    fireEvent.click(screen.getByRole("button", { name: "Invite people" }));
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "new@brightwell.example" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create invite" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your session has ended. Sign in to continue.");
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    cleanup();
+    mountWith({ setRole: vi.fn().mockResolvedValue(signedOut) });
+    pickRole("Priya Shah", "Admin");
+    expect(await screen.findByRole("button", { name: "Sign in" })).toBeInTheDocument();
   });
 
   it("a failure with no reason is a generic form alert, whatever the message says", async () => {

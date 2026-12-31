@@ -1,5 +1,6 @@
 "use client";
 
+import { ProblemAlert } from "@/components/auth/problem-alert";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { DialogTitle } from "@/components/ui/dialog";
 import type { RequestOutcome } from "@/lib/contracts/document-requests";
@@ -66,11 +67,7 @@ export function ResolveRequestDialog({
         <p className="m-0 text-sm leading-5 text-foreground-3">
           Everyone who sent a request sees only whether it was answered or declined, in their Library.
         </p>
-        {error ? (
-          <p className="m-0 text-sm leading-5 text-destructive" role="alert">
-            {error}
-          </p>
-        ) : null}
+        {error ? <ProblemAlert>{error}</ProblemAlert> : null}
       </div>
       <div className="flex items-center gap-2 px-6 pt-5 pb-5">
         <Button disabled={busy} onClick={onClose} size={36} variant="ghost">

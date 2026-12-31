@@ -11,7 +11,7 @@ import { mapAccount } from "@/components/settings/settings-mapper";
 import { SETTINGS_WINDOW, SettingsDialog } from "@/components/settings/settings-dialog";
 import { rejectedAction, type ActionResult } from "@/lib/rag/app-errors";
 import type { ChatRetention } from "@/lib/contracts/chat-retention";
-import type { PasswordChange, SettingsConnector, SettingsSection } from "@/lib/contracts/settings-view";
+import type { ConnectorPanel, PasswordChange, SettingsConnector, SettingsSection } from "@/lib/contracts/settings-view";
 import type { WorkspaceNames } from "@/lib/workspace-branding";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
@@ -31,6 +31,7 @@ type AdminState =
 export function SettingsHost({
   beforeSignOut,
   identity,
+  initialPanel,
   initialSection,
   onClose,
   onSaveWorkspace,
@@ -39,6 +40,8 @@ export function SettingsHost({
   /** Finishes what still needs the session. */
   beforeSignOut: () => Promise<void>;
   identity: WorkspaceIdentity | null;
+  /** The connector it opens on, in Connectors. It comes before `initialSection`. */
+  initialPanel?: ConnectorPanel;
   /** The section it opens on, General when left out. `connected-apps` is Account, scrolled to the person's own. */
   initialSection?: SettingsSection | "connected-apps";
   onClose: () => void;
@@ -178,6 +181,7 @@ export function SettingsHost({
         />
       }
       connectors={data?.connectors}
+      initialPanel={initialPanel}
       initialSection={initialSection === "connected-apps" ? "account" : initialSection}
       isAdmin={isAdmin}
       // The local operator has no account, so no password.

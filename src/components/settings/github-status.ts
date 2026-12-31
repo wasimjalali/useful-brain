@@ -75,7 +75,10 @@ function ownSummary(connector: GithubConnectorStatus): ConnectorSummary {
     return say("Needs a new token", { tone: "warning", detail: "GitHub refused the old one. Paste a new token to sync again.", next: "token" });
   }
   if (lastSync?.status === "failed") {
-    return say("Sync failed", { tone: "danger", detail: githubSyncReason(lastSync), at: lastSync.finishedAt });
+    // A discarded draft or a newer version ended it: the connection itself is fine.
+    return connector.failingSince === null
+      ? say("Sync stopped", { detail: githubSyncReason(lastSync), at: lastSync.finishedAt })
+      : say("Sync failed", { tone: "danger", detail: githubSyncReason(lastSync), at: lastSync.finishedAt });
   }
   if (lastSync === null) {
     return say("Not synced yet");

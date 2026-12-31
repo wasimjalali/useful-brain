@@ -43,7 +43,7 @@ export function OverviewView({
   system: CardState<SystemRowView[]>;
   /** Null: this install has no evals, so the section stays out. */
   evals: CardState<EvalsSummaryView> | null;
-  /** Null data: no token usage this week, so the section stays out. */
+  /** Null data: nothing used and no daily limit, so the section stays out. */
   tokens: CardState<TokenUsageView | null>;
 }) {
   return (
@@ -57,7 +57,7 @@ export function OverviewView({
           <FailedSection title="Evals">{"Couldn't load the latest eval run."}</FailedSection>
         )}
         {!tokens.ok ? (
-          <FailedSection title="Tokens">{"Couldn't load token usage."}</FailedSection>
+          <FailedSection title="Usage">{"Couldn't load usage."}</FailedSection>
         ) : tokens.data ? (
           <TokenUsage usage={tokens.data} />
         ) : null}
