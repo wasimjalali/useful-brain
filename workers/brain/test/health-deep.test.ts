@@ -72,7 +72,10 @@ async function upload(stage: string, at: number): Promise<void> {
 }
 
 async function check(status: string, at: number): Promise<void> {
-  await corpus.prepare(`INSERT INTO draft_checks (generation_id, status, started_at) VALUES ('gen-draft', ?, ?)`).bind(status, at).run();
+  await corpus
+    .prepare(`INSERT INTO draft_checks (generation_id, status, started_at, finished_at) VALUES ('gen-draft', ?, ?, ?)`)
+    .bind(status, at, status === "passed" || status === "failed" ? at : null)
+    .run();
 }
 
 async function aiCalls(service: string, statuses: string[], at = now - 60_000): Promise<void> {
@@ -109,7 +112,7 @@ beforeEach(async () => {
     ),
   );
   await operations.batch(
-    ["service_health_events", "turn_steps", "approvals", "agent_runs", "messages", "conversations"].map((table) =>
+    ["service_health_events", "turn_steps", "approvals", "agent_runs", "messages", "conversations", "chat_retention"].map((table) =>
       operations.prepare(`DELETE FROM ${table}`),
     ),
   );
@@ -180,7 +183,9 @@ describe("GET /health/deep: what it finds", () => {
 
   it.each([
     ["ready and waiting for a person", "ready", "passed", LONG_AGO, healthy],
-    ["with failed checks, waiting for a person", "reconciling", "failed", LONG_AGO, healthy],
+    ["ready, and still not published after 2 days", "ready", "passed", now - 49 * HOUR, failing("DRAFT_WAITING")],
+    ["whose checks just failed", "reconciling", "failed", now - 2 * HOUR, healthy],
+    ["with failed checks nobody looked at for hours", "reconciling", "failed", LONG_AGO, failing("DRAFT_WAITING")],
     ["paused until tomorrow's checks", "reconciling", "paused", now - 23 * HOUR, healthy],
     ["paused, and never tried again", "reconciling", "paused", now - 28 * HOUR, failing("DRAFT_STUCK")],
     ["whose checks never ended", "reconciling", "running", LONG_AGO, failing("DRAFT_STUCK")],
@@ -225,8 +230,9 @@ describe("GET /health/deep: what it finds", () => {
     await corpus
       .prepare(
         `INSERT INTO drive_folders (id, source_id, folder_id, name, access_scope, state, next_sync_at, created_by, updated_by, created_at, updated_at)
-         VALUES ('df-1', 'src-d', 'folder', 'Handbook', 'public', 'connected', 1, 'member-jordan', 'member-jordan', 1, 1)`,
+         VALUES ('df-1', 'src-d', 'folder', 'Handbook', 'public', 'connected', ?, 'member-jordan', 'member-jordan', 1, 1)`,
       )
+      .bind(now)
       .run();
     await corpus
       .prepare(
@@ -240,12 +246,101 @@ describe("GET /health/deep: what it finds", () => {
     expect(await ask()).toEqual(failing("SYNC_STUCK"));
   });
 
+  describe("a connection whose syncs fail", () => {
+    async function folder(state: string, failingSince: number | null, nextSyncAt = now) {
+      await corpus.prepare(`INSERT INTO sources (id, kind, display_name, config_json, created_at) VALUES ('src-d', 'http', 'Handbook', '{}', 1)`).run();
+      await corpus
+        .prepare(
+          `INSERT INTO drive_folders (id, source_id, folder_id, name, access_scope, state, next_sync_at, sync_failing_since, created_by, updated_by, created_at, updated_at)
+           VALUES ('df-1', 'src-d', 'folder', 'Handbook', 'public', ?, ?, ?, 'member-jordan', 'member-jordan', 1, 1)`,
+        )
+        .bind(state, nextSyncAt, failingSince)
+        .run();
+    }
+
+    it.each([
+      ["for a day", "connected", now - 25 * HOUR, now, failing("SYNC_FAILING")],
+      ["since this morning", "connected", now - 23 * HOUR, now, healthy],
+      ["while it's paused", "paused", now - 25 * HOUR, now - 25 * HOUR, healthy],
+      ["to be checked at all", "connected", null, now - 25 * HOUR, failing("SYNC_FAILING")],
+    ])("reads a Drive folder that fails %s", async (_name, state, since, next, expected) => {
+      await folder(state, since, next);
+      expect(await ask()).toEqual(expected);
+    });
+
+    it("leaves a folder that waits behind an open draft, or one that just closed, to that draft's own code", async () => {
+      await folder("connected", null, now - 25 * HOUR);
+      await draft("ready", now - 2 * HOUR);
+      await check("passed", now - 2 * HOUR);
+      expect(await ask()).toEqual(healthy);
+      await corpus.prepare(`UPDATE drafts SET closed_at = ?`).bind(now - 60_000).run();
+      expect(await ask()).toEqual(healthy);
+      await corpus.prepare(`UPDATE drafts SET closed_at = ?`).bind(LONG_AGO).run();
+      expect(await ask()).toEqual(failing("SYNC_FAILING"));
+    });
+
+    it.each([
+      ["needs_token", failing("SYNC_FAILING")],
+      ["revoked", healthy],
+    ])("reads GitHub that's %s", async (status, expected) => {
+      await corpus.prepare(`INSERT INTO sources (id, kind, display_name, config_json, created_at) VALUES ('src-g', 'github', 'Handbook', '{}', 1)`).run();
+      await corpus
+        .prepare(
+          `INSERT INTO connectors (id, kind, source_id, owner, repo, branch, access_scope, status, sync_failing_since, revoked_at, created_by, updated_by, created_at, updated_at)
+           VALUES ('conn-1', 'github', 'src-g', 'brightwell-synthetic', 'handbook', 'main', 'public', ?1, ?2, CASE ?1 WHEN 'revoked' THEN 1 END, 'member-jordan', 'member-jordan', 1, 1)`,
+        )
+        .bind(status, now - 25 * HOUR)
+        .run();
+      expect(await ask()).toEqual(expected);
+    });
+  });
+
   it("flags an approved action that never ran, not one nobody decided on", async () => {
     await seedTurn({ id: "m-1", question: "Open a ticket", at: LONG_AGO - HOUR, approval: "pending" });
     await operations.prepare(`UPDATE agent_runs SET status = 'pending_approval'`).run();
     expect(await ask()).toEqual(healthy);
     await operations.prepare(`UPDATE approvals SET status = 'approved'`).run();
     expect(await ask()).toEqual(failing("APPROVAL_STUCK"));
+  });
+
+  it("flags an erased person whose chats are still there hours later, not right after", async () => {
+    const erasedAt = (at: number | null) =>
+      operations.prepare(`UPDATE auth_users SET disabled_at = ?1, erased_at = ?1 WHERE id = 'member-maya'`).bind(at).run();
+    await seedTurn({ id: "m-1", owner: "member-maya", question: "How long is leave?", at: now });
+    try {
+      await erasedAt(now - HOUR);
+      expect(await ask()).toEqual(healthy);
+      await erasedAt(LONG_AGO);
+      expect(await ask()).toEqual(failing("ERASE_STUCK"));
+      await operations.batch(["messages", "conversations"].map((table) => operations.prepare(`DELETE FROM ${table}`)));
+      expect(await ask()).toEqual(healthy);
+    } finally {
+      await erasedAt(null);
+    }
+  });
+
+  it("flags old chats that are still there a day after they should be gone", async () => {
+    const DAY = 24 * HOUR;
+    const keepFor = (months: number | null, savedAt: number) =>
+      operations
+        .prepare(`INSERT OR REPLACE INTO chat_retention (id, months, updated_at, updated_by) VALUES (1, ?, ?, 'member-jordan')`)
+        .bind(months, savedAt)
+        .run();
+    await seedTurn({ id: "m-1", question: "How long is leave?", at: now - 200 * DAY });
+    await keepFor(null, now - 2 * DAY);
+    expect(await ask()).toEqual(healthy);
+    await keepFor(12, now - 2 * DAY);
+    expect(await ask()).toEqual(healthy);
+    await keepFor(6, now - HOUR);
+    expect(await ask()).toEqual(healthy);
+    await keepFor(6, now - 2 * DAY);
+    expect(await ask()).toEqual(failing("OLD_CHATS_STUCK"));
+    // A retry adds its message before it moves the chat, which then stays.
+    await operations
+      .prepare(`INSERT INTO messages (id, conversation_id, role, content, status, created_at, updated_at) VALUES ('retry', 'conv-m-1', 'user', '', 'completed', ?1, ?1)`)
+      .bind(now)
+      .run();
+    expect(await ask()).toEqual(healthy);
   });
 
   it("flags a model service whose last three calls all failed", async () => {

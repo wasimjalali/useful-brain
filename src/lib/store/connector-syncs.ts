@@ -305,6 +305,15 @@ export async function syncedFileStage(
   return row?.stage ?? null;
 }
 
+/** The connection's syncs work again, once this one ended well. */
+const syncIsGood = (db: SqlExecutor, syncId: string, status: "succeeded" | "no_changes", ledger: SyncLedger) =>
+  db
+    .prepare(
+      `UPDATE ${ledger.owners} SET sync_failing_since = NULL
+       WHERE sync_failing_since IS NOT NULL AND id = (SELECT ${ledger.ownerId} FROM ${ledger.syncs} WHERE id = ? AND status = ?)`,
+    )
+    .bind(syncId, status);
+
 /** Ends a sync that is still in the expected status. False when it had already moved on. */
 export async function finishSync(
   db: SqlExecutor,
@@ -314,13 +323,13 @@ export async function finishSync(
   ledger: SyncLedger = GITHUB_LEDGER,
 ): Promise<boolean> {
   const from = status === "succeeded" ? "running" : "queued";
-  const result = await db
-    .prepare(
-      `UPDATE ${ledger.syncs} SET status = ?, finished_at = ?, updated_at = ? WHERE id = ? AND status = ?`,
-    )
-    .bind(status, now, now, syncId, from)
-    .run();
-  return (result.meta?.changes ?? 0) > 0;
+  const [result] = await db.batch([
+    db
+      .prepare(`UPDATE ${ledger.syncs} SET status = ?, finished_at = ?, updated_at = ? WHERE id = ? AND status = ?`)
+      .bind(status, now, now, syncId, from),
+    syncIsGood(db, syncId, status, ledger),
+  ]);
+  return (result?.meta?.changes ?? 0) > 0;
 }
 
 /**
@@ -357,6 +366,7 @@ export async function endSyncNothingChanged(
          WHERE id = ? AND status = 'running' AND generation_id = ? AND ${discarded}`,
       )
       .bind(now, now, syncId, generationId, generationId),
+    syncIsGood(db, syncId, "no_changes", ledger),
   ]);
   const ended = await db
     .prepare(`SELECT 1 AS ended FROM ${ledger.syncs} WHERE id = ? AND status = 'no_changes' AND generation_id = ?`)
@@ -364,6 +374,14 @@ export async function endSyncNothingChanged(
     .first<{ ended: number }>();
   return ended !== null;
 }
+
+/**
+ * What ends a sync without saying anything about the connection: a draft or an admin got in its way. Any other failure
+ * counts toward `sync_failing_since`.
+ */
+const NOT_THE_CONNECTION = new Set([
+  "DRAFT_BUSY", "BASE_CHANGED", "DRAFT_CLOSED", "DISCARDED", "SYNC_CLOSED", "PAUSED", "DISCONNECTED", "CONNECTOR_REVOKED",
+]);
 
 /**
  * Fails a queued or running sync and, when it was running on a draft, fails
@@ -405,6 +423,18 @@ export async function failSync(
          WHERE id = ? AND status IN ('queued', 'running')${deadline}`,
       )
       .bind(errorCode, now, now, syncId, ...deadlineArgs),
+    // Only for the failure this call wrote: a repeat after the connection was fixed changes nothing.
+    ...(NOT_THE_CONNECTION.has(errorCode)
+      ? []
+      : [
+          db
+            .prepare(
+              `UPDATE ${ledger.owners} SET sync_failing_since = ?
+               WHERE sync_failing_since IS NULL
+                 AND id = (SELECT ${ledger.ownerId} FROM ${ledger.syncs} WHERE id = ? AND status = 'failed' AND finished_at = ?)`,
+            )
+            .bind(now, syncId, now),
+        ]),
   ]);
   return (results[2]?.meta?.changes ?? 0) > 0;
 }

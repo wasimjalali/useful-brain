@@ -342,7 +342,7 @@ export async function revokeConnector(
     ...audit.statements,
     db
       .prepare(
-        `UPDATE connectors SET status = 'revoked', revoked_at = ?, token_ciphertext = NULL, token_iv = NULL,
+        `UPDATE connectors SET status = 'revoked', revoked_at = ?, sync_failing_since = NULL, token_ciphertext = NULL, token_iv = NULL,
            token_wrapped_key = NULL, token_key_id = NULL, revision = revision + 1, updated_by = ?, updated_at = ?
          WHERE id = ? AND ${audit.condition.sql}`,
       )

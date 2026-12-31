@@ -32,6 +32,10 @@ const GONE_AT_ONCE = [
   ["departments", "principal_id = ?1"],
 ] as const;
 
+/** Whether an erased `auth_users` row still has chats or requests. */
+export const ERASE_UNFINISHED = `(EXISTS (SELECT 1 FROM conversations WHERE owner_principal_id = auth_users.id)
+  OR EXISTS (SELECT 1 FROM document_requests WHERE principal_id = auth_users.id))`;
+
 /** What an erased account is called where an email has to be: unique, and never anyone's address. */
 const tombstoneEmail = (personId: string) => `${personId}@erased.invalid`;
 
@@ -248,8 +252,7 @@ async function finishErase(
 export async function finishErases(db: OperationsDatabase, now: number): Promise<void> {
   const { results } = await db
     .prepare(
-      `SELECT id, EXISTS (SELECT 1 FROM conversations WHERE owner_principal_id = auth_users.id)
-                OR EXISTS (SELECT 1 FROM document_requests WHERE principal_id = auth_users.id) AS unfinished
+      `SELECT id, ${ERASE_UNFINISHED} AS unfinished
        FROM auth_users WHERE erased_at IS NOT NULL AND (unfinished OR erased_at > ?)
        ORDER BY unfinished DESC, erased_at DESC LIMIT ?`,
     )

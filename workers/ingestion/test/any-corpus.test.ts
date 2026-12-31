@@ -24,7 +24,7 @@ import {
 } from "../../../src/lib/store/corpus-d1";
 import { seedCorpusDocuments, type SeedDocumentInput } from "../../../src/lib/store/corpus-seed";
 import { requestDocumentChange, requestRecheck } from "../../../src/lib/store/draft-actions";
-import { ensureOpenDraft } from "../../../src/lib/store/drafts";
+import { claimDiscard, ensureOpenDraft, getOpenDraft } from "../../../src/lib/store/drafts";
 import { brightwellSeedDocuments } from "../../../src/lib/eval/brightwell-seed";
 import { listLibrary } from "../../../src/lib/store/library-queries";
 import { buildSourcesView } from "../../../src/lib/store/sources-view";
@@ -406,6 +406,47 @@ describe("a draft's checks on a company's own install, from upload to live", () 
     expect(await checksOf(id)).toEqual({ ...PASSED, titles_searched: 1 });
     await promoteGeneration(db(), id);
     expect(await titles([])).toEqual(["Canteen Menu"]);
+  });
+
+  it("checks a draft again by itself once search answers, and records nothing about the outage", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const ai = fakeAi();
+    let refused = 0;
+    settings.AI = {
+      run: async (model: string, input: Record<string, unknown>) => {
+        // Longer than one round's own tries.
+        if (typeof input.query === "string" && refused < 6) {
+          refused += 1;
+          throw new Error("3040: capacity exceeded");
+        }
+        return ai.run(model, input);
+      },
+    };
+    const id = await upload(...MENU);
+    expect(refused).toBe(6);
+    log.mockRestore();
+    expect(await checksOf(id)).toEqual({ ...PASSED, titles_searched: 1 });
+    // One run of the day's budget, and nobody had to ask.
+    expect(await env.CORPUS_DB.prepare("SELECT COUNT(*) AS n FROM draft_actions WHERE generation_id = ?").bind(id).first()).toEqual({ n: 0 });
+  });
+
+  it("stops checking a draft that was discarded while it waited to try again", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    let asked = 0;
+    settings.AI = {
+      run: async (model: string, input: Record<string, unknown>) => {
+        if (typeof input.query !== "string") return fakeAi().run(model, input);
+        asked += 1;
+        const open = await getOpenDraft(db());
+        if (open) await claimDiscard(db(), open.generationId);
+        throw new Error("3040: capacity exceeded");
+      },
+    };
+    const id = await upload(...MENU);
+    log.mockRestore();
+    expect(asked).toBeGreaterThan(0);
+    expect(asked).toBeLessThan(6);
+    expect(await checksOf(id)).toMatchObject({ status: "running" });
   });
 
   it("waits for the index to forget a document deleted from a draft that was already checked", async () => {
