@@ -28,9 +28,9 @@ import {
   type PlannedFile,
 } from "../../../src/lib/connectors/drive-listing";
 import { planRateLimitWait } from "../../../src/lib/connectors/github-rate-limit";
-import { writeOperationalLog } from "../../../src/lib/cf/operational-log";
+import { errorCause, writeOperationalLog } from "../../../src/lib/cf/operational-log";
 import { hasRereadBudget } from "../../../src/lib/ingest/draft-checks";
-import { isUploadErrorCode, UploadFailure } from "../../../src/lib/ingest/error-codes";
+import { codeOf, isUploadErrorCode, UploadFailure } from "../../../src/lib/ingest/error-codes";
 import { isPdf } from "../../../src/lib/ingest/pdf-reader";
 import { MAX_UPLOAD_BYTES } from "../../../src/lib/ingest/upload-validation";
 import {
@@ -110,6 +110,25 @@ const SYNC_ERROR_CODES = new Set([
 /** A pause, a disconnect or the deadline, met inside a step whose other failures don't end the sync. */
 const STOPS_SYNC = new Set(["SYNC_CLOSED", "PAUSED", "DISCONNECTED", "TIMED_OUT"]);
 
+/**
+ * What a file's index job ends with when that file, not the sync, may be the trouble. INDEX_UNAVAILABLE (search is
+ * down) and DRAFT_CLOSED are about the whole sync.
+ */
+const SKIPPABLE = new Set(["TIMED_OUT", "READ_FAILED", "NOT_RECEIVED", "INTERNAL"]);
+
+/** The step that failed and its code. Never a file's name or anything in it. */
+function logFileFailure(operation: string, errorCode: string, cause?: string) {
+  writeOperationalLog({ requestId: crypto.randomUUID(), operation, status: "error", durationMs: 0, errorCode, cause });
+}
+
+/**
+ * One file failing can be its own fault. When every file read failed, and more than one of them wasn't already skipped
+ * last time, it's an outage: nothing changes.
+ */
+function isOutage(failed: readonly string[], attempted: number, skippedBefore: readonly string[]): boolean {
+  return failed.length === attempted && failed.filter((fileId) => !skippedBefore.includes(fileId)).length > 1;
+}
+
 function syncErrorCode(error: unknown): string {
   const message = (error instanceof Error ? error.message : "").replace(/^(?:[A-Za-z]*Error: )+/, "");
   return SYNC_ERROR_CODES.has(message) || isUploadErrorCode(message) ? message : "INTERNAL";
@@ -183,6 +202,8 @@ type Listed = {
   digest: string;
   base: string | null;
   plan: DrivePlan;
+  /** Files the last sync left out for a reason that may pass. */
+  skippedBefore: string[];
 };
 
 async function listStep(host: DriveSyncHost, syncId: string, waits: number): Promise<Listed | ListingFailure | RateLimited> {
@@ -204,11 +225,12 @@ async function listStep(host: DriveSyncHost, syncId: string, waits: number): Pro
     await renameDriveFolder(host.db, folder, listing.name);
   }
   const base = await activeGenerationId(host.db);
+  const known = await driveFileIssues(host.db, folder.id);
   const plan = planDriveSync({
     listing,
     acl: sync.acl,
     documents: base ? await driveDocuments(host.db, base, folder.sourceId) : [],
-    known: await driveFileIssues(host.db, folder.id),
+    known,
     read: await drivePdfReads(host.db, folder.id),
     retry: sync.trigger === "manual",
   });
@@ -218,7 +240,8 @@ async function listStep(host: DriveSyncHost, syncId: string, waits: number): Pro
       if (issue) leaveOut(plan, issue, previous);
     }
   }
-  return { ok: true, digest: listing.digest, base, plan };
+  const skippedBefore = known.filter(({ code }) => !isPermanentIssue(code)).map(({ fileId }) => fileId);
+  return { ok: true, digest: listing.digest, base, plan, skippedBefore };
 }
 
 function hex(bytes: ArrayBuffer): string {
@@ -236,8 +259,8 @@ async function isListedVersion(file: DriveFile, bytes: Uint8Array): Promise<bool
 type Fetched = {
   /** Files that can't come in, each with why. */
   failed: Array<{ fileId: string; code: DriveIssueCode }>;
-  /** A file changed or went away since the listing, so another round is needed. */
-  moved: boolean;
+  /** Files that weren't there, or weren't the listed bytes: they changed or went away, so another round is needed. */
+  moved: string[];
 };
 
 /**
@@ -252,7 +275,7 @@ async function fetchStep(
 ): Promise<Fetched | RateLimited> {
   const { folder } = await guard(host, syncId, ["queued"]);
   const client = openClient(host);
-  const result: Fetched = { failed: [], moved: false };
+  const result: Fetched = { failed: [], moved: [] };
   for (const file of files) {
     const key = syncedObjectKey(folder.id, file.version);
     if (await host.sources.head(key)) {
@@ -269,10 +292,11 @@ async function fetchStep(
         continue;
       }
       if (error instanceof DriveClientError && error.code === "NOT_FOUND") {
-        result.moved = true;
+        result.moved.push(file.fileId);
         continue;
       }
       if (lastAttempt && error instanceof DriveClientError && error.code === "UNAVAILABLE") {
+        logFileFailure("drive-file-fetch", "NOT_DELIVERED", error.code);
         result.failed.push({ fileId: file.fileId, code: "NOT_DELIVERED" });
         continue;
       }
@@ -283,7 +307,7 @@ async function fetchStep(
     } else if (await isListedVersion(file, bytes)) {
       await host.sources.put(key, bytes);
     } else {
-      result.moved = true;
+      result.moved.push(file.fileId);
     }
   }
   return result;
@@ -298,14 +322,17 @@ async function rereadStep(host: DriveSyncHost, syncId: string, base: string | nu
   if (Date.now() > deadlineAt - SYNC_DEADLINE_MS / 2) {
     return null;
   }
+  let part = "drive-reread-read";
   try {
     const { text } = await host.readFile(syncedObjectKey(folder.id, file.version), file.name);
+    part = "drive-reread-compare";
     const isLive = base !== null && previous?.sameVersion === true;
     return isLive && (await liveBody(host.db, base, previous.documentId)) === text ? "same" : "changed";
   } catch (error) {
     if (error instanceof UploadFailure && isPermanentIssue(error.code)) {
       return error.code;
     }
+    logFileFailure(part, codeOf(error) ?? "INTERNAL", errorCause(error));
     throw error;
   }
 }
@@ -464,11 +491,9 @@ export async function runDriveSyncJob(host: DriveSyncHost, step: WorkflowStep, s
     try {
       return await step.do(name, STEP_CONFIG, () => rereadStep(host, syncId, base, planned));
     } catch (error) {
-      const code = syncErrorCode(error);
-      if (STOPS_SYNC.has(code)) {
+      if (STOPS_SYNC.has(syncErrorCode(error))) {
         throw error;
       }
-      writeOperationalLog({ requestId: crypto.randomUUID(), operation: "drive-reread", status: "error", durationMs: 0, errorCode: code });
       const { fileId, version } = planned.file;
       await step.do(`${name}-failed`, STEP_CONFIG, async () => {
         await recordFailedPdfTry(host.db, { syncId, folderId, file: { fileId, version } });
@@ -509,28 +534,37 @@ export async function runDriveSyncJob(host: DriveSyncHost, step: WorkflowStep, s
         return await endWithoutChanges(listed.plan);
       }
       const failures = new Map<string, DriveIssueCode>();
-      let moved = false;
+      const moved = new Set<string>();
       for (const [page, files] of pages([...listed.plan.fetch, ...listed.plan.reread], DRIVE_FETCH_PAGE).entries()) {
         const fetched = await driveStep<Fetched>(`drive-fetch-${round}-${page}`, (attempt) =>
           fetchStep(host, syncId, files.map(({ file }) => file), attempt),
         );
         fetched.failed.forEach(({ fileId, code }) => failures.set(fileId, code));
-        moved ||= fetched.moved;
+        fetched.moved.forEach((fileId) => moved.add(fileId));
       }
       for (const [index, planned] of listed.plan.reread.entries()) {
         const key = rereadKey(planned.file);
-        if (moved || failures.has(planned.file.fileId) || rereads.has(key)) {
+        // Before the last round, anything that moved means this round's work is done again.
+        if ((moved.size > 0 && round < MAX_ROUNDS) || moved.has(planned.file.fileId) || failures.has(planned.file.fileId) || rereads.has(key)) {
           continue;
         }
         rereads.set(key, await reread(`drive-reread-${round}-${index}`, listed.base, planned));
       }
       const again = await list(round);
-      // One undelivered file can be that file's own fault. When it's all of several, Drive was down, so nothing changes.
-      const undelivered = [...failures.values()].filter((code) => code === "NOT_DELIVERED").length;
-      if (undelivered > 1 && undelivered === listed.plan.fetch.length + listed.plan.reread.length) {
+      const isSteady = again.digest === listed.digest && again.base === listed.base;
+      // The folder lists the same and a file still doesn't come: that's the file's trouble, not the folder changing.
+      if (isSteady && round === MAX_ROUNDS) {
+        for (const fileId of moved) {
+          logFileFailure("drive-file-fetch", "NOT_DELIVERED");
+          failures.set(fileId, "NOT_DELIVERED");
+          moved.delete(fileId);
+        }
+      }
+      const undelivered = [...failures].flatMap(([fileId, code]) => (code === "NOT_DELIVERED" ? [fileId] : []));
+      if (isOutage(undelivered, listed.plan.fetch.length + listed.plan.reread.length, listed.skippedBefore)) {
         throw new SyncStop("DRIVE_UNAVAILABLE");
       }
-      if (!moved && again.digest === listed.digest && again.base === listed.base) {
+      if (moved.size === 0 && isSteady) {
         for (const { file } of listed.plan.reread) {
           const result = rereads.get(rereadKey(file));
           if (result && result !== "changed" && result !== "same") {
@@ -570,17 +604,32 @@ export async function runDriveSyncJob(host: DriveSyncHost, step: WorkflowStep, s
     }
     const outcomes = new Map(settled.outcomes.map((outcome) => [outcome.path, outcome]));
     const failures = new Map<string, DriveIssueCode>();
+    const skipped: Array<{ fileId: string; name: string; code: string }> = [];
     for (const { file } of plan.fetch) {
       const outcome = outcomes.get(file.fileId);
       if (outcome?.status !== "ready") {
         const code = outcome?.code ?? "INTERNAL";
         if (!isPermanentIssue(code)) {
-          // A retry could fix it: never promote a mix of two versions of the folder.
-          errorItem = file.name;
-          throw new SyncStop(code);
+          if (!SKIPPABLE.has(code)) {
+            errorItem = file.name;
+            throw new SyncStop(code);
+          }
+          // Its file job put the draft back to the live version, so only this file waits for the next sync.
+          skipped.push({ fileId: file.fileId, name: file.name, code });
         }
         failures.set(file.fileId, code);
       }
+    }
+    const [first] = skipped;
+    if (first && isOutage(skipped.map(({ fileId }) => fileId), plan.fetch.length, listed.skippedBefore)) {
+      errorItem = first.name;
+      throw new SyncStop(first.code);
+    }
+    if (first) {
+      await step.do("drive-skipped", STEP_CONFIG, async () => {
+        skipped.forEach(({ code }) => logFileFailure("drive-file-index", code));
+        return { skipped: skipped.length };
+      });
     }
     const done = leaveOutFailed(plan, failures);
     if (changesNothing(done)) {

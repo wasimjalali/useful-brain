@@ -24,6 +24,7 @@ import {
   setDriveFolderState,
   setDriveReaders,
 } from "../../../src/lib/store/drive-folders";
+import { driveFolderStatus } from "../../../src/lib/store/drive-view";
 import { requestDocumentChange } from "../../../src/lib/store/draft-actions";
 import { claimDiscard, ensureOpenDraft, getOpenDraft } from "../../../src/lib/store/drafts";
 import { runDriveSyncJob, type DriveSyncHost } from "../src/drive-sync-job";
@@ -540,25 +541,105 @@ describe("files that may come in next time", () => {
     expect(await activeGenerationId(db())).toBe(live);
   });
 
-  it("names the file whose indexing failed, and keeps the live documents", async () => {
-    const live = await activeGenerationId(db());
+  /** Ends the index job of each file named in `codes` with its code; the others run. */
+  function failIndexing(codes: Record<string, string>) {
     const create = env.INGESTION_WORKFLOW.create.bind(env.INGESTION_WORKFLOW);
     vi.spyOn(env.INGESTION_WORKFLOW, "create").mockImplementation(async (options) => {
-      if (!options!.id!.startsWith("sf-")) {
+      const row = options!.id!.startsWith("sf-")
+        ? await env.CORPUS_DB.prepare("SELECT file_name FROM upload_files WHERE id = ?").bind(options!.id).first<{ file_name: string }>()
+        : null;
+      const code = row ? codes[row.file_name] : undefined;
+      if (!code) {
         return create(options);
       }
-      await env.CORPUS_DB.prepare(
-        `UPDATE upload_files SET stage = 'failed', error_code = CASE file_name WHEN 'Leave policy.docx' THEN 'TIMED_OUT' ELSE 'EMPTY_FILE' END WHERE id = ?`,
-      ).bind(options!.id).run();
+      await env.CORPUS_DB.prepare("UPDATE upload_files SET stage = 'failed', error_code = ? WHERE id = ?").bind(code, options!.id).run();
       return {} as never;
     });
+  }
+  const editBoth = async () => {
+    drive.items.get(LEAVE)!.modifiedTime = "2026-12-02T09:00:00.000Z";
+    drive.items.get(LEAVE)!.content = await docxBytes([{ heading: 1, text: "Leave policy" }, "Leave is thirty days a year."]);
+    drive.file(DEPLOYS, "Deploys.md", "# Deploys\n\nDeploys go out on Thursdays.", { parent: SUBFOLDER });
+  };
+
+  it.each(["TIMED_OUT", "READ_FAILED", "INTERNAL", "NOT_RECEIVED"])(
+    "skips one whose indexing ends in %s, keeps its live version and tries it again",
+    async (code) => {
+      await synced();
+      await editBoth();
+      failIndexing({ "Leave policy.docx": code });
+      const first = await queue();
+      expect(await run(first)).toBe("succeeded");
+      const sync = await syncRow(first);
+      const rows = await documents(sync.generation_id!);
+      expect(rows.map((row) => row.file_name)).toEqual(["Engineering/Deploys.md", "Leave policy.docx"]);
+      expect(rows[0]!.body).toContain("Thursdays");
+      expect(rows[1]!.body).toContain("twenty five days");
+      expect(sync.changes.map(({ kind, name }) => `${kind} ${name}`)).toEqual(["changed Engineering/Deploys.md"]);
+      expect(await issueCodes()).toEqual({ "Leave policy.docx": code });
+      const status = await driveFolderStatus(db(), (await getDriveFolder(db(), folderId))!, new Map());
+      expect(status.issues[0]!.reason).toContain("The next check tries again.");
+      const skipped = consoleLines.filter((line) => line.includes("drive-file-index"));
+      expect(skipped).toHaveLength(1);
+      expect(skipped[0]).toContain(code);
+      expect(consoleLines.join("\n")).not.toContain("Leave policy");
+      await promote(sync.generation_id!);
+
+      vi.mocked(env.INGESTION_WORKFLOW.create).mockRestore();
+      const second = await queue();
+      expect(await run(second)).toBe("succeeded");
+      expect((await documents((await syncRow(second)).generation_id!))[1]!.body).toContain("thirty days");
+      expect(await issueCodes()).toEqual({});
+    },
+  );
+
+  it.each([
+    ["the search index is down for one", { "Leave policy.docx": "INDEX_UNAVAILABLE" }, "INDEX_UNAVAILABLE"],
+    ["none of several can be read", { "Leave policy.docx": "TIMED_OUT", "Engineering/Deploys.md": "TIMED_OUT" }, "TIMED_OUT"],
+  ])("stops the sync and changes nothing when %s", async (_case, codes, code) => {
+    const live = await synced();
+    await editBoth();
+    failIndexing(codes);
     const id = await queue();
     expect(await run(id)).toBe("failed");
     const sync = await syncRow(id);
-    expect([sync.error_code, sync.error_item]).toEqual(["TIMED_OUT", "Leave policy.docx"]);
-    expect(driveSyncErrorMessage("TIMED_OUT", "Leave policy.docx")).toMatch(/^"Leave policy.docx" couldn't be read this time/);
-    expect(driveSyncErrorMessage("TIMED_OUT", null)).toMatch(/^The sync took too long/);
+    expect([sync.error_code, sync.error_item === null]).toEqual([code, false]);
+    expect(driveSyncErrorMessage(code, sync.error_item)).toContain("couldn't be read this time");
     expect(await activeGenerationId(db())).toBe(live);
+  });
+
+  it("still removes a deleted file when the only others to read are ones it skipped before", async () => {
+    drive.file("1OnboardingMarkdown", "Onboarding.md", "# Onboarding\n\nPair with a buddy.");
+    await synced();
+    await editBoth();
+    drive.file("1OnboardingMarkdown", "Onboarding.md", "# Onboarding\n\nPair with two buddies.");
+    failIndexing({ "Leave policy.docx": "TIMED_OUT", "Engineering/Deploys.md": "TIMED_OUT" });
+    const first = await queue();
+    expect(await run(first)).toBe("succeeded");
+    await promote((await syncRow(first)).generation_id!);
+    drive.items.delete("1OnboardingMarkdown");
+    const second = await queue();
+    expect(await run(second)).toBe("succeeded");
+    const sync = await syncRow(second);
+    expect(sync.changes.map(({ kind, name }) => `${kind} ${name}`)).toEqual(["removed Onboarding.md"]);
+    expect((await documents(sync.generation_id!)).map((row) => row.file_name)).toEqual(["Engineering/Deploys.md", "Leave policy.docx"]);
+  });
+
+  it.each<[string, () => Response]>([
+    ["Drive lists but says isn't there", () => driveError(404, "notFound")],
+    ["always arrives with other bytes than listed", () => new Response("something else")],
+  ])("leaves out a file that %s, brings in the rest and keeps its live version", async (_case, answer) => {
+    await synced();
+    drive.file(DEPLOYS, "Deploys.md", "# Deploys\n\nDeploys go out on Thursdays.", { parent: SUBFOLDER });
+    drive.file("1OnboardingMarkdown", "Onboarding.md", "# Onboarding\n\nPair with a buddy.");
+    drive.before = (url) => (url.pathname.endsWith(DEPLOYS) && url.searchParams.get("alt") === "media" ? answer() : null);
+    const id = await queue();
+    expect(await run(id)).toBe("succeeded");
+    const rows = await documents((await syncRow(id)).generation_id!);
+    expect(rows.map((row) => row.file_name)).toEqual(["Engineering/Deploys.md", "Leave policy.docx", "Onboarding.md"]);
+    expect(rows[0]!.body).toContain("Tuesdays");
+    expect(await issueCodes()).toEqual({ "Engineering/Deploys.md": "NOT_DELIVERED" });
+    expect(consoleLines.some((line) => line.includes("drive-file-fetch") && line.includes("NOT_DELIVERED"))).toBe(true);
   });
 });
 
@@ -776,7 +857,11 @@ describe("PDFs an older reader read", () => {
     expect(await reads()).toEqual(tries ? [{ file_id: LEASE, reader: PDF_READER, failed_tries: 1 }] : []);
     expect(readFile).toHaveBeenCalledTimes(tries);
     // A read that failed is in the log.
-    expect(consoleLines.filter((line) => line.includes("drive-reread"))).toHaveLength(tries);
+    const logged = consoleLines.filter((line) => line.includes("drive-reread"));
+    expect(logged).toHaveLength(tries);
+    // It names the part that failed, and nothing of the file or the error's words.
+    if (tries) expect(logged[0]).toContain('"operation":"drive-reread-read"');
+    expect(consoleLines.join("\n")).not.toContain("vision model");
   });
 
   it("counts a failed try once per sync, stops after three, and starts over for a new version or once it was read", async () => {
