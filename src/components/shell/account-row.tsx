@@ -41,7 +41,6 @@ export function AccountRow({
       <button
         aria-expanded={open}
         aria-haspopup="menu"
-        aria-label={`Account menu, ${role ? `${name}, ${role}` : name}`}
         className="ub-account ub-ring"
         id={id}
         onClick={(event) => {
@@ -57,11 +56,12 @@ export function AccountRow({
         ref={button}
         type="button"
       >
+        <span className="sr-only">Account menu,</span>{" "}
         <span aria-hidden="true" className="ub-avatar">
           {initials(name)}
         </span>
         <span className="ub-profile-text">
-          <span className="ub-profile-name">{name}</span>
+          <span className="ub-profile-name">{name}</span>{" "}
           {role ? <span className="ub-profile-role">{role}</span> : null}
         </span>
         <ChevronsUpDownIcon />

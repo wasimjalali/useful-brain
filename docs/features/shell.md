@@ -36,7 +36,7 @@ Shell: open the workspace
 
 Shell: the account menu
   Path:     the row with the person's name at the foot of the rail
-  Selector: button "Account menu, <name>, <Admin or department>", menu of the same name, menu items "Settings", "Your requests", "Connected apps", "Invite people" and "Sign out", group "Theme" with "Light", "Dark" and "System"
+  Selector: button "Account menu, <name> <Admin or department>", menu of the same name, menu items "Settings", "Your requests", "Connected apps", "Invite people" and "Sign out", group "Theme" with "Light", "Dark" and "System"
   Expected: the whole row is one button. The menu opens above it, as wide as the row, with who they are and their email. Settings opens on General. Your requests opens that view of the Library, with a dot while an answer is new. Connected apps opens Settings, Account, at the person's own, and names the one app they connected or counts them ("2 apps"). It's there only while an admin has Claude and ChatGPT on.
             Invite people opens People with the invite window up (`/admin/people?invite=1`), for admins only and not on the demo, which refuses invites. Theme is the same setting as in Settings, General, and picking one leaves the menu open. Sign out does what Settings' does: chats still offering Undo are deleted first, and a failure says so in a toast.
             Brain's `/shell` says which apps and whether invites work, so opening the menu asks for nothing. An app connected in Claude or ChatGPT shows with the next page load or refresh.

@@ -50,7 +50,7 @@ export type AccountMenuProps = {
 
 const ITEM = "min-h-9 max-md:min-h-11";
 const ICON = "size-4 shrink-0 text-muted-foreground";
-const LINE = "mx-2.5 my-1";
+const LINE = "mx-2.5 my-1 bg-border dark:bg-fill";
 
 const THEMES = [
   { value: "light", label: "Light", icon: SunIcon },
@@ -134,6 +134,11 @@ export function AccountMenu({
     },
     [byKeyboard],
   );
+  /** Picking an item gives the row focus first, so a window that opens gives it back there. */
+  const pick = (action: () => void) => () => {
+    button.current?.focus();
+    action();
+  };
   const appsNote = connectedApps && (connectedApps.length > 1 ? `${connectedApps.length} apps` : connectedApps[0]);
 
   return (
@@ -143,7 +148,7 @@ export function AccountMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"
-        // The row names the menu, and a window opened from here gives focus back to it (useFocusReturn).
+        // The row names the menu.
         aria-labelledby={buttonId}
         className="w-(--radix-dropdown-menu-trigger-width) text-sm leading-5"
         onCloseAutoFocus={(event) => {
@@ -174,17 +179,17 @@ export function AccountMenu({
           </div>
         </div>
         <DropdownMenuSeparator className={LINE} />
-        <DropdownMenuItem className={ITEM} onSelect={onSettings} ref={focusFirst}>
+        <DropdownMenuItem className={ITEM} onSelect={pick(onSettings)} ref={focusFirst}>
           <SettingsIcon className={ICON} />
           Settings
         </DropdownMenuItem>
-        <DropdownMenuItem className={ITEM} onSelect={() => onNavigate("/library?view=requests")}>
+        <DropdownMenuItem className={ITEM} onSelect={pick(() => onNavigate("/library?view=requests"))}>
           <InboxIcon className={ICON} />
           <span className="flex-1">Your requests</span>{" "}
           {newOutcome ? <StatusDot label="New outcome" tone="ink" /> : null}
         </DropdownMenuItem>
         {connectedApps ? (
-          <DropdownMenuItem className={ITEM} onSelect={onConnectedApps}>
+          <DropdownMenuItem className={ITEM} onSelect={pick(onConnectedApps)}>
             <PlugIcon className={ICON} />
             <span className="flex-1 whitespace-nowrap">Connected apps</span>{" "}
             {appsNote ? <span className="min-w-0 truncate text-xs text-muted-foreground">{appsNote}</span> : null}
@@ -192,14 +197,14 @@ export function AccountMenu({
         ) : null}
         <DropdownMenuSeparator className={LINE} />
         {canInvite ? (
-          <DropdownMenuItem className={ITEM} onSelect={() => onNavigate("/admin/people?invite=1")}>
+          <DropdownMenuItem className={ITEM} onSelect={pick(() => onNavigate("/admin/people?invite=1"))}>
             <UserPlusIcon className={ICON} />
             Invite people
           </DropdownMenuItem>
         ) : null}
         <ThemeRow />
         <DropdownMenuSeparator className={LINE} />
-        <DropdownMenuItem className={ITEM} onSelect={onSignOut}>
+        <DropdownMenuItem className={ITEM} onSelect={pick(onSignOut)}>
           <LogOutIcon className={ICON} />
           Sign out
         </DropdownMenuItem>

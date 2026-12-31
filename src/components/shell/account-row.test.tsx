@@ -41,7 +41,7 @@ function renderRow(props: Partial<Parameters<typeof AccountRow>[0]> = {}) {
       {...props}
     />,
   );
-  return { ...handlers, row: screen.getByRole("button", { name: "Account menu, Maya Chen, Support" }) };
+  return { ...handlers, row: screen.getByRole("button", { name: "Account menu, Maya Chen Support" }) };
 }
 
 const items = () => [...screen.getByRole("menu").querySelectorAll("[role^=menuitem]")].map((item) => item.getAttribute("aria-label") ?? item.textContent?.trim());
@@ -74,7 +74,7 @@ it("opened with a key before its code is here, it starts on Settings when it arr
     code.settle[2]();
     await loadAccountMenu();
   });
-  expect(screen.getByRole("menu", { name: "Account menu, Maya Chen, Support" })).toBeInTheDocument();
+  expect(screen.getByRole("menu", { name: "Account menu, Maya Chen Support" })).toBeInTheDocument();
   expect(screen.getByRole("menuitem", { name: "Settings" })).toHaveFocus();
   fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
   await vi.waitFor(() => expect(row).toHaveFocus());
@@ -126,6 +126,15 @@ it("picks a theme with a click or a key, says which is picked and stays open; th
   fireEvent.keyDown(theme("System"), { key: "Enter" });
   expect(readTheme()).toBe("system");
   expect(screen.getByRole("menu")).toBeInTheDocument();
+});
+
+it("a pick gives the row focus before anything opens, so a window gives it back there", () => {
+  const { row, onSettings } = renderRow();
+  onSettings.mockImplementation(() => expect(row).toHaveFocus());
+  fireEvent.click(row, { detail: 0 });
+  fireEvent.keyDown(screen.getByRole("menuitem", { name: "Settings" }), { key: "Enter" });
+  expect(onSettings).toHaveBeenCalledOnce();
+  expect(row).toHaveFocus();
 });
 
 it("its row closes it again", () => {

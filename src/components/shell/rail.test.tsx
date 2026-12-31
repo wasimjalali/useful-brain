@@ -350,7 +350,7 @@ describe("Rail", () => {
 
   it("fetches the Settings code when the account menu opens, not before", () => {
     renderRail();
-    const row = screen.getByRole("button", { name: "Account menu, Maya Chen, Support" });
+    const row = screen.getByRole("button", { name: "Account menu, Maya Chen Support" });
     vi.mocked(prefetchSettings).mockClear();
     act(() => row.focus());
     expect(prefetchSettings).not.toHaveBeenCalled();
@@ -364,7 +364,7 @@ describe("Rail", () => {
     const controls = Array.from(rail.querySelectorAll<HTMLElement>("a[href], button"));
     // Native elements: Enter and Space work without a script, and nothing is taken out of the Tab order.
     expect(controls.every((element) => element.tabIndex === 0 && !element.hasAttribute("disabled"))).toBe(true);
-    expect(controls.map((element) => element.querySelector(".ub-row-label")?.textContent ?? element.getAttribute("aria-label"))).toEqual([
+    expect(controls.map((element) => element.querySelector(".ub-row-label, .ub-profile-name")?.textContent ?? element.getAttribute("aria-label"))).toEqual([
       "New chat",
       "Search",
       "Library",
@@ -376,7 +376,7 @@ describe("Rail", () => {
       "Activity",
       "Parental leave",
       "More for Parental leave",
-      "Account menu, Jordan Ellis, Admin",
+      "Jordan Ellis",
     ]);
     expect(screen.getByRole("link", { name: /New chat/ })).toHaveAttribute("aria-keyshortcuts", "Control+N");
     expect(screen.getByRole("button", { name: /Search/ })).toHaveAttribute("aria-keyshortcuts", "Control+K");
