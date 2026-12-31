@@ -68,7 +68,7 @@ describe("withStreamedChat", () => {
     ["ends before the model finished", body([chunk({ content: "Leave lasts" })])],
     ["reports an error", body([chunk({ content: "Leave" }), { error: { message: "overloaded" } }])],
   ])("fails when the stream %s", async (_label, answer) => {
-    await expect(runner(answer).ai.run("m", {}, { onText: () => undefined })).rejects.toThrow(/chat stream/);
+    await expect(runner(answer).ai.run("m", {}, { onText: () => undefined })).rejects.toThrow(/chat stream|openrouter/);
   });
 
   it("stops reading on abort", async () => {
@@ -119,7 +119,7 @@ describe("withStreamedChat", () => {
         cancelled = true;
       },
     });
-    await expect(runner(open).ai.run("m", {}, { onText: () => undefined })).rejects.toThrow(/chat stream/);
+    await expect(runner(open).ai.run("m", {}, { onText: () => undefined })).rejects.toThrow("openrouter last_call_failed");
     expect(cancelled).toBe(true);
   });
 

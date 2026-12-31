@@ -1,4 +1,5 @@
 import type { WorkersAiRunner } from "../embeddings/workers-ai-embed";
+import { logFailedCall, openRouterErrorIn } from "./openrouter";
 
 class StreamedChatError extends Error {
   constructor(message: string) {
@@ -27,13 +28,14 @@ export function withStreamedChat(ai: WorkersAiRunner): WorkersAiRunner {
         rest,
       );
       // A runner that ignores `stream` answers whole.
-      return body instanceof ReadableStream ? readStreamedChat(body, onText, options.signal) : body;
+      return body instanceof ReadableStream ? readStreamedChat(model, body, onText, options.signal) : body;
     },
   };
 }
 
 /** Reads the server-sent chunks of one chat completion to their end. A stream that stops early is an error, never a short answer. */
 async function readStreamedChat(
+  model: string,
   body: ReadableStream<Uint8Array>,
   onText: (delta: string) => void,
   signal: AbortSignal | undefined,
@@ -57,14 +59,11 @@ async function readStreamedChat(
       ended = true;
       return;
     }
-    const chunk = JSON.parse(data) as {
-      error?: unknown;
-      errors?: unknown;
-      usage?: unknown;
-      choices?: Array<{ finish_reason?: unknown; delta?: { content?: unknown; tool_calls?: unknown } }>;
-    };
-    if (chunk.error || chunk.errors) {
-      throw new StreamedChatError("chat stream reported an error");
+    const chunk = parseChunk(data);
+    const failed = openRouterErrorIn(chunk);
+    if (failed) {
+      logFailedCall(failed, model);
+      throw failed;
     }
     if (chunk.usage) usage = chunk.usage;
     const choice = chunk.choices?.[0];
@@ -94,7 +93,7 @@ async function readStreamedChat(
     readToEnd = true;
   } finally {
     signal?.removeEventListener("abort", cancel);
-    // A stream nobody reads on stays open at Workers AI until it's cancelled.
+    // A stream nobody reads on stays open at the provider until it's cancelled.
     if (!readToEnd) cancel();
     reader.releaseLock();
   }
@@ -117,6 +116,20 @@ async function readStreamedChat(
     ],
     ...(usage ? { usage } : {}),
   };
+}
+
+type Chunk = {
+  usage?: unknown;
+  choices?: Array<{ finish_reason?: unknown; delta?: { content?: unknown; tool_calls?: unknown } }>;
+};
+
+function parseChunk(data: string): Chunk {
+  try {
+    return JSON.parse(data) as Chunk;
+  } catch {
+    // The parser's own message quotes the text, which is the answer.
+    throw new StreamedChatError("chat stream sent something that isn't JSON");
+  }
 }
 
 /** A tool call arrives in parts that share an index: its id and name first, then its arguments piece by piece. */
