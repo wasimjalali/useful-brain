@@ -224,22 +224,22 @@
     "production": {
       "workers_dev": false,
       "preview_urls": false,
+      "observability": {
+        "enabled": true,
+        "head_sampling_rate": 0.1
+      },
       "vars": {
         "RUNTIME_ENV": "production",
-        "IDENTITY_MODE": "access",
-        "RESOURCES_PROVISIONED": "false",
+        "IDENTITY_MODE": "disabled",
+        "RESOURCES_PROVISIONED": "true",
         "WRANGLER_ACCESS_DEV": "false",
         "LOOPBACK_RUNTIME": "false",
-        "VECTORIZE_INDEX_NAME": "useful-brain-production"
-      },
-      "secrets": {
-        "required": ["CONNECTOR_TOKEN_PRIVATE_KEY", "ACCESS_TEAM_DOMAIN", "ACCESS_AUD"]
+        "VECTORIZE_INDEX_NAME": "useful-brain-production-bge-m3"
       },
       "d1_databases": [
         {
           "binding": "CORPUS_DB",
           "database_name": "useful-brain-corpus-production",
-          "database_id": "00000000-0000-4000-8000-000000000021",
           "migrations_dir": "../../migrations/corpus"
         }
       ],
@@ -250,7 +250,7 @@
           "jurisdiction": "eu"
         }
       ],
-      "vectorize": [{ "binding": "VECTORIZE", "index_name": "useful-brain-production" }],
+      "vectorize": [{ "binding": "VECTORIZE", "index_name": "useful-brain-production-bge-m3" }],
       "ai": { "binding": "AI" },
       "queues": {
         "consumers": [

@@ -30,38 +30,17 @@ export function assertIdentityConfiguration(config: {
   wranglerAccessDevConfigured: boolean;
   loopbackRuntimeConfigured: boolean;
 }): void {
-  if (config.runtimeEnv === "staging" || config.runtimeEnv === "production") {
+  // Staging and a company's own install: both are deployed, so neither may ever trust whoever calls it. "disabled" is
+  // for a Worker with no signed-in routes (Ingestion): authenticateWorkerRequest refuses every request in that mode.
+  if (config.runtimeEnv !== "development") {
     if (config.wranglerAccessDevConfigured) {
-      throw new IdentityConfigError(
-        `${config.runtimeEnv} must not configure Wrangler access.dev`,
-      );
+      throw new IdentityConfigError(`${config.runtimeEnv} must not configure Wrangler access.dev`);
     }
-  }
-
-  if (config.runtimeEnv === "staging" && config.loopbackRuntimeConfigured) {
-    throw new IdentityConfigError(
-      "staging must not enable the loopback runtime signal",
-    );
-  }
-
-  if (config.runtimeEnv === "production" && config.identityMode === "disabled") {
-    throw new IdentityConfigError(
-      "production cannot use disabled identity; use session, loopback on 127.0.0.1 or Access",
-    );
-  }
-
-  if (config.runtimeEnv === "staging") {
+    if (config.loopbackRuntimeConfigured) {
+      throw new IdentityConfigError(`${config.runtimeEnv} must not enable the loopback runtime signal`);
+    }
     if (config.identityMode === "loopback") {
-      throw new IdentityConfigError("loopback identity is not allowed on staging workers.dev");
-    }
-    if (
-      config.identityMode !== "access" &&
-      config.identityMode !== "session" &&
-      config.identityMode !== "disabled"
-    ) {
-      throw new IdentityConfigError(
-        "staging must use session, Access or the authorized disabled smoke exception",
-      );
+      throw new IdentityConfigError(`loopback identity is not allowed on ${config.runtimeEnv}`);
     }
   }
 
@@ -78,14 +57,7 @@ export function assertIdentityConfiguration(config: {
     throw new IdentityConfigError("session mode cannot combine with the loopback runtime signal");
   }
 
-  if (config.identityMode === "loopback") {
-    if (config.runtimeEnv === "staging") {
-      throw new IdentityConfigError("loopback identity is not allowed on staging workers.dev");
-    }
-    if (!config.loopbackRuntimeConfigured) {
-      throw new IdentityConfigError(
-        "loopback identity requires the trusted local LOOPBACK_RUNTIME signal",
-      );
-    }
+  if (config.identityMode === "loopback" && !config.loopbackRuntimeConfigured) {
+    throw new IdentityConfigError("loopback identity requires the trusted local LOOPBACK_RUNTIME signal");
   }
 }

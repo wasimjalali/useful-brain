@@ -155,11 +155,12 @@ CI runs those plus `npm run build`, the Wrangler dry runs, a dependency audit an
 
 Useful Brain runs on your own Cloudflare account, and GitHub Actions does every deploy.
 
-1. **Create the resources.** Two D1 databases, an R2 bucket, the queues, a Vectorize index and a KV namespace. [docs/runbooks/preview.md](docs/runbooks/preview.md) has the commands for all but the KV namespace: put `staging` where they say `preview`. [docs/runbooks/operations.md](docs/runbooks/operations.md), "Claude and ChatGPT access", has that one, and the token permission it needs (**Workers KV Storage: Read**).
-2. **Point the config at them.** In the `staging` block of `wrangler.jsonc` and `workers/*/wrangler.jsonc`, set your D1 database ids, your KV namespace id, your domain (the route, `TURNSTILE_HOSTNAMES` and Brain's `PUBLIC_ORIGIN`), your Turnstile site key and your connector public key (make the pair first: [operations.md](docs/runbooks/operations.md), "Connector token key pair"). Keep the `useful-brain-*` resource names: they belong to your own Cloudflare account, so they can't clash with ours, and the deploy workflow and tests rely on them. Leave the `demo` block alone.
-3. **Add the secrets.** Put your Cloudflare token, the app's secrets and the `APP_URL` variable in a GitHub Environment named `staging`. [docs/ci.md](docs/ci.md) lists each one. `CONNECTOR_TOKEN_PRIVATE_KEY` goes straight onto the Ingestion Worker instead, before the first deploy ([operations.md](docs/runbooks/operations.md), "Connector token key pair").
-4. **Turn deploys on.** Set the repository variable `DEPLOY_ENABLED` to `true`. From then on, a merge to `main` runs CI, copies the 284 MB speech model for dictation into your bucket (the first time only), applies the migrations, deploys the three Workers and checks the app's health. The public demo below deploys only from this repository, so your copy skips it.
-5. **Create the first admin and add documents.** Follow [docs/runbooks/operations.md](docs/runbooks/operations.md).
+You don't edit any file in your copy, so our updates merge cleanly. [docs/ci.md](docs/ci.md#a-companys-own-install) has every command, value and permission.
+
+1. **Create the resources** in your account: two D1 databases, an R2 bucket, four queues, a Vectorize index and a Turnstile widget.
+2. **Add your values** to a GitHub Environment named `production`: your Cloudflare token, your address and your Turnstile keys. GitHub sync, Google Drive sync, and Claude and ChatGPT access are optional and stay off until you add theirs.
+3. **Deploy.** Set the repository variable `DEPLOY_ENABLED` to `true`, then run the **Deploy** workflow by hand with target `production`, from a version tag or `main`. It runs CI, copies the 284 MB speech model for dictation into your bucket (the first time only), applies the migrations, deploys the three Workers and checks that the new version is serving. A push never deploys your install.
+4. **Create the first admin.** Not possible on a new install yet: it comes with the next part of [#630](https://github.com/wasimjalali/useful-brain/issues/630). Until then you can deploy the app, but nobody can sign in to it.
 
 To undo a release, see [docs/runbooks/rollback.md](docs/runbooks/rollback.md).
 

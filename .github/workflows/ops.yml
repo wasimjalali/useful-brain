@@ -2,8 +2,8 @@
 # replace the hand steps in docs/runbooks/demo.md and docs/runbooks/rollback.md.
 #   rollback   roll one Worker (web, Ingestion or Brain) on a target back to an earlier version
 #   demo-data  rebuild the Brightwell corpus and its 148 synthetic people (staging or demo)
-# Run staging and demo jobs from main and preview jobs from its fleet branch: the Environments' branch rules
-# say the same.
+# Run staging and demo jobs from main, production's rollback from main or a version tag, and preview jobs from its fleet
+# branch: the Environments' branch rules say the same.
 #
 # OFF until the repository variable DEPLOY_ENABLED is 'true', with the same gate as deploy.yml: `gate` names no
 # environment and sets `target` only when deploys are on; the jobs that name an environment take its name from
@@ -23,7 +23,7 @@ on:
       target:
         description: Environment (demo-data is staging or demo)
         type: choice
-        options: [staging, preview, demo]
+        options: [staging, preview, demo, production]
         required: true
       worker:
         description: 'rollback: the Worker. Roll back several in reverse deploy order: web, Ingestion, Brain'
@@ -73,11 +73,13 @@ jobs:
           fail() { echo "::error::$1"; exit 1; }
           case "$TARGET:$REF" in
             staging:refs/heads/main | demo:refs/heads/main | preview:refs/heads/fleet/*) ;;
+            production:refs/heads/main | production:refs/tags/v*) ;;
+            production:*) fail "Run production jobs from main or a version tag, such as v1.0.0." ;;
             preview:*) fail "Run preview jobs from the fleet branch that's deployed there." ;;
             *) fail "Run $TARGET jobs from main." ;;
           esac
           if [ "$JOB" = demo-data ]; then
-            [ "$TARGET" != preview ] || fail "demo-data runs on staging or the demo."
+            [ "$TARGET" = staging ] || [ "$TARGET" = demo ] || fail "demo-data runs on staging or the demo."
           else
             [ "$WORKER" != ingestion ] || [ "$TARGET" != demo ] || fail "The demo has no Ingestion Worker."
             [ -z "$VERSION" ] || [[ "$VERSION" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || fail "version must be a Worker version ID."
@@ -95,7 +97,11 @@ jobs:
     if: inputs.job == 'rollback' && needs.gate.outputs.target != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: ${{ needs.gate.outputs.target }}
+    # No deployment record: deploy.yml's forward-only check takes the newest one as the last deploy, and a rollback runs
+    # from a commit that may never have been deployed. Reviewers and secrets work the same.
+    environment:
+      name: ${{ needs.gate.outputs.target }}
+      deployment: false
     env:
       TARGET: ${{ needs.gate.outputs.target }}
       WORKER: ${{ inputs.worker }}
