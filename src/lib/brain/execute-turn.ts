@@ -26,6 +26,7 @@ import { evidenceDatesKey, loadEvidenceDates, resolveScopedDocument } from "../s
 import { recordTurnSteps } from "../store/turn-steps";
 import type { TurnReason } from "../turn-reasons";
 import { loadCatalogTitles } from "../store/document-catalog";
+import { requireQuestion } from "../store/question-counts";
 import { loadReadableSources, readableSources } from "../store/readable-sources";
 import { withMemberEvidenceView } from "./member-view";
 import { buildTurnSteps, resultStep, type SearchRecord } from "./turn-trace";
@@ -186,6 +187,11 @@ export type ExecuteTurnInput = {
   historyBeforeUserMessageId?: string;
   requestId: string;
   persistConversation?: boolean;
+  /**
+   * Set where no daily question limit holds (the demo, which has no model, and a local run) and by an eval run, which
+   * counts its own. Every other turn counts as the principal's question before any model call.
+   */
+  uncounted?: boolean;
   now?: number;
 };
 
@@ -337,6 +343,9 @@ async function executeTurnFull(
       : undefined;
 
   if (!persist) {
+    if (!input.uncounted) {
+      await requireQuestion(input.operations, { principalId: input.principal.id, now });
+    }
     // View as streams its steps like a stored turn; an eval has no channel.
     events.emit({ kind: "started" });
     try {
@@ -421,6 +430,7 @@ async function executeTurnFull(
       reuseUserMessageId: input.reuseUserMessageId,
       repeatOfUserMessageId: input.repeatOfUserMessageId,
       chatFileId: input.chatFileId,
+      uncounted: input.uncounted,
       now,
     });
   } catch (error) {

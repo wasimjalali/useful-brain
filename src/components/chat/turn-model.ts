@@ -1,4 +1,5 @@
 import type { ChatTurnExtras, RunningTurnView } from "@/lib/contracts/chat";
+import type { QuestionLimit } from "@/lib/contracts/question-limits";
 import type { AdminDiagnosticMatch, AssumedPersonEcho } from "@/lib/contracts/turn";
 import type { AppErrorCode } from "@/lib/rag/app-errors";
 import type { ChatTurn } from "@/lib/rag/chat-history";
@@ -18,6 +19,8 @@ export type ChatTurnState = ChatTurn &
     chatFileId?: string;
     /** Code of the failure that replaced the answer, when the server gave one. */
     errorCode?: AppErrorCode;
+    /** The daily limit that refused it. Brain stored nothing of it. */
+    limit?: QuestionLimit;
     assumedPerson?: AssumedPersonEcho;
     adminDiagnostic?: AdminDiagnosticMatch[];
     /** Paragraphs the person read before this turn ended: its answer starts with them, and a failed or stopped turn keeps them. */
@@ -32,6 +35,9 @@ const UNSAVED = "unsaved_";
 /** Ids of remembered turns Brain never stored: never a message id. */
 export const unsavedTurnId = (index: number) => `${UNSAVED}${index}`;
 export const isUnsavedTurn = (turn: ChatTurnState) => turn.id.startsWith(UNSAVED);
+
+/** Whether it only stands here. A question retried or asked again is still in the chat as it was before. */
+export const isNewQuestion = (turn: ChatTurnState) => !turn.repeatOf && !turn.replaces?.length;
 
 /** Server id of the assistant message behind a turn, or null for a turn Brain never stored. */
 export function messageIdOf(turn: ChatTurnState): string | null {

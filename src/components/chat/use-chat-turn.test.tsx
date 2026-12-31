@@ -115,6 +115,26 @@ describe("useChatTurn failures first", () => {
     expect(result.current.turns[1]).toMatchObject({ cancelled: true, error: null });
   });
 
+  it("keeps a question a daily limit refused, and asks it as new once it can be", async () => {
+    brainFinds(null);
+    const limit = { scope: "person" as const, opensAt: 1_798_761_600_000 };
+    const askAction = vi.fn<AskAction>()
+      .mockResolvedValueOnce({ ok: false, error: { code: "DAILY_LIMIT", message: "Used up.", retryable: false, limit } })
+      .mockResolvedValueOnce({ ok: true, data: answer });
+    const { result } = renderHook(() => useChatTurn({ askAction, loadConversation: vi.fn() }));
+    await act(async () => {
+      await result.current.submit("How do returns work?");
+    });
+    expect(result.current.turns).toMatchObject([{ question: "How do returns work?", errorCode: "DAILY_LIMIT", limit }]);
+    await act(async () => {
+      await result.current.retryTurn(result.current.turns[0].id);
+    });
+    expect(askAction.mock.calls[1][0]).toMatchObject({ question: "How do returns work?" });
+    expect(askAction.mock.calls[1][0].retryOfMessageId).toBeUndefined();
+    expect(result.current.turns).toMatchObject([{ answer: { conversationId: "conversation-1" } }]);
+    expect(result.current.turns[0].limit).toBeUndefined();
+  });
+
   it("retries a failed first turn inside the conversation Brain already created", async () => {
     const askAction = vi
       .fn<AskAction>()

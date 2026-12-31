@@ -33,6 +33,17 @@ describe("brainJson error mapping", () => {
     await expect(brainJson("/turns")).rejects.toMatchObject({ code: "FILE_GONE", message: "The file is gone.", retryable: false });
   });
 
+  it("tells the page which daily limit refused a question and when it opens, and drops a malformed one", async () => {
+    const { brainError } = await import("./brain-client");
+    const { toPublicAppError } = await import("@/lib/rag/app-errors");
+    const limit = { scope: "company", opensAt: 1_798_761_600_000 };
+    const refused = (sent: unknown) => toPublicAppError(brainError(429, { code: "DAILY_LIMIT", message: "Used up.", limit: sent }));
+    expect(refused(limit)).toEqual({ code: "DAILY_LIMIT", message: "Used up.", retryable: false, limit });
+    for (const bad of [undefined, "company", { scope: "team", opensAt: 1 }, { scope: "person", opensAt: "soon" }]) {
+      expect(refused(bad)).not.toHaveProperty("limit");
+    }
+  });
+
   it("carries the stored turn of a failed persisted turn into the action result", async () => {
     brainFetch.mockResolvedValue(
       Response.json(

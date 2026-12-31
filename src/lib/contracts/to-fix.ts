@@ -1,4 +1,5 @@
 import type { FeedbackReason } from "./chat";
+import type { QuestionLimit } from "./question-limits";
 import type { RequestOutcome } from "./document-requests";
 import type { DocumentDates, DocumentReaders } from "./library";
 import type { UploadReaders } from "./sources";
@@ -185,6 +186,8 @@ export type DraftAnswerResponse = {
   restricted: { title: string; readers: DocumentReaders }[];
   /** What each person who asked can read by, with no names: how many of them the chosen readers reach. */
   askers: { roles: string[]; departments: string[] }[];
+  /** A daily question limit is used up, so the model wrote none of this. */
+  overLimit?: QuestionLimit;
 };
 
 export const ANSWER_TITLE_MAX = 120;
@@ -228,6 +231,8 @@ export type SuggestFixResponse = {
   sources: FixSource[];
   /** Titles of documents the model read for it that some of this document's readers can't read. */
   tooWide: string[];
+  /** A daily question limit is used up, so the model suggested nothing. */
+  overLimit?: QuestionLimit;
 };
 
 /** POST /admin/to-fix/fix: the accepted wording, as a new version of a text document in the open draft. */

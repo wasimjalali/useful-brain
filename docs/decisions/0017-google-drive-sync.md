@@ -24,7 +24,7 @@ People keep documents in Google Drive. An admin uploaded every file by hand, so 
 - Shortcuts are never followed: they can point outside the folder.
 - Docs come in as Word files and Sheets as Excel files, through Google's own export, so they read like an upload. Google stops an export at 10 MB; that file fails with that reason and the rest go on.
 - A file that can't come in keeps its last version that worked, unless its readers changed or it was emptied. Settings lists it with the reason. It isn't fetched again until it changes or an admin syncs by hand.
-- A file Drive doesn't deliver after four tries is left out the same way, and every check tries it again. When Drive delivers none of several files, the sync fails and changes nothing. One whose indexing fails for a passing reason ends the sync and is named.
+- A file Drive doesn't deliver after four tries is left out the same way, and every check tries it again. When Drive delivers none of several files, the sync fails and changes nothing. The same goes for one Drive lists but never delivers as listed, and one whose indexing fails for a passing reason (changed 2026-12-31, #622; it used to end the sync). An unavailable search index or a closed draft still ends the sync, and so does a sync where every file read fails and more than one wasn't already left out that way; it records those files, so the next check goes on without them.
 
 **When**
 

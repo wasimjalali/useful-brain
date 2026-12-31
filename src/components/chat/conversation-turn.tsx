@@ -18,7 +18,7 @@ import { liveParagraphViews, paragraphDisplayViews, sourceRefs } from "./answer-
 import { RecordAnswerText } from "./record-answer-text";
 import type { LiveParagraph } from "./live-turn";
 import { readersPhrase } from "./reader-view";
-import type { ChatTurnState } from "./turn-model";
+import { isNewQuestion, type ChatTurnState } from "./turn-model";
 import { Message, MessageContent } from "@/components/ui/message";
 import type { ClosestDocument } from "@/lib/contracts/chat";
 import type { FeedbackReason, FeedbackValue } from "@/lib/contracts/chat-view";
@@ -138,6 +138,7 @@ function AssistantBody({
         <ErrorAlert
           askedAgain={askedAgain}
           code={turn.errorCode}
+          limit={turn.limit && { ...turn.limit, now, putBack: !viewingAs && isNewQuestion(turn) }}
           message={turn.error}
           onAddFile={onAddFile}
           onAskWithFile={onAskWithFile}

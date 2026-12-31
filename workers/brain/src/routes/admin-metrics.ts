@@ -49,6 +49,8 @@ import { readableTitles } from "../../../../src/lib/store/library-queries";
 import type { OperationsDatabase } from "../../../../src/lib/store/conversations";
 import { loadLatestServiceHealth } from "../../../../src/lib/store/service-health";
 import { loadTurnSteps } from "../../../../src/lib/store/turn-steps";
+import { companyQuestionsToday } from "../../../../src/lib/store/question-counts";
+import { QUESTIONS_PER_COMPANY } from "../../../../src/lib/contracts/question-limits";
 import { loadTokenUsage } from "../../../../src/lib/store/token-usage-metrics";
 import { AI_GATEWAY_SERVICE, WORKERS_AI_SERVICE } from "../../../../src/lib/models/ai-health";
 import { resolveChatBackend, type ChatBackendEnv } from "../../../../src/lib/models/chat-backend";
@@ -243,6 +245,11 @@ const EVAL_RUN_REFUSED = {
     code: "RATE_LIMITED",
     message: `Evals can run ${EVAL_RUNS_PER_DAY} times a day, and today's runs are used up. Try again tomorrow.`,
   },
+  company_limit: {
+    status: 429,
+    code: "RATE_LIMITED",
+    message: `Your company doesn't have enough of today's ${QUESTIONS_PER_COMPANY.toLocaleString("en")} questions left for a whole run. Try again tomorrow.`,
+  },
   nothing_to_ask: {
     status: 409,
     code: "CONFLICT",
@@ -367,12 +374,13 @@ export async function handleAdminMetricsRoute(input: {
 
   if (path === "/admin/overview") {
     const range = requireRange(url);
-    const [overview, tokenUsage] = await Promise.all([
+    const [overview, tokenUsage, questionsToday] = await Promise.all([
       loadOverview(operations, now, owner, range),
       loadTokenUsage(operations, now, owner),
+      companyQuestionsToday(operations, now),
     ]);
     done("admin-overview");
-    return json({ ...overview, tokenUsage }, requestId);
+    return json({ ...overview, tokenUsage, questionsToday }, requestId);
   }
 
   if (path === "/admin/health") {
