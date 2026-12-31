@@ -74,7 +74,7 @@ describe("OpenLanding", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        `It never answered one of those. In its ${questions - passed} misses, it said it couldn't answer when the documents had the answer.`,
+        `In this run it answered none of those. In its ${questions - passed} misses, it said it couldn't answer when the documents had the answer.`,
       ),
     ).toBeInTheDocument();
   });

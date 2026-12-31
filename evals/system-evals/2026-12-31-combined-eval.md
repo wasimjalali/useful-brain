@@ -28,8 +28,8 @@ Nothing merged after `e364e084` and before this write-up changes how a question 
 | Hard questions | old | 72 | 41 | 0 | 5.1 s | 9.7 s | $0.0019 |
 | 12 conversations, one follow-up of each asked again | main | 41 | 41 | 0 | 2.9 s | 4.1 s | $0.0015 |
 | Tickets | main | 9 | 9 | 0 | 3.9 s | 9.1 s | $0.0022 |
-| **Locked 120, as it ships** | main | 120 | **118** | 0 | 3.7 s | 7.1 s | $0.0022 |
-| Locked 120, first search by the app | main | 120 | 113 | 0 | 3.0 s | 5.6 s | $0.0015 |
+| **Locked 120, as it ships** | main | 120 | **118** | 0 | 3.7 s | 6.8 s | $0.0022 |
+| Locked 120, first search by the app | main | 120 | 113 | 0 | 3.0 s | 5.4 s | $0.0015 |
 
 **What loop 4 brought,** on the same kind of question: limits and lists went from 0 of 15 to 13 of 15. Of the 18 sums asked, 12 are worked out and all 12 are right. The other six (bs014 and bs015) are figures the app can't prove belong together, so it shows both instead of a sum. bs014 also says that a part is missing.
 
@@ -58,7 +58,7 @@ Today the model's first call only writes a search. With `FIRST_SEARCH=host` the 
 | bw077 | refused | refused |
 | bw081 | refused | right |
 
-bw014, bw084, bw087 and bw101 passed in all 11 locked runs of 28 and 29 December. Each side ran once, so one question more or less is noise, but six lost against one gained isn't.
+bw014, bw084, bw087 and bw101 passed in all 11 locked runs of 28 and 29 December. That points to the switch, but one run per side can't prove it (six lost against one gained is p = 0.125 in an exact paired test). bw060 and bw117 say less: both also failed most locked runs of 29 December with the model's search, so passing both here is partly luck in the 118 too. The gate was set before the run, and it decides.
 
 **This is the third try that misses** (19 and 29 December were the others). The tuning questions don't show the loss: they name what they want in the documents' own words, while some locked questions need the model to put them differently first. Another try needs tuning questions of that kind, written before anything is changed.
 

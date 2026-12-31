@@ -187,7 +187,7 @@ export function OpenLanding() {
                 to say so.
               </p>
               <p className={LEAD}>
-                It never answered one of those. In its {BRIGHTWELL_SCORE.questions - BRIGHTWELL_SCORE.passed} misses, it said it
+                In this run it answered none of those. In its {BRIGHTWELL_SCORE.questions - BRIGHTWELL_SCORE.passed} misses, it said it
                 couldn&apos;t answer when the documents had the answer.
               </p>
               <p className="text-base text-foreground-3">
