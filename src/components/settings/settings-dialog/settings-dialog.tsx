@@ -272,7 +272,7 @@ function SettingsBody({
             <Mono>{config.activeGeneration}</Mono>
           </SettingsRow>
           <SettingsRow description="Changes only through a measured eval." title="Configuration version">
-            {/* Focusable, so the keyboard reaches the full version in its hint and can scroll this section. */}
+            {/* Focusable, so the keyboard reaches the full version in its hint. */}
             <Tip text={config.configVersion}>
               <span className="ub-ring block max-w-56 truncate rounded-sm font-mono text-xs" tabIndex={0}>
                 {config.configVersion}
@@ -320,7 +320,7 @@ export function SettingsPanel(props: SettingsProps) {
       <SidebarMenuItem className="max-md:flex-auto" key={item.id}>
         <SidebarMenuButton
           aria-current={on ? "page" : undefined}
-          className="ub-ring h-[34px] max-md:h-11 gap-2.5 px-2.5 text-[13px] text-foreground transition-[background-color,color,scale] duration-(--app-dur-tone) not-disabled:active:scale-(--app-press) hover:bg-hover focus-visible:outline-transparent data-active:bg-fill-picked data-active:font-medium data-active:shadow-picked [&_svg]:text-foreground-3 max-md:[&_svg]:hidden"
+          className="ub-ring h-[34px] max-md:h-11 gap-2.5 px-2.5 text-[13px] text-foreground transition-[background-color,color,scale] duration-(--app-dur-tone) not-disabled:active:scale-(--app-press) hover:bg-hover focus-visible:outline-transparent data-active:bg-fill-picked data-active:font-medium data-active:shadow-picked [&_svg]:text-foreground-3 max-md:justify-center max-md:[&_svg]:hidden"
           isActive={on}
           onClick={() => setSection(item.id)}
           type="button"
@@ -381,11 +381,15 @@ export function SettingsPanel(props: SettingsProps) {
             <XIcon className="size-4" />
           </IconButton>
         </header>
+        {/* Focusable, so the keyboard can scroll a section that has no control of its own. */}
         <div
-          className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 pb-6 max-md:px-4 max-md:pt-4"
+          aria-label={LABEL[section]}
+          className="ub-ring-inset flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 pb-6 max-md:px-4"
           data-settings-body=""
           onScroll={(event) => scrolled.current.set(section, event.currentTarget.scrollTop)}
           ref={body}
+          role="region"
+          tabIndex={0}
         >
           <SettingsBody {...props} section={section} />
         </div>
