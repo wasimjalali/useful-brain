@@ -16,7 +16,7 @@ Proof: `src/lib/store/generations.test.ts`, `workers/ingestion/test/generations.
 - Convex remains the live UI through shadow and canary.
 - To leave staging-primary, set release mode back to `shadow` or `canary`.
 - A code bug: prefer a revert PR, which redeploys through the normal CI path.
-- Worker rollback: CI runs it, never a laptop. From the Actions tab, run **Ops** with job `rollback`, the target (from `main` for staging and the demo, from the fleet branch for the preview), the Worker and a reason. A later merge to `main` deploys staging and the demo again, so a rollback there holds only until then: merge the revert next. Leave `version` empty to go back to the version live before the current deployment, or pass a version ID (each deploy's `--tag` is its commit). The job rolls back, confirms the version is live and checks `/api/health`. To roll back several Workers, run web, then Brain, then Ingestion. Nothing runs until the repository variable `DEPLOY_ENABLED` is `true` (`docs/ci.md`).
+- Worker rollback: CI runs it, never a laptop. From the Actions tab, run **Ops** with job `rollback`, the target (from `main` for staging and the demo, from `main` or a version tag for production, from the fleet branch for the preview), the Worker and a reason. A later merge to `main` deploys staging and the demo again, so a rollback there holds only until then: merge the revert next. Production stays rolled back until someone deploys it. Leave `version` empty to go back to the version live before the current deployment, or pass a version ID (each deploy's `--tag` is its commit). The job rolls back, confirms the version is live and checks `/api/health`. To roll back several Workers, run web, then Brain, then Ingestion. Nothing runs until the repository variable `DEPLOY_ENABLED` is `true` (`docs/ci.md`).
 - Rollback limits ([Cloudflare docs](https://developers.cloudflare.com/workers/configuration/versions-and-deployments/rollbacks/)): only the 100 most recent versions, versions older than 30 days may be gone, no Durable Object class change between the two versions (Brain has one), and bound resources aren't changed. D1 migrations never roll back: a rolled-back Worker runs on the newer, additive schema.
 - Brain's `/config` and Settings change together (#254): roll Brain and web back as a pair across that release. A Brain-only rollback sends old connector rows the new Settings refuses to map, so Settings shows its load error until web follows.
 - Rolling Brain back past #425: an eval run made since then stores no `citedSources`, which the older Brain reads, so that run's detail can't open. The Evals list still loads. Read from the code, not run.
@@ -32,7 +32,7 @@ Proof: `src/lib/store/generations.test.ts`, `workers/ingestion/test/generations.
 ## Data
 
 - Operations D1 conversations, snapshots, agent runs stay; do not truncate as a rollback.
-- Do not delete Convex, Burooj, or production placeholders.
+- Do not delete Convex or Burooj.
 
 ## Stop
 

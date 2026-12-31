@@ -27,9 +27,13 @@ export type SealedToken = {
 export type TokenEnvelopeErrorCode = "KEY_UNAVAILABLE" | "TOKEN_UNREADABLE";
 
 export class TokenEnvelopeError extends Error {
-  constructor(readonly code: TokenEnvelopeErrorCode) {
+  // Not a parameter property: scripts/production-config.mjs imports this file, and Node only strips types.
+  readonly code: TokenEnvelopeErrorCode;
+
+  constructor(code: TokenEnvelopeErrorCode) {
     super(code === "KEY_UNAVAILABLE" ? "The connector key is unavailable." : "The stored token can't be read.");
     this.name = "TokenEnvelopeError";
+    this.code = code;
   }
 }
 

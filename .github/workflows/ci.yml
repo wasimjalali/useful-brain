@@ -98,6 +98,18 @@ jobs:
       # Preview binds D1 by name with no database_id; a dry run accepts that, a real deploy looks the name up.
       - run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/brain-preview" --config workers/brain/wrangler.jsonc --env preview
       - run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/ingestion-preview" --config workers/ingestion/wrangler.jsonc --env preview
+      # A company's own install, filled as deploy.yml fills it, with made-up values. Last of the dry runs: it changes
+      # this checkout's configs.
+      - name: Production's configs fill in and bundle
+        env:
+          APP_URL: https://brain.brightwell.example
+          TURNSTILE_SITE_KEY: 0x4MADEUPSITEKEY
+          TURNSTILE_SECRET_KEY: made-up
+          OAUTH_KV_ID: '00000000000000000000000000000001'
+        run: |
+          node scripts/production-config.mjs
+          npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/brain-production" --config workers/brain/wrangler.jsonc --env production
+          npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/ingestion-production" --config workers/ingestion/wrangler.jsonc --env production
       - name: Dependency audit
         # Fails on any high or critical advisory in production dependencies, decided from the JSON report (npm
         # audit's exit code is the same for findings and for a registry outage). Only a missing report, when the
