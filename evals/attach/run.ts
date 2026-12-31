@@ -7,9 +7,9 @@ import { brightwellSeedDocuments } from "../../src/lib/eval/brightwell-seed";
 import { assertBrightwellCorpus } from "../../src/lib/eval/live-brightwell-eval";
 import { ensureSeeded } from "../../src/lib/eval/live-northwind-eval";
 import { CHAT_MODEL_ID } from "../../src/lib/models/selection";
-import { ATTACH_CASES } from "./cases";
+import { QUESTION_SETS } from "./cases";
 import { bytesOf } from "./files";
-import { assertLedgerHolds, runAttach, type AttachRun, type EvalState } from "./runner";
+import { assertLedgerHolds, assertOneSet, runAttach, type AttachRun, type EvalState } from "./runner";
 import { ROUNDS, summarize } from "./score";
 
 const RUNS = path.join(process.cwd(), "eval-output", "attach", "runs");
@@ -17,19 +17,24 @@ const PACE_MS = 15_000;
 /** An answer takes seconds. A connection that's gone quiet for this long is dead. */
 const TIMEOUT_MS = 280_000;
 
-function argsOf(argv: string[]): { url: string; name: string; only: string[] | null } {
+type SetName = keyof typeof QUESTION_SETS;
+
+function argsOf(argv: string[]): { url: string; set: SetName; name: string; only: string[] | null } {
   const values = new Map<string, string>();
   for (let at = 0; at < argv.length; at += 2) {
     const [flag, value] = [argv[at], argv[at + 1]];
-    if (!["--url", "--run", "--only"].includes(flag) || !value) throw new Error("usage: run.sh [--run <name>] [--only at01,at22]");
+    if (!["--url", "--set", "--run", "--only"].includes(flag) || !value) throw new Error("usage: run.sh [--set held-out|fresh] [--run <name>] [--only at01,at22]");
     values.set(flag, value);
   }
-  const name = values.get("--run") ?? "run-1";
+  const set = values.get("--set") ?? "main";
+  if (!Object.hasOwn(QUESTION_SETS, set)) throw new Error(`no set ${set}: there are ${Object.keys(QUESTION_SETS).join(" and ")}`);
+  const cases = QUESTION_SETS[set as SetName];
+  const name = values.get("--run") ?? (set === "main" ? "run-1" : set);
   if (!/^[a-z0-9-]+$/.test(name)) throw new Error("--run takes small letters, figures and hyphens");
   const only = values.get("--only")?.split(",") ?? null;
-  const unknown = only?.filter((id) => !ATTACH_CASES.some((test) => test.id === id));
-  if (unknown?.length) throw new Error(`no question ${unknown.join(", ")}`);
-  return { url: values.get("--url")!, name, only };
+  const unknown = only?.filter((id) => !cases.some((test) => test.id === id));
+  if (unknown?.length) throw new Error(`no question ${unknown.join(", ")} in the ${set} set`);
+  return { url: values.get("--url")!, set: set as SetName, name, only };
 }
 
 const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" }).trim();
@@ -42,7 +47,8 @@ function writeJson(file: string, value: unknown): void {
 }
 
 async function main(): Promise<void> {
-  const { url, name, only } = argsOf(process.argv.slice(2));
+  const { url, set, name, only } = argsOf(process.argv.slice(2));
+  const cases = QUESTION_SETS[set];
   const send = (pathName: string, init: RequestInit = {}) => fetch(`${url}${pathName}`, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
   const state = async (pathName: string) => {
     const response = await send(pathName);
@@ -62,6 +68,7 @@ async function main(): Promise<void> {
 
   const run: AttachRun = existsSync(file) ? load(file) : { code, model: CHAT_MODEL_ID, pipeline: null, rows: [], failedTries: [] };
   if (run.code !== code) throw new Error(`${name} was started on ${run.code.slice(0, 8)}: go on there, or pick another --run`);
+  assertOneSet(run, cases);
 
   const seed = brightwellSeedDocuments();
   await ensureSeeded(url, async () => seed);
@@ -71,7 +78,7 @@ async function main(): Promise<void> {
   let stopped: unknown = null;
   try {
     await runAttach({
-      cases: ATTACH_CASES.filter(({ id }) => only === null || only.includes(id)),
+      cases: cases.filter(({ id }) => only === null || only.includes(id)),
       // A few questions first are asked once. The full run keeps those answers.
       rounds: only === null ? ROUNDS : 1,
       run,
@@ -88,12 +95,18 @@ async function main(): Promise<void> {
   }
   const { usd: booked } = await state("/eval/state");
   const rounds = Array.from({ length: ROUNDS }, (_, index) => run.rows.filter(({ round }) => round === index + 1).map(({ score }) => score));
-  const summary = { code, model: run.model, pipeline: run.pipeline, bookedUsd: booked, ...summarize(ATTACH_CASES, rounds), failedTries: run.failedTries };
+  const { passed, gates, ...counts } = summarize(cases, rounds);
+  // The gates are about the 40 questions, so a run of another set has counts and no gates.
+  const isGated = set === "main";
+  const summary = { set, code, model: run.model, pipeline: run.pipeline, bookedUsd: booked, ...(isGated ? { passed, gates } : {}), ...counts, failedTries: run.failedTries };
   writeJson(path.join(dir, "summary.json"), summary);
   console.log(JSON.stringify(summary, null, 2));
-  console.log(`${run.rows.length} of ${ATTACH_CASES.length * ROUNDS} answers. ${summary.passed ? "Every gate is met." : "Not every gate is met."} Tries that failed: ${run.failedTries.length}. Saved in ${path.relative(process.cwd(), dir)}`);
+  const result = isGated
+    ? passed ? "Every gate is met." : "Not every gate is met."
+    : `${set}: ${counts.bothSides.good} of ${counts.bothSides.of} with both sides, ${counts.quotes.questionsWithAnExtraQuote.length} answers with a quote where none helps.`;
+  console.log(`${run.rows.length} of ${cases.length * ROUNDS} answers. ${result} Tries that failed: ${run.failedTries.length}. Saved in ${path.relative(process.cwd(), dir)}`);
   if (stopped) throw stopped;
-  if (!summary.passed && only === null) process.exitCode = 1;
+  if (isGated && !passed && only === null) process.exitCode = 1;
 }
 
 main().catch((error) => {

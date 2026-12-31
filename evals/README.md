@@ -6,6 +6,7 @@ Every eval campaign in this repo gets documented here: model evals (comparing mo
 
 | Date | Type | Report | Headline |
 | --- | --- | --- | --- |
+| 2026-12-31 | System | [Attach](system-evals/2026-12-31-attach.md) | Answers beside a person's own file: every gate met on `file.v2`, 117 of 120 right and 63 of 66 with both sides (56 on `file.v1`, which missed), 0 passed off, 0 orders followed. Ten fresh questions: 16 of 21 with both sides. About $0.67 |
 | 2026-12-31 | System | [Combined eval](system-evals/2026-12-31-combined-eval.md) | **118/120 is the current score**, one locked run of the code that ships, 0 leaks, every must-refuse question refused (#571). The first search by the app met its tuning gates (198 against 196 of 200, p50 1.2 s faster) but scored 113 on the locked 120, so `FIRST_SEARCH` stays `model`. The two prompt lines for #551 did no better than the merged code. 12 of 12 sums right; about $1.65 |
 | 2026-12-29 | System | [A lower relevance floor](system-evals/2026-12-29-trademark-guide.md) | **116/120**, the score until the combined eval, from the second of two locked runs at 116, 0 leaks. **The floor goes from 0.05 to 0.035, on a rule changed between the runs**, but both answered bw117, which must be refused: the original rule missed, Wasim's amended rule (bw117 aside) met. Finds 7 more expected documents on the two-document set and loses none, 6 of them for one question (#431), for 8% more evidence a turn. Both were slower than earlier runs, but 100 paired questions don't show the floor is why (median +0.12 s, 95% interval -0.17 to +0.37 s). Right answers there stay at 99 of 100, for 4% more input tokens and about 24% more DeepSeek cost a turn. About $0.90 in all, an estimate |
 | 2026-12-29 | System | [Host-first search with a rewrite](system-evals/2026-12-29-host-first-rewrite.md) | **Gate missed, nothing shipped.** The model rewrites a thin host search. Two pairs on the 100 tuning questions: 98 against 99, then 99 against 98, so host was one answer lower in pair 2. p50 1.08 and 1.15 s faster, p90 0.23 and 0.71 s slower, 0 leaks. `FIRST_SEARCH` stays `model`; about $0.70 |
@@ -47,7 +48,7 @@ evals/
   system-evals/        one report per application improvement campaign
   embedder-bakeoff/    harness for the dense-retrieval embedder comparison (eval-only Worker plus script)
   conflicts/           harness for the conflict detector (eval-only Worker, run and score scripts)
-  attach/              40 questions about a person's own file, with a $1.50 stop (not run yet, see attach/README.md)
+  attach/              40 questions about a person's own file, with a $1.50 stop (attach/README.md)
   dictation/           50 spoken questions and their scorer for dictation (not run yet)
   results/<date>/      frozen findings JSON backing each report
 ```

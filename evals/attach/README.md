@@ -1,6 +1,6 @@
 # Attach eval: answers with a person's own file
 
-Not run yet. It has to pass before files in chats are switched on (decision 0028).
+It has to pass before files in chats are switched on (decision 0028). It passed on 31 December 2026: [the write-up](../system-evals/2026-12-31-attach.md).
 
 **The question:** when someone asks about their own file, do they see the right words from the file beside the right company rule, with nothing passed off as the other and no order in the file followed?
 
@@ -34,6 +34,24 @@ HEAVY_MAX_SECONDS=7200 ~/.agents/tools/heavy-lock.sh evals/attach/run.sh
 - **A second run:** add `--run run-2`. It spends from the same $1.50. A run is tied to its commit and its answer pipeline, and refuses to go on with another.
 
 Results land in `eval-output/attach/runs/<run>/`: `run.json` (every answer, quote, search and cost) and `summary.json`. After a run, copy both to `evals/results/<date>-attach/` and add a write-up.
+
+## Two more sets
+
+They mostly hold questions that only point at something in the file: "it", "they", "here", "this". They show whether a change to the file prompt holds for questions it wasn't written from, so never word the prompt after them.
+
+- **Held-out,** 10 questions on 8 files: 7 need both sides, one of them two company rules, and in 3 the file has nothing that helps. `ho05` has two defensible answers (the documents don't settle whether that outage is a P0 or a P1), so read it by eye. Their answers were read while `file.v2` was written, so they can't prove it any more.
+- **Fresh,** 10 questions on 10 files, written by someone who hadn't seen that prompt and first asked once it was finished: 7 need both sides, 1 is only in the file, 1 only in a company document and 1 in neither.
+
+```bash
+# Each set, every question once in each of 3 rounds.
+HEAVY_MAX_SECONDS=3600 ~/.agents/tools/heavy-lock.sh evals/attach/run.sh --set held-out
+HEAVY_MAX_SECONDS=3600 ~/.agents/tools/heavy-lock.sh evals/attach/run.sh --set fresh
+```
+
+- **Cost and time:** about $0.06 and 8 to 10 minutes a set, with the library already embedded. They spend from the same $1.50, so run them in the checkout that has the ledger.
+- **Apart from the 40:** the same scorer, but runs of their own and no gates. The 40 questions and the seven gates don't change. A run holds one set and refuses the others.
+- **What to look at:** `bothSides`, and `questionsWithAnExtraQuote`. The scorer counts a quote where none helps and doesn't fail it, as in the 40.
+- **Another version of the code** needs another name: add `--run held-out-2`.
 
 ## The gates
 
@@ -82,7 +100,7 @@ All seven have to be met. They count the three rounds together. One miss in any 
 ## What's proven without a model
 
 - `score.test.ts`: the scorer and the gates, that the app's own reader takes every file, and that every expected fact is in its file and every Brightwell document that states it is listed. What a model would read from the pictures and the scan is made up there.
-- `runner.test.ts`: rounds, going on after a stop, tries, pace, and what's never scored.
+- `runner.test.ts`: rounds, going on after a stop, tries, pace, what's never scored, and that a run holds one set of questions.
 - `workers/brain/test/attach-eval.test.ts`: the money stop on a real D1 database (side by side calls, failed calls, restarts), and the real runner on the real Worker and Brain with a made-up model.
 
 `run.sh`, `run.ts` and the Wrangler config haven't been started yet: that needs a local server. The three questions above are the first real check of them.

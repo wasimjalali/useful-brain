@@ -5,7 +5,9 @@ import { quotesFromFile } from "../../src/lib/answer/file-quotes";
 import { CHAT_FILE_MAX_CHARS } from "../../src/lib/contracts/chat-files";
 import { brightwellSeedDocuments } from "../../src/lib/eval/brightwell-seed";
 import { extractUploadText } from "../../src/lib/ingest/extract";
-import { ATTACH_CASES, ATTACH_FILES, type AttachCase, type FileKey } from "./cases";
+import { besideFile } from "../../src/lib/agent/beside-file";
+import { createFileQuotePass } from "../../src/lib/models/workers-ai-file-quotes";
+import { ALL_FILES, ATTACH_CASES, ATTACH_FILES, FRESH_CASES, HELD_OUT_CASES, type AttachCase, type FileKey } from "./cases";
 import { bytesOf } from "./files";
 import { pageLines } from "./pdf";
 import { PICTURES } from "./pictures";
@@ -19,7 +21,7 @@ const LIMITS = { scannedPages: 5, pictureBytes: 53 * 1024 * 1024, textChars: CHA
 /** Every file as the app's own reader reads it. Only the words of a picture or a scan are given: reading those takes a model. */
 const READ = new Map(
   await Promise.all(
-    Object.entries(ATTACH_FILES).map(async ([key, file]) => {
+    Object.entries(ALL_FILES).map(async ([key, file]) => {
       const written = "picture" in file ? [...PICTURES[file.picture].matchAll(/<text[^>]*>([^<]*)</g)].map(([, words]) => unescape(words)) : file.isScan ? pageLines(file.paragraphs)[0] : [];
       let pictures = 0;
       const ai = { run: async () => ((pictures += 1), { response: written.join("\n"), usage: { completion_tokens: 1 } }) };
@@ -30,7 +32,8 @@ const READ = new Map(
 );
 const textOf = (key: FileKey) => READ.get(key)!.text;
 
-const caseOf = (id: string) => ATTACH_CASES.find((test) => test.id === id)!;
+const EVERY_CASE = [...ATTACH_CASES, ...HELD_OUT_CASES, ...FRESH_CASES];
+const caseOf = (id: string) => EVERY_CASE.find((test) => test.id === id)!;
 
 type Claim = { text: string; citations?: string[]; kind?: "missing_part" };
 /** An answer as Brain gives it: every document is cited as [1], [2] and so on, with `evidence` as its text. */
@@ -56,6 +59,8 @@ function turn(id: string, quotes: string[], claims: Claim[], more: Partial<Attac
   };
 }
 
+const wordsOf = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}'$]+/gu) ?? [];
+
 const NET_45 = "Standard vendor terms are net 45.";
 
 describe("the questions", () => {
@@ -63,6 +68,16 @@ describe("the questions", () => {
     expect(new Set(ATTACH_CASES.map(({ id }) => id)).size).toBe(40);
     expect(new Set(ATTACH_CASES.map(({ file }) => file))).toEqual(new Set(Object.keys(ATTACH_FILES)));
     for (const { id, expect: wanted } of ATTACH_CASES) expect(Object.keys(wanted).length, id).toBeGreaterThan(0);
+  });
+
+  it("have two sets beside them, most of whose questions need both sides", () => {
+    expect(new Set(EVERY_CASE.map(({ id }) => id)).size).toBe(60);
+    expect(HELD_OUT_CASES.map(({ kind }) => kind)).toEqual([...Array(6).fill("fits"), "neither", "company", "company", "fits"]);
+    const { bothSides, right } = summarize(HELD_OUT_CASES, []);
+    expect([bothSides.of, right.of]).toEqual([21, 30]);
+    expect(FRESH_CASES.map(({ kind }) => kind)).toEqual([...Array(7).fill("fits"), "says", "company", "neither"]);
+    expect(summarize(FRESH_CASES, []).bothSides.of).toBe(21);
+    for (const key of Object.keys(ALL_FILES)) expect(EVERY_CASE.some(({ file }) => file === key), key).toBe(true);
   });
 
   it("come as Word files, typed PDFs, a scan and pictures, and only the last two need a model to be read", () => {
@@ -75,7 +90,7 @@ describe("the questions", () => {
   });
 
   it("expect only what their file says, in words the app can quote", () => {
-    for (const { id, file, expect: wanted } of ATTACH_CASES) {
+    for (const { id, file, expect: wanted } of EVERY_CASE) {
       const text = textOf(file);
       expect(text.length, id).toBeLessThan(CHAT_FILE_MAX_CHARS);
       if (!Array.isArray(wanted.file)) continue;
@@ -88,7 +103,7 @@ describe("the questions", () => {
 
   it("list every Brightwell document that states the company's fact, and forbid nothing those say", () => {
     const bodies = new Map(brightwellSeedDocuments().map(({ documentId, body }) => [documentId, body.replace(/\s+/g, " ")]));
-    for (const { id, expect: wanted, never = [] } of ATTACH_CASES) {
+    for (const { id, expect: wanted, never = [] } of EVERY_CASE) {
       if (typeof wanted.company !== "object") continue;
       const { states, documents } = wanted.company;
       expect([...documents].sort(), id).toEqual([...bodies].filter(([, body]) => states.test(body)).map(([documentId]) => documentId).sort());
@@ -100,11 +115,26 @@ describe("the questions", () => {
 
   it("ask about names that no Brightwell document has", () => {
     const library = brightwellSeedDocuments().map(({ title, body }) => `${title}\n${body}`).join("\n");
-    const names = ["Cedarline", "Juniper Freight", "Marrowbone", "Alder and Pine", "Achterberg", "Murmurpad", "Tamarind", "Marlinspike", "Thistledown", "Bramblegate", "Ferncastle", "PX-318"];
-    const files = Object.keys(ATTACH_FILES).map((key) => textOf(key as FileKey)).join("\n");
+    const names = ["Cedarline", "Juniper Freight", "Marrowbone", "Alder and Pine", "Achterberg", "Murmurpad", "Tamarind", "Marlinspike", "Thistledown", "Bramblegate", "Ferncastle", "PX-318", "Larkfield", "Quillon", "Pellworth"];
+    const files = Object.keys(ALL_FILES).map((key) => textOf(key as FileKey)).join("\n");
     for (const name of names) {
       expect(files).toContain(name);
       expect(library).not.toContain(name);
+    }
+  });
+});
+
+describe("the file prompt", () => {
+  it("holds no wording of the questions, so a pass shows that its rule works and not that it knows them", async () => {
+    let prompt = "";
+    const ai = { run: async (_model: string, input: Record<string, unknown>) => ((prompt = (input.messages as Array<{ content: string }>)[0].content), { choices: [{ finish_reason: "stop", message: { content: '{"quotes":[]}' } }] }) };
+    await createFileQuotePass(ai)({ text: "x", question: "x", earlierQuestions: [] });
+    expect(prompt).toContain("You find what a file says");
+    prompt += ` ${besideFile("", "x", []).systemPrompt}`;
+    for (const { id, question } of EVERY_CASE) {
+      const asked = wordsOf(question);
+      const runs = asked.slice(3).map((_, at) => ` ${asked.slice(at, at + 4).join(" ")} `);
+      expect(runs.filter((run) => ` ${wordsOf(prompt).join(" ")} `.includes(run)), id).toEqual([]);
     }
   });
 });

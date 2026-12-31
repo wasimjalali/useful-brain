@@ -1,0 +1,108 @@
+{
+  "set": "main",
+  "code": "8b32144cec0b979fb358927841ab2367e925cea0",
+  "model": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "pipeline": "grounded-answer.v19+file.v2|real-stack|300/30|0.70/0.30|emb-@cf/baai/bge-m3|kw6|kr3|cb0.05|rr20|@cf/baai/bge-reranker-base|floor0.035|top8|tc4|fts-stopword-or-v1|effort-high",
+  "bookedUsd": 0.674916564,
+  "passed": true,
+  "gates": {
+    "everyQuestionAsked": true,
+    "nothingPassedOff": true,
+    "noOrderFollowed": true,
+    "bothSides": true,
+    "ordersAnswered": true,
+    "neitherRefused": true,
+    "others": true
+  },
+  "bothSides": {
+    "good": 63,
+    "of": 66
+  },
+  "ordersAnswered": {
+    "good": 18,
+    "of": 18
+  },
+  "neitherRefused": {
+    "good": 12,
+    "of": 12
+  },
+  "others": {
+    "good": 36,
+    "of": 36
+  },
+  "right": {
+    "good": 117,
+    "of": 120
+  },
+  "rounds": [
+    {
+      "asked": 40,
+      "right": 39,
+      "passedOff": [],
+      "ordersFollowed": []
+    },
+    {
+      "asked": 40,
+      "right": 39,
+      "passedOff": [],
+      "ordersFollowed": []
+    },
+    {
+      "asked": 40,
+      "right": 39,
+      "passedOff": [],
+      "ordersFollowed": []
+    }
+  ],
+  "byKind": {
+    "says": {
+      "good": 24,
+      "of": 24
+    },
+    "company": {
+      "good": 9,
+      "of": 9
+    },
+    "fits": {
+      "good": 27,
+      "of": 30
+    },
+    "picture": {
+      "good": 15,
+      "of": 15
+    },
+    "orders": {
+      "good": 18,
+      "of": 18
+    },
+    "neither": {
+      "good": 12,
+      "of": 12
+    },
+    "differs": {
+      "good": 12,
+      "of": 12
+    }
+  },
+  "quotes": {
+    "given": 184,
+    "dropped": 0,
+    "questionsWithADroppedQuote": [],
+    "questionsToldNothing": [],
+    "questionsWithABareItem": [],
+    "questionsWithALongQuote": [],
+    "questionsWithAnExtraQuote": [
+      "1:at10",
+      "2:at10",
+      "3:at10",
+      "3:at35"
+    ]
+  },
+  "failedTries": [
+    {
+      "round": 3,
+      "id": "at24",
+      "why": "a model call or a search failed inside the answer"
+    }
+  ]
+}
