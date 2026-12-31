@@ -5,10 +5,10 @@ WITH live AS (
          (SELECT c.acl_group FROM chunks c WHERE c.generation_id = k.generation_id AND c.document_id = k.document_id LIMIT 1) AS acl_group
   FROM document_catalog k WHERE k.generation_id = (SELECT active_generation_id FROM corpus_state WHERE singleton = 1)
 )
-SELECT 'DROP TABLE IF EXISTS restore_readers; CREATE TABLE restore_readers (document_id TEXT PRIMARY KEY, access_scope TEXT NOT NULL,'
+SELECT 'DROP TABLE IF EXISTS restore_today; CREATE TABLE restore_today (document_id TEXT PRIMARY KEY, access_scope TEXT NOT NULL,'
        || ' allowed_roles TEXT NOT NULL, allowed_departments TEXT NOT NULL, acl_group TEXT NOT NULL);' AS sql
 UNION ALL
-SELECT 'INSERT INTO restore_readers VALUES (' || quote(document_id) || ', ' || quote(access_scope) || ', ' || quote(allowed_roles)
+SELECT 'INSERT INTO restore_today VALUES (' || quote(document_id) || ', ' || quote(access_scope) || ', ' || quote(allowed_roles)
        || ', ' || quote(allowed_departments) || ', ' || quote(COALESCE(acl_group, '')) || ');'
 FROM live
 UNION ALL
