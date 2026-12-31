@@ -19,7 +19,7 @@ const UPLOAD_ERROR_MESSAGES: Record<UploadErrorCode, string> = {
   INDEX_UNAVAILABLE: "The search index couldn't be reached. Try again in a few minutes.",
   DRAFT_CLOSED: "The draft was discarded before this file finished.",
   NOT_RECEIVED: "This file never finished uploading. Add it again.",
-  READ_FAILED: "We couldn't read this file. Add it again in a few minutes. If that doesn't work, save it as a new file and add that one.",
+  READ_FAILED: "We couldn't read this file. Use another file, or save this one as a new file and add that. If that fails too, try again later.",
   INTERNAL: "Something went wrong while processing this file. Add it again.",
 };
 

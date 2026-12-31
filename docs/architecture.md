@@ -39,6 +39,10 @@ Migrations: `migrations/corpus/` and `migrations/operations/`, forward-only, one
 
 Mutating tools stop at `pending_approval`. An approval binds the normalized arguments and an idempotency key; a Workflow waits for the event, rechecks the binding and resumes once.
 
+## Daily question limits
+
+200 questions a person and 2,000 for the company per UTC day (`src/lib/contracts/question-limits.ts`), counted in operations D1 (`question_counts`, `src/lib/store/question-counts.ts`) before any model call. A chat question is counted in the transaction that claims its request id. View as, evals and drafts in To fix store no chat question, so each counts by itself just before its first model call. A new path that calls the answer model for a person must count too. Brain's cron drops earlier days.
+
 ## Claude and ChatGPT (MCP)
 
 Off by default (decision 0023). The web Worker forwards `/mcp`, `/oauth/token`, `/oauth/register` and two `/.well-known` files to Brain without cookies (`src/lib/mcp/forward.ts`), and shows the consent page `/oauth/authorize`. Brain (`workers/brain/src/connected-apps/`) runs OAuth and the two read-only tools, `search` and `fetch`, over the library's own queries as the connected person, read fresh from D1 on each request.

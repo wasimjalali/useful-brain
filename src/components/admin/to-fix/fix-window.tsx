@@ -13,7 +13,7 @@ import type {
 } from "@/lib/contracts/to-fix";
 import { rejectedAction, type ActionResult } from "@/lib/rag/app-errors";
 
-import { FixDialog, fixDraftFrom, type FixDraft } from "./fix-dialog";
+import { FixDialog, fixDraftFrom, limitOf, type FixDraft } from "./fix-dialog";
 
 export type FixActions = {
   suggestFix: (input: SuggestFixBody) => Promise<ActionResult<SuggestFixResponse>>;
@@ -63,7 +63,7 @@ export function FixWindow({
     if (result.ok) onSuggested({ draft: fixDraftFrom(result.data), uploadKeys: {} });
     else setFailed(true);
   }
-  const asked = useRef(kept !== undefined);
+  const asked = useRef(kept !== undefined && !limitOf(kept.draft));
   useEffect(() => {
     if (asked.current) return;
     asked.current = true;

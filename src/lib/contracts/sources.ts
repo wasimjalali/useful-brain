@@ -105,7 +105,15 @@ export type SourcesDraft = {
   removed: number;
   changed: number;
   failedFiles: number;
-  checks?: { reconciled: boolean; aclLeaks: number; liveRecall: number | null; errorCode: string | null };
+  checks?: {
+    reconciled: boolean;
+    aclLeaks: number;
+    /** Null where the Brightwell questions aren't asked, as on a company's own install. */
+    liveRecall: number | null;
+    /** Documents searched for by their own title, and how many didn't come up. Null when none were searched for. */
+    titleSearch: { searched: number; missed: number } | null;
+    errorCode: string | null;
+  };
   /** The checks failed because the search index hadn't caught up: they can run again without rebuilding. */
   canRerunChecks: boolean;
 };

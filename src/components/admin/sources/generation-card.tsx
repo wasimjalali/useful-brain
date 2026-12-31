@@ -18,6 +18,8 @@ type Lead = {
   icon?: ReactNode;
   /** The state in full: how far it is, what the checks found or why they failed. */
   detail?: string;
+  /** What the checks noticed that doesn't stop the draft. */
+  warning?: string;
   /** What it means for readers, and what to do about it. */
   next?: string;
 };
@@ -57,6 +59,7 @@ function leadFor(active: ActiveGenerationView, draft: DraftGenerationView | null
         headline: "A draft is ready to promote",
         icon: <CircleCheckIcon className="size-4 text-success" />,
         detail: draft.summary,
+        warning: draft.warning,
         next: "Readers switch to it as soon as you promote it.",
       };
     case "checks_failed":
@@ -134,6 +137,7 @@ export function GenerationCard({
               <span className="min-w-0 wrap-anywhere">{lead.detail}</span>
             </div>
           ) : null}
+          {lead.warning ? <p className="m-0 text-sm leading-5 text-warning-text">{lead.warning}</p> : null}
           {lead.next ? <p className="m-0 text-sm leading-5 text-foreground-3">{lead.next}</p> : null}
           {draft && active.documents > 0 ? <p className="m-0 text-sm leading-5 text-foreground-3">{liveLine(active)}</p> : null}
         </div>

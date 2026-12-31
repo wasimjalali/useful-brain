@@ -47,6 +47,13 @@ describe("mapTokenUsage", () => {
   });
 });
 
+describe("mapTokenUsage with today's questions", () => {
+  it("ends with them against the company's daily limit", () => {
+    const view = mapTokenUsage(usage({ byModel: [{ model: "m", ...zero, answers: 1 }] }), 1143);
+    expect(view?.rows.at(-1)).toEqual({ id: "questions", name: "Questions today", detail: "1,143 of 2,000" });
+  });
+});
+
 describe("mapTokenUsage with renamed models", () => {
   it("shows one row for two model ids with one name, numbers added and re-sorted", () => {
     const view = mapTokenUsage(

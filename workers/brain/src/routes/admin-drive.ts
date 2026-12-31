@@ -1,3 +1,4 @@
+import { parseRuntimeEnv } from "../../../../src/lib/auth/identity-mode";
 import { ADMIN_ROLE, requireAdmin } from "../../../../src/lib/auth/admin";
 import type { DirectoryRecord } from "../../../../src/lib/auth/principal";
 import { BoundedIdError, parseBoundedId, parseMutatingIdempotencyKey } from "../../../../src/lib/cf/bounded-id";
@@ -42,6 +43,7 @@ type Operations = {
 };
 
 export type DriveEnv = {
+  RUNTIME_ENV?: string;
   CORPUS_DB?: unknown;
   OPERATIONS_DB?: unknown;
   INGEST_QUEUE?: QueueLike;
@@ -225,7 +227,8 @@ async function statuses(corpus: SqlExecutor, env: DriveEnv, folders: DriveFolder
       .all<{ id: string; name: string }>();
     rows.results.forEach((row) => names.set(row.id, row.name));
   }
-  return Promise.all(folders.map((folder) => driveFolderStatus(corpus, folder, names)));
+  const runtimeEnv = parseRuntimeEnv(env.RUNTIME_ENV);
+  return Promise.all(folders.map((folder) => driveFolderStatus(corpus, folder, names, runtimeEnv)));
 }
 
 /**
