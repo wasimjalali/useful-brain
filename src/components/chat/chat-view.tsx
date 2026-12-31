@@ -519,6 +519,8 @@ function ChatView({
   const askedWithFile = turns.some((turn) => turn.chatFileId === fileId || (turn.file && turn.file.state !== "deleted")) || Boolean(running?.chatFileId);
   // A saved chat may have a file this page can't show or ask about.
   const fileUnreachable = code === "failed" && fileKey !== NEW_CHAT;
+  // The chat's file is on its way out, and the offered one goes in after it: by Replace file, or by removing the first.
+  const nextFileComes = Boolean(file?.replacing || (file?.removing && file.offer));
   /** The button pressed goes with what it answers, and the caret would go with it. */
   const fromSlot = (act: () => void) => () => {
     act();
@@ -549,7 +551,7 @@ function ChatView({
             </InputGroupAddon>
           ) : null,
         open: fileUnreachable || Boolean(files && file && files.isOpen(file)),
-        waits: file?.state === "reading" || file?.replacing ? "Send waits until your file is read." : fileUnknown ? "Send waits while this chat is checked for a file." : null,
+        waits: file?.state === "reading" || nextFileComes ? "Send waits until your file is read." : fileUnknown ? "Send waits while this chat is checked for a file." : null,
         onPaste: (added) => addFiles(added),
       }
     : undefined;

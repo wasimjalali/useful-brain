@@ -380,7 +380,10 @@ describe("a chat that has a file", () => {
     expect(field()).toHaveFocus();
   });
 
-  it("Enter during a replace sends nothing", async () => {
+  it.each([
+    ["Replace file", "is pressed"],
+    ["Remove contract.pdf", "is pressed while a second file is offered"],
+  ])("Enter sends nothing while the first file makes way: %s %s", async (button) => {
     inBrain = ready();
     const ask = chat({ turns: [storedTurn()] });
     await chip("contract.pdf, for this whole chat");
@@ -392,7 +395,7 @@ describe("a chat that has a file", () => {
       if (init.method === "DELETE") await new Promise<void>((resolve) => (gone = resolve));
       return original(url, init);
     });
-    fireEvent.click(screen.getByRole("button", { name: "Replace file" }));
+    fireEvent.click(screen.getByRole("button", { name: button }));
     await chip("contract.pdf, removing");
     expect(field()).toHaveFocus();
     fireEvent.keyDown(field(), { key: "Enter" });
