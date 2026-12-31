@@ -1,8 +1,10 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
+import { ProblemAlert } from "@/components/auth/problem-alert";
 import {
+  Building2Icon,
   ChevronRightIcon,
   CpuIcon,
   LockIcon,
@@ -16,9 +18,10 @@ import {
   XIcon,
 } from "@/components/icons";
 import { ConnectorsSection, type PanelId } from "@/components/settings/connectors-section";
+import type { SetConnector } from "@/components/settings/connector-switch";
 import { SettingsGroup, SettingsRow, SettingsRowsSkeleton } from "@/components/settings/settings-rows";
+import { Features, WorkspaceForm, WorkspaceNames } from "@/components/settings/workspace-section";
 import { SETTINGS_WINDOW } from "@/components/shell/overlay-windows";
-import { useWorkspaceBranding } from "@/components/shell/workspace-branding";
 import {
   Sidebar,
   SidebarContent,
@@ -32,8 +35,6 @@ import {
 } from "@/components/ui/sidebar";
 import { Button, IconButton } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
-import { RowInput } from "@/ui/field";
-import { InlineAlert } from "@/ui/inline-alert";
 import { Meter } from "@/ui/meter";
 import { Segmented } from "@/ui/segmented";
 import { Tip } from "@/ui/tip";
@@ -46,7 +47,8 @@ import type {
 import { initials } from "@/lib/format";
 import { modelDisplayName } from "@/lib/labels";
 import { useTheme, type ThemeChoice } from "@/lib/theme";
-import { parseWorkspaceBranding, type WorkspaceBranding } from "@/lib/workspace-branding";
+import { SOFTWARE_VERSION } from "@/lib/version";
+import type { WorkspaceBranding } from "@/lib/workspace-branding";
 
 export { SETTINGS_WINDOW };
 
@@ -61,18 +63,20 @@ const THEME_OPTIONS = [
 type NavItem = { id: SettingsSection; label: string; icon: ReactNode };
 
 // A new section is one more entry here and one more branch in SettingsBody. A new setting is a row in a section's group.
-const GENERAL_NAV: NavItem[] = [
+const PERSONAL_NAV: NavItem[] = [
   { id: "general", label: "General", icon: <SettingsIcon /> },
   { id: "account", label: "Account", icon: <UserRoundIcon /> },
 ];
 const ADMIN_NAV: NavItem[] = [
-  { id: "model", label: "Model and retrieval", icon: <CpuIcon /> },
+  { id: "workspace", label: "Workspace", icon: <Building2Icon /> },
   { id: "connectors", label: "Connectors", icon: <PlugIcon /> },
+  { id: "model", label: "Model and retrieval", icon: <CpuIcon /> },
 ];
-const LABEL = Object.fromEntries([...GENERAL_NAV, ...ADMIN_NAV].map((item) => [item.id, item.label])) as Record<
+const LABEL = Object.fromEntries([...PERSONAL_NAV, ...ADMIN_NAV].map((item) => [item.id, item.label])) as Record<
   SettingsSection,
   string
 >;
+const isAdminSection = (section: SettingsSection) => ADMIN_NAV.some((item) => item.id === section);
 
 /** A model's display name on the right, and its raw id as the description when the two differ. */
 function ModelRow({ title, id }: { title: string; id: string }) {
@@ -99,16 +103,14 @@ type SettingsProps = {
   adminLoading?: boolean;
   /** Reads the admin data again after a failure. Left out when asking again can't help. */
   onRetryAdmin?: () => void;
-  /** Set when the admin data failed because the session ended. */
-  onSignInAdmin?: () => void;
   /** Admins only: saves the workspace names and resolves to an error message, or null once saved. */
   onSaveWorkspace?: (branding: WorkspaceBranding) => Promise<string | null>;
   /** Admins only: revokes or restores Support desk and resolves to an error message, or null once its row shows the change. */
-  onSetSupportDesk?: (status: "active" | "revoked") => Promise<string | null>;
+  onSetSupportDesk?: SetConnector;
   /** Admins only: turns Claude and ChatGPT on or off, the same way. */
-  onSetConnectedApps?: (status: "active" | "revoked") => Promise<string | null>;
+  onSetConnectedApps?: SetConnector;
   /** Admins only: turns files in chats on or off, the same way. */
-  onSetChatFiles?: (status: "active" | "revoked") => Promise<string | null>;
+  onSetChatFiles?: SetConnector;
   /** The person's own connected apps, at the end of Account. It reads its own data. */
   connectedApps?: ReactNode;
   initialSection?: SettingsSection;
@@ -117,124 +119,16 @@ type SettingsProps = {
   onSignOut: () => void;
 };
 
-const COMPANY_NAME_NOTE = "Shown on sign-in, invites and chats.";
-const PRODUCT_NAME_NOTE = "Shown in the sidebar and on sign-in.";
-
-/** A saved name, cut with an ellipsis past the field's width and shown whole on hover. */
-function NameValue({ name }: { name: string }) {
-  return (
-    <Tip text={name}>
-      <span className="block max-w-56 truncate">{name}</span>
-    </Tip>
-  );
-}
-
-/** The workspace names as a member sees them. */
-function WorkspaceNames() {
-  const saved = useWorkspaceBranding();
-  return (
-    <SettingsGroup footer="Only an admin can change these." label="Workspace">
-      <SettingsRow description={COMPANY_NAME_NOTE} title="Company name">
-        <NameValue name={saved.companyName} />
-      </SettingsRow>
-      <SettingsRow description={PRODUCT_NAME_NOTE} title="Product name">
-        <NameValue name={saved.productName} />
-      </SettingsRow>
-    </SettingsGroup>
-  );
-}
-
-/** The workspace names as an admin edits them, in the same rows: checked as you type, saved with one button. */
-function WorkspaceForm({ onSave }: { onSave: (branding: WorkspaceBranding) => Promise<string | null> }) {
-  const saved = useWorkspaceBranding();
-  const [companyName, setCompanyName] = useState(saved.companyName);
-  const [productName, setProductName] = useState(saved.productName);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const parsed = parseWorkspaceBranding({ companyName, productName });
-  const fieldError = (field: keyof WorkspaceBranding) => (!parsed.ok && parsed.field === field ? parsed.message : undefined);
-  const unchanged =
-    parsed.ok && parsed.value.companyName === saved.companyName && parsed.value.productName === saved.productName;
-
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!parsed.ok || saving) return;
-    setSaving(true);
-    setError(null);
-    try {
-      setError(await onSave(parsed.value));
-    } catch (rejected) {
-      console.error("workspace_names_save_rejected", rejected);
-      setError("Couldn't save the names. Try again.");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <form className="flex flex-col gap-3" noValidate onSubmit={(event) => void onSubmit(event)}>
-      <SettingsGroup label="Workspace">
-        <SettingsRow description={COMPANY_NAME_NOTE} title="Company name">
-          <div className="w-56 max-md:w-full">
-            <RowInput
-              error={fieldError("companyName")}
-              label="Company name"
-              name="companyName"
-              onChange={(event) => setCompanyName(event.target.value)}
-              value={companyName}
-            />
-          </div>
-        </SettingsRow>
-        <SettingsRow description={PRODUCT_NAME_NOTE} title="Product name">
-          <div className="w-56 max-md:w-full">
-            <RowInput
-              error={fieldError("productName")}
-              label="Product name"
-              name="productName"
-              onChange={(event) => setProductName(event.target.value)}
-              value={productName}
-            />
-          </div>
-        </SettingsRow>
-      </SettingsGroup>
-      {error ? <InlineAlert>{error}</InlineAlert> : null}
-      <div className="flex justify-end">
-        <Button disabled={!parsed.ok || unchanged || saving} size={32} type="submit" variant="primary">
-          {saving ? "Saving" : "Save names"}
-        </Button>
-      </div>
-    </form>
-  );
-}
+/** The groups each admin section fills in once its data is read, as rows in each. */
+const LOADING_ROWS: Partial<Record<SettingsSection, number[]>> = { workspace: [2], connectors: [3, 1], model: [3, 5] };
 
 /** What an admin section shows until its data is in: skeleton rows the size of the real ones, or the error and Retry. */
-function AdminPending({
-  section,
-  error,
-  onRetry,
-  onSignIn,
-}: {
-  section: SettingsSection;
-  error?: string;
-  onRetry?: () => void;
-  onSignIn?: () => void;
-}) {
-  if (error) {
-    const retry = onRetry ? { label: "Retry", onClick: onRetry } : undefined;
-    return <InlineAlert action={onSignIn ? { label: "Sign in", onClick: onSignIn } : retry}>{error}</InlineAlert>;
-  }
+function AdminPending({ section, error, onRetry }: { section: SettingsSection; error?: string; onRetry?: () => void }) {
+  if (error) return <ProblemAlert action={onRetry ? { label: "Retry", onClick: onRetry } : undefined}>{error}</ProblemAlert>;
   return (
     <div className="flex flex-col gap-6" role="status">
       <span className="sr-only">Loading settings</span>
-      {section === "model" ? (
-        <>
-          <SettingsRowsSkeleton label rows={3} />
-          <SettingsRowsSkeleton label rows={4} />
-        </>
-      ) : (
-        <SettingsRowsSkeleton rows={3} />
-      )}
+      {LOADING_ROWS[section]?.map((rows, index) => <SettingsRowsSkeleton key={index} label rows={rows} />)}
     </div>
   );
 }
@@ -247,7 +141,6 @@ function SettingsBody({
   adminError,
   adminLoading,
   onRetryAdmin,
-  onSignInAdmin,
   onSaveWorkspace,
   onSetSupportDesk,
   onSetConnectedApps,
@@ -258,7 +151,6 @@ function SettingsBody({
 }: SettingsProps & { section: SettingsSection }) {
   const { choice, resolved, setChoice } = useTheme();
   const [panel, setPanel] = useState<PanelId | null>(null);
-  const admin = (section === "model" || section === "connectors") && isAdmin;
 
   if (section === "general") {
     return (
@@ -280,7 +172,8 @@ function SettingsBody({
             />
           </SettingsRow>
         </SettingsGroup>
-        {isAdmin && onSaveWorkspace ? <WorkspaceForm onSave={onSaveWorkspace} /> : <WorkspaceNames />}
+        {/* An admin has them in Workspace. */}
+        {isAdmin ? null : <WorkspaceNames />}
       </>
     );
   }
@@ -289,7 +182,8 @@ function SettingsBody({
     const name = account.name || account.email;
     return (
       <>
-        <SettingsGroup>
+        {/* Who they are and how they sign in. */}
+        <SettingsGroup label="Profile">
           <SettingsRow
             description={account.name && account.name !== account.email ? account.email : undefined}
             media={
@@ -339,11 +233,24 @@ function SettingsBody({
     );
   }
 
-  if (admin && (adminError || adminLoading)) {
-    return <AdminPending error={adminError} onRetry={onRetryAdmin} onSignIn={onSignInAdmin} section={section} />;
+  if (!isAdmin) return null;
+  const pending =
+    adminError || adminLoading ? <AdminPending error={adminError} onRetry={onRetryAdmin} section={section} /> : null;
+
+  if (section === "workspace") {
+    return (
+      <>
+        {onSaveWorkspace ? <WorkspaceForm onSave={onSaveWorkspace} /> : null}
+        {pending ?? (
+          <Features connectors={connectors ?? []} onSetChatFiles={onSetChatFiles} onSetConnectedApps={onSetConnectedApps} />
+        )}
+      </>
+    );
   }
 
-  if (section === "model" && admin && config) {
+  if (pending) return pending;
+
+  if (section === "model" && config) {
     return (
       <>
         <SettingsGroup label="Models">
@@ -352,7 +259,7 @@ function SettingsBody({
           <ModelRow id={config.rerankerModel} title="Reranker" />
         </SettingsGroup>
         <SettingsGroup label="Retrieval">
-          <SettingsRow title="Search">
+          <SettingsRow description="How passages are found for a question." title="Search">
             {config.retrieval}
           </SettingsRow>
           <SettingsRow description="The most passages the model reads for one answer." title="Passages per answer">
@@ -377,13 +284,11 @@ function SettingsBody({
     );
   }
 
-  if (section === "connectors" && admin) {
+  if (section === "connectors") {
     return (
       <ConnectorsSection
         connectors={connectors ?? []}
         onPanel={setPanel}
-        onSetChatFiles={onSetChatFiles}
-        onSetConnectedApps={onSetConnectedApps}
         onSetSupportDesk={onSetSupportDesk}
         panel={panel}
       />
@@ -400,9 +305,8 @@ function SettingsBody({
  */
 export function SettingsPanel(props: SettingsProps) {
   const { initialSection = "general", isAdmin, onClose } = props;
-  const adminSection = initialSection === "model" || initialSection === "connectors";
   const [section, setSection] = useState<SettingsSection>(
-    adminSection && !isAdmin ? "general" : initialSection,
+    isAdminSection(initialSection) && !isAdmin ? "general" : initialSection,
   );
   const body = useRef<HTMLDivElement>(null);
   const scrolled = useRef(new Map<SettingsSection, number>());
@@ -416,7 +320,7 @@ export function SettingsPanel(props: SettingsProps) {
       <SidebarMenuItem className="max-md:flex-auto" key={item.id}>
         <SidebarMenuButton
           aria-current={on ? "page" : undefined}
-          className="ub-ring h-[34px] max-md:h-11 gap-2.5 px-2.5 text-[13px] text-foreground transition-[background-color,color,scale] duration-(--app-dur-tone) not-disabled:active:scale-(--app-press) hover:bg-hover focus-visible:outline-transparent data-active:bg-fill-picked data-active:font-medium data-active:shadow-picked [&_svg]:text-foreground-3"
+          className="ub-ring h-[34px] max-md:h-11 gap-2.5 px-2.5 text-[13px] text-foreground transition-[background-color,color,scale] duration-(--app-dur-tone) not-disabled:active:scale-(--app-press) hover:bg-hover focus-visible:outline-transparent data-active:bg-fill-picked data-active:font-medium data-active:shadow-picked [&_svg]:text-foreground-3 max-md:[&_svg]:hidden"
           isActive={on}
           onClick={() => setSection(item.id)}
           type="button"
@@ -430,16 +334,16 @@ export function SettingsPanel(props: SettingsProps) {
 
   return (
     <SidebarProvider
-      className="h-full min-h-0 items-stretch overflow-hidden rounded-2xl max-md:flex-col"
+      className="relative h-full min-h-0 items-stretch overflow-hidden rounded-2xl max-md:flex-col"
       cookieName={null}
       keyboardShortcut={null}
       mobileBreakpoint={null}
     >
-      <Sidebar aria-label="Settings sections" className="h-auto w-52 shrink-0 self-stretch bg-sidebar py-3 max-md:w-full max-md:border-b max-md:border-border max-md:py-1" collapsible="none" role="navigation">
+      <Sidebar aria-label="Settings sections" className="h-auto w-52 shrink-0 self-stretch bg-sidebar py-3 md:pb-10 max-md:w-full max-md:border-b max-md:border-border max-md:py-1" collapsible="none" role="navigation">
         <SidebarContent>
           <SidebarGroup className="px-2.5 py-1">
             <SidebarGroupContent>
-              <SidebarMenu className="gap-px max-md:flex-row max-md:flex-wrap">{GENERAL_NAV.map(renderNav)}</SidebarMenu>
+              <SidebarMenu className="gap-px max-md:flex-row max-md:flex-wrap">{PERSONAL_NAV.map(renderNav)}</SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
           {isAdmin ? (
@@ -486,6 +390,10 @@ export function SettingsPanel(props: SettingsProps) {
           <SettingsBody {...props} section={section} />
         </div>
       </div>
+      {/* The foot of the sections, or of the window on a phone, where the sections are on top. */}
+      <p className="shrink-0 border-border text-xs leading-4 text-muted-foreground max-md:border-t max-md:px-4 max-md:py-2 md:absolute md:bottom-4 md:left-5">
+        {SOFTWARE_VERSION}
+      </p>
     </SidebarProvider>
   );
 }

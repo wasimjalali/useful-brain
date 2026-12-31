@@ -196,12 +196,14 @@ test("Settings: it opens from the menu, and every section reads in one column", 
   await menu(page).getByRole("button", { name: "Settings" }).tap();
   const settings = page.getByRole("dialog", { name: "Settings" });
   const nav = settings.getByRole("navigation", { name: "Settings sections" });
-  for (const name of ["General", "Account", "Model and retrieval", "Connectors"]) {
+  for (const name of ["General", "Account", "Workspace", "Connectors", "Model and retrieval"]) {
     const tab = nav.getByRole("button", { name });
     await tab.tap();
     await expect(settings.getByRole("heading", { name, exact: true })).toBeVisible();
     await expect(settings.locator('[data-slot="item"]').first()).toBeVisible();
+    await expect(settings.getByText("Loading settings")).toHaveCount(0);
     expect((await tab.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await expect(settings.getByText(/^Useful Brain \d+\.\d+\.\d+$/)).toBeInViewport({ ratio: 1 });
     // The sections sit over the content, which has the window's whole width.
     const body = settings.locator("[data-settings-body]");
     expect((await body.boundingBox())!.width).toBe((await settings.boundingBox())!.width);

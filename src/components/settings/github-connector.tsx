@@ -12,6 +12,8 @@ import {
   syncGithubAction,
 } from "@/app/settings-actions";
 import { ConfirmDialog } from "@/components/admin/sources/confirm-dialog";
+import { ProblemAlert } from "@/components/auth/problem-alert";
+import { problemText } from "@/components/auth/sign-in-again";
 import {
   ConnectorHeader,
   ConnectorLoading,
@@ -52,7 +54,6 @@ import type { UploadReaders } from "@/lib/contracts/sources";
 import { rejectedAction } from "@/lib/rag/app-errors";
 import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
-import { InlineAlert } from "@/ui/inline-alert";
 
 const STALE = "Someone changed this connector first. Check it and try again.";
 const READERS_NOTE = "Only these people see the files here. GitHub's own access isn't copied.";
@@ -324,8 +325,7 @@ function GithubConnectForm({
         .then((result) => {
           if (!live) return;
           if (!result.ok) {
-            const { message, retryable } = result.error;
-            setAsked({ key, repositories: [], listing: { status: "failed", message, retry: retryable } });
+            setAsked({ key, repositories: [], listing: { status: "failed", message: problemText(result.error), retry: result.error.retryable } });
             return;
           }
           const { repositories, more } = result.data;
@@ -565,7 +565,7 @@ export function GithubConnector({ live, onBack }: { live: GithubLive; onBack: ()
         title="GitHub"
       />
       {message && !inForm ? (
-        <InlineAlert action={problem?.retry ? { label: "Retry", onClick: live.refresh } : undefined}>{message}</InlineAlert>
+        <ProblemAlert action={problem?.retry ? { label: "Retry", onClick: live.refresh } : undefined}>{message}</ProblemAlert>
       ) : null}
       {notice ? (
         <p className="text-xs leading-4 text-muted-foreground" role="status">
