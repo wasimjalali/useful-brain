@@ -1,10 +1,9 @@
 "use client";
 
-import { useCallback, type KeyboardEvent, type RefObject } from "react";
+import { useCallback, useId, type KeyboardEvent, type RefObject } from "react";
 
 import {
-  ContrastIcon,
-  InboxIcon,
+  Icon,
   LogOutIcon,
   MonitorIcon,
   MoonIcon,
@@ -25,7 +24,11 @@ import { initials } from "@/lib/format";
 import { useTheme } from "@/lib/theme";
 import { StatusDot } from "@/ui/status";
 
+import { signOut } from "./sign-out";
+
 export type AccountMenuProps = {
+  /** Finishes what still needs the session. */
+  beforeSignOut: () => Promise<void>;
   button: RefObject<HTMLButtonElement | null>;
   buttonId: string;
   /** Opened with a key: focus starts on the first item. */
@@ -42,11 +45,31 @@ export type AccountMenuProps = {
   onNavigate: (href: string) => void;
   onOpenChange: (open: boolean) => void;
   onSettings: () => void;
-  onSignOut: () => void;
+  /** The sign-out call itself failed, so the session is still open. */
+  onSignOutFailed: () => void;
   open: boolean;
   /** Admin, or their department. */
   role: string | null;
 };
+
+// Only this menu has these two, so they load with it.
+function InboxIcon(props: { className: string }) {
+  return (
+    <Icon {...props}>
+      <polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />
+      <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11" />
+    </Icon>
+  );
+}
+
+function ContrastIcon(props: { className: string }) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 18a6 6 0 0 0 0-12z" />
+    </Icon>
+  );
+}
 
 const ITEM = "min-h-9 max-md:min-h-11";
 const ICON = "size-4 shrink-0 text-muted-foreground";
@@ -111,6 +134,7 @@ function ThemeRow() {
  * is only the place it hangs from, over that row, as in chat-menu.tsx.
  */
 export function AccountMenu({
+  beforeSignOut,
   button,
   buttonId,
   byKeyboard,
@@ -123,7 +147,7 @@ export function AccountMenu({
   onNavigate,
   onOpenChange,
   onSettings,
-  onSignOut,
+  onSignOutFailed,
   open,
   role,
 }: AccountMenuProps) {
@@ -139,6 +163,8 @@ export function AccountMenu({
     button.current?.focus();
     action();
   };
+  const emailId = useId();
+  const shownEmail = email !== name ? email : null;
   const appsNote = connectedApps && (connectedApps.length > 1 ? `${connectedApps.length} apps` : connectedApps[0]);
 
   return (
@@ -148,7 +174,8 @@ export function AccountMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"
-        // The row names the menu.
+        // The row names the menu. A screen reader reads only a menu's items, so the email is its description.
+        aria-describedby={shownEmail ? emailId : undefined}
         aria-labelledby={buttonId}
         className="w-(--radix-dropdown-menu-trigger-width) text-sm leading-5"
         onCloseAutoFocus={(event) => {
@@ -175,7 +202,11 @@ export function AccountMenu({
               <span className="truncate font-semibold">{name}</span>
               {role ? <span className="shrink-0 rounded-full bg-fill px-1.75 text-xs leading-4.5 font-medium">{role}</span> : null}
             </p>
-            {email && email !== name ? <p className="truncate text-xs leading-4 text-muted-foreground">{email}</p> : null}
+            {shownEmail ? (
+              <p className="truncate text-xs leading-4 text-muted-foreground" id={emailId}>
+                {shownEmail}
+              </p>
+            ) : null}
           </div>
         </div>
         <DropdownMenuSeparator className={LINE} />
@@ -204,7 +235,7 @@ export function AccountMenu({
         ) : null}
         <ThemeRow />
         <DropdownMenuSeparator className={LINE} />
-        <DropdownMenuItem className={ITEM} onSelect={pick(onSignOut)}>
+        <DropdownMenuItem className={ITEM} onSelect={pick(() => void signOut(beforeSignOut, onSignOutFailed))}>
           <LogOutIcon className={ICON} />
           Sign out
         </DropdownMenuItem>

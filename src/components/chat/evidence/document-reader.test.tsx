@@ -82,6 +82,8 @@ function Reader({ onAsk }: { onAsk: () => void }) {
 async function openSheet(onAsk = () => {}) {
   render(
     <AppShell
+      canInvite={false}
+      connectedApps={null}
       deleteConversation={async () => actionSuccess(null)}
       embeddingStorageStatus={emptyEmbeddingStorageStatus}
       identity={member}

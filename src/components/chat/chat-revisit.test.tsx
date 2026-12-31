@@ -130,6 +130,8 @@ function renderApp({
       pages={pages}
       shell={(children) => (
         <AppShell
+          canInvite={false}
+          connectedApps={null}
           deleteConversation={async () => actionSuccess(null)}
           embeddingStorageStatus={emptyEmbeddingStorageStatus}
           identity={admin}

@@ -92,6 +92,22 @@ describe("PeopleWorkspace", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("starts empty after Back took away a window that had made an invite", async () => {
+    address = "invite=1";
+    const actions = actionsWith({ createInvite: vi.fn().mockResolvedValue({ ok: true, data: { url: "/invite/one", expiresAt: 1 } }) });
+    const page = () => <PeopleWorkspace actions={actions} groups={groups} invites={invites} people={people} />;
+    const { rerender } = render(page());
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "new@brightwell.example" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create invite" }));
+    expect(await screen.findByLabelText("Invite link")).toBeInTheDocument();
+    address = "";
+    rerender(page());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Invite people" }));
+    expect(screen.queryByLabelText("Invite link")).toBeNull();
+    expect(screen.getByLabelText("Email")).toHaveValue("");
+  });
+
   it("shows the loaded matches by name, email or department at once", () => {
     mount();
     fireEvent.change(screen.getByPlaceholderText("Search name, email or department"), { target: { value: "jordan" } });

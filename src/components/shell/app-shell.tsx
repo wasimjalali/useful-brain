@@ -53,7 +53,6 @@ import {
   opensSettings,
 } from "./shell-context";
 import { GlobalShortcuts, modalLayerOpen } from "./shortcuts";
-import { signOut } from "./sign-out";
 import { Toasts, useToastStack } from "./toasts";
 import { WorkspaceBrandingProvider } from "./workspace-branding";
 
@@ -101,13 +100,13 @@ function keepUnlessScrim(event: CustomEvent<{ originalEvent: PointerEvent }>) {
 }
 
 export type AppShellProps = {
-  /** The person can invite people. Left out, they can't. */
-  canInvite?: boolean;
+  /** The person can invite people. */
+  canInvite: boolean;
   /** The person can add a file to a chat. Left out, they can't. */
   chatFiles?: boolean;
   children: ReactNode;
   /** The names of the person's own connected apps. Null while that's off here. */
-  connectedApps?: string[] | null;
+  connectedApps: string[] | null;
   /** Defaults to DELETE /api/conversations/<id>. */
   deleteConversation?: (id: string) => Promise<ActionResult<null>>;
   embeddingStorageStatus: EmbeddingStorageStatus;
@@ -125,10 +124,10 @@ export type AppShellProps = {
 };
 
 export function AppShell({
-  canInvite = false,
+  canInvite,
   chatFiles = false,
   children,
-  connectedApps = null,
+  connectedApps,
   deleteConversation = deleteChat,
   embeddingStorageStatus,
   identity,
@@ -631,6 +630,7 @@ export function AppShell({
     showToast({ key: "sign-out-failed", text: "Couldn't sign out. Try again.", tone: "error" });
   const rail = (
     <Rail
+      beforeSignOut={beforeSignOut}
       canInvite={canInvite}
       connectedApps={connectedApps}
       conversationError={conversationError}
@@ -650,7 +650,7 @@ export function AppShell({
       onRenameConversation={rename}
       onSearch={() => fromRail(openSearch)}
       onSettings={() => fromRail(() => openSettings())}
-      onSignOut={() => void signOut(beforeSignOut, signOutFailed)}
+      onSignOutFailed={signOutFailed}
       pathname={activePath}
     />
   );

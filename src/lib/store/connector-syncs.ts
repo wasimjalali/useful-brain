@@ -377,10 +377,11 @@ export async function endSyncNothingChanged(
 
 /**
  * What ends a sync without saying anything about the connection: a draft or an admin got in its way. Any other failure
- * counts toward `sync_failing_since`.
+ * counts toward `sync_failing_since`, DRAFT_CLOSED too: that's a draft that failed under its sync. A discard ends the
+ * sync as DISCARDED itself, before the sync can notice (claimDiscard).
  */
 const NOT_THE_CONNECTION = new Set([
-  "DRAFT_BUSY", "BASE_CHANGED", "DRAFT_CLOSED", "DISCARDED", "SYNC_CLOSED", "PAUSED", "DISCONNECTED", "CONNECTOR_REVOKED",
+  "DRAFT_BUSY", "BASE_CHANGED", "DISCARDED", "SYNC_CLOSED", "PAUSED", "DISCONNECTED", "CONNECTOR_REVOKED",
 ]);
 
 /**

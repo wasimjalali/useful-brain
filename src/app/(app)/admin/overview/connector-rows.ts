@@ -1,6 +1,6 @@
 import { OLD_DRAFT, statusLine, UNSYNCED } from "@/components/settings/connector-summary";
-import { countOf, driveOverview, isSyncing } from "@/components/settings/drive-status";
-import { githubSummary, isGithubSyncing } from "@/components/settings/github-status";
+import { countOf, driveOverview, isMoving, isSyncing } from "@/components/settings/drive-status";
+import { githubSummary, isGithubMoving, isGithubSyncing } from "@/components/settings/github-status";
 import type { SystemRowView } from "@/lib/contracts/admin-insights-view";
 import type { DriveConnectorResponse, DriveFolderStatus } from "@/lib/contracts/drive-connector";
 import type { GithubConnectorResponse, GithubConnectorStatus } from "@/lib/contracts/github-connector";
@@ -18,6 +18,8 @@ export type ConnectorRead<T> = T | "failed" | null;
 /** One thing wrong with one connection. Nothing here depends on what else is wrong, so no problem hides another. */
 type Problem = { status: "error" | "warning" | "idle"; detail: string; href: string };
 
+/** Live documents says what the open draft needs. */
+const saysDraft = (row: SystemRowView) => row.id.startsWith("index-draft_") && row.status !== "ok";
 const longAgo = (at: number, now: number) => now - at >= DAY_MS;
 
 /** What can be wrong with a Drive folder and a GitHub repository alike. `draftSaid`: Live documents names the draft. */
@@ -55,11 +57,21 @@ function githubProblems(connector: GithubConnectorStatus, draftSaid: boolean, no
   return problems;
 }
 
+const hasWaitingDraft = ({ lastChange }: DriveFolderStatus) => lastChange?.outcome === "ready" || lastChange?.outcome === "blocked";
+
+/** Live documents' row, with how long ago Drive's change in the waiting draft was first found once that's over a day. */
+export function datedDraft(system: SystemRowView[], drive: ConnectorRead<DriveConnectorResponse>, now: number): SystemRowView[] {
+  const since = drive && drive !== "failed" ? drive.folders.find(hasWaitingDraft)?.unpublishedSince : null;
+  if (!since || !longAgo(since, now)) return system;
+  return system.map((row) => (saysDraft(row) ? { ...row, detail: `${row.detail}, with changes found ${timeAgo(since, now)}` } : row));
+}
+
 function folderProblems(folder: DriveFolderStatus, draftSaid: boolean, now: number): Problem[] {
   const settings = SETTINGS.drive;
   const problems = commonProblems(folder, { settings, syncing: isSyncing(folder), draftSaid, now });
   const { state, unpublishedSince } = folder;
-  if (unpublishedSince !== null && longAgo(unpublishedSince, now)) {
+  // Its own draft waiting for an admin is the same news, and already said (datedDraft).
+  if (!hasWaitingDraft(folder) && unpublishedSince !== null && longAgo(unpublishedSince, now)) {
     problems.push({ status: "warning", detail: `Changes found ${timeAgo(unpublishedSince, now)} aren't live yet`, href: SOURCES });
   }
   if (state === "paused") problems.push({ status: "idle", detail: "Paused", href: settings });
@@ -90,10 +102,10 @@ export function connectorRows(
   system: SystemRowView[],
   now: number,
 ): SystemRowView[] {
-  const draftSaid = system.some((row) => row.id.startsWith("index-draft_") && row.status !== "ok");
+  const draftSaid = system.some(saysDraft);
   const unread = (id: string, name: string, href: string): SystemRowView => ({ id, name, status: "error", detail: "Couldn't load", href });
-  const rowsOf = (id: string, name: string, problems: Problem[]) =>
-    problems.map((problem, index): SystemRowView => ({ id: `${id}-${index}`, name, ...problem }));
+  const rowsOf = (id: string, name: string, problems: Problem[], moving: boolean) =>
+    problems.map((problem, index): SystemRowView => ({ id: `${id}-${index}`, name, ...problem, ...(moving ? { moving } : {}) }));
 
   const rows: SystemRowView[] = [];
   const githubId = `${CONNECTOR_ROW}github`;
@@ -103,7 +115,7 @@ export function connectorRows(
     const problems = githubProblems(connector, draftSaid, now);
     rows.push(
       ...(problems.length > 0
-        ? rowsOf(githubId, `GitHub, ${connector.repository.split("/")[1]!}`, problems)
+        ? rowsOf(githubId, `GitHub, ${connector.repository.split("/")[1]!}`, problems, isGithubMoving(connector))
         : [quietRow(githubId, "GitHub", githubSummary(connector), now)]),
     );
   }
@@ -112,7 +124,7 @@ export function connectorRows(
   else if (drive) {
     const folders = drive.folders.filter((folder) => folder.state !== "disconnected");
     const found = [
-      ...folders.flatMap((folder) => rowsOf(`${driveId}-${folder.id}`, `Google Drive, ${folder.name}`, folderProblems(folder, draftSaid, now))),
+      ...folders.flatMap((folder) => rowsOf(`${driveId}-${folder.id}`, `Google Drive, ${folder.name}`, folderProblems(folder, draftSaid, now), isMoving(folder))),
       ...leftOutRow(folders),
     ];
     const overview = driveOverview(folders);
@@ -123,5 +135,9 @@ export function connectorRows(
 
 /** A connector with nothing wrong. Only what Settings shows green is green here: a sync on its way is grey. */
 function quietRow(id: string, name: string, summary: ReturnType<typeof githubSummary>, now: number): SystemRowView {
-  return { id, name, status: summary.tone === "success" ? "ok" : "idle", detail: statusLine(summary, now) };
+  const { label, at, tone } = summary;
+  const green = tone === "success";
+  // GitHub is only checked when someone asks, so green says when that was.
+  const detail = green && at !== null ? `${label}, checked ${timeAgo(at, now)}` : statusLine(summary, now);
+  return { id, name, status: green ? "ok" : "idle", detail, ...(summary.moving ? { moving: true } : {}) };
 }

@@ -36,8 +36,12 @@ type CatalogRow = {
 
 type DraftRow = { generation_id: string; kind: "upload" | "reindex"; base_generation_id: string | null; state: string; revision: number };
 
+/** Checks that nothing holds up are done within minutes. */
+const CHECKS_SLOW_MS = 10 * 60 * 1000;
+
 type CheckRow = {
   status: "running" | "passed" | "failed" | "paused";
+  started_at: number;
   reconciled: number;
   acl_leaks: number | null;
   live_recall: number | null;
@@ -151,7 +155,7 @@ async function loadDraftSummary(db: SqlExecutor, draft: DraftRow): Promise<Sourc
   const [check, files, reindexCounts, actions] = await Promise.all([
     db
       .prepare(
-        `SELECT status, reconciled, acl_leaks, live_recall, titles_searched, titles_missed, error_code FROM draft_checks WHERE generation_id = ?`,
+        `SELECT status, reconciled, acl_leaks, live_recall, titles_searched, titles_missed, error_code, started_at FROM draft_checks WHERE generation_id = ?`,
       )
       .bind(draft.generation_id)
       .first<CheckRow>(),
@@ -210,6 +214,7 @@ async function loadDraftSummary(db: SqlExecutor, draft: DraftRow): Promise<Sourc
       check?.status === "failed" &&
       RERUNNABLE_FAILURES.includes(check.error_code ?? "") &&
       !actions?.rechecks,
+    ...(check?.status === "running" && Date.now() - check.started_at > CHECKS_SLOW_MS ? { slowChecks: true as const } : {}),
     ...(finished
       ? {
           checks: {

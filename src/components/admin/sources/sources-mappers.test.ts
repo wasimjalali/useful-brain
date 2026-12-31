@@ -127,6 +127,7 @@ describe("mapSources", () => {
       id: "g-7d19a4e0",
       summary: "2 documents, 58 chunks",
     });
+    expect(mapSources(response({ draft: draft({ state: "checking", slowChecks: true }) })).draft).toMatchObject({ slow: true });
   });
 
   it.each([

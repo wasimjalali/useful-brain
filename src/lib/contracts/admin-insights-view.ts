@@ -36,6 +36,8 @@ export type SystemRowView = {
   detail?: string;
   /** The screen where a problem with it can be looked into. */
   href?: string;
+  /** A sync or a draft's checks are on their way, so the row changes by itself. */
+  moving?: true;
 };
 
 export type EvalsSummaryView = {

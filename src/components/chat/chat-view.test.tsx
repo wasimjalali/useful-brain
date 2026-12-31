@@ -173,6 +173,8 @@ function renderChat(options: RenderOptions = {}) {
   const actions = options.actions ?? makeActions();
   const tree = () => (
     <AppShell
+      canInvite={false}
+      connectedApps={null}
       deleteConversation={async () => actionSuccess(null)}
       embeddingStorageStatus={emptyEmbeddingStorageStatus}
       identity={options.identity ?? member}

@@ -430,6 +430,18 @@ describe("a draft's checks on a company's own install, from upload to live", () 
     expect(await env.CORPUS_DB.prepare("SELECT COUNT(*) AS n FROM draft_actions WHERE generation_id = ?").bind(id).first()).toEqual({ n: 0 });
   });
 
+  it("says at once that a setting is missing, since waiting can't bring it", async () => {
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    settings.VECTORIZE_API_TOKEN = "vectorize-token";
+    try {
+      expect(await checksOf(await upload(...MENU))).toMatchObject({ status: "failed", error_code: "RECONCILIATION_FAILED" });
+      expect(warned.mock.calls.filter(([text]) => String(text).includes("partly configured"))).toHaveLength(1);
+    } finally {
+      delete settings.VECTORIZE_API_TOKEN;
+      warned.mockRestore();
+    }
+  });
+
   it("stops checking a draft that was discarded while it waited to try again", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     let asked = 0;

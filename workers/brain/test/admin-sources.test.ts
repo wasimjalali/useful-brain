@@ -912,6 +912,11 @@ describe("GET /admin/sources", () => {
     expect((await stateOf()).state).toBe("checking");
     await env.CORPUS_DB.prepare("INSERT INTO draft_checks (generation_id, status, started_at) VALUES (?, 'paused', 1)").bind(id).run();
     expect((await stateOf()).state).toBe("checks_paused");
+    for (const [minutes, slow] of [[9, undefined], [11, true]] as const) {
+      await env.CORPUS_DB.prepare("UPDATE draft_checks SET status = 'running', started_at = ? WHERE generation_id = ?").bind(Date.now() - minutes * 60_000, id).run();
+      const { state, slowChecks } = await stateOf();
+      expect([state, slowChecks]).toEqual(["checking", slow]);
+    }
     await env.CORPUS_DB.prepare("UPDATE draft_checks SET status = 'failed', reconciled = 0, acl_leaks = 0, finished_at = 2 WHERE generation_id = ?").bind(id).run();
     const failed = await stateOf();
     expect(failed.state).toBe("checks_failed");

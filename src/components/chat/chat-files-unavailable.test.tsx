@@ -50,7 +50,7 @@ afterEach(() => {
 
 function chat(saved: boolean) {
   render(
-    <AppShell chatFiles embeddingStorageStatus={emptyEmbeddingStorageStatus} identity={member} initialConversations={[]} retrievalMode="keyword" retrievalReady workspace={SAMPLE_WORKSPACE_BRANDING}>
+    <AppShell canInvite={false} chatFiles connectedApps={null} embeddingStorageStatus={emptyEmbeddingStorageStatus} identity={member} initialConversations={[]} retrievalMode="keyword" retrievalReady workspace={SAMPLE_WORKSPACE_BRANDING}>
       <ChatSession askAction={ask} initialConversation={saved ? { id: "c-1", title: "Saved chat", turns: [] } : null} />
     </AppShell>,
   );

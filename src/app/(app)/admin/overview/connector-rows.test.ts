@@ -4,7 +4,7 @@ import type { SystemRowView } from "@/lib/contracts/admin-insights-view";
 import type { DriveFolderStatus } from "@/lib/contracts/drive-connector";
 import type { GithubConnectorStatus } from "@/lib/contracts/github-connector";
 
-import { connectorRows } from "./connector-rows";
+import { connectorRows, datedDraft } from "./connector-rows";
 
 const NOW = Date.UTC(2026, 11, 21, 12);
 const sync = (status: "succeeded" | "failed", error: string | null = null) => ({ status, startedAt: NOW, finishedAt: NOW - 5 * 60_000, error });
@@ -13,7 +13,7 @@ const folder = (over: Partial<DriveFolderStatus> = {}): DriveFolderStatus => ({
   autoPublish: { on: false, by: null, stopped: false, held: false }, revision: 1, documents: 12, waiting: false, unsynced: false,
   failingSince: null, unpublishedSince: null, rereadsWaiting: 0, nextCheckAt: null, lastSync: sync("succeeded"), lastChange: null, issues: [], ...over,
 });
-const draft = (outcome: "ready" | "checking" | "blocked", outdated = false) =>
+const draft = (outcome: "ready" | "checking" | "blocked" | "failed", outdated = false) =>
   ({ at: NOW, changes: [], outcome, outdated, autoPublished: false }) satisfies DriveFolderStatus["lastChange"];
 const repository = (over: Partial<GithubConnectorStatus> = {}): GithubConnectorStatus => ({
   status: "connected", hasToken: true, repository: "brightwell-synthetic/handbook", branch: "main", pathPrefix: "docs",
@@ -74,6 +74,7 @@ describe("connectorRows", () => {
   it("keeps a failure while the next sync runs, and says how long it's been", () => {
     const retrying = { failingSince: NOW - 3 * DAY, lastSync: { status: "running" as const, startedAt: NOW, finishedAt: null, error: null } };
     expect(said(driveRows([sales(retrying)]))).toEqual([["Google Drive, Sales", "error", "Hasn't synced since it failed 3 days ago"]]);
+    expect(driveRows([sales(retrying)])[0]!.moving).toBe(true);
   });
 
   it("doesn't call a sync failed when discarding its draft ended it", () => {
@@ -94,9 +95,23 @@ describe("connectorRows", () => {
   });
 
   it("says when what Drive changed has waited a day, also between two drafts", () => {
-    expect(said(driveRows([sales({ unpublishedSince: NOW - DAY + 1 })]))).toEqual([["Google Drive", "ok", "Up to date, 5 min ago"]]);
+    expect(said(driveRows([sales({ unpublishedSince: NOW - DAY + 1 })]))).toEqual([["Google Drive", "ok", "Up to date, checked 5 min ago"]]);
     const waiting = driveRows([sales({ unpublishedSince: NOW - 2 * DAY, lastChange: { ...draft("ready"), outcome: "discarded" } })]);
     expect(waiting).toMatchObject([{ name: "Google Drive, Sales", status: "warning", detail: "Changes found 2 days ago aren't live yet", href: SOURCES }]);
+  });
+
+  it("counts a ready draft once however long it waits, and says how old its changes are", () => {
+    const ready = sales({ unpublishedSince: NOW - 2 * DAY, lastChange: draft("ready") });
+    const rows = (folders: DriveFolderStatus[]) => {
+      const drive = { shareAddress: null, folders };
+      return said([...datedDraft([DRAFT_READY], drive, NOW), ...connectorRows({ drive, github: null }, [DRAFT_READY], NOW)].filter((row) => row.status !== "idle"));
+    };
+    expect(rows([ready])).toEqual([["Live documents", "warning", "A draft is ready to promote, with changes found 2 days ago"]]);
+    // Someone else's draft: the folder's change isn't in it.
+    expect(rows([sales({ unpublishedSince: NOW - 2 * DAY })])).toEqual([
+      ["Live documents", "warning", "A draft is ready to promote"],
+      ["Google Drive, Sales", "warning", "Changes found 2 days ago aren't live yet"],
+    ]);
   });
 
   it("leaves a waiting draft to Live documents when that says it already, and says it otherwise", () => {
@@ -108,10 +123,31 @@ describe("connectorRows", () => {
     ]);
   });
 
+  it("names a draft that failed until a later check finds nothing to change", () => {
+    const failed = { lastChange: draft("failed") };
+    expect(driveRows([sales(failed)])).toMatchObject([{ status: "error", detail: "The draft failed", href: SETTINGS.drive }]);
+    const settled = { ...failed, lastSync: { status: "no_changes" as const, startedAt: NOW, finishedAt: NOW - 5 * 60_000, error: null } };
+    expect(said(driveRows([sales(settled)]))).toEqual([["Google Drive", "ok", "Up to date, checked 5 min ago"]]);
+  });
+
+  it("names a draft that can't go live, unless Live documents does: while that only says it's building, it doesn't", () => {
+    const row = [{ status: "error", detail: "The draft can't go live", href: SOURCES }];
+    const building: SystemRowView = { ...DRAFT_READY, id: "index-draft_in_progress", status: "ok", detail: "Building a draft" };
+    expect(driveRows([sales({ lastChange: draft("blocked") })])).toMatchObject(row);
+    expect(driveRows([sales({ lastChange: draft("blocked") })], [building])).toMatchObject(row);
+  });
+
+  it("doesn't count changes as unsynced while a sync or an open draft is bringing them", () => {
+    const problems = (over: Partial<DriveFolderStatus>) => driveRows([sales({ unsynced: true, ...over })], [DRAFT_READY]).filter((row) => row.status !== "idle");
+    expect(problems({})).toHaveLength(1);
+    expect(problems({ lastSync: { status: "running", startedAt: NOW, finishedAt: null, error: null } })).toEqual([]);
+    for (const outcome of ["checking", "ready", "blocked"] as const) expect(problems({ lastChange: draft(outcome) })).toEqual([]);
+  });
+
   it("says where a connector with nothing wrong stands: green when it's up to date, grey while something is on its way", () => {
-    expect(driveRows([folder()])).toEqual([{ id: "connector-drive", name: "Google Drive", status: "ok", detail: "Up to date, 5 min ago" }]);
+    expect(driveRows([folder()])).toEqual([{ id: "connector-drive", name: "Google Drive", status: "ok", detail: "Up to date, checked 5 min ago" }]);
     expect(driveRows([folder({ lastChange: draft("checking") })])).toEqual([
-      { id: "connector-drive", name: "Google Drive", status: "idle", detail: "Checking the draft" },
+      { id: "connector-drive", name: "Google Drive", status: "idle", detail: "Checking the draft", moving: true },
     ]);
     expect(driveRows([folder(), sales({ state: "paused" })])).toMatchObject([{ name: "Google Drive, Sales", status: "idle", detail: "Paused", href: SETTINGS.drive }]);
   });

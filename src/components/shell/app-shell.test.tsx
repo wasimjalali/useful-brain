@@ -73,8 +73,8 @@ type ShellOptions = {
 function shellElement(options: ShellOptions = {}) {
   return (
     <AppShell
-      canInvite={options.canInvite}
-      connectedApps={options.connectedApps}
+      canInvite={options.canInvite ?? false}
+      connectedApps={options.connectedApps ?? null}
       deleteConversation={options.deleteConversation ?? (async () => actionSuccess(null))}
       embeddingStorageStatus={emptyEmbeddingStorageStatus}
       identity={options.identity ?? member}

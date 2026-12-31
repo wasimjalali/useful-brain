@@ -73,6 +73,8 @@ function chat({ on = true, turns, ask = vi.fn<AskAction>(async () => actionSucce
 } = {}) {
   render(
     <AppShell
+      canInvite={false}
+      connectedApps={null}
       chatFiles={on}
       embeddingStorageStatus={emptyEmbeddingStorageStatus}
       identity={identity}

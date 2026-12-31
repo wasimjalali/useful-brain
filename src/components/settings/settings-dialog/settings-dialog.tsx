@@ -3,16 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { ProblemAlert } from "@/components/auth/problem-alert";
-import {
-  Building2Icon,
-  FilesIcon,
-  HistoryIcon,
-  PlugIcon,
-  SunMoonIcon,
-  ToggleRightIcon,
-  UserRoundIcon,
-  XIcon,
-} from "@/components/icons";
+import { Building2Icon, PlugIcon, UserRoundIcon, XIcon } from "@/components/icons";
 import { AccountSection } from "@/components/settings/account-section";
 import { AppsSection } from "@/components/settings/apps-section";
 import { DocumentsSection, type DocumentsView } from "@/components/settings/documents-section";
@@ -31,6 +22,8 @@ import { useTheme } from "@/lib/theme";
 import { VERSION } from "@/lib/version";
 import type { WorkspaceNames } from "@/lib/workspace-branding";
 import { Dialog } from "@/ui/dialog";
+
+import { FilesIcon, HistoryIcon, SunMoonIcon, ToggleRightIcon } from "./section-icons";
 
 import "../settings.css";
 
