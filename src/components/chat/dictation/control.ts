@@ -50,7 +50,7 @@ const CLOSED_MS = 260;
 const RISE_MS = 35;
 const FALL_MS = 110;
 /** A problem line fits the pill from this width. In a narrower one it gets a row, where it can wrap. */
-const PROBLEM_WIDTH = 620;
+const PROBLEM_WIDTH = 700;
 
 const problemOf = (error: unknown): string => (error instanceof DictationFailed ? FAULTS[error.fault] : COULD_NOT);
 

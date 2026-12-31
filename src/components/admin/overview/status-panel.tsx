@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { StatusView } from "@/app/(app)/admin/overview/status-mapper";
 import { ArrowRightIcon } from "@/components/icons";
 import type { CardState, SystemRowView } from "@/lib/contracts/admin-insights-view";
-import { HEADLINE, HEADLINE_LINK, Panel } from "@/ui/panel";
+import { ArrowLink, HEADLINE, Panel } from "@/ui/panel";
 import { RetryAlert } from "@/ui/retry-alert";
 import { StatusDot } from "@/ui/status";
 
@@ -33,9 +33,7 @@ export function StatusPanel({
       <div className="flex flex-col gap-1">
         <h2 className={HEADLINE}>
           {status.href ? (
-            <Link className={HEADLINE_LINK} href={status.href}>
-              {status.headline}
-            </Link>
+            <ArrowLink href={status.href}>{status.headline}</ArrowLink>
           ) : (
             status.headline
           )}

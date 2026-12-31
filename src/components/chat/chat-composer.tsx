@@ -14,6 +14,8 @@ import { QUESTION_MAX_LENGTH, withoutControls } from "./question-text";
 
 const LINE_HEIGHT = 24;
 const MAX_HEIGHT = 192;
+/** How much further in the pill's text starts with a plus button before it. In the box the button is under the text. */
+const PLUS_INDENT = 28;
 /** The count shows from here, so the limit doesn't arrive as a surprise. */
 const COUNT_FROM = 1800;
 
@@ -32,7 +34,7 @@ type ChatComposerProps = {
   onStop?: () => void;
   pending: boolean;
   placeholder: string;
-  /** Puts a plus button before the mic that lists the documents to ask about. Leave it out and there's none. */
+  /** Puts a plus button at the left that lists the documents to ask about. Leave it out and there's none. */
   documentPick?: DocumentPick;
   /** The one document the next question is about: a chip above the field, with a button that drops it. */
   scope?: { title: string; onDrop: () => void };
@@ -45,8 +47,8 @@ const CUT_NOTE = `Your paste was cut to fit ${count(QUESTION_MAX_LENGTH)} charac
 
 /**
  * A 52px pill that grows into a 22px-radius box when the text wraps. AI Elements' prompt input gives the keys and the
- * main button, which is Send (36px circle), and Stop while an answer is running. Beside it are the mic (dictation/) and
- * the plus button that picks a document to ask about.
+ * main button, which is Send (36px circle), and Stop while an answer is running. Beside it is the mic (dictation/), and
+ * at the left the plus button that picks a document to ask about.
  */
 export function ChatComposer({
   dictation: dictationOption,
@@ -66,7 +68,7 @@ export function ChatComposer({
 }: ChatComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
-  /** The plus button, the mic and Send. */
+  /** The mic and Send. */
   const buttonsRef = useRef<HTMLDivElement>(null);
   const expandedRef = useRef(false);
   const touchedRef = useRef(false);
@@ -88,6 +90,7 @@ export function ChatComposer({
   const { inkHeight } = view;
   const running = dictating || view.layered;
   useEffect(() => onDictating?.(running), [onDictating, running]);
+  const hasPlus = documentPick !== undefined;
   const documentButton = useDocumentButton({ disabled: disabled || dictating, field: textareaRef, pick: documentPick });
 
   const hasText = value.trim().length > 0;
@@ -109,8 +112,8 @@ export function ChatComposer({
 
   /**
    * Sizes the field to its text, up to 192px, and picks pill or box. The box puts Send below the text instead of
-   * beside it, so its field is wider by the buttons' width. The choice is always made at the pill's width, so switching
-   * layout never changes it: the composer can't flip between the two at the wrap point.
+   * beside it, so its field is wider by the buttons' width and the plus button's room. The choice is always made at the
+   * pill's width, so switching layout never changes it: the composer can't flip between the two at the wrap point.
    */
   const measure = useCallback(() => {
     const area = textareaRef.current;
@@ -121,7 +124,7 @@ export function ChatComposer({
     area.style.height = "0px";
     let pillHeight: number | null = null;
     if (expandedRef.current) {
-      area.style.width = `${area.offsetWidth - buttons.offsetWidth}px`;
+      area.style.width = `${area.offsetWidth - buttons.offsetWidth - (hasPlus ? PLUS_INDENT : 0)}px`;
       pillHeight = area.scrollHeight;
       area.style.width = "";
     }
@@ -130,7 +133,7 @@ export function ChatComposer({
     area.style.height = `${next}px`;
     setWraps((pillHeight ?? area.scrollHeight) > LINE_HEIGHT + 4);
     setAtMax(next >= MAX_HEIGHT);
-  }, [inkHeight]);
+  }, [hasPlus, inkHeight]);
 
   useLayoutEffect(() => {
     measure();
@@ -201,7 +204,7 @@ export function ChatComposer({
           "h-auto border-0 bg-fill-picked text-foreground shadow-[0_0_0_1px_var(--app-edge),var(--elevation-float)] transition-shadow duration-[120ms] focus-within:shadow-[0_0_0_1px_var(--border-strong),var(--elevation-float)] has-disabled:opacity-100 has-[[data-slot=input-group-control]:focus]:shadow-[0_0_0_1px_var(--border-strong),var(--elevation-float)]",
           expanded
             ? "flex-col items-stretch rounded-[22px] pb-2 pl-5 pr-2 pt-3.5"
-            : "min-h-[52px] items-center rounded-full pl-5 pr-2",
+            : cn("min-h-[52px] items-center rounded-full pr-2", hasPlus ? "pl-12" : "pl-5"),
         )}
         onSubmit={() => {
           if (canSend) {
@@ -287,12 +290,14 @@ export function ChatComposer({
           />
           {ui && control && view.layered ? <ui.Layer control={control} /> : null}
         </div>
+        {/* Always the bottom left corner: beside the text in the pill, under it in the box. */}
+        {hasPlus ? <div className="absolute bottom-2 left-2">{documentButton.button}</div> : null}
         {ui && control ? <ui.Slot onDismiss={() => control.dismiss()} view={view} /> : null}
         <InputGroupAddon
           align={expanded ? "block-end" : "inline-end"}
           className={cn(
             "cursor-auto gap-0 p-0 has-[>button]:mr-0",
-            expanded ? "w-full justify-end pt-1.5" : "shrink-0",
+            expanded ? cn("w-full justify-end pt-1.5", hasPlus && "pl-7") : "shrink-0",
           )}
           data-composer-end=""
         >
@@ -311,7 +316,6 @@ export function ChatComposer({
             {showCutNote ? CUT_NOTE : view.said}
           </span>
           <div className="relative flex shrink-0 gap-1" data-dictation-moves="" ref={buttonsRef}>
-            {documentButton.button}
             {ui && control ? <ui.Running control={control} view={view} /> : null}
             {offered ? (
               // A computer's: on a phone the keyboard has its own.
