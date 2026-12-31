@@ -19,6 +19,7 @@ function guardedEnv() {
     TURNSTILE_SECRET_KEY: "secret-key",
     TURNSTILE_HOSTNAMES: HOST,
     AUTH_IP_LIMIT: { limit: async () => ({ success: true }) },
+    LINK_IP_LIMIT: { limit: async () => ({ success: true }) },
   };
 }
 

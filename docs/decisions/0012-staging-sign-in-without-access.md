@@ -10,9 +10,9 @@ Staging had two logins in a row: Cloudflare Access (a one-time PIN to an allow-l
 
 - **No Access application on `brain-app.usefulbuild.com`.** Its two applications (`useful-brain-staging` and the `/api/health` bypass) and its service token are deleted once this ships.
 - **A sign-in guard in the web Worker** (`src/lib/auth/sign-in-guard.ts`) on `POST /api/auth/login` and `POST /api/auth/invite`, before Brain sees the request:
-  1. a per-IP limit with the Workers rate limiting binding `AUTH_IP_LIMIT` (10 a minute, keyed on `cf-connecting-ip`), so a bot spraying passwords across many emails is stopped even though Brain's lockout counts per email;
+  1. a per-IP limit with the Workers rate limiting binding `AUTH_IP_LIMIT` (10 a minute, keyed on `cf-connecting-ip`), so a bot spraying passwords across many emails is stopped even though Brain's lockout counts per email. Invite and reset links count against their own, `LINK_IP_LIMIT` (120 a minute, changed 2026-12-31, #630): a link's token can't be guessed, and an office of 50 joining together shares one address;
   2. Cloudflare Turnstile (widget `useful-brain-staging-auth`, managed, `interaction-only`): the token is checked with Siteverify, which must say `success`, the surface's action (`login` or `invite`) and the host `brain-app.usefulbuild.com`. A missing, failed, replayed or foreign token gets 403; Siteverify down gets 503.
-- **All or nothing configuration.** The guard is off only when none of its four values exist (local dev, tests, the e2e stack). Some but not all fails closed with 503. `wrangler-config.test.ts` pins staging's site key, host and limit; the deploy fails for staging without `TURNSTILE_SECRET_KEY`.
+- **All or nothing configuration.** The guard is off only when none of its values exist (local dev, tests, the e2e stack). Some but not all fails closed with 503. `wrangler-config.test.ts` pins staging's site key, host and limit; the deploy fails for staging without `TURNSTILE_SECRET_KEY`.
 - **New passwords need 12 characters** (`src/lib/auth/password-rules.ts`). Sign-in doesn't check length, so older passwords keep working.
 - **No two-factor**, by Wasim's call.
 
