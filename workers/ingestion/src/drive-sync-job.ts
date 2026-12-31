@@ -560,7 +560,7 @@ export async function runDriveSyncJob(host: DriveSyncHost, step: WorkflowStep, s
       for (const [index, planned] of listed.plan.reread.entries()) {
         const key = rereadKey(planned.file);
         // Before the last round, anything that moved means this round's work is done again.
-        if ((moved.size > 0 && round < MAX_ROUNDS) || failures.has(planned.file.fileId) || rereads.has(key)) {
+        if ((moved.size > 0 && round < MAX_ROUNDS) || moved.has(planned.file.fileId) || failures.has(planned.file.fileId) || rereads.has(key)) {
           continue;
         }
         rereads.set(key, await reread(`drive-reread-${round}-${index}`, listed.base, planned));

@@ -938,6 +938,16 @@ describe("PDFs an older reader read", () => {
     expect(names.filter((name) => name.startsWith("drive-reread"))).toEqual(["drive-reread-3-0"]);
   });
 
+  it("counts no try for one whose file Drive didn't deliver", async () => {
+    const live = await liveLease();
+    const { metadata } = (await leaseIn(live))!;
+    await env.SOURCES.delete(syncedObjectKey(folderId, JSON.parse(metadata).source_sha));
+    drive.before = (url) => (url.pathname.endsWith(LEASE) && url.searchParams.get("alt") === "media" ? driveError(404, "notFound") : null);
+    expect(await run(await queue())).toBe("no_changes");
+    expect(await issueCodes()).toEqual({ "Lease.pdf": "NOT_DELIVERED" });
+    expect(await reads()).toEqual([]);
+  });
+
   it("counts a failed try once per sync, stops after three, and starts over for a new version or once it was read", async () => {
     const attempt = (syncId: string, version = "v1") => recordFailedPdfTry(db(), { syncId, folderId, file: { fileId: LEASE, version } });
     const tries = async () => (await drivePdfReads(db(), folderId)).map(({ failedTries }) => failedTries);
