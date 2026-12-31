@@ -187,9 +187,10 @@ jobs:
           AI_GATEWAY_ID: ${{ secrets.AI_GATEWAY_ID }}
           VERTEX_PROJECT_ID: ${{ secrets.VERTEX_PROJECT_ID }}
           TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
+          HEALTH_CHECK_TOKEN: ${{ secrets.HEALTH_CHECK_TOKEN }} # set on the repository: health.yml sends the same one
         run: |
           umask 077
-          echo '{}' > "$RUNNER_TEMP/brain-secrets.json"
+          jq -n 'if env.HEALTH_CHECK_TOKEN != "" then {HEALTH_CHECK_TOKEN: env.HEALTH_CHECK_TOKEN} else {} end' > "$RUNNER_TEMP/brain-secrets.json"
           # Gemini through AI Gateway (decision 0008): the gateway token brings its ids, all or nothing.
           # The demo stays model-free, so it never gets them.
           if [ -n "$AI_GATEWAY_TOKEN" ] && [ "$TARGET" != demo ]; then

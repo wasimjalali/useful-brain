@@ -64,6 +64,10 @@ Manual jobs (`workflow_dispatch`) behind the same `DEPLOY_ENABLED` gate and the 
 | `rollback` | Rolls one Worker (web, Ingestion or Brain) on a target back to a version: the one given, or by default the version live before the current deployment, read from `wrangler deployments list`. Not wrangler's own default, which is the version uploaded before the latest and isn't the previous deployment after an earlier rollback. Then confirms it's live at 100% and checks `/api/health`. Runbook: `runbooks/rollback.md` |
 | `demo-data` | Staging or the demo. Preflight, migrations, builds the corpus locally with no model and replaces the remote corpus in one transaction, checks it matches the build, then seeds the 148 people with a thrown-away random password. Runbook: `runbooks/demo.md` |
 
+## `health.yml`
+
+Every 30 minutes, for each environment the repository variable `HEALTH_CHECKS` names (off without it): `/api/health`, then `/api/health/deep`. A scheduled run fails on a problem the last one didn't have, so GitHub emails it; a manual run fails on any problem. It logs only fixed codes and never names a GitHub Environment. Its token, `HEALTH_CHECK_TOKEN`, is a repository secret, and `deploy.yml` gives it to Brain on every target. Setup and codes: `runbooks/operations.md`, "Health alerts". `scripts/health-workflow.test.ts` runs its scripts.
+
 ## `pr-gates.yml`
 
 One job, `pr-gates`, on pull requests only:
