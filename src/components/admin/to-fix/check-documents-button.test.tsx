@@ -35,6 +35,15 @@ it("says what a check takes before it starts one, and why it's refused", async (
   expect(refresh).toHaveBeenCalledOnce();
 });
 
+it("offers Sign in when the session ended", async () => {
+  checkDocumentsAction.mockResolvedValueOnce(
+    actionFailure(new AppError("AUTH_REQUIRED", "Sign in to continue.", false), { code: "INTERNAL_ERROR", message: "", retryable: true }),
+  );
+  render(<CheckDocumentsButton check={{ running: false, label: "Checked yesterday" }} />);
+  await start();
+  expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
+});
+
 it("keeps the page fresh while one runs, and starts no other", () => {
   vi.useFakeTimers();
   const { rerender } = render(<CheckDocumentsButton check={{ running: true, label: "This takes a few minutes" }} />);

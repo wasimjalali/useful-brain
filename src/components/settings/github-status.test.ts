@@ -20,6 +20,7 @@ const connector = (over: Partial<GithubConnectorStatus> = {}): GithubConnectorSt
   lastChange: change("published"),
   draftOpen: false,
   unsynced: false,
+  failingSince: null,
   ...over,
 });
 
@@ -31,7 +32,8 @@ describe("githubSummary", () => {
     ["A draft is ready to promote", { lastChange: change("ready"), draftOpen: true }, "sources"],
     ["The draft can't go live", { lastChange: change("blocked"), draftOpen: true }, "sources"],
     ["Needs a new token", { status: "needs_token", lastSync: sync("failed", "TOKEN_REJECTED") }, "token"],
-    ["Sync failed", { lastSync: sync("failed", "GITHUB_UNAVAILABLE") }, "sync"],
+    ["Sync failed", { lastSync: sync("failed", "GITHUB_UNAVAILABLE"), failingSince: 1 }, "sync"],
+    ["Sync stopped", { lastSync: sync("failed", "DISCARDED") }, "sync"],
     ["The draft failed", { lastChange: change("failed") }, "sync"],
     ["The draft was discarded", { lastChange: change("discarded") }, "sync"],
     ["Up to date", { lastSync: sync("no_changes") }, "sync"],
@@ -49,7 +51,7 @@ describe("githubSummary", () => {
     // Once it's closed, what it was made with doesn't matter.
     ["The draft was discarded", { lastChange: { ...change("discarded"), outdated: true } }, "sync"],
     ["A draft is ready to promote", { unsynced: true, lastChange: change("ready"), draftOpen: true }, "sources"],
-    ["Sync failed", { unsynced: true, lastSync: sync("failed", "GITHUB_UNAVAILABLE") }, "sync"],
+    ["Sync failed", { unsynced: true, lastSync: sync("failed", "GITHUB_UNAVAILABLE"), failingSince: 1 }, "sync"],
   ])("says %s", (label, over, next) => {
     expect(githubSummary(connector(over))).toMatchObject({ label, next });
   });

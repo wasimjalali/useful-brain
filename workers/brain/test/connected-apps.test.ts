@@ -8,6 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { sha256Hex } from "../../../src/lib/ingest/digests";
 import type { ConnectDecision, ConnectedAppsResponse, ConnectRequest } from "../../../src/lib/contracts/connected-apps";
+import type { ShellResponse } from "../../../src/lib/contracts/shell";
 import { LOOKUPS_PER_MINUTE, REGISTRATIONS_PER_HOUR } from "../../../src/lib/store/connected-apps";
 import { removePerson } from "../../../src/lib/store/people";
 import type { OperationsDatabase } from "../../../src/lib/store/conversations";
@@ -143,6 +144,13 @@ async function apps(persona: PersonaId): Promise<ConnectedAppsResponse["access"]
   return ((await response.json()) as ConnectedAppsResponse).access;
 }
 
+/** What the account menu shows, from the shell's own read. */
+async function inMenu(persona: PersonaId, workerEnv = sessionEnv): Promise<string[] | null> {
+  const response = await send("/shell", { headers: { cookie: cookies[persona] } }, workerEnv);
+  expect(response.status).toBe(200);
+  return ((await response.json()) as ShellResponse).connectedApps;
+}
+
 const refresh = (app: AppSignIn, token = app.saved!.refresh_token!) =>
   send("/oauth/token", {
     method: "POST",
@@ -186,6 +194,7 @@ describe("connecting an app", () => {
     expect(back.searchParams.get("iss")).toBe(ORIGIN);
     // Approved but not used yet: nothing to list.
     expect((await apps("member-maya"))?.apps).toEqual([]);
+    expect(await inMenu("member-maya")).toEqual([]);
 
     await transport(app).finishAuth(back.searchParams.get("code")!);
     expect(app.saved).toMatchObject({ expires_in: 3600, scope: "library:read" });
@@ -611,6 +620,16 @@ describe("the sign-in", () => {
       const init = path === "/connected-apps" ? {} : { method: "POST", body: "{}" };
       expect((await send(path, init)).status, path).toBe(401);
     }
+  });
+
+  it("names a person's own apps to their account menu, and nothing while it's off or can't run", async () => {
+    await connect("member-maya");
+    expect(await inMenu("member-maya")).toEqual(["Claude"]);
+    // Someone else's apps are never theirs, an admin included.
+    expect(await inMenu("member-jordan")).toEqual([]);
+    expect(await inMenu("member-maya", { ...sessionEnv, OAUTH_KV: undefined } as unknown as typeof env)).toBeNull();
+    await turn("revoked");
+    expect(await inMenu("member-maya")).toBeNull();
   });
 
   it("sends a cancelled request back with a refusal and no code", async () => {

@@ -2,6 +2,7 @@
 
 import { useId, useRef, useState } from "react";
 
+import { ProblemAlert } from "@/components/auth/problem-alert";
 import { CheckIcon, CopyIcon, LayersIcon, UploadIcon } from "@/components/icons";
 import { DialogClose, DialogFooter } from "@/components/ui/dialog";
 import { UPLOAD_ACCEPTED_EXTENSIONS } from "@/lib/contracts/admin-manage-view";
@@ -9,7 +10,6 @@ import { UPLOAD_MAX_BYTES } from "@/lib/contracts/sources";
 import { fixMax, type FixRoute, type SuggestFixResponse } from "@/lib/contracts/to-fix";
 import { newBlanks } from "@/lib/fix/blanks";
 import { Button } from "@/ui/button";
-import { InlineAlert } from "@/ui/inline-alert";
 
 import { DocumentLink, Drafting, GivesAway, OverLimit, SourceList, WritingBox, WritingWindow } from "./writing-parts";
 
@@ -54,7 +54,7 @@ export function FixDialog({
   question: string;
   draft: FixDraft | "failed" | null;
   busy: boolean;
-  /** Why the last save was refused, shown here because the page behind is covered. */
+  /** Why the last save was refused, or that the session ended, shown here because the page behind is covered. */
   error: string | null;
   onChange: (draft: FixDraft) => void;
   onRetry: () => void;
@@ -68,7 +68,7 @@ export function FixDialog({
         <Drafting />
       ) : draft === "failed" ? (
         <div className="px-6 pb-6">
-          <InlineAlert action={{ label: "Try again", onClick: onRetry }}>Couldn&apos;t suggest a fix.</InlineAlert>
+          <ProblemAlert action={{ label: "Try again", onClick: onRetry }}>{error ?? "Couldn't suggest a fix."}</ProblemAlert>
         </div>
       ) : (
         <FixForm
@@ -152,7 +152,7 @@ export function FixForm({
         </p>
       )}
       {tooWide.length > 0 ? <GivesAway what="wording" titles={tooWide} /> : null}
-      {error ? <InlineAlert>{error}</InlineAlert> : null}
+      {error ? <ProblemAlert>{error}</ProblemAlert> : null}
       <DialogFooter className="items-center pt-1">
         <span className="mr-auto flex min-w-0 items-center gap-2 text-sm leading-5 text-foreground-3">
           <LayersIcon className="size-4 shrink-0" />

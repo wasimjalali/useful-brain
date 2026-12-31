@@ -41,13 +41,14 @@ vi.mock("@/app/actions", async (original) => ({ ...(await original<object>()), s
 import { ChatComposer } from "@/components/chat/chat-composer";
 // The shell loads these on first use. Compiled here, so a busy machine doesn't spend a test's waits on it.
 import "@/components/search/search-host";
+import "./account-menu";
 import "./chat-menu";
 import "./settings-host";
 
 import { AppShell, type AppShellProps } from "./app-shell";
 import { deleteChat } from "./chat-requests";
 import { ShellPanel, useShell } from "./shell-context";
-import { admin, clearViewport, member, pickInChatMenu, setViewport } from "./test-support";
+import { admin, clearViewport, member, pickInAccountMenu, pickInChatMenu, setViewport } from "./test-support";
 
 const conversation = {
   id: "c1",
@@ -57,6 +58,8 @@ const conversation = {
 };
 
 type ShellOptions = {
+  canInvite?: boolean;
+  connectedApps?: string[] | null;
   identity?: typeof member;
   children?: React.ReactNode;
   deleteConversation?: (id: string) => Promise<ReturnType<typeof actionSuccess<null>>>;
@@ -68,6 +71,8 @@ type ShellOptions = {
 function shellElement(options: ShellOptions = {}) {
   return (
     <AppShell
+      canInvite={options.canInvite ?? false}
+      connectedApps={options.connectedApps ?? null}
       deleteConversation={options.deleteConversation ?? (async () => actionSuccess(null))}
       embeddingStorageStatus={emptyEmbeddingStorageStatus}
       identity={options.identity ?? member}
@@ -108,6 +113,7 @@ function press(key: string, init: KeyboardEventInit = {}, target: Element = docu
 
 beforeEach(() => {
   window.sessionStorage.clear();
+  window.history.replaceState(null, "", "/chat");
   nav.pathname = "/chat";
   nav.search = "";
   nav.push.mockClear();
@@ -420,6 +426,19 @@ describe("settings and chats", () => {
     replaceState.mockRestore();
   });
 
+  it("opens straight on a connector from ?settings=google-drive, and closes by dropping it", async () => {
+    setViewport(1400);
+    nav.search = "settings=google-drive";
+    window.history.replaceState(null, "", "/admin/overview?settings=google-drive");
+    renderShell({ identity: admin });
+    expect(await screen.findByRole("button", { name: "Connectors", current: "page" })).toBeInTheDocument();
+    const replaceState = vi.spyOn(window.history, "replaceState");
+    fireEvent.click(await screen.findByRole("button", { name: "Close settings" }));
+    expect(replaceState).toHaveBeenCalledWith(null, "", "/admin/overview");
+    replaceState.mockRestore();
+    window.history.replaceState(null, "", "/chat");
+  });
+
   it("says a sign-out failed, readable while the settings window is still open", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     signOutAction.mockRejectedValueOnce(new Error("network down"));
@@ -459,10 +478,52 @@ describe("settings and chats", () => {
     expect(signOutAction).toHaveBeenCalledOnce();
   });
 
-  it("opens settings from the gear by adding ?settings=1", () => {
+  it("signs out from the account menu the way Settings does: a delete still offering Undo first, and it says a failure", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    signOutAction.mockReset().mockRejectedValueOnce(new Error("network down"));
+    const deleteConversation = vi.fn(async () => {
+      expect(signOutAction).not.toHaveBeenCalled();
+      return actionSuccess(null);
+    });
+    setViewport(1400);
+    renderShell({ deleteConversation });
+    pickInChatMenu("Parental leave", "Delete");
+    pickInAccountMenu("Sign out");
+    await act(async () => {});
+    expect(deleteConversation).toHaveBeenCalledExactlyOnceWith("c1");
+    expect(signOutAction).toHaveBeenCalledOnce();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't sign out. Try again.");
+  });
+
+  it("goes to Your requests, the invite window and the person's connected apps from the account menu", async () => {
+    setViewport(1400);
+    const options = { identity: admin, canInvite: true, connectedApps: ["Claude"] };
+    const { rerender } = render(shellElement(options));
+    pickInAccountMenu("Your requests");
+    expect(nav.push).toHaveBeenLastCalledWith("/library?view=requests");
+    pickInAccountMenu("Invite people");
+    expect(nav.push).toHaveBeenLastCalledWith("/admin/people?invite=1");
+    pickInAccountMenu("Connected apps Claude");
+    nav.search = "settings=1";
+    rerender(shellElement(options));
+    expect(await screen.findByRole("button", { name: "Account" })).toHaveAttribute("aria-current");
+  });
+
+  it("on a phone the menu sheet closes first, then Settings opens", async () => {
+    setViewport(390);
+    renderShell();
+    const pushState = vi.spyOn(window.history, "pushState");
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    pickInAccountMenu("Settings");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Menu" })).toBeNull());
+    await waitFor(() => expect(pushState).toHaveBeenCalledWith(null, "", "/chat?settings=1"));
+    pushState.mockRestore();
+  });
+
+  it("opens settings from the account menu by adding ?settings=1", () => {
     const pushState = vi.spyOn(window.history, "pushState");
     renderShell();
-    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    pickInAccountMenu("Settings");
     // No router navigation: it would remount the chat and drop an in-flight answer.
     expect(pushState).toHaveBeenCalledWith(null, "", "/chat?settings=1");
     expect(nav.push).not.toHaveBeenCalled();
@@ -485,7 +546,7 @@ describe("settings and chats", () => {
     expect(await screen.findByRole("button", { name: "Workspace" })).toHaveAttribute("aria-current");
     follow("");
     expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    pickInAccountMenu("Settings");
     follow("settings=1");
     expect(await screen.findByRole("button", { name: "General" })).toHaveAttribute("aria-current");
   });

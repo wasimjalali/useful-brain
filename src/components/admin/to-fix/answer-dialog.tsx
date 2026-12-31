@@ -1,5 +1,6 @@
 "use client";
 
+import { ProblemAlert } from "@/components/auth/problem-alert";
 import { ReadersField, type ReadersChoice } from "@/components/admin/readers-field";
 import { DateFields } from "@/components/admin/sources/date-fields";
 import { LayersIcon } from "@/components/icons";
@@ -182,7 +183,7 @@ export function AnswerForm({
       {tooWide.length > 0 ? (
         <GivesAway what="answer" titles={tooWide} />
       ) : null}
-      {error ? <InlineAlert>{error}</InlineAlert> : null}
+      {error ? <ProblemAlert>{error}</ProblemAlert> : null}
       <DialogFooter className="items-center pt-1">
         <span className="mr-auto flex items-center gap-2 text-sm leading-5 text-foreground-3">
           <LayersIcon className="size-4 shrink-0" />

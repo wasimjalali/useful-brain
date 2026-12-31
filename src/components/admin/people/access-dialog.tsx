@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { ProblemAlert } from "@/components/auth/problem-alert";
 import { XIcon } from "@/components/icons";
 import { DialogClose, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
@@ -10,7 +11,6 @@ import { ACCESS_DEPARTMENTS, ACCESS_ROLES, READ_ROLE_NAMES, type SetAccessReques
 import { Button, IconButton } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { FilterChipGroup } from "@/ui/filter-chip";
-import { InlineAlert } from "@/ui/inline-alert";
 
 const DEPARTMENTS = ACCESS_DEPARTMENTS.map((id) => ({ id, label: departmentLabel(id) }));
 const ROLES = ACCESS_ROLES.map((id) => ({ id, label: READ_ROLE_NAMES[id] }));
@@ -64,7 +64,7 @@ export function AccessDialog({
           onSave({ roles, departments });
         }}
       >
-        {error ? <InlineAlert>{error}</InlineAlert> : null}
+        {error ? <ProblemAlert>{error}</ProblemAlert> : null}
         <FieldSet className="gap-2.5">
           <FieldLegend className="mb-2.5 font-medium data-[variant=label]:text-[13px]" variant="label">
             Departments

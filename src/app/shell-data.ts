@@ -28,6 +28,9 @@ export type ShellData = {
   keepChats: ChatRetention;
   /** When the newest outcome the person hasn't seen was set, for the dot on Library. */
   unseenOutcomeAt: number | null;
+  /** The names of the person's own connected apps. Null while that's off here. */
+  connectedApps: string[] | null;
+  canInvite: boolean;
   error: string | null;
 };
 
@@ -96,7 +99,7 @@ export async function loadHomeDestination(): Promise<"/chat" | "/admin/sources">
 /** Everything the shell layout needs, loaded once per full page load (the layout and its tab title share it). */
 export const loadShellData = cache(async (): Promise<ShellData> => {
   try {
-    const { identity, conversations, workspace, corpus, unseenOutcomeAt, chatFiles, keepChats } = await loadShell();
+    const { identity, conversations, workspace, corpus, unseenOutcomeAt, chatFiles, keepChats, connectedApps, canInvite } = await loadShell();
     return {
       identity,
       conversations,
@@ -108,6 +111,9 @@ export const loadShellData = cache(async (): Promise<ShellData> => {
       chatFiles: chatFiles === true,
       keepChats: keepChats ?? null,
       unseenOutcomeAt,
+      // Nor does one from before the account menu.
+      connectedApps: connectedApps ?? null,
+      canInvite: canInvite === true,
       error: null,
     };
   } catch (error) {
@@ -123,6 +129,8 @@ export const loadShellData = cache(async (): Promise<ShellData> => {
       chatFiles: false,
       keepChats: null,
       unseenOutcomeAt: null,
+      connectedApps: null,
+      canInvite: false,
       error: "Useful Brain could not load the workspace.",
     };
   }

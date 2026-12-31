@@ -333,12 +333,25 @@ describe("Write the answer", () => {
     );
     render(<ToFixWorkspace actions={actions({ draftAnswer })} view={view()} />);
     write(gym.title);
-    expect(await screen.findByText(/^Today's AI questions are used up\. They're back (today|tomorrow) at \d\d:\d\d\. Write this one yourself\.$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^You've used your 200 questions for today\. Drafting is back (today|tomorrow) at \d\d:\d\d\. Write this one yourself\.$/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     write(gym.title);
     expect(await screen.findByDisplayValue("Parking in Dublin")).toBeInTheDocument();
-    expect(screen.queryByText(/used up/)).toBeNull();
+    expect(screen.queryByText(/questions for today/)).toBeNull();
+  });
+});
+
+describe("An ended session", () => {
+  const signedOut = async () => actionFailure(new AppError("AUTH_REQUIRED", "Sign in to continue.", false), { code: "INTERNAL_ERROR", message: "", retryable: true });
+
+  it("offers Sign in on the page and in a window, never only the words", async () => {
+    render(<ToFixWorkspace actions={actions({ stillCorrect: signedOut, recentChanges: signedOut, suggestFix: signedOut })} view={view()} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Still correct/ }));
+    expect(await screen.findByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    more(gym.title, "Mark as fixed");
+    expect(await within(await screen.findByRole("dialog")).findByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 });
 
@@ -451,7 +464,7 @@ describe("Suggest a fix", () => {
     const a = show({ suggestFix: vi.fn(async () => actionSuccess(suggestion())).mockResolvedValueOnce(over).mockResolvedValueOnce(over) });
     const cancel = () => fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     open();
-    expect(await screen.findByText(/^Today's AI questions are used up\. They're back .* Change the wording yourself\.$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^You've used your 200 questions for today\. Drafting is back .* Change the wording yourself\.$/)).toBeInTheDocument();
     expect(screen.queryByText(/No passage was found/)).toBeNull();
     cancel();
     open();
@@ -459,7 +472,7 @@ describe("Suggest a fix", () => {
     await act(async () => {});
     cancel();
     open();
-    await waitFor(() => expect(screen.queryByText(/used up/)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/questions for today/)).toBeNull());
     expect(a.suggestFix).toHaveBeenCalledTimes(3);
   });
 

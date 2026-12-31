@@ -50,18 +50,20 @@ import { readableTitles } from "../../../../src/lib/store/library-queries";
 import type { OperationsDatabase } from "../../../../src/lib/store/conversations";
 import { loadLatestServiceHealth } from "../../../../src/lib/store/service-health";
 import { loadTurnSteps } from "../../../../src/lib/store/turn-steps";
-import { companyQuestionsToday } from "../../../../src/lib/store/question-counts";
+import { companyQuestionsToday, limitsHold } from "../../../../src/lib/store/question-counts";
 import { QUESTIONS_PER_COMPANY } from "../../../../src/lib/contracts/question-limits";
 import { loadTokenUsage } from "../../../../src/lib/store/token-usage-metrics";
 import { AI_GATEWAY_SERVICE, WORKERS_AI_SERVICE } from "../../../../src/lib/models/ai-health";
 import { resolveChatBackend, type ChatBackendEnv } from "../../../../src/lib/models/chat-backend";
 import type { WorkersAiRunner } from "../../../../src/lib/embeddings/workers-ai-embed";
 import { isDemoMode } from "../../../../src/lib/demo/demo-mode";
+import { draftStuck, STUCK_AFTER_MS } from "./health-deep";
 
 type MetricsEnv = ChatBackendEnv & {
   CORPUS_DB?: unknown;
   OPERATIONS_DB: unknown;
   DEMO_MODE?: string;
+  IDENTITY_MODE?: string;
   /** Evals exist only where our made-up company does: their questions are about its documents. */
   RUNTIME_ENV?: string;
   /** `vertex-gateway` adds the AI Gateway row: the answer model's calls go through it. */
@@ -121,30 +123,36 @@ function vectorRow(generationId: string, audit: AuditRow | null, now: number): H
   return vector("ok", "synced");
 }
 
-type GenerationRow = { state: string; updated_at: number; error_code: string | null };
+type GenerationRow = { updated_at: number };
+type NewerDraftRow = { state: string; updated_at: number; checks: "running" | "passed" | "failed" | "paused" | null };
 
 /**
- * Index freshness: a draft that failed after the active generation went live,
- * else one still being built, else when the active generation went live. A
- * discarded draft is an admin's choice, not a failure.
+ * Index freshness: a draft newer than the active generation that failed or waits
+ * for an admin or hasn't moved for hours, else one still being built or checked, else when the active
+ * generation went live. A discarded draft is an admin's choice, not a failure.
  */
-async function indexRow(corpus: SqlExecutor, generationId: string): Promise<HealthRow> {
-  // Both reads at once: the newer-draft query reads the active generation's time itself.
-  const [active, newer] = await Promise.all([
+async function indexRow(corpus: SqlExecutor, generationId: string, now: number): Promise<HealthRow> {
+  // All reads at once: the newer-draft query reads the active generation's time itself.
+  const [active, newer, open] = await Promise.all([
     corpus
-      .prepare(`SELECT state, updated_at, error_code FROM corpus_generations WHERE id = ?`)
+      .prepare(`SELECT updated_at FROM corpus_generations WHERE id = ?`)
       .bind(generationId)
       .first<GenerationRow>(),
     corpus
       .prepare(
-        `SELECT state, updated_at, error_code FROM corpus_generations
+        `SELECT state, updated_at, (SELECT status FROM draft_checks c WHERE c.generation_id = g.id) AS checks
+         FROM corpus_generations g
          WHERE id <> ? AND updated_at >= (SELECT updated_at FROM corpus_generations WHERE id = ?)
            AND state IN ('draft', 'indexing', 'reconciling', 'ready', 'failed')
            AND NOT (state = 'failed' AND error_code = 'DISCARDED')
          ORDER BY updated_at DESC LIMIT 1`,
       )
       .bind(generationId, generationId)
-      .first<GenerationRow>(),
+      .first<NewerDraftRow>(),
+    corpus
+      .prepare(`SELECT ${draftStuck("?1", "?2")} AS stuck`)
+      .bind(now - STUCK_AFTER_MS, 24 * 60 * 60 * 1000)
+      .first<{ stuck: number }>(),
   ]);
   if (!active) {
     throw new Error("active generation is missing from corpus_generations");
@@ -152,39 +160,30 @@ async function indexRow(corpus: SqlExecutor, generationId: string): Promise<Heal
   if (newer?.state === "failed") {
     return { service: "index", status: "warning", detail: "draft_failed", at: newer.updated_at };
   }
+  // The same states as Sources' card (draftState in sources-view.ts): these three go nowhere by themselves today.
+  const checked = newer?.state === "reconciling" || newer?.state === "ready";
+  if (newer && checked && newer.checks === "failed") {
+    return { service: "index", status: "warning", detail: "draft_checks_failed", at: newer.updated_at };
+  }
+  if (newer && checked && newer.checks === "paused") {
+    return { service: "index", status: "warning", detail: "draft_checks_paused", at: newer.updated_at };
+  }
+  if (newer?.state === "ready" && newer.checks === "passed") {
+    return { service: "index", status: "warning", detail: "draft_ready", at: newer.updated_at };
+  }
+  if (newer && open?.stuck) {
+    return { service: "index", status: "warning", detail: "draft_stuck", at: newer.updated_at };
+  }
   if (newer) {
     return { service: "index", status: "ok", detail: "draft_in_progress", at: newer.updated_at };
   }
   return { service: "index", status: "ok", detail: "active", generationId, at: active.updated_at };
 }
 
-type SyncRow = { status: string; created_at: number; finished_at: number | null };
-
-/** The latest connector sync, when any connector has synced. A discarded sync is skipped. */
-async function connectorSyncRow(corpus: SqlExecutor): Promise<HealthRow | null> {
-  const sync = await corpus
-    .prepare(
-      `SELECT status, created_at, finished_at FROM connector_syncs
-       WHERE NOT (status = 'failed' AND error_code = 'DISCARDED')
-       ORDER BY created_at DESC, id DESC LIMIT 1`,
-    )
-    .first<SyncRow>();
-  if (!sync) {
-    return null;
-  }
-  if (sync.status === "failed") {
-    return { service: "connector_sync", status: "warning", detail: "sync_failed", at: sync.finished_at ?? sync.created_at };
-  }
-  if (sync.status === "queued" || sync.status === "running") {
-    return { service: "connector_sync", status: "ok", detail: "sync_running", at: sync.created_at };
-  }
-  return { service: "connector_sync", status: "ok", detail: "sync_ok", at: sync.finished_at ?? sync.created_at };
-}
-
 /**
- * The corpus database, then (with an active generation) the vector index audit,
- * index freshness and the latest connector sync. A failing read marks its own
- * row unreachable and leaves the rest.
+ * The corpus database, then (with an active generation) the vector index audit
+ * and index freshness. A failing read marks its own row unreachable and leaves
+ * the rest. The connectors have their own routes, which Overview reads too.
  */
 async function corpusHealth(corpus: SqlExecutor | undefined, now: number): Promise<HealthRow[]> {
   if (!corpus) {
@@ -203,7 +202,7 @@ async function corpusHealth(corpus: SqlExecutor | undefined, now: number): Promi
   }
   const activeId = generationId;
   const unreachable = (service: HealthService): HealthRow => ({ service, status: "error", detail: "unreachable" });
-  const [vector, index, sync] = await Promise.all([
+  const [vector, index] = await Promise.all([
     corpus
       .prepare(
         `SELECT status, missing_count, orphan_count, created_at FROM reconciliation_audits
@@ -212,10 +211,9 @@ async function corpusHealth(corpus: SqlExecutor | undefined, now: number): Promi
       .bind(activeId)
       .first<AuditRow>()
       .then((audit) => vectorRow(activeId, audit, now), () => unreachable("vector_index")),
-    indexRow(corpus, activeId).catch(() => unreachable("index")),
-    connectorSyncRow(corpus).catch(() => unreachable("connector_sync")),
+    indexRow(corpus, activeId, now).catch(() => unreachable("index")),
   ]);
-  return [corpusRow, vector, index, ...(sync ? [sync] : [])];
+  return [corpusRow, vector, index];
 }
 
 async function loadHealth(env: MetricsEnv, now: number): Promise<HealthResponse> {
@@ -383,7 +381,7 @@ export async function handleAdminMetricsRoute(input: {
     const [overview, tokenUsage, questionsToday] = await Promise.all([
       loadOverview(operations, now, owner, range),
       loadTokenUsage(operations, now, owner),
-      companyQuestionsToday(operations, now),
+      limitsHold(env) ? companyQuestionsToday(operations, now) : undefined,
     ]);
     done("admin-overview");
     return json({ ...overview, tokenUsage, questionsToday }, requestId);

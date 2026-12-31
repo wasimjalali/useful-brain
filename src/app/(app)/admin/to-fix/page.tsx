@@ -1,11 +1,12 @@
 import { loadShellData } from "@/app/shell-data";
 import { NothingLive } from "@/components/admin/nothing-live";
+import { PageProblem } from "@/components/auth/page-problem";
 import { CheckDocumentsButton } from "@/components/admin/to-fix/check-documents-button";
 import { ToFixPageClient } from "@/components/admin/to-fix/to-fix-page-client";
 import { brainJson } from "@/lib/cf/brain-client";
 import type { ToFixResponse } from "@/lib/contracts/to-fix";
+import { toPublicAppError } from "@/lib/rag/app-errors";
 import { PageHeader } from "@/ui/page-header";
-import { RetryAlert } from "@/ui/retry-alert";
 import { ScrollPane } from "@/ui/scroll-pane";
 
 import { mapCheck, mapToFix } from "./mappers";
@@ -14,11 +15,14 @@ export const dynamic = "force-dynamic";
 
 export default async function ToFixPage() {
   // An empty library has nothing to compare or fix.
-  const [response, { retrievalReady }] = await Promise.all([
-    brainJson<ToFixResponse>("/admin/to-fix").catch((error: unknown) => {
-      console.error("to_fix_failed", error instanceof Error ? error.name : "unknown");
-      return null;
-    }),
+  const [{ response, signedOut }, { retrievalReady }] = await Promise.all([
+    brainJson<ToFixResponse>("/admin/to-fix").then(
+      (response) => ({ response, signedOut: false }),
+      (error: unknown) => {
+        console.error("to_fix_failed", error instanceof Error ? error.name : "unknown");
+        return { response: null, signedOut: toPublicAppError(error).code === "AUTH_REQUIRED" };
+      },
+    ),
     loadShellData(),
   ]);
   return (
@@ -34,7 +38,7 @@ export default async function ToFixPage() {
         ) : response ? (
           <ToFixPageClient view={mapToFix(response)} />
         ) : (
-          <RetryAlert>{"Couldn't load what there is to fix."}</RetryAlert>
+          <PageProblem message="Couldn't load what there is to fix." signedOut={signedOut} />
         )}
       </div>
     </ScrollPane>

@@ -44,6 +44,10 @@ export type DriveFolderStatus = {
   waiting: boolean;
   /** Live files still have other readers than the ones above. */
   unsynced: boolean;
+  /** When its syncs started failing. Null while they work, and for one that isn't connected. */
+  failingSince: number | null;
+  /** When Drive's oldest change that isn't live yet was found, whatever became of its draft. */
+  unpublishedSince: number | null;
   /** Files that can't be read again until the day's check runs are back, at midnight UTC. */
   rereadsWaiting: number;
   nextCheckAt: number | null;
@@ -135,7 +139,7 @@ const SYNC_ERRORS: Record<string, string> = {
   DRAFT_BUSY: "Another draft was opened first. The sync starts again once that's promoted or discarded.",
   BASE_CHANGED: "The live documents changed while files were read. The next check tries again.",
   DISCARDED: "The draft was discarded.",
-  DRAFT_CLOSED: "The draft was discarded.",
+  DRAFT_CLOSED: "The draft couldn't be finished. The next check tries again.",
   PAUSED: "Stopped because the folder was paused.",
   DISCONNECTED: "Stopped because the folder was disconnected.",
 };

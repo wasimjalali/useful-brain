@@ -15,7 +15,9 @@ vi.mock("@opennextjs/cloudflare", () => ({
       TURNSTILE_SITE_KEY: "site-key",
       TURNSTILE_SECRET_KEY: "secret-key",
       TURNSTILE_HOSTNAMES: "brain-staging.usefulbuild.com",
-      AUTH_IP_LIMIT: { limit },
+      // Used up by wrong passwords from the same office.
+      AUTH_IP_LIMIT: { limit: async () => ({ success: false }) },
+      LINK_IP_LIMIT: { limit },
     },
   }),
 }));
@@ -36,12 +38,12 @@ const form = () => screen.queryByRole("button", { name: "Save password" });
 
 // What the check itself does in each case is the invite page's test: both pages share it.
 describe("ResetPage", () => {
-  it("shows the form for an open link, after counting the open against the sign-in limit", async () => {
+  it("shows the form for an open link, after counting the open against the links' own limit", async () => {
     brainFetch.mockResolvedValue(Response.json({ open: true, email: "ana@acme.test" }));
     await open();
     expect(form()).toBeInTheDocument();
     expect(screen.getByLabelText("Email")).toHaveValue("ana@acme.test");
-    expect(limit).toHaveBeenCalledWith({ key: "auth:203.0.113.7" });
+    expect(limit).toHaveBeenCalledWith({ key: "link:203.0.113.7" });
     expect(brainFetch).toHaveBeenCalledWith("/auth/reset/check", { method: "POST", json: { token: "t0ken" } });
   });
 

@@ -9,6 +9,7 @@ People: list people and groups
   Selector: searchbox "Search name, email or department", radio group "Filter by role" (Everyone, Admins), button "Load more"
   Expected: the page opens with how many people can sign in, then how many are admins, the open invites and when the next one expires. The table shows each person's role (admin or member), every department, last active and what they can read ("31 of 62", of the live shared documents); the admin role adds no read rights, and the page's header says so. Neither number includes private documents, for anyone, so someone who reads every shared one shows "62 of 62", the count is the one View as shows, and nothing says who has some; the header says that too. Your own row is tagged "You".
             Removed people stay listed, dimmed and tagged "Removed", after everyone else; group counts leave them out. Groups are Everyone, each department and each document-reader role, by name ("HR", "IT admins"), with the raw rule beside it. Under about 1024px of table width the role sits under the department, so names and emails keep room. The list comes 50 at a time: "Showing 50 of 149. Search to find anyone else." with Load more. Search (name, email or department) ignores case and accents ("elodie" and "élodie" both find "Élodie") and asks the server, so it reaches everyone, and so does Admins, which lists only enabled admins; matches among the loaded rows show at once, and a change to a searched row leaves the search on show, up to date. A failed load offers a retry.
+            When the session has ended, the page, a window or a refused change says "Your session has ended. Sign in to continue." with Sign in, which comes back here.
   Covered:  src/components/admin/people/people.test.tsx, src/components/admin/people/people-mappers.test.ts,
             src/components/admin/admin-table-weight.test.tsx, workers/brain/test/admin-people.test.ts,
             workers/brain/test/readable-counts.test.ts, e2e/admin.spec.ts, e2e/visual.spec.ts,
@@ -48,6 +49,7 @@ People: make a password reset link
             src/app/admin-people-actions.test.ts, workers/brain/test/passwords.test.ts, workers/brain/test/admin-people.test.ts
 
 People: invite someone
+  Path:     /admin/people, Invite people, or Invite people in the [account menu](shell.md) (`/admin/people?invite=1`, which opens the window; closing it takes that out of the address)
   Selector: button "Invite people", label "Email", comboboxes "Role" and "Department", button "Create invite", button "Copy"
   Expected: a single-use link that expires in 7 days, for any read role (never admin: make them an admin once they join) and any department. An email with an account or an open invite is refused. A refused invite shows why (the demo: "Changes are turned off in this demo.").
   Covered:  src/components/admin/people/people.test.tsx, src/components/admin/people/people-workspace.test.tsx,

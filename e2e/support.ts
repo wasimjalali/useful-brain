@@ -70,6 +70,7 @@ export async function settle(
 const MONTH = "(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)"; // en-GB writes "Sept"
 const WEEKDAY = "(?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)";
 const DYNAMIC_TEXT: RegExp[] = [
+  /visitor-[0-9a-f]+@demo\.invalid/g, // the demo visitor's address, random on each stack
   /\b[a-z]{1,4}-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi, // prefixed UUID ids (g-…, c-…)
   /\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi, // UUIDs
   /\bg-[0-9a-f]{8}\b/gi, // short generation ids (src/lib/labels.ts)

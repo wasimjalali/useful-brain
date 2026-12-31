@@ -44,9 +44,10 @@ describe("the shell's first bytes", () => {
   });
 });
 
-it("a page load puts the answering dot on the chats that are still answering", async () => {
+it("a page load names the tab, and puts the answering dot on the chats that are still answering", async () => {
   vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
   loadShellData.mockResolvedValue({
+    workspace: { productName: "Brightwell Brain" },
     conversations: [
       { id: "c-1", title: "Refund window", createdAt: 1, updatedAt: 2, runningRequestId: "r-1" },
       { id: "c-2", title: "Parental leave", createdAt: 1, updatedAt: 1 },
@@ -58,6 +59,8 @@ it("a page load puts the answering dot on the chats that are still answering", a
   const shell = layout.props.children;
   render(await shell.type(shell.props));
   expect([...answeringChats()]).toEqual(["c-1"]);
+  // The shell carries the tab's name itself, so it's there while Next's own title is on its way.
+  expect(document.title).toBe("Brightwell Brain");
   resetAnswering();
   vi.unstubAllGlobals();
 });

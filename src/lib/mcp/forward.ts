@@ -1,6 +1,6 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 
-import { allowSignInByIp, type SignInGuardEnv } from "@/lib/auth/sign-in-guard";
+import { allowByIp, type SignInGuardEnv } from "@/lib/auth/sign-in-guard";
 import { boundedBody } from "@/lib/cf/bounded-body";
 import type { BrainService } from "@/lib/cf/service-binding-identity";
 
@@ -28,7 +28,7 @@ export async function forwardToBrain(request: Request, path: AppPath): Promise<R
   if (!env.BRAIN) {
     throw new Error("Brain is not bound to this web worker.");
   }
-  if (path === "/oauth/register" && !(await allowSignInByIp(env, request.headers, "app-register"))) {
+  if (path === "/oauth/register" && !(await allowByIp(env, request.headers, "app-register"))) {
     return refuse(429);
   }
   const body = request.method === "POST" && path in BODY_LIMITS ? await boundedBody(request, BODY_LIMITS[path as keyof typeof BODY_LIMITS]) : undefined;

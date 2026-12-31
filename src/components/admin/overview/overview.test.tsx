@@ -139,9 +139,9 @@ describe("StatusPanel with a failed connector sync", () => {
   it("shows it once, as the problem row", () => {
     const system: SystemRowView[] = [
       { id: "corpus_db-ok", name: "Document storage", status: "ok", detail: "Healthy" },
-      { id: "connector_sync-sync_failed", name: "Connector sync", status: "warning", detail: "Last sync failed 5 min ago" },
+      { id: "connector-drive", name: "Connector sync", status: "warning", detail: "Last sync failed 5 min ago" },
     ];
-    const problems = [{ id: "connector_sync-sync_failed", name: "Connector sync", detail: "last sync failed 5 min ago", tone: "warning" as const, href: "/admin/sources" }];
+    const problems = [{ id: "connector-drive", name: "Connector sync", detail: "last sync failed 5 min ago", tone: "warning" as const, href: "/admin/sources" }];
     render(<StatusPanel status={{ headline: "1 thing needs a look", href: null, note: null, problems }} system={{ ok: true, data: system }} />);
     expect(screen.getAllByText("Connector sync")).toHaveLength(1);
     expect(within(screen.getByRole("list", { name: "System" })).getByText("Document storage")).toBeInTheDocument();
@@ -180,8 +180,8 @@ describe("OverviewView", () => {
       "Couldn't load system health.Retry",
       "Couldn't load the key numbers.Retry",
       "Couldn't load the latest eval run.Retry",
-      "Couldn't load token usage.Retry",
+      "Couldn't load usage.Retry",
     ]);
-    expect(screen.getByText("Tokens")).toBeInTheDocument();
+    expect(screen.getByText("Usage")).toBeInTheDocument();
   });
 });

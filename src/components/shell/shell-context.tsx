@@ -14,6 +14,7 @@ import { createPortal } from "react-dom";
 
 import type { WorkspaceIdentity } from "@/app/actions";
 import type { ChatRetention } from "@/lib/contracts/chat-retention";
+import { isConnectorPanel, type ConnectorPanel } from "@/lib/contracts/settings-view";
 import type { Conversation } from "@/lib/rag/chat-history";
 
 import type { AboutDocument } from "../chat/drafts";
@@ -34,6 +35,9 @@ export type PanelRegistration = {
   /** Where focus goes on close when nothing on the page had it as the panel opened (a link opened it). */
   opener?: () => HTMLElement | null;
 };
+
+/** Where Settings can open besides General: `connected-apps` is Account, at the person's own connected apps. */
+export type SettingsPlace = "workspace" | "connected-apps";
 
 export type ShellContextValue = {
   identity: WorkspaceIdentity | null;
@@ -87,7 +91,7 @@ export type ShellContextValue = {
   /** Opens Search on its Documents tab with `question` already searched for. */
   searchDocuments: (question: string) => void;
   /** Opens Settings, on General unless told otherwise. */
-  openSettings: (section?: "workspace") => void;
+  openSettings: (place?: SettingsPlace) => void;
   panelHost: HTMLElement | null;
   /** True when the panel is a stage beside the page (from 1200px), false when it's a sheet over it. */
   panelDocked: boolean;
@@ -126,6 +130,11 @@ export function useAddressWrite(switching: boolean): (write: (late: boolean) => 
   }, []);
 }
 
+/** What opens Settings from the address: `1`, or a connector for a link straight to where it's managed. */
+export function opensSettings(value: string | null | undefined): value is "1" | ConnectorPanel {
+  return value === "1" || isConnectorPanel(value);
+}
+
 /**
  * Puts a list's filters (`href`) in the address, without loading the page again. Not once the address has left that
  * list (Back), or when the screen no longer shows what they name (`stale`). Settings stays open.
@@ -134,7 +143,8 @@ export function replaceFilters(href: string, stale: boolean): void {
   const at = new URL(window.location.href);
   const to = new URL(href, at);
   if (stale || at.pathname !== to.pathname || at.searchParams.get("view") !== to.searchParams.get("view")) return;
-  if (at.searchParams.get("settings") === "1") to.searchParams.set("settings", "1");
+  const settings = at.searchParams.get("settings");
+  if (opensSettings(settings)) to.searchParams.set("settings", settings);
   window.history.replaceState(null, "", `${to.pathname}${to.search}`);
 }
 

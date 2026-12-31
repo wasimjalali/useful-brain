@@ -4,6 +4,7 @@ import { vi } from "vitest";
 
 import type { WorkspaceIdentity } from "@/app/actions";
 
+import { loadAccountMenu } from "./lazy-account-menu";
 import { loadChatMenu } from "./lazy-chat-menu";
 import { ShellContext, type ShellContextValue } from "./shell-context";
 
@@ -56,11 +57,17 @@ export function clearViewport() {
 }
 
 // A row fetches its menu's code when it's hovered or focused. Tests that use a menu start with it there.
-await loadChatMenu();
+await Promise.all([loadChatMenu(), loadAccountMenu()]);
 
 /** Picks Rename or Delete from a chat's menu in the rail. */
 export function pickInChatMenu(title: string, item: "Rename" | "Delete") {
   fireEvent.click(screen.getByRole("button", { name: `More for ${title}` }));
+  fireEvent.click(screen.getByRole("menuitem", { name: item }));
+}
+
+/** Opens the account menu at the foot of the rail, and picks one of its items. */
+export function pickInAccountMenu(item: string) {
+  fireEvent.click(screen.getByRole("button", { name: /^Account menu/ }));
   fireEvent.click(screen.getByRole("menuitem", { name: item }));
 }
 

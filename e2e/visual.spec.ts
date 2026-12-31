@@ -77,6 +77,16 @@ const SCREENS: Screen[] = [
     },
   },
   {
+    name: "account-menu",
+    path: "/chat",
+    ready: async (page) => {
+      await heading(page, "Ask about Brightwell");
+      await page.getByRole("button", { name: /^Account menu/ }).click();
+      await expect(page.getByRole("menu", { name: /^Account menu/ })).toBeVisible();
+      await page.mouse.move(0, 0);
+    },
+  },
+  {
     name: "settings",
     path: "/chat?settings=1",
     ready: async (page) => {

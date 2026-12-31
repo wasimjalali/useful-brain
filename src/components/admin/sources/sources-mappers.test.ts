@@ -127,6 +127,7 @@ describe("mapSources", () => {
       id: "g-7d19a4e0",
       summary: "2 documents, 58 chunks",
     });
+    expect(mapSources(response({ draft: draft({ state: "checking", slowChecks: true }) })).draft).toMatchObject({ slow: true });
   });
 
   it.each([
@@ -322,7 +323,7 @@ describe("mapSources admin changes and history", () => {
             { id: "x", kind: "upload", createdAt: NOW, closedAt: NOW, outcome: "failed", errorCode: "ACL_LEAK", checksErrorCode: "ACL_LEAK" },
             { id: "y", kind: "upload", createdAt: NOW, closedAt: NOW, outcome: "discarded", errorCode: "DISCARDED", checksErrorCode: null },
           ],
-          syncs: [{ id: "s", provider: "github", name: "o/r", status: "failed", errorCode: "SOMETHING_NEW", errorItem: null, createdAt: NOW, finishedAt: null }],
+          syncs: [{ id: "s", provider: "github", name: "o/r", status: "failed", errorCode: "SOMETHING_NEW", errorItem: null, skipped: 0, createdAt: NOW, finishedAt: null }],
         },
       }),
     );
@@ -331,6 +332,13 @@ describe("mapSources admin changes and history", () => {
     expect(model.draftHistory[1]).toMatchObject({ outcome: "Discarded", tone: "neutral", detail: null, code: null });
     // An unknown sync code shows alone rather than a made-up reason.
     expect(model.syncHistory[0]).toMatchObject({ outcome: "Failed", detail: null, code: "SOMETHING_NEW", dateLabel: "6 Sep 2026" });
+  });
+
+  it("doesn't show a Drive sync that left files out as all green", () => {
+    const sync = { provider: "drive" as const, name: "HR policies", status: "succeeded" as const, errorCode: null, errorItem: null, createdAt: NOW, finishedAt: NOW };
+    const [left, clean] = mapSources(response({ history: { drafts: [], syncs: [{ ...sync, id: "a", skipped: 2 }, { ...sync, id: "b", skipped: 0 }] } })).syncHistory;
+    expect(left).toMatchObject({ outcome: "Synced", tone: "neutral", detail: "2 files didn't sync. Settings, Connectors lists them with why." });
+    expect(clean).toMatchObject({ outcome: "Synced", tone: "success", detail: null });
   });
 });
 

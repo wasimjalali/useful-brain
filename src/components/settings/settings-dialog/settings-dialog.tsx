@@ -17,7 +17,7 @@ import {
   XIcon,
 } from "@/components/icons";
 import { ChatRetentionGroup, type SetChatRetention } from "@/components/settings/chat-retention-group";
-import { ConnectorsSection, type PanelId } from "@/components/settings/connectors-section";
+import { ConnectorsSection } from "@/components/settings/connectors-section";
 import type { SetConnector } from "@/components/settings/connector-switch";
 import { ProfileGroup, type ChangePassword } from "@/components/settings/profile-group";
 import { SettingsGroup, SettingsRow, SettingsRowsSkeleton } from "@/components/settings/settings-rows";
@@ -41,6 +41,7 @@ import { Segmented } from "@/ui/segmented";
 import { Tip } from "@/ui/tip";
 import type { ChatRetentionView } from "@/lib/contracts/chat-retention";
 import type {
+  ConnectorPanel,
   SettingsAccount,
   SettingsConnector,
   SettingsModelConfig,
@@ -120,6 +121,8 @@ type SettingsProps = {
   onChangePassword?: ChangePassword;
   /** The person's own connected apps, at the end of Account. It reads its own data. */
   connectedApps?: ReactNode;
+  /** The connector it opens on, in Connectors. */
+  initialPanel?: ConnectorPanel;
   initialSection?: SettingsSection;
   isAdmin: boolean;
   onClose: () => void;
@@ -156,11 +159,12 @@ function SettingsBody({
   onSetChatRetention,
   onChangePassword,
   connectedApps,
+  initialPanel,
   isAdmin,
   onSignOut,
 }: SettingsProps & { section: SettingsSection }) {
   const { choice, resolved, setChoice } = useTheme();
-  const [panel, setPanel] = useState<PanelId | null>(null);
+  const [panel, setPanel] = useState<ConnectorPanel | null>(initialPanel ?? null);
 
   if (section === "general") {
     return (
@@ -298,7 +302,8 @@ function SettingsBody({
  * own scroll position. SettingsDialog puts it in the app window at SETTINGS_WINDOW; /design-check shows it still.
  */
 export function SettingsPanel(props: SettingsProps) {
-  const { initialSection = "general", isAdmin, onClose } = props;
+  const { initialPanel, isAdmin, onClose } = props;
+  const initialSection = initialPanel ? "connectors" : (props.initialSection ?? "general");
   const [section, setSection] = useState<SettingsSection>(
     isAdminSection(initialSection) && !isAdmin ? "general" : initialSection,
   );

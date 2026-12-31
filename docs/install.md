@@ -252,7 +252,7 @@ Follow it in the **Actions** tab, or with `gh run watch`. It tests the code agai
 
 ### Deploy again
 
-For a new value (step 14), a changed token or a restore. **Name the version you run**, the one at the bottom of Settings. An older one would put the app back to it:
+For a new value (step 14), a changed token or a restore. **Name the version you run**, the one at the bottom of Settings (click your name at the bottom of the sidebar). An older one would put the app back to it:
 
 ```bash
 VERSION='<the version Settings shows, such as v1.2.0>'
@@ -277,7 +277,7 @@ It prints a link that works once, for 24 hours. Open it yourself, or give it onl
 
 ## 10. Name the company, invite people
 
-1. **Settings**, **Workspace**, **Names:** fill in **Company name** and choose **Save names**.
+1. Click your name at the bottom of the sidebar, then **Settings**, **Workspace**, **Names:** fill in **Company name** and choose **Save names**.
 2. **People**, your own row, **More**, **Edit access:** pick your department. Being an admin doesn't let you read a single extra document.
 3. **People**, **Invite people:** one link for each person, with their role and department. The app sends no email, so you pass the link on yourself. It works once, for 7 days. Sent it to the wrong person? **Revoke** it in the list of open invites.
 4. Make a second person an admin once they've joined: **More**, **Make admin**. Then you can help each other back in.
@@ -291,7 +291,7 @@ The departments are a fixed list: engineering, executive, finance, HR, legal, op
 **Not run yet** on an install without our sample documents. Tests cover it.
 
 1. **Sources**, **Upload.** Choose who can read first, since it's fixed once a file starts. Take **Everyone** for this first try. Then drop in a few files you know well: PDF, Word, Excel, CSV, Markdown, text or pictures, up to 25 MB each.
-2. Wait for the checks. The files become a **draft** that nobody can search yet. The page says "Checking the draft", usually for less than 5 minutes and at most about 20.
+2. Wait for the checks. The files become a **draft** that nobody can search yet. The page says "Checking the draft", usually for less than 5 minutes. It takes up to about 2 hours only when Cloudflare's models or search index don't answer: the checks then run again by themselves.
 3. **The go-live check.** It looks at who may read every piece of every document. Then it searches for up to 10 of the documents by title, as someone who may read them and as someone who may not. When it passes, the page says "A draft is ready to promote", with **ACL leaks 0**. An amber line that a title search missed a document is only a hint, common for scans.
 4. Click the title of a scan or a PDF and read what the app made of it. An answer can only be as good as that text.
 5. Choose **Promote draft.** Now it's live.
@@ -301,7 +301,7 @@ The departments are a fixed list: engineering, executive, finance, HR, legal, op
 
 **If not**
 
-- *"The draft can't go live":* the reason is on the card. Choose **Re-run checks** if it's offered. A day has 100 check runs.
+- *"The draft can't go live":* the reason is on the card, and the checks have already run again by themselves if a service didn't answer. Choose **Re-run checks** if it's offered. A day has 100 check runs.
 - *A file failed:* its row says why. What can be read, and the limits for scans, is in [features/admin-sources.md](features/admin-sources.md).
 - *The chat says you can't read any of the documents:* you gave the files to a department you aren't in (step 10, part 2).
 
@@ -311,7 +311,7 @@ Before you load everything, ask 20 real questions you know the answers to. No au
 
 **Not run yet** for `production`. Staging uses it.
 
-A workflow looks at the app every 30 minutes, and GitHub emails you when it's down, stuck or nearly full. In a private copy it uses about $9 a month of GitHub's included usage.
+A workflow looks at the app every 30 minutes, and GitHub emails you when it's down, stuck, nearly full or has a draft that's been waiting for you. In a private copy it uses about $9 a month of GitHub's included usage.
 
 You set its token in step 7, and the first deploy gave it to the app. Paste the app's address into the prompt, then turn it on:
 

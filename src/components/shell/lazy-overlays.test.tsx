@@ -55,6 +55,8 @@ const onSend = vi.fn();
 function shell() {
   return (
     <AppShell
+      canInvite={false}
+      connectedApps={null}
       deleteConversation={async () => actionSuccess(null)}
       embeddingStorageStatus={emptyEmbeddingStorageStatus}
       identity={member}

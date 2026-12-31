@@ -2,6 +2,14 @@ import type { BrainConfigConnector } from "@/lib/contracts/brain-config";
 
 export type SettingsSection = "general" | "account" | "workspace" | "connectors" | "model";
 
+/** The connectors with a panel of their own in Settings, Connectors. */
+export const CONNECTOR_PANELS = ["github", "google-drive"] as const;
+export type ConnectorPanel = (typeof CONNECTOR_PANELS)[number];
+
+export function isConnectorPanel(value: string | null | undefined): value is ConnectorPanel {
+  return CONNECTOR_PANELS.some((panel) => panel === value);
+}
+
 export type SettingsAccount = {
   name: string;
   email: string;

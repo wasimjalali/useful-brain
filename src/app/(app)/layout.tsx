@@ -37,8 +37,12 @@ async function LoadedShell({ children }: { children: ReactNode }) {
   const data = await loadShellData();
   return (
     <>
+      {/* Next takes its own title away while a page switch or refresh streams the next one. This one stays meanwhile. */}
+      <title>{data.workspace.productName}</title>
       <AppShell
+        canInvite={data.canInvite}
         chatFiles={data.chatFiles}
+        connectedApps={data.connectedApps}
         embeddingStorageStatus={data.embeddingStorageStatus}
         identity={data.identity}
         initialConversations={data.conversations}

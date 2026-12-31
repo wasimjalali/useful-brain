@@ -31,6 +31,8 @@ describe("an overlay whose code a prefetch already fetched", () => {
 
     render(
       <AppShell
+        canInvite={false}
+        connectedApps={null}
         deleteConversation={async () => actionSuccess(null)}
         embeddingStorageStatus={emptyEmbeddingStorageStatus}
         identity={member}
