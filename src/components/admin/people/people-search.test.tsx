@@ -5,7 +5,7 @@ import type { PeopleResponse, PersonView } from "@/lib/contracts/people";
 
 import { PeopleWorkspace, type PeopleActions } from "./people-workspace";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/components/shell/shell-context", () => ({ useShell: () => ({ navigate: vi.fn() }) }));
 
 function person(index: number, name = `Person ${index}`): PersonView {

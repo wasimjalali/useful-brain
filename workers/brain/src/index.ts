@@ -122,7 +122,7 @@ import type { TurnRequestBody } from "../../../src/lib/contracts/chat";
 import { handleTurnEventsRoute } from "./routes/turn-events";
 import { handleAdminChangesRoute } from "./routes/admin-changes";
 import { handleAdminConnectorsRoute } from "./routes/admin-connectors";
-import { handleConnectedAppsRoute } from "./routes/connected-apps";
+import { handleConnectedAppsRoute, ownConnectedApps } from "./routes/connected-apps";
 import { connectedAppsRuntime, type ConnectedAppsEnv } from "./connected-apps/config";
 import { handleConnectedAppsProtocol } from "./connected-apps/oauth";
 import { handleAdminDriveRoute, runDriveMaintenance, type DriveEnv } from "./routes/admin-drive";
@@ -703,7 +703,7 @@ const brainWorker = {
         operation = "shell";
         // One sign-in check for the whole app shell; every read below runs side by side.
         const retrievalMode: CorpusStatus["retrievalMode"] = env.VECTORIZE ? "hybrid" : "keyword";
-        const [identity, conversations, workspace, corpus, unseenOutcomeAt, chatFiles, keepChats] = await Promise.all([
+        const [identity, conversations, workspace, corpus, unseenOutcomeAt, chatFiles, keepChats, apps] = await Promise.all([
           identityBody(env, principal),
           listRecentConversations(env.OPERATIONS_DB as OperationsDatabase, principal.id),
           loadWorkspaceBranding(env.OPERATIONS_DB as OperationsDatabase, env),
@@ -716,6 +716,7 @@ const brainWorker = {
           latestUnseenOutcomeAt(env.OPERATIONS_DB as OperationsDatabase, principal.id),
           chatFilesOn(env, principal),
           loadChatRetention(env.OPERATIONS_DB as OperationsDatabase),
+          ownConnectedApps(env.OPERATIONS_DB as OperationsDatabase, connectedApps, principal),
         ]);
         writeOperationalLog({
           requestId,
@@ -724,7 +725,21 @@ const brainWorker = {
           status: "ok",
           durationMs: Date.now() - started,
         });
-        return json({ identity, conversations, workspace, corpus, unseenOutcomeAt, chatFiles, keepChats } satisfies ShellResponse, requestId);
+        return json(
+          {
+            identity,
+            conversations,
+            workspace,
+            corpus,
+            unseenOutcomeAt,
+            chatFiles,
+            keepChats,
+            connectedApps: apps && apps.map(({ name }) => name),
+            // The demo refuses every invite.
+            canInvite: isAdminPrincipal(principal) && !demo,
+          } satisfies ShellResponse,
+          requestId,
+        );
       }
 
       if (path === "/approvals/start" && request.method === "POST") {

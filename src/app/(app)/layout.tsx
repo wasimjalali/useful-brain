@@ -38,7 +38,9 @@ async function LoadedShell({ children }: { children: ReactNode }) {
   return (
     <>
       <AppShell
+        canInvite={data.canInvite}
         chatFiles={data.chatFiles}
+        connectedApps={data.connectedApps}
         embeddingStorageStatus={data.embeddingStorageStatus}
         identity={data.identity}
         initialConversations={data.conversations}

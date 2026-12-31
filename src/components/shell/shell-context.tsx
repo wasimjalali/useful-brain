@@ -34,6 +34,9 @@ export type PanelRegistration = {
   opener?: () => HTMLElement | null;
 };
 
+/** Where Settings can open besides General: `connected-apps` is Account, at the person's own connected apps. */
+export type SettingsPlace = "workspace" | "connected-apps";
+
 export type ShellContextValue = {
   identity: WorkspaceIdentity | null;
   conversations: ConversationSummary[];
@@ -84,7 +87,7 @@ export type ShellContextValue = {
   /** Opens Search on its Documents tab with `question` already searched for. */
   searchDocuments: (question: string) => void;
   /** Opens Settings, on General unless told otherwise. */
-  openSettings: (section?: "workspace") => void;
+  openSettings: (place?: SettingsPlace) => void;
   panelHost: HTMLElement | null;
   /** True when the panel is a stage beside the page (from 1200px), false when it's a sheet over it. */
   panelDocked: boolean;

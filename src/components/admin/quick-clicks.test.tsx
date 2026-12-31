@@ -13,7 +13,7 @@ vi.mock("@/app/admin-insights-actions", () => ({
 
 import { AppShell } from "@/components/shell/app-shell";
 import { TestApp, testRouter, travel } from "@/components/shell/test-router";
-import { admin, clearViewport } from "@/components/shell/test-support";
+import { admin, pickInAccountMenu, setViewport } from "@/components/shell/test-support";
 import { emptyEmbeddingStorageStatus } from "@/lib/rag/storage-records";
 import { actionSuccess } from "@/lib/rag/app-errors";
 import { SAMPLE_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
@@ -33,7 +33,7 @@ const changes = { rows: [{ id: "c", createdAt: 0, sentence: "Wasim did c" }], pe
 const address = () => `${window.location.pathname}${window.location.search}`;
 
 beforeEach(() => {
-  clearViewport();
+  setViewport(1400);
   loadActivity.mockReset();
   loadChanges.mockReset();
 });
@@ -71,7 +71,10 @@ function open(start: string, page: ReactNode) {
 }
 
 const click = (role: string, name: RegExp | string) => act(async () => void fireEvent.click(screen.getByRole(role, { name })));
-const settings = () => click("button", "Settings");
+const settings = () => {
+  pickInAccountMenu("Settings");
+  return act(async () => {});
+};
 
 it("Settings pressed right after a period pick doesn't cancel it", async () => {
   const next = open("/admin/overview", <PeriodControl range="7d" />);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 
 import { ConfirmDialog } from "@/components/admin/sources/confirm-dialog";
@@ -155,6 +155,8 @@ export function PeopleWorkspace({
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<PeopleFilter>("all");
   const [inviteOpen, setInviteOpen] = useState(false);
+  // The account menu's Invite people asks for the window in the address, also from this page.
+  const inviteAsked = useSearchParams().get("invite") === "1";
   const [invite, setInvite] = useState<InviteState>({ status: "form" });
   const inviteRequest = useRef(0);
   const [shownLink, setShownLink] = useState<ShownLink | null>(null);
@@ -307,6 +309,7 @@ export function PeopleWorkspace({
   function close() {
     inviteRequest.current += 1;
     setInviteOpen(false);
+    if (inviteAsked) window.history.replaceState(null, "", window.location.pathname);
     setInvite({ status: "form" });
   }
 
@@ -345,7 +348,7 @@ export function PeopleWorkspace({
         readableTotal={people.activeDocuments > 0 ? people.activeDocuments : undefined}
         tab={tab}
       />
-      {inviteOpen ? (
+      {inviteOpen || inviteAsked ? (
         <InviteDialog
           departments={DEPARTMENT_OPTIONS}
           onClose={close}

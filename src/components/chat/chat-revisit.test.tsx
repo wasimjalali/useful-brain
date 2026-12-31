@@ -11,7 +11,7 @@ vi.mock("@/lib/theme", () => ({ useTheme: () => ({ choice: "system", resolved: "
 import { AppShell } from "@/components/shell/app-shell";
 import { useShell } from "@/components/shell/shell-context";
 import { TestApp, testRouter, travel } from "@/components/shell/test-router";
-import { admin, clearViewport, pickInChatMenu } from "@/components/shell/test-support";
+import { admin, clearViewport, pickInAccountMenu, pickInChatMenu, setViewport } from "@/components/shell/test-support";
 import type { ConversationView, RunningTurnView } from "@/lib/contracts/chat";
 import type { DocumentResponse } from "@/lib/contracts/library";
 import { knownTitles, loadTitles } from "@/lib/dictation/title-list";
@@ -1042,9 +1042,10 @@ describe("revisiting a chat", () => {
     });
 
     it("Settings opens over the page once it's here", async () => {
+      setViewport(1400);
       renderApp({ arrives: () => arrives });
       await open("Library");
-      await act(async () => void fireEvent.click(within(rail()).getByRole("button", { name: "Settings" })));
+      pickInAccountMenu("Settings");
       await land();
       expect(address()).toBe("/library?settings=1");
       expect(screen.getByText("the library")).toBeInTheDocument();

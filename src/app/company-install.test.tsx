@@ -102,6 +102,8 @@ const answers = (isAdmin: boolean): Record<string, unknown> => ({
     corpus: isAdmin ? { embeddingStorageStatus: emptyEmbeddingStorageStatus, retrievalMode: "hybrid" } : null,
     unseenOutcomeAt: null,
     chatFiles: false,
+    connectedApps: null,
+    canInvite: isAdmin,
   },
   "/workspace": DEFAULT_WORKSPACE_BRANDING,
   "/auth/invite/check": { open: true },

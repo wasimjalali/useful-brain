@@ -9,7 +9,8 @@ import { PeopleWorkspace, type PeopleActions } from "./people-workspace";
 const navigate = vi.fn();
 const refresh = vi.fn();
 const showToast = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+let address = "";
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }), useSearchParams: () => new URLSearchParams(address) }));
 vi.mock("@/components/shell/shell-context", () => ({ useShell: () => ({ navigate, showToast }) }));
 
 const people: PeopleResponse = {
@@ -72,11 +73,25 @@ function pickRole(name: string, to: "Admin" | "Member") {
 }
 
 beforeEach(() => {
+  address = "";
   navigate.mockClear();
   refresh.mockClear();
 });
 
 describe("PeopleWorkspace", () => {
+  it("opens the invite window when the address asks, and closing it takes that out of the address", () => {
+    address = "invite=1";
+    window.history.replaceState(null, "", "/admin/people?invite=1");
+    const { rerender } = render(<PeopleWorkspace actions={actionsWith()} groups={groups} invites={invites} people={people} />);
+    expect(screen.getByRole("dialog", { name: "Invite people" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(`${window.location.pathname}${window.location.search}`).toBe("/admin/people");
+    // What Next does with the address the page wrote.
+    address = "";
+    rerender(<PeopleWorkspace actions={actionsWith()} groups={groups} invites={invites} people={people} />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("shows the loaded matches by name, email or department at once", () => {
     mount();
     fireEvent.change(screen.getByPlaceholderText("Search name, email or department"), { target: { value: "jordan" } });
