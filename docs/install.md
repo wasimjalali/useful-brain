@@ -252,7 +252,7 @@ Follow it in the **Actions** tab, or with `gh run watch`. It tests the code agai
 
 ### Deploy again
 
-For a new value (step 14), a changed token or a restore. **Name the version you run**, the one at the bottom of Settings. An older one would put the app back to it:
+For a new value (step 14), a changed token or a restore. **Name the version you run**, the one at the bottom of Settings (click your name at the bottom of the sidebar). An older one would put the app back to it:
 
 ```bash
 VERSION='<the version Settings shows, such as v1.2.0>'
@@ -277,7 +277,7 @@ It prints a link that works once, for 24 hours. Open it yourself, or give it onl
 
 ## 10. Name the company, invite people
 
-1. **Settings**, **Workspace**, **Names:** fill in **Company name** and choose **Save names**.
+1. Click your name at the bottom of the sidebar, then **Settings**, **Workspace**, **Names:** fill in **Company name** and choose **Save names**.
 2. **People**, your own row, **More**, **Edit access:** pick your department. Being an admin doesn't let you read a single extra document.
 3. **People**, **Invite people:** one link for each person, with their role and department. The app sends no email, so you pass the link on yourself. It works once, for 7 days. Sent it to the wrong person? **Revoke** it in the list of open invites.
 4. Make a second person an admin once they've joined: **More**, **Make admin**. Then you can help each other back in.

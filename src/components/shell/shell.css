@@ -226,12 +226,34 @@
 }
 
 .ub-rail-profile {
+  margin-top: 8px;
+}
+.ub-account {
   display: flex;
   align-items: center;
   gap: 10px;
+  width: 100%;
   height: 48px;
-  padding: 0 4px 0 8px;
-  margin-top: 8px;
+  padding: 0 10px 0 8px;
+  border: 0;
+  border-radius: var(--radius); /* rounded-lg */
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--app-dur-tone) var(--ease-out);
+}
+.ub-account:hover,
+.ub-account[aria-expanded="true"] {
+  background: var(--app-hover);
+}
+.ub-account:active { --muted-foreground: var(--foreground-3); background: var(--fill-hover); }
+.ub-account > svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--muted-foreground);
 }
 .ub-avatar {
   display: grid;
@@ -262,6 +284,9 @@
   line-height: 16px;
 }
 .ub-profile-role {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-size: 12px;
   line-height: 15px;
   color: var(--muted-foreground);
@@ -505,7 +530,7 @@
   }
   .ub-menu .ub-rail-profile {
     bottom: 0;
-    padding: 0 8px 0 12px;
+    padding: 0 4px;
   }
   /* The sheet's own Close, level with the name and over that row, which is opaque and full width. */
   .ub-menu > button {
@@ -528,10 +553,6 @@
   }
   .ub-menu .ub-chat-wrap .ub-chat-row {
     padding-right: 44px;
-  }
-  .ub-menu .ub-rail-profile button {
-    width: 44px;
-    height: 44px;
   }
 
   .ub-page-header {

@@ -81,11 +81,12 @@ describe("shell data", () => {
     expect(data.identity).toEqual(member);
     expect(data.retrievalReady).toBe(true);
     expect(data.workspace).toEqual(workspace);
-    // A Brain from before files in chats says nothing of them.
-    expect(data.chatFiles).toBe(false);
-    brainJson.mockResolvedValue({ ...shell(member), chatFiles: true });
+    // A Brain from before files in chats and the account menu says nothing of them.
+    expect(data).toMatchObject({ chatFiles: false, connectedApps: null, canInvite: false });
+    const said = { chatFiles: true, connectedApps: ["Claude"], canInvite: true };
+    brainJson.mockResolvedValue({ ...shell(member), ...said });
     vi.resetModules();
-    expect((await (await import("./shell-data")).loadShellData()).chatFiles).toBe(true);
+    expect(await (await import("./shell-data")).loadShellData()).toMatchObject(said);
   });
 
   it("reads corpus status for an admin", async () => {

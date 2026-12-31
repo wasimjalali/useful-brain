@@ -9,6 +9,7 @@ import { DEMO_READ_ONLY_MESSAGE } from "../../../src/lib/demo/demo-mode";
 import { DEMO_VISITORS_PER_HOUR } from "../../../src/lib/auth/session-account";
 import { DEMO_QUESTIONS } from "../../../src/lib/demo/demo-script";
 import { brightwellSeedDocuments } from "../../../src/lib/eval/brightwell-seed";
+import type { ShellResponse } from "../../../src/lib/contracts/shell";
 import { promoteGeneration } from "../../../src/lib/store/corpus-d1";
 import { seedCorpusDocuments } from "../../../src/lib/store/corpus-seed";
 
@@ -97,6 +98,11 @@ describe("demo sign-in", () => {
     expect([...whoami.departments].sort()).toEqual(
       ["engineering", "executive", "finance", "hr", "legal", "operations", "sales", "support"],
     );
+  });
+
+  it("offers a visitor no invites and no connected apps, which the demo refuses", async () => {
+    const shell = (await (await call("/shell", visitor.cookie)).json()) as ShellResponse;
+    expect(shell).toMatchObject({ canInvite: false, connectedApps: null });
   });
 
   it("leaves visitors out of People", async () => {

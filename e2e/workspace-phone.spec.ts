@@ -95,9 +95,9 @@ test("chat: a question is asked and its source read, and the menu holds every pa
     // Scrolled to either end, the two that stay in place are still on top.
     for (const end of [0, 9999]) {
       await menu(page).locator('[data-slot="sidebar-inner"]').evaluate((el, top) => el.scrollTo({ top }), end);
-      for (const name of ["Close", "Settings"]) await menu(page).getByRole("button", { name }).tap({ trial: true });
+      for (const name of ["Close", /^Account menu/]) await menu(page).getByRole("button", { name }).tap({ trial: true });
     }
-    await expect(menu(page).getByRole("button", { name: "Settings" })).toBeInViewport({ ratio: 1 });
+    await expect(menu(page).getByRole("button", { name: /^Account menu/ })).toBeInViewport({ ratio: 1 });
     await expect(menu(page).getByRole("button", { name: "Close" })).toBeInViewport({ ratio: 1 });
   }
   await look(page, "menu-short");
@@ -190,10 +190,26 @@ test("search: it opens from the menu, takes the whole width, and a tap opens a r
   await expect(page.getByRole("dialog", { name: "Evidence" }).getByRole("article", { name: "Parental Leave Policy" })).toBeVisible();
 });
 
-test("Settings: it opens from the menu, and every section reads in one column", async ({ page }) => {
+test("Settings: it opens from the account menu, whose items are big enough for a finger, and every section reads in one column", async ({ page }) => {
   await page.goto("/chat");
   await openMenu(page);
-  await menu(page).getByRole("button", { name: "Settings" }).tap();
+  const row = menu(page).getByRole("button", { name: /^Account menu/ });
+  await row.tap();
+  const account = page.getByRole("menu", { name: /^Account menu/ });
+  await expect(account).toBeVisible();
+  await look(page, "account-menu");
+  for (const item of await account.locator("[role^=menuitem]").all()) {
+    const box = (await item.boundingBox())!;
+    expect(Math.min(box.width, box.height), await item.innerText()).toBeGreaterThanOrEqual(44);
+  }
+  // Escape closes only the account menu.
+  await page.keyboard.press("Escape");
+  await expect(account).toHaveCount(0);
+  await expect(menu(page)).toBeVisible();
+  await expect(row).toBeFocused();
+  await row.tap();
+  await account.getByRole("menuitem", { name: "Settings" }).tap();
+  await expect(menu(page)).toHaveCount(0);
   const settings = page.getByRole("dialog", { name: "Settings" });
   const nav = settings.getByRole("navigation", { name: "Settings sections" });
   for (const name of ["General", "Account", "Workspace", "Connectors", "Model and retrieval"]) {

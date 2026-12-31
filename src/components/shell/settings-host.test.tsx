@@ -13,6 +13,8 @@ const setConnectedAppsAction = vi.fn();
 const setChatFilesAction = vi.fn();
 const setChatRetentionAction = vi.fn();
 const changePasswordAction = vi.fn();
+const loadConnectedAppsAction = vi.fn();
+const disconnectAppAction = vi.fn();
 const refresh = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh }) }));
 
@@ -24,7 +26,8 @@ vi.mock("@/app/settings-actions", () => ({
   setChatFilesAction: (status: string) => setChatFilesAction(status),
   setChatRetentionAction: (months: unknown) => setChatRetentionAction(months),
   changePasswordAction: (change: unknown) => changePasswordAction(change),
-  loadConnectedAppsAction: async () => ({ ok: true, data: { access: null } }),
+  loadConnectedAppsAction: () => loadConnectedAppsAction(),
+  disconnectAppAction: (id: string) => disconnectAppAction(id),
   loadGithubConnectorAction: vi.fn(),
   loadDriveConnectorAction: vi.fn(),
 }));
@@ -46,6 +49,7 @@ const adminData = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  loadConnectedAppsAction.mockResolvedValue({ ok: true, data: { access: null } });
   window.localStorage.clear();
   window.matchMedia = ((query: string) => ({
     matches: false,
@@ -79,6 +83,33 @@ describe("SettingsHost", () => {
     expect(setChatRetentionAction).toHaveBeenCalledWith(12);
     expect(choice).toHaveTextContent("12 months");
     expect(refresh).toHaveBeenCalled();
+  });
+
+  it("opened at Connected apps, it shows Account scrolled to them, once", async () => {
+    loadConnectedAppsAction.mockResolvedValue({ ok: true, data: { access: { url: "https://brain.brightwell.example/mcp", apps: [] } } });
+    const scrolledTo: (string | null)[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolledTo.push(this.textContent);
+    };
+    render(<SettingsHost beforeSignOut={async () => {}} identity={member} initialSection="connected-apps" onClose={vi.fn()} onSaveWorkspace={vi.fn()} onSignOutFailed={vi.fn()} />);
+    expect(screen.getByRole("heading", { name: "Account" })).toBeInTheDocument();
+    await screen.findByText("Claude and ChatGPT");
+    expect(scrolledTo).toEqual([expect.stringMatching(/^Claude and ChatGPT/)]);
+    fireEvent.click(screen.getByRole("button", { name: "General" }));
+    fireEvent.click(screen.getByRole("button", { name: "Account" }));
+    await screen.findByText("Claude and ChatGPT");
+    expect(scrolledTo).toHaveLength(1);
+    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  });
+
+  it("refreshes the account menu's Connected apps when one is disconnected", async () => {
+    const app = { id: "cn-1", name: "Claude", host: "claude.ai", connectedAt: 1, lastUsedAt: Date.now() };
+    const access = (apps: (typeof app)[]) => ({ ok: true, data: { access: { url: "https://brain.brightwell.example/mcp", apps } } });
+    loadConnectedAppsAction.mockResolvedValue(access([app]));
+    disconnectAppAction.mockResolvedValue(access([]));
+    render(<SettingsHost beforeSignOut={async () => {}} identity={member} initialSection="account" onClose={vi.fn()} onSaveWorkspace={vi.fn()} onSignOutFailed={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Disconnect Claude" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
   });
 
   it("changes the password of an account, and never offers it to the local operator, who has none", async () => {
@@ -129,6 +160,15 @@ describe("SettingsHost", () => {
     await press();
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
     expect(setChatFilesAction).toHaveBeenLastCalledWith("active");
+  });
+
+  it("the account menu follows Claude and ChatGPT at once", async () => {
+    const row = { id: "connected-apps", name: "Claude and ChatGPT", description: "People connect their own account", status: "off" };
+    loadAdminSettingsAction.mockResolvedValue({ ok: true, data: { ...adminData, connectors: [row] } });
+    setConnectedAppsAction.mockResolvedValue({ ok: true, data: { status: "on" } });
+    render(<SettingsHost beforeSignOut={async () => {}} identity={admin} initialSection="workspace" onClose={vi.fn()} onSaveWorkspace={vi.fn()} onSignOutFailed={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("switch", { name: "Claude and ChatGPT" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
   });
 
   it("offers Sign in when the session ended before a feature or Support desk was changed", async () => {

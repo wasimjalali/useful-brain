@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 
 import { disconnectAppAction, loadConnectedAppsAction } from "@/app/settings-actions";
 import { ProblemAlert } from "@/components/auth/problem-alert";
@@ -27,7 +27,14 @@ const read = ({ access }: ConnectedAppsResponse): State => ({ status: "ready", a
  * Account settings: the link that lets Claude or ChatGPT read documents as this person, and the apps they connected.
  * Nothing shows while an admin has it off, or before it's known to be on.
  */
-export function ConnectedApps() {
+export function ConnectedApps({
+  onDisconnected,
+  ref,
+}: {
+  onDisconnected?: () => void;
+  /** The section, once it's read. */
+  ref?: Ref<HTMLDivElement>;
+}) {
   const [state, setState] = useState<State>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [ending, setEnding] = useState<string | null>(null);
@@ -66,6 +73,7 @@ export function ConnectedApps() {
       const result = await disconnectAppAction(id);
       if (result.ok) {
         setState(read(result.data));
+        onDisconnected?.();
         // Its row is gone, and the button that had focus with it.
         copyButton.current?.focus();
       } else {
@@ -80,10 +88,10 @@ export function ConnectedApps() {
   }
 
   return (
-    <>
+    <div className="flex flex-col gap-6" ref={ref}>
       <ConnectedAppsView access={access} copyRef={copyButton} ending={ending} now={now} onDisconnect={(id) => void disconnect(id)} />
       {error ? <ProblemAlert>{error}</ProblemAlert> : null}
-    </>
+    </div>
   );
 }
 

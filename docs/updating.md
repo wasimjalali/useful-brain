@@ -10,7 +10,7 @@ To hear about new versions, open [our repo](https://github.com/wasimjalali/usefu
 
 Pick a quiet moment. Nothing updates by itself.
 
-1. Read the notes of **every** version between yours and the new one. Yours is at the bottom of the Settings window. If the first number went up, there's something to do by hand, and the notes say what.
+1. Read the notes of **every** version between yours and the new one. Yours is at the bottom of the Settings window (click your name at the bottom of the sidebar, then **Settings**). If the first number went up, there's something to do by hand, and the notes say what.
 2. Write down the time, in UTC. If the update damages data, that's the moment to go [back to](runbooks/restore.md). And write down the commit you run now, your way back to this version:
 
    ```bash
