@@ -1,13 +1,13 @@
 import { createExecutionContext, createScheduledController, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { REMOVED_PERSON, type PeopleResponse } from "../../../src/lib/contracts/people";
 import type { AdminChangesResponse } from "../../../src/lib/contracts/admin-changes";
 import type { ActivityResponse } from "../../../src/lib/contracts/admin-metrics";
 import { adminChangeSentence } from "../../../src/lib/admin-change-sentence";
 import { CHAT_BATCHES_PER_RUN, CHATS_PER_BATCH } from "../../../src/lib/store/chat-retention";
-import { withoutPerson } from "../../../src/lib/store/erase-person";
+import { erasePerson, withoutPerson } from "../../../src/lib/store/erase-person";
 import worker from "../src";
 import { CORPUS_TABLES, OPERATIONS_TABLES } from "./person-data";
 import { seedCorpus, seedPersonas, seedPrincipals, seedSessionUser, type PersonaId } from "./seed";
@@ -231,6 +231,28 @@ describe("erasing a removed person", () => {
     expect(await left()).toBe(0);
     expect(await (await erase(person.id)).json()).toEqual({ changed: false, finished: true });
     expect(await countOf(`SELECT COUNT(*) AS n FROM admin_audit WHERE action = 'person.erase' AND target_id = ?`, person.id)).toBe(1);
+  });
+
+  it("says it isn't finished when deleting chats fails after the name went, and the job finishes it", async () => {
+    const person = await newPerson();
+    await run(`INSERT INTO conversations VALUES ('kept-by-failure', ?, 'Mine', 1, 1)`, person.id);
+    await remove(person.id);
+    const failing = {
+      prepare: (sql: string) => {
+        if (sql.includes("FROM conversations WHERE owner_principal_id = ? LIMIT")) throw new Error("D1 is busy");
+        return db.prepare(sql);
+      },
+      batch: (statements: D1PreparedStatement[]) => db.batch(statements),
+    } as unknown as Parameters<typeof erasePerson>[0];
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await erasePerson(failing, person.id, { actorId: "member-jordan", requestId: "r-fail" })).toEqual({
+      outcome: { status: "changed" },
+      finished: false,
+    });
+    expect(logged).toHaveBeenCalledWith("erase_finish_failed", "D1 is busy");
+    logged.mockRestore();
+    await runSchedule();
+    expect(await countOf(`SELECT COUNT(*) AS n FROM conversations WHERE owner_principal_id = ?`, person.id)).toBe(0);
   });
 
   it("deletes what an answer that was still running wrote after the erase", async () => {

@@ -142,12 +142,18 @@ export async function erasePerson(
   if (personId === actorId) {
     return not({ status: "refused", reason: "self" });
   }
+  // The erase stands by now, and the scheduled job goes on whatever happens here: a failure is "not finished", not "not erased".
+  const finish = () =>
+    finishErase(db, personId, now).catch((error: unknown) => {
+      console.error("erase_finish_failed", error instanceof Error ? error.message : String(error));
+      return false;
+    });
   if (await eraseIdentity(db, personId, { actorId, requestId, now })) {
-    return { outcome: { status: "changed" }, finished: await finishErase(db, personId, now) };
+    return { outcome: { status: "changed" }, finished: await finish() };
   }
   const state = await personState(db, personId, actorId);
   if (!state.actorAdmin) return not({ status: "forbidden" });
-  if (state.erased) return { outcome: { status: "unchanged" }, finished: await finishErase(db, personId, now) };
+  if (state.erased) return { outcome: { status: "unchanged" }, finished: await finish() };
   if (!state.found) return not({ status: "not_found" });
   return not({ status: "refused", reason: state.removed ? "stale" : "not_removed" });
 }
