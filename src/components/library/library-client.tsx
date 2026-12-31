@@ -173,6 +173,12 @@ export function LibraryClient({
         <div className="px-12 pt-3 pb-8 max-md:px-5">
           <YourRequests
             onAskAgain={({ question, status, followUpIn, messageId, scopeDocumentId, scopeHidden }) => {
+              // As in the chat: no wider question is asked unsaid. The next press has what this reads again.
+              if (scopeHidden === "unchecked" && status !== "answered") {
+                shell.showToast({ key: "document-check", text: "Couldn't check the document this question was about. Try again in a moment.", tone: "error" });
+                router.refresh();
+                return;
+              }
               // A follow-up goes back to its chat: on its own, "And for Dublin?" can't be answered. It names the
               // answer it repeats, so sent unchanged it's read where it was first asked, and Brain picks its documents.
               const about = scopeDocumentId && status !== "answered" ? { id: scopeDocumentId } : undefined;

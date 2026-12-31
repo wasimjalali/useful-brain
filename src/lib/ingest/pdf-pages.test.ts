@@ -30,7 +30,8 @@ function pageOf(tiles: Tile[], turn = UPRIGHT): PdfDocument {
   };
   return {
     numPages: 1,
-    getPage: async () => ({ getOperatorList: async () => ({ fnArray: operators.map(([fn]) => fn), argsArray: operators.map(([, args]) => args) }), objs, commonObjs: objs, cleanup: () => true }),
+    getPage: async () => ({ view: [0, 0, 612, 792] as [number, number, number, number],
+    getOperatorList: async () => ({ fnArray: operators.map(([fn]) => fn), argsArray: operators.map(([, args]) => args) }), objs, commonObjs: objs, cleanup: () => true }),
     cleanup: async () => {},
     destroy: async () => {},
   };

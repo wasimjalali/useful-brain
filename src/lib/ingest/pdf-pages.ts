@@ -17,6 +17,8 @@ const MIN_LAYER_OVERLAP = 0.75;
 
 type PdfImage = { data?: Uint8Array | Uint8ClampedArray; width?: number; height?: number; kind?: number };
 type PdfPage = {
+  /** The page's left, bottom, right and top, in points. */
+  view: [number, number, number, number];
   getOperatorList(): Promise<{ fnArray: number[]; argsArray: unknown[][] }>;
   objs: { get(key: string, callback: (image: PdfImage | null) => void): void };
   commonObjs: { get(key: string, callback: (image: PdfImage | null) => void): void };
@@ -421,6 +423,28 @@ export async function paintsImage(pdf: PdfDocument, number: number, ops: PageOps
   try {
     const painted = await paintedImages(page, ops);
     return isTiled(painted) || painted.some((image) => image.key !== null && ((!image.mask && !isLarge) || area(image) >= MIN_SCAN_PIXELS));
+  } finally {
+    page.cleanup();
+  }
+}
+
+/**
+ * The part of a page that its pictures cover, counting layers twice. 0 when they're only icons and rules by their pixels,
+ * and null when the page paints none. `isLarge` names an image whose size here isn't its own.
+ */
+export async function pictureShare(pdf: PdfDocument, number: number, ops: PageOps, isLarge: (image: Sized) => boolean): Promise<number | null> {
+  const page = await pdf.getPage(number);
+  try {
+    const painted = await paintedImages(page, ops);
+    if (painted.length === 0) return null;
+    const isPicture = (image: PaintedImage) => isLarge(image) || (image.key !== null && area(image) >= MIN_SCAN_PIXELS);
+    if (!isTiled(painted) && !painted.some(isPicture)) return 0;
+    const [left, bottom, right, top] = page.view;
+    const covered = painted.reduce(
+      (total, { box }) => total + Math.max(0, Math.min(box[2], right) - Math.max(box[0], left)) * Math.max(0, Math.min(box[3], top) - Math.max(box[1], bottom)),
+      0,
+    );
+    return covered / ((right - left) * (top - bottom));
   } finally {
     page.cleanup();
   }

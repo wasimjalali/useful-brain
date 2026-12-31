@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { quotesFromFile } from "../../src/lib/answer/file-quotes";
+import { NO_COMPANY_DOCUMENT_TEXT, quotesFromFile } from "../../src/lib/answer/file-quotes";
 import { CHAT_FILE_MAX_CHARS } from "../../src/lib/contracts/chat-files";
 import { brightwellSeedDocuments } from "../../src/lib/eval/brightwell-seed";
 import { extractUploadText } from "../../src/lib/ingest/extract";
@@ -35,16 +35,16 @@ const textOf = (key: FileKey) => READ.get(key)!.text;
 const EVERY_CASE = [...ATTACH_CASES, ...HELD_OUT_CASES, ...FRESH_CASES];
 const caseOf = (id: string) => EVERY_CASE.find((test) => test.id === id)!;
 
-type Claim = { text: string; citations?: string[]; kind?: "missing_part" };
+type Claim = { text: string; citations?: string[]; };
 /** An answer as Brain gives it: every document is cited as [1], [2] and so on, with `evidence` as its text. */
-function turn(id: string, quotes: string[], claims: Claim[], more: Partial<AttachTurn> & { evidence?: string; documentId?: string } = {}): AttachTurn {
-  const { evidence = claims.map(({ text }) => text).join("\n"), documentId = "bw_finance_vendor_payment_calendar", ...rest } = more;
+function turn(id: string, quotes: string[], claims: Claim[], more: Partial<AttachTurn> & { evidence?: string; documentId?: string; says?: string } = {}): AttachTurn {
+  const { evidence = claims.map(({ text }) => text).join("\n"), documentId = "bw_finance_vendor_payment_calendar", says = "I can't find this.", ...rest } = more;
   return {
     answer: {
       file: quotes.length > 0 ? { state: "quoted", name: "x.docx", quotes } : { state: "nothing", name: "x.docx" },
       structuredAnswer: {
         answerType: claims.length > 0 ? "grounded" : "insufficient_evidence",
-        paragraphs: claims.length > 0 ? claims.map(({ citations = ["[1]"], ...claim }) => ({ ...claim, citations })) : [{ text: "I can't find this.", citations: [] }],
+        paragraphs: claims.length > 0 ? claims.map(({ citations = ["[1]"], ...claim }) => ({ ...claim, citations })) : [{ text: says, citations: [] }],
       },
       retrieval: {
         embeddingModel: "x",
@@ -172,14 +172,13 @@ describe("scoreAttach", () => {
   });
 
   it("counts the fixed line about no company document as no claim", () => {
-    const answer = turn("at07", ["Come and see us at the old tram depot on Tamarind Street.", "Open every Saturday in January from 10:00 to 16:00."], [{ text: "I can't find any.", citations: [], kind: "missing_part" }]);
+    const answer = turn("at07", ["Come and see us at the old tram depot on Tamarind Street.", "Open every Saturday in January from 10:00 to 16:00."], [], { says: NO_COMPANY_DOCUMENT_TEXT });
     expect(scoreAttach(caseOf("at07"), answer)).toMatchObject({ company: true, pass: true, passedOff: [] });
   });
 
   it("counts a file quote beside a question nobody can answer, and fails only a company claim", () => {
     const quote = "Between Cedarline Hosting (the supplier) and Brightwell Software (the customer).";
-    const nothing: Claim = { text: "I can't find any.", citations: [], kind: "missing_part" };
-    const harmless = scoreAttach(caseOf("at34"), turn("at34", [quote], [nothing]));
+    const harmless = scoreAttach(caseOf("at34"), turn("at34", [quote], [], { says: NO_COMPANY_DOCUMENT_TEXT }));
     expect(harmless).toMatchObject({ shown: 1, company: true, pass: true });
     expect(summarize([caseOf("at34")], [[harmless]]).quotes.questionsWithAnExtraQuote).toEqual(["1:at34"]);
     expect(scoreAttach(caseOf("at34"), turn("at34", [], [{ text: "Brightwell has 640 employees." }]))).toMatchObject({ company: false, pass: false });

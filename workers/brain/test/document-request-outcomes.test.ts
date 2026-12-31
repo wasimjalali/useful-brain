@@ -179,7 +179,7 @@ describe("open requests", () => {
     await restrict("department", '["finance"]');
     try {
       const [request] = await own(maya);
-      expect(request).toMatchObject({ scopeDocumentId: null, scopeHidden: true });
+      expect(request).toMatchObject({ scopeDocumentId: null, scopeHidden: "lost" });
       expect(JSON.stringify(request)).not.toContain(scope);
     } finally {
       await restrict("public", "[]");

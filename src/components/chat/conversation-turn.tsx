@@ -19,11 +19,9 @@ import { RecordAnswerText } from "./record-answer-text";
 import type { LiveParagraph } from "./live-turn";
 import { readersPhrase } from "./reader-view";
 import { isNewQuestion, type ChatTurnState } from "./turn-model";
-import { SquarePenIcon } from "@/components/icons";
 import { Message, MessageContent } from "@/components/ui/message";
-import { onlyMissing, type ClosestDocument } from "@/lib/contracts/chat";
+import type { ClosestDocument } from "@/lib/contracts/chat";
 import type { FeedbackReason, FeedbackValue } from "@/lib/contracts/chat-view";
-import { Button } from "@/ui/button";
 
 export type AssistantTurnProps = {
   turn: ChatTurnState;
@@ -49,6 +47,10 @@ export type AssistantTurnProps = {
   onAskWithoutFile?: () => void;
   /** The file picked for it is being read. */
   waitsForFile?: boolean;
+  /** It failed, and was asked again further down. */
+  askedAgain?: boolean;
+  /** Whether the person can still read its document is being checked, before Edit question goes on. */
+  checkingDocument?: boolean;
   /** Another question is running: Brain takes one at a time. */
   retryDisabled: boolean;
   /** Resolves to whether the answer reached the clipboard. */
@@ -112,6 +114,8 @@ function AssistantBody({
   onAskWithFile,
   onAskWithoutFile,
   waitsForFile,
+  askedAgain,
+  checkingDocument,
   retryDisabled,
   onCopy,
   onFeedback,
@@ -132,6 +136,7 @@ function AssistantBody({
         {/* Checked paragraphs the person has read stay, above the line that says the answer didn't finish. */}
         {turn.shownEarly?.length ? <AnswerText live paragraphs={liveParagraphViews(turn.shownEarly)} /> : null}
         <ErrorAlert
+          askedAgain={askedAgain}
           code={turn.errorCode}
           limit={turn.limit && { ...turn.limit, now, putBack: !viewingAs && isNewQuestion(turn) }}
           message={turn.error}
@@ -150,17 +155,33 @@ function AssistantBody({
     );
   }
 
+  const answerActions = (
+    <AnswerActions
+      feedback={turn.feedback ?? null}
+      feedbackReason={turn.feedbackReason ?? null}
+      latencyMs={turn.latencyMs ?? undefined}
+      onCopy={onCopy}
+      onFeedback={stored ? onFeedback : undefined}
+      onRetry={onRetry}
+      retryDisabled={retryDisabled}
+      steps={turn.steps ?? undefined}
+    />
+  );
+
   if (answer.structuredAnswer.answerType === "insufficient_evidence") {
     const diagnostic = turn.adminDiagnostic?.[0];
+    const onlyInFile = turn.file?.state === "quoted";
     return (
       <>
-        {turn.file?.state === "deleted" ? <FileWords file={turn.file} /> : null}
+        {turn.file && turn.file.state !== "nothing" ? <FileWords file={turn.file} /> : null}
+        {onlyInFile ? <SideLabel>Company documents</SideLabel> : null}
         <NoEvidence
           alsoInFile={turn.file?.state === "nothing"}
+          checking={checkingDocument}
           closest={turn.closestDocuments}
           documentTitle={turn.scopeTitle}
           documentsSearched={documentsSearched}
-          latencyMs={turn.latencyMs ?? undefined}
+          latencyMs={onlyInFile ? undefined : (turn.latencyMs ?? undefined)}
           onEdit={onEditQuestion}
           onOpenClosest={onOpenClosest}
           onRequest={stored ? onRequestDocument : undefined}
@@ -171,6 +192,8 @@ function AssistantBody({
         {diagnostic ? (
           <RestrictedNote readers={readersPhrase(diagnostic.readers)} title={diagnostic.title} />
         ) : null}
+        {/* The file's words are an answer too. */}
+        {onlyInFile ? answerActions : null}
         {actionError ? <ActionError message={actionError} /> : null}
       </>
     );
@@ -181,8 +204,6 @@ function AssistantBody({
   const changed =
     reveal || viewingAs ? [] : groupSources(sources).filter(({ key }) => turn.changedDocumentIds?.includes(key));
   const card = turn.approval ? approvalCardView(turn.approval, now) : null;
-  // Only the file had something, and one document was searched beside it.
-  const oneHadNothing = (turn.scopeDocumentId || turn.scopeHidden) && onlyMissing(answer.structuredAnswer.paragraphs);
   return (
     <>
       {turn.file ? (
@@ -212,31 +233,11 @@ function AssistantBody({
             <SourcesRow evidence={evidence} sources={sources} />
           </div>
         ) : null}
-        {/* As the refusal does (no-evidence.tsx): Edit question brings the document back as a chip that can be dropped. */}
-        {oneHadNothing ? (
-          <div className={reveal ? "settle-sources flex flex-col items-start gap-3" : "flex flex-col items-start gap-3"}>
-            <span className="font-mono text-[11px] wrap-anywhere text-muted-foreground" data-searched="">
-              Searched {turn.scopeTitle ?? "this document"}
-            </span>
-            <Button icon={<SquarePenIcon className="size-4" />} onClick={onEditQuestion} size={32} touch variant="secondary">
-              Edit question
-            </Button>
-          </div>
-        ) : null}
         {changed.length > 0 ? (
           <SourceChanged disabled={retryDisabled} documents={changed.map(({ document }) => document)} onAskAgain={onRetry} />
         ) : null}
         <div className={reveal ? "settle-actions" : undefined}>
-          <AnswerActions
-            feedback={turn.feedback ?? null}
-            feedbackReason={turn.feedbackReason ?? null}
-            latencyMs={turn.latencyMs ?? undefined}
-            onCopy={onCopy}
-            onFeedback={stored ? onFeedback : undefined}
-            onRetry={onRetry}
-            retryDisabled={retryDisabled}
-            steps={turn.steps ?? undefined}
-          />
+          {answerActions}
         </div>
       </div>
       {actionError ? <ActionError message={actionError} /> : null}

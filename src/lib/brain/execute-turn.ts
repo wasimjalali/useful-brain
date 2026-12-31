@@ -393,6 +393,7 @@ async function executeTurnFull(
         result,
         evidence,
         answerConfigVersion(input) + firstSearchVersion(evalFirstSearch),
+        input.scopeDocumentId !== undefined,
       );
       const response = withTurnDiagnostics(
         answered,
@@ -1206,9 +1207,10 @@ function responseFromAgent(
   { finalResponse, model, workedOut, missingPart }: Pick<RunForSideData, "finalResponse" | "model" | "workedOut" | "missingPart">,
   evidence: GroundedAnswerResponse["retrieval"]["results"],
   configVersion: string,
+  oneDocument: boolean,
 ): GroundedAnswerResponse {
   const raw = structuredJsonFromGroundedProse(finalResponse, evidence);
-  const structured = answerFromEvidence(raw, evidence, { workedOut, missingPart });
+  const structured = answerFromEvidence(raw, evidence, { workedOut, missingPart, oneDocument });
   return {
     question,
     answer: structuredAnswerToText(structured),

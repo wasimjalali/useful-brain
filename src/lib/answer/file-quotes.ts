@@ -12,8 +12,8 @@ export const MAX_FILE_QUOTE_CHARS = 1_200;
 const MAX_PARAGRAPH_LEAD_CHARS = 400;
 
 /**
- * Host sentence under file quotes when no company document answers. Its "missing_part" kind counts the turn as answered,
- * never as fully answered. The words are ones a refusal check already knows, since later turns read them as history.
+ * What's stored of the company's side when only the file has something. The page says it in a refusal's own words. These
+ * are ones a refusal check already knows, since later turns read them as history.
  */
 export const NO_COMPANY_DOCUMENT_TEXT = "I can't find any information about this in the company documents you can read.";
 /** The same when the question was about one document, the only one searched. It isn't named: its title can change, and access to it can end. */
@@ -175,11 +175,12 @@ export function quotesFromFile(text: string, wanted: string[]): string[] {
 }
 
 /**
- * The company's side of an answer that also quotes a file. With nothing on it, it says so instead of refusing. `oneDocument`:
- * the question was about one document, so that says nothing about the others.
+ * The company's side of an answer that also quotes a file. With nothing on it, it's a refusal like any other, for the
+ * person and for admins, that says it speaks of the documents alone. `oneDocument`: the question was about one document,
+ * so that says nothing about the others.
  */
 export function besideFileQuotes(company: StructuredGroundedAnswer, quotes: string[], oneDocument = false): StructuredGroundedAnswer {
   return company.answerType === "insufficient_evidence" && quotes.length > 0
-    ? { answerType: "grounded", paragraphs: [{ text: oneDocument ? NO_ASKED_DOCUMENT_TEXT : NO_COMPANY_DOCUMENT_TEXT, citations: [], kind: "missing_part" }] }
+    ? { ...company, paragraphs: [{ text: oneDocument ? NO_ASKED_DOCUMENT_TEXT : NO_COMPANY_DOCUMENT_TEXT, citations: [] }] }
     : company;
 }
