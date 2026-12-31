@@ -99,11 +99,6 @@ export type ChatEvidenceRow = CitedRetrievalResult & {
  */
 export type ClosestDocument = { documentId: string; title: string; section: string | null };
 
-/** Whether an answer says only that nothing was found: the company's side when the person's own file alone had something. */
-export function onlyMissing(paragraphs: Array<{ kind?: string }>): boolean {
-  return paragraphs.length === 1 && paragraphs[0].kind === "missing_part";
-}
-
 /** Per-turn additions on GET /conversations/:id (completed assistant messages). */
 export type ChatTurnExtras = {
   /** The request the turn was sent as. A page whose reply was lost knows its turn, and what became of it, by this. */
@@ -114,8 +109,8 @@ export type ChatTurnExtras = {
   scopeDocumentId?: string;
   /** What the person's own file said, when the question was asked with one. Absent when it wasn't. */
   file?: ChatFileAnswer;
-  /** The question was about one document, which the person can't read any more or whose access couldn't be checked. */
-  scopeHidden?: true;
+  /** The question was about one document. "lost": the person can't read it any more. "unchecked": that couldn't be checked. */
+  scopeHidden?: "lost" | "unchecked";
   /** That document's title today, when nothing was found in it and the person can still read it. */
   scopeTitle?: string;
   /** Stored answer type, never collapsed. Null for failed turns. */

@@ -8,6 +8,7 @@ const STOPPED = "You stopped this answer. Your question is saved.";
 const DOCUMENT_LOST = "You can't ask about that document any more.";
 const FILE_GONE = "The file for this question can't be used any more.";
 const FILE_ON_ITS_WAY = "Your question goes out again once the file is read.";
+const ASKED_AGAIN = "This question didn't get an answer. You asked it again below.";
 const SIGNED_OUT = "Your session has ended. Sign in to continue.";
 /** Failures a Retry can fix that have their own words. */
 const RETRYABLE: Partial<Record<AppErrorCode, string>> = {
@@ -24,6 +25,7 @@ export function ErrorAlert({
   onAskWithFile,
   onAskWithoutFile,
   waitsForFile = false,
+  askedAgain = false,
   message,
   code,
   retryable = true,
@@ -41,6 +43,8 @@ export function ErrorAlert({
   onAskWithoutFile?: () => void;
   /** The file picked for it is being read. */
   waitsForFile?: boolean;
+  /** It was asked again further down, which has its own way on. */
+  askedAgain?: boolean;
   /** Reason to show for a failure that retrying will not fix. */
   message?: string | null;
   code?: AppErrorCode;
@@ -49,6 +53,7 @@ export function ErrorAlert({
   /** The person pressed Stop: nothing failed. */
   stopped?: boolean;
 }) {
+  if (askedAgain) return <InlineAlert quiet>{ASKED_AGAIN}</InlineAlert>;
   const retry = { label: "Retry", onClick: onRetry, disabled: retryDisabled };
   if (stopped) {
     return (

@@ -561,7 +561,7 @@ describe("Your requests", () => {
   ] as const)("Ask again %s about a document the person can't read now asks every document", (_what, followUpIn, status, repeats) => {
     nav.search = "view=requests";
     markOutcomesSeenAction.mockResolvedValue(actionSuccess(null));
-    const scoped = request("g", { status, resolvedAt, followUpIn, messageId: "m-g", scopeHidden: true });
+    const scoped = request("g", { status, resolvedAt, followUpIn, messageId: "m-g", scopeHidden: "lost" });
     renderLibrary(<LibraryClient documents={documents} requests={[scoped]} />);
     fireEvent.click(screen.getByRole("button", { name: "Ask again: Question g?" }));
     const chat = followUpIn ?? NEW_CHAT;

@@ -271,6 +271,34 @@ describe("adding a file", () => {
     }
   });
 
+  it("leaving a new chat before it has its id leaves the file to that chat, not to the next one", async () => {
+    for (const started of [true, false]) {
+      requests = [];
+      let answer!: () => void;
+      const ask = vi.fn<AskAction>(
+        () => new Promise((resolve) => (answer = () => resolve(started ? actionSuccess(answered()) : actionFailure(new AppError("INTERNAL_ERROR", "x", true))))),
+      );
+      chat({ ask });
+      await loaded();
+      type("Does this fit?");
+      fireEvent.click(sendButton());
+      await waitFor(() => expect(ask).toHaveBeenCalledOnce());
+      paste([pdf()]);
+      await chip("contract.pdf, waiting");
+      fireEvent.click(screen.getByRole("link", { name: /New chat/ }));
+      await waitFor(() => expect(document.querySelector("[data-chat-file]")).toBeNull());
+      await act(async () => answer());
+      const store = await loadChatFiles();
+      if (started) await waitFor(() => expect(store.read(CHAT)).toMatchObject({ state: "ready", name: "contract.pdf" }));
+      else expect(await screen.findByText(/^contract\.pdf wasn't added/)).toBeInTheDocument();
+      expect(aboutFiles()).toEqual(started ? ["POST /api/chat-files", "PUT /api/chat-files/cf-1/content"] : []);
+      expect(document.querySelector("[data-chat-file]")).toBeNull();
+      cleanup();
+      CHAT = `${CHAT}-none`;
+      inBrain = null;
+    }
+  });
+
   it("New chat takes the blank chat's file with it", async () => {
     chat();
     await loaded();
@@ -509,14 +537,15 @@ describe("a chat that has a file", () => {
   });
 });
 
-describe("a file beside a question about one picked document that has nothing on it", () => {
-  const says = "I can't find any information about this in the document you asked about.";
+describe("a file that has something the company's documents don't", () => {
+  const stores = "I can't find any information about this in the document you asked about.";
+  const says = "I couldn't find this in the document you asked about, so I won't guess.";
   const nothing = (scope: Partial<ChatTurnState> = {}) =>
     storedTurn({
       file: quoted,
       answer: answered({
-        answer: says,
-        structuredAnswer: { answerType: "grounded", paragraphs: [{ text: says, citations: [], kind: "missing_part" }] },
+        answer: stores,
+        structuredAnswer: { answerType: "insufficient_evidence", paragraphs: [{ text: stores, citations: [] }] },
         retrieval: { embeddingModel: "embed", embeddingDimensions: 1024, results: [] },
       }),
       ...scope,
@@ -543,12 +572,16 @@ describe("a file beside a question about one picked document that has nothing on
     expect(ask.mock.calls[0][0]).not.toHaveProperty("scopeDocumentId");
   });
 
-  it("names none the person can't read any more, and adds nothing to a question about every document", async () => {
+  it("names none the person can't read any more, and gives a refusal's help under the file's words", async () => {
     inBrain = ready();
-    chat({ turns: [nothing({ scopeHidden: true }), nothing({ id: "msg-2" }), storedTurn({ id: "msg-3", file: quoted, scopeDocumentId: "bw_gift" })] });
+    const closestDocuments = [{ documentId: "bw_gift", title: "Gift Policy", section: "Rules" }];
+    chat({ turns: [nothing({ scopeHidden: "lost" }), nothing({ id: "msg-2", closestDocuments }), storedTurn({ id: "msg-3", file: quoted, scopeDocumentId: "bw_gift" })] });
     await chip("contract.pdf, for this whole chat");
-    expect(screen.getAllByText(/^Searched /).map((line) => line.textContent)).toEqual(["Searched this document"]);
-    expect(screen.getAllByRole("button", { name: "Edit question" })).toHaveLength(1);
+    expect(screen.getAllByText(/^Searched /).map((line) => line.textContent)).toEqual(["Searched this document", expect.stringMatching(/^Searched \d+ documents?$/)]);
+    expect(screen.getAllByRole("region", { name: "Your file" })).toHaveLength(3);
+    expect(within(screen.getByRole("list", { name: "Closest documents" })).getByRole("button", { name: /Gift Policy/ })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Request a missing document" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Copy" })).toHaveLength(3);
   });
 });
 
@@ -634,5 +667,34 @@ describe("a question whose file is gone", () => {
     await waitFor(() => expect(ask).toHaveBeenCalledTimes(2));
     expect(ask.mock.calls[1][0]).toEqual({ ...fresh, chatFileId: "cf-1" });
     expect(screen.queryByText(CHAT_FILE_GONE_MESSAGE)).toBeNull();
+  });
+
+  const goneCard = (over: Partial<ChatTurnState> = {}) =>
+    storedTurn({ id: "msg-0", answer: null, answerType: null, error: "x", errorCode: "FILE_GONE", errorRetryable: false, ...over });
+  const asksAgain = /^(?:Retry|Ask without it|Add it again|Ask every document)$/;
+
+  it.each<[string, Partial<ChatTurnState>, Partial<ChatTurnState>, boolean]>([
+    ["without its file", {}, {}, false],
+    ["of every document", { scopeDocumentId: "bw_gift" }, {}, false],
+    ["of the same document", { scopeDocumentId: "bw_gift" }, { scopeDocumentId: "bw_gift" }, false],
+    ["after another failure", { errorCode: "PROVIDER_TEMPORARY", errorRetryable: true }, {}, false],
+    ["of another document, which is another question", {}, { scopeDocumentId: "bw_travel" }, true],
+    ["in other words", {}, { question: "Does it fit?" }, true],
+  ])("after a reload, one asked again %s", async (_how, failed, later, offers) => {
+    chat({ turns: [goneCard(failed), storedTurn(later)] });
+    await loaded();
+    // The answer below has a Retry of its own.
+    expect(screen.queryAllByRole("button", { name: asksAgain }).length > 1).toBe(offers);
+    expect(screen.queryAllByText("This question didn't get an answer. You asked it again below.")).toHaveLength(offers ? 0 : 1);
+  });
+
+  it("never drops its document unsaid when it's asked without the file", async () => {
+    const ask = chat({ turns: [goneCard({ scopeHidden: "lost" })] });
+    await loaded();
+    fireEvent.click(await screen.findByRole("button", { name: "Ask without it" }));
+    expect(await screen.findByText("You can't ask about that document any more.")).toBeInTheDocument();
+    expect(ask).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Ask every document" }));
+    await waitFor(() => expect(ask).toHaveBeenCalledOnce());
   });
 });

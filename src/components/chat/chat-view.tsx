@@ -251,6 +251,20 @@ function hasEvidence(turn: ChatTurnState): boolean {
   );
 }
 
+/**
+ * Whether a question that failed was asked again further down, about the same document or about every one. The same words
+ * about another document are another question.
+ */
+function askedAgain(turns: ChatTurnState[], turn: ChatTurnState): boolean {
+  if (turn.answer) return false;
+  return turns.slice(turns.indexOf(turn) + 1).some(
+    (later) =>
+      later.question === turn.question &&
+      !later.scopeHidden &&
+      (!later.scopeDocumentId || later.scopeDocumentId === turn.scopeDocumentId),
+  );
+}
+
 const NO_SUGGESTIONS: SuggestionView[] = [];
 
 /** The starter questions: given ones at once, promised ones when they arrive (none until then, or if it fails). */
@@ -333,6 +347,14 @@ function ChatView({
     viewAsId || scopeDocumentId ? null : (draftAbout(initialConversation?.id ?? NEW_CHAT) ?? null),
   );
 
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
   // Asked, retried or stopped in this view: its running turn is newer than what the reread found.
   const acted = useRef(false);
   const askAction = useCallback<AskAction>(
@@ -351,6 +373,11 @@ function ChatView({
 
   // Its stored name, for a chat too old for the rail's list: it may have been renamed.
   const savedTitle = stored?.title ?? initialConversation?.title;
+
+  // Only while an admin has files in chats on, and never in View as. Off, nothing here loads or asks for anything.
+  const filesOn = shell.chatFiles && viewAsId === null;
+  const { code, load: loadFiles } = useChatFiles(filesOn);
+  const files = code === "failed" ? null : code;
 
   const chat = useChatTurn({
     askAction,
@@ -374,9 +401,13 @@ function ChatView({
       shell.upsertConversation(id, deriveConversationTitle(question));
       shell.navigate(`/chat/${id}`);
     },
+    onLeftEnded: (requestId, id) => {
+      const lost = files?.arrive(requestId, id);
+      if (lost) showToast({ key: "chat-file", text: `${lost} wasn't added: the chat it was for couldn't be found. Add it again.`, tone: "error" });
+    },
     onNavigate: (id) => moveTo(id),
   });
-  const { turns, patchTurn, settle } = chat;
+  const { turns, patchTurn, pendingRequestId, settle } = chat;
 
   // Settle on the stored chat, once. While an answer asked here is running it waits: the stored copy may already
   // have that answer, which would then show twice.
@@ -416,10 +447,6 @@ function ChatView({
   const about: AboutDocument | null = firstAbout ?? picked;
 
   // --- the chat's own file ---------------------------------------------------
-  // Only while an admin has files in chats on, and never in View as. Off, nothing here loads or asks for anything.
-  const filesOn = shell.chatFiles && viewAsId === null;
-  const { code, load: loadFiles } = useChatFiles(filesOn);
-  const files = code === "failed" ? null : code;
   const fileKey = filesOn ? draftKey : null;
   const file = useSyncExternalStore(
     files ? files.subscribe : NO_STORE,
@@ -449,8 +476,8 @@ function ChatView({
   }, [fileKey, files]);
   // One added while a blank chat's first question runs waits for the chat that question makes.
   useEffect(() => {
-    if (fileKey === NEW_CHAT) files?.asking(NEW_CHAT, waiting);
-  }, [fileKey, files, waiting]);
+    if (fileKey === NEW_CHAT) files?.asking(NEW_CHAT, pendingRequestId);
+  }, [fileKey, files, pendingRequestId]);
   // A question whose file is gone says the same of the file shown.
   const goneId = turns.findLast((turn) => turn.errorCode === "FILE_GONE")?.id;
   useEffect(() => {
@@ -473,9 +500,10 @@ function ChatView({
       setSendWith(null);
     } else if (fileId && !waiting) {
       setSendWith(null);
-      askAnew(sendWith, fileId);
+      const failed = turns.find(({ id }) => id === sendWith);
+      if (failed) askWithFile(failed, fileId);
     }
-    // askAnew is new on each render, and only its turn's end or its file's state may send it.
+    // askWithFile is new on each render, and only its turn's end or its file's state may send it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sendWith, file?.state, file?.offer, fileId, waiting]);
 
@@ -513,10 +541,39 @@ function ChatView({
     for (const turn of turns) if (turn.file && turn.file.state !== "deleted") patchTurn(turn.id, { file: { state: "deleted" } });
   }
 
-  /** Asks a question that failed as a new one, with this file or none. */
-  function askAnew(turnId: string, chatFileId: string | null, everyDocument = false) {
+  /**
+   * Goes on with a turn once its document is known. When its access couldn't be checked as the chat was read, it's checked
+   * again, so that no wider question is asked unsaid. When it still can't be, the page says so instead.
+   */
+  function withDocument(turn: ChatTurnState, act: (turn: ChatTurnState) => void) {
+    if (turn.scopeHidden !== "unchecked") return act(turn);
+    void (async () => {
+      const loaded = chat.conversationId ? await actions.loadConversation?.(chat.conversationId).catch(() => null) : null;
+      if (!mounted.current) return;
+      const stored = loaded?.ok ? loaded.data.turns.find(({ id }) => id === messageIdOf(turn)) : undefined;
+      if (!stored || stored.scopeHidden === "unchecked") {
+        showToast({ key: "document-check", text: "Couldn't check the document this question was about. Try again in a moment.", tone: "error" });
+        return;
+      }
+      const { scopeDocumentId, scopeHidden, scopeTitle } = stored;
+      patchTurn(turn.id, { scopeDocumentId, scopeHidden, scopeTitle });
+      act({ ...turn, scopeDocumentId, scopeHidden, scopeTitle });
+    })();
+  }
+
+  /** Asks a failed question as a new one, about this document or every one (null), with this file or none. */
+  function askAnew(turnId: string, scopeDocumentId: string | null, chatFileId: string | null) {
     if (chatFileId && fileKey) files?.markAsked(fileKey);
-    void chat.askAnew(turnId, { everyDocument, chatFileId: chatFileId ?? undefined });
+    void chat.askAnew(turnId, { scopeDocumentId, chatFileId: chatFileId ?? undefined });
+  }
+
+  /** The same about the document it had, with this file or none. */
+  function askWithFile(failed: ChatTurnState, chatFileId: string | null) {
+    withDocument(failed, (turn) => {
+      // The card then says that the document is lost, and offers every document.
+      if (turn.scopeHidden) patchTurn(turn.id, { errorCode: "NOT_FOUND" });
+      else askAnew(turn.id, turn.scopeDocumentId ?? null, chatFileId);
+    });
   }
 
   const askedWithFile = turns.some((turn) => turn.chatFileId === fileId || (turn.file && turn.file.state !== "deleted")) || Boolean(running?.chatFileId);
@@ -579,9 +636,14 @@ function ChatView({
     if (draftKey) writeDraft(draftKey, readDraft(draftKey), undefined, next ?? undefined);
   }
 
-  function editQuestion(turn: ChatTurnState) {
+  function editQuestion(shown: ChatTurnState) {
     // As Brain picks it: a question whose request was answered is asked of every document.
-    const every = turn.requestOutcome?.outcome === "answered" && !turn.requestOutcome.refusedAgain;
+    const every = shown.requestOutcome?.outcome === "answered" && !shown.requestOutcome.refusedAgain;
+    if (every) putInField(shown, true);
+    else withDocument(shown, (turn) => putInField(turn, false));
+  }
+
+  function putInField(turn: ChatTurnState, every: boolean) {
     const own = turn.scopeDocumentId && !every ? { id: turn.scopeDocumentId } : null;
     setPicked(own);
     // The saved question would still be about a document the person can't read: it's a new one, about every document.
@@ -1006,13 +1068,6 @@ function ChatView({
 
   // --- approvals -----------------------------------------------------------
   const [busyApprovals, setBusyApprovals] = useState<Set<string>>(new Set());
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
 
   const [now, setNow] = useState(() => Date.now());
   const hasPendingApproval = turns.some((turn) => turn.approval?.state === "pending");
@@ -1233,11 +1288,12 @@ function ChatView({
                 onRetry={() => void chat.retryTurn(turn.id)}
                 onAskEveryDocument={() => {
                   if (scoped) dropScope();
-                  askAnew(turn.id, fileId, true);
+                  askAnew(turn.id, null, fileId);
                 }}
-                onAskWithFile={fileId ? () => askAnew(turn.id, fileId) : undefined}
+                onAskWithFile={fileId ? () => askWithFile(turn, fileId) : undefined}
                 onAddFile={files ? () => pickFile(turn.id) : undefined}
-                onAskWithoutFile={() => askAnew(turn.id, null)}
+                onAskWithoutFile={() => askWithFile(turn, null)}
+                askedAgain={askedAgain(turns, turn)}
                 waitsForFile={sendWith === turn.id && file?.state === "reading"}
                 retryDisabled={chat.pendingQuestion !== null}
                 // It belongs to no answer's evidence, so the reader opens it as search does: at the section, no citation.

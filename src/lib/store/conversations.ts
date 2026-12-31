@@ -932,16 +932,16 @@ export async function completeTurn(
   const assistantMessageId = parseBoundedId(input.assistantMessageId, "message id");
   const ownerPrincipalId = parseBoundedId(input.ownerPrincipalId, "principal id");
 
+  const oneDocument = input.scopeDocumentId !== undefined;
   const company = answerFromEvidence(input.rawModelJson, input.evidence, {
     workedOut: input.workedOut,
     actionNote: input.actionNote,
     missingPart: input.missingPart,
+    oneDocument,
     ticketDetails: input.ticketDetails,
   });
   const quotes = input.file?.quotes ?? [];
-  const structured = besideFileQuotes(company, quotes, input.scopeDocumentId !== undefined);
-  // Only the file answered: the passages the search came close to are no sources of that answer.
-  const evidence = structured === company ? input.evidence : [];
+  const structured = besideFileQuotes(company, quotes, oneDocument);
   const content = structuredAnswerToText(structured);
   const completionDigest = await sha256Hex(
     JSON.stringify({
@@ -991,7 +991,7 @@ export async function completeTurn(
       )
       .bind(input.now, assistantMessageId, ...ours),
   ];
-  for (const item of evidence) {
+  for (const item of input.evidence) {
     statements.push(
       db
         .prepare(

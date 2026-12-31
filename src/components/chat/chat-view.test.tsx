@@ -1986,8 +1986,32 @@ describe("the plus button: a document picked for the next question", () => {
     });
   });
 
+  describe("a question whose document couldn't be checked", () => {
+    const unchecked = stored("msg-refusal", "Who approves it?", refusal, { scopeHidden: "unchecked" });
+    const reread = (turn: ChatTurnState) =>
+      vi.fn(async () => actionSuccess({ id: "conversation-1", title: "Saved", createdAt: 1, updatedAt: 1, turns: [turn] } as never));
+    const edit = () => fireEvent.click(screen.getByRole("button", { name: "Edit question" }));
+
+    it("is checked again by Edit question, which keeps it", async () => {
+      const askAction = vi.fn<AskAction>(async () => actionSuccess(grounded));
+      const loadConversation = reread({ ...unchecked, scopeHidden: undefined, scopeDocumentId: LEAVE });
+      renderChat({ askAction, actions: { ...makeActions(), loadConversation }, initialTurns: [unchecked] });
+      edit();
+      expect(await chip("Parental Leave Policy")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      await waitFor(() => expect(asked(askAction)).toEqual([["Who approves it?", "conversation-1", LEAVE, "msg-refusal"]]));
+    });
+
+    it("says so when it still can't be, and puts back no question about every document", async () => {
+      renderChat({ actions: { ...makeActions(), loadConversation: reread(unchecked) }, initialTurns: [unchecked] });
+      edit();
+      expect(await screen.findByText("Couldn't check the document this question was about. Try again in a moment.")).toBeInTheDocument();
+      expect(field()).toHaveValue("");
+    });
+  });
+
   describe("a question about a document the person can't read any more", () => {
-    const gone = (extra: Partial<ChatTurnState> = {}) => stored("msg-refusal", "Who approves it?", refusal, { scopeHidden: true, ...extra });
+    const gone = (extra: Partial<ChatTurnState> = {}) => stored("msg-refusal", "Who approves it?", refusal, { scopeHidden: "lost", ...extra });
 
     it("says one was searched, and Edit question offers the question without it", async () => {
       const askAction = vi.fn<AskAction>(async () => actionSuccess(grounded));
@@ -2013,7 +2037,7 @@ describe("the plus button: a document picked for the next question", () => {
         .fn<AskAction>()
         .mockResolvedValueOnce(actionFailure(new AppError("NOT_FOUND", "That resource was not found.", false)))
         .mockResolvedValue(actionSuccess(answerFor("Ask your manager", { assistantMessageId: "msg-9" })));
-      renderChat({ askAction, initialTurns: [stored("m-1", "Who approves it?", null, { error: "x", errorRetryable: true, scopeHidden: true })] });
+      renderChat({ askAction, initialTurns: [stored("m-1", "Who approves it?", null, { error: "x", errorRetryable: true, scopeHidden: "lost" })] });
       fireEvent.click(screen.getByRole("button", { name: "Retry" }));
       expect(await screen.findByText("You can't ask about that document any more.")).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Ask every document" }));

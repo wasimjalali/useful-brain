@@ -280,12 +280,12 @@ describe("besideFileQuotes", () => {
   const refusal = { answerType: "insufficient_evidence" as const, paragraphs: [{ text: "No.", citations: [] }] };
   const answer = { answerType: "grounded" as const, paragraphs: [{ text: "Fact.", citations: ["[1]"] }] };
 
-  it("says the company has nothing when only the file answers, and leaves everything else as it is", () => {
+  it("says so for the company, still a refusal, when only the file answers, and leaves everything else as it is", () => {
     expect(besideFileQuotes(refusal, ["Payment is due."])).toEqual({
-      answerType: "grounded",
-      paragraphs: [{ text: NO_COMPANY_DOCUMENT_TEXT, citations: [], kind: "missing_part" }],
+      answerType: "insufficient_evidence",
+      paragraphs: [{ text: NO_COMPANY_DOCUMENT_TEXT, citations: [] }],
     });
-    expect(besideFileQuotes(refusal, ["Payment is due."], true).paragraphs).toEqual([{ text: NO_ASKED_DOCUMENT_TEXT, citations: [], kind: "missing_part" }]);
+    expect(besideFileQuotes(refusal, ["Payment is due."], true).paragraphs).toEqual([{ text: NO_ASKED_DOCUMENT_TEXT, citations: [] }]);
     expect(besideFileQuotes(refusal, [])).toBe(refusal);
     expect(besideFileQuotes(answer, ["Payment is due."])).toBe(answer);
   });

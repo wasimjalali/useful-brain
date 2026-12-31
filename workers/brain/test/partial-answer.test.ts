@@ -3,7 +3,7 @@ import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from "@ear
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { AGENT_BUDGETS } from "../../../src/lib/agent/budgets";
-import { INSUFFICIENT_EVIDENCE_ANSWER, MISSING_PART_TEXT } from "../../../src/lib/answer/contract";
+import { INSUFFICIENT_EVIDENCE_ANSWER, MISSING_PART_OF_ONE_TEXT, MISSING_PART_TEXT } from "../../../src/lib/answer/contract";
 import { executeTurn, type ExecuteTurnInput } from "../../../src/lib/brain/execute-turn";
 import { runViewAsTurn } from "../../../src/lib/brain/view-as-turn";
 import type { ActivityResponse } from "../../../src/lib/contracts/admin-metrics";
@@ -95,6 +95,17 @@ describe("an answer with a missing part", () => {
   it("is the same when the turn had searches left", async () => {
     const answer = await executeTurn({ ...input(1), principal: MAYA });
     expect(answer.structuredAnswer).toEqual({ answerType: "grounded", paragraphs: PARAGRAPHS });
+  });
+
+  it("speaks of the one document when the question was about one, stored or not, also later", async () => {
+    const says = [...PARAGRAPHS.slice(0, 2), { text: MISSING_PART_OF_ONE_TEXT, citations: [], kind: "missing_part" }];
+    const scoped = { ...input(1), principal: MAYA, scopeDocumentId: "bw_legal_nda_policy" };
+    const answer = await executeTurn(scoped);
+    expect(answer.structuredAnswer).toEqual({ answerType: "grounded", paragraphs: says });
+    const reloaded = await loadConversationForUi(env.OPERATIONS_DB as OperationsDatabase, answer.conversationId!, MAYA.id);
+    expect(reloaded.turns[0].answer?.structuredAnswer.paragraphs).toEqual(says);
+    const unsaved = await executeTurn({ ...scoped, ...input(1), persistConversation: false });
+    expect(unsaved.structuredAnswer.paragraphs).toEqual(says);
   });
 
   it("says the same in View as", async () => {

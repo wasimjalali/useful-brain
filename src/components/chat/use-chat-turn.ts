@@ -46,6 +46,8 @@ export type UseChatTurnOptions = {
   onConversationStarted?: (conversationId: string, question: string) => void;
   /** Fires when Retry finds its question in another chat than the open one: that chat shows it, this one stays as it is. */
   onOtherChat?: (conversationId: string, question: string) => void;
+  /** Fires when a new chat's first question ends after its page was left, with the chat it made, if any. */
+  onLeftEnded?: (requestId: string, conversationId: string | null) => void;
   /** Fires when the URL should move to the conversation. */
   onNavigate?: (conversationId: string) => void;
   /** Seams for tests: how a turn's live steps and its polled fallback are read. */
@@ -215,6 +217,7 @@ export function useChatTurn({
   onConversationChange,
   onConversationStarted,
   onOtherChat,
+  onLeftEnded,
   onNavigate,
   follow = followTurn,
   poll = pollTurn,
@@ -252,9 +255,9 @@ export function useChatTurn({
   }, []);
   /** The running turn's chat in the rail's answering set, while this session follows it. */
   const answeringRef = useRef<{ conversationId: string; requestId: string } | null>(null);
-  const latest = useRef({ turns, conversationId, onConversationChange, onConversationStarted, onOtherChat, onNavigate, loadConversation });
+  const latest = useRef({ turns, conversationId, onConversationChange, onConversationStarted, onOtherChat, onLeftEnded, onNavigate, loadConversation });
   useEffect(() => {
-    latest.current = { turns, conversationId, onConversationChange, onConversationStarted, onOtherChat, onNavigate, loadConversation };
+    latest.current = { turns, conversationId, onConversationChange, onConversationStarted, onOtherChat, onLeftEnded, onNavigate, loadConversation };
   });
 
   const markTurnAnswering = useCallback((id: string, requestId: string) => {
@@ -524,7 +527,7 @@ export function useChatTurn({
         /** Null asks every document, also in a new chat scoped to one. */
         scopeDocumentId?: string | null;
         /** The saved question asked again is about a document the page isn't told: Brain says what became of it. */
-        scopeHidden?: true;
+        scopeHidden?: ChatTurnState["scopeHidden"];
         /** The chat it's in, when this view has only just learned it. */
         chat?: string;
       } = {},
@@ -574,8 +577,9 @@ export function useChatTurn({
       if (guard.current !== guardToken) {
         // The person left before the first step named the new chat: the rail lists it now.
         const id = result.ok ? result.data.conversationId : result.error.turn?.conversationId;
-        if (id && left.current && latest.current.conversationId === null) {
-          latest.current.onConversationChange?.(id, [{ id: requestId, question, answer: null, error: null }]);
+        if (left.current && latest.current.conversationId === null) {
+          if (id) latest.current.onConversationChange?.(id, [{ id: requestId, question, answer: null, error: null }]);
+          latest.current.onLeftEnded?.(requestId, id ?? null);
         }
         if (chat) endAnswering(chat, requestId, lost);
         return;
@@ -763,14 +767,13 @@ export function useChatTurn({
   );
 
   /**
-   * Asks a failed question again as a new one, in its place, with this file or none. Not as a retry: Brain would use the
+   * Asks a failed question again as a new one, in its place, about this document or every one (null), with this file or none. Not as a retry: Brain would use the
    * document and the file its saved question had, and one of those is what's gone.
    */
   const askAnew = useCallback(
-    async (turnId: string, { everyDocument, chatFileId }: { everyDocument?: boolean; chatFileId?: string }) => {
+    async (turnId: string, { scopeDocumentId, chatFileId }: { scopeDocumentId: string | null; chatFileId?: string }) => {
       const turn = turns.find((candidate) => candidate.id === turnId);
       if (!turn) return;
-      const scopeDocumentId = everyDocument ? null : (turn.scopeDocumentId ?? null);
       await submit(turn.question, { replaceTurnId: turn.id, scopeDocumentId, chatFileId });
     },
     [submit, turns],

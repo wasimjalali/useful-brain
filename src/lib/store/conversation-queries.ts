@@ -1,5 +1,4 @@
 import {
-  onlyMissing,
   type ChatEvidenceRow,
   type ChatTurnView,
   type ConversationAnswerType,
@@ -554,8 +553,7 @@ export async function loadConversationForUi(
     if (closest) {
       completedTurn.closestDocuments = closest;
     }
-    const foundNothing = answerType === "insufficient_evidence" || onlyMissing(paragraphs);
-    const scopeTitle = foundNothing ? askedDocuments.get(completedTurn.scopeDocumentId ?? "") : undefined;
+    const scopeTitle = answerType === "insufficient_evidence" ? askedDocuments?.get(completedTurn.scopeDocumentId ?? "") : undefined;
     if (scopeTitle) {
       completedTurn.scopeTitle = scopeTitle;
     }
