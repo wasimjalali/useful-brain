@@ -26,6 +26,9 @@ export type AdminAuditEntry = {
   requestId: string;
 };
 
+/** The email an invite's audit row names: a new invite has it after, a revoked one before. */
+export const INVITE_EMAIL = `COALESCE(json_extract(after_json, '$.email'), json_extract(before_json, '$.email'))`;
+
 function valueSql(value: unknown): SqlCondition {
   if (value instanceof AuditSql) {
     return { sql: `(${value.sql})`, params: value.params };

@@ -35,7 +35,7 @@ Find what went wrong. The first three don't need a restore:
 | A draft went live that shouldn't have, with wrong readers or documents deleted | **Sources**, **Past generations**, **Roll back** to the one before. The last 10 are kept. Readers that came from a Drive folder or GitHub: correct them in **Settings**, **Connectors** first |
 | Someone was removed, or has the wrong role or departments | **People:** **Re-enable**, **Make admin** or **Edit access** |
 | Someone was erased by mistake | Invite them again. Only to get their chats back: **operations**, and in step 8 **Re-enable** them instead of erasing them again, and make them a reset link |
-| A wrong **Keep chats for** deleted chats | **operations**, to a minute before the rule changed, and set the right one in step 8 |
+| A wrong **Keep chats for** deleted chats or document requests | **operations**, to a minute before the rule changed, and set the right one in step 8 |
 | Roles or departments of many people are lost or wrong | **operations**, and answer **yes** in step 5 |
 | People, chats or settings are lost | **operations**, and answer **no** in step 5 |
 | Documents or their readers are lost or wrong, and rolling back doesn't help | **corpus**, and name those documents in step 5 |
@@ -114,7 +114,7 @@ It asks before it starts:
 npx wrangler d1 time-travel restore useful-brain-corpus-production --timestamp="${MINUTE:?}"
 ```
 
-The second one goes straight on: it ends every session, reset link, open invite and connected app, and clears **Keep chats for**. Brain's 5-minute job also runs while the app is offline, and the old rule could make it delete chats.
+The second one goes straight on: it ends every session, reset link, open invite and connected app, and clears **Keep chats for**. Brain's 5-minute job also runs while the app is offline, and the old rule could make it delete chats and document requests.
 
 ```bash
 npx wrangler d1 time-travel restore useful-brain-operations-production --timestamp="${MINUTE:?}" &&
@@ -238,9 +238,9 @@ gh workflow run deploy.yml --ref "${VERSION:?}" -f target=production
 
   For each: **People**, **More**, **Erase data**. Run it again: it should find nobody.
 - **`~/useful-brain-restore/people-changes.json`** lists what admins changed since that minute. Do again what should still hold. **If you answered yes in step 5, do this before anything else**, starting with everyone who was given less.
-- **Set Keep chats for again.** Until you do, no chat is deleted. `grep 'Keep chats for' ~/useful-brain-restore/people.sql` shows what it was. Then the chats it had deleted go again by themselves, up to 500 every 5 minutes.
+- **Set Keep chats for again.** Until you do, no chat or document request is deleted. `grep 'Keep chats for' ~/useful-brain-restore/people.sql` shows what it was. Then the chats and requests it had deleted go again by themselves, up to 500 of each every 5 minutes.
 - **Chats people deleted themselves since then are back.** Nothing lists those, so tell people to delete theirs again.
-- **Invites and reset links** that were open are gone: make new ones. People who joined since need a new invite too. Claude and ChatGPT have to be connected again.
+- **Invites and reset links** that were open are gone: make new ones. People who joined since need a new invite too. The addresses of people who never joined that are back go again by themselves, 30 days after their last invite ended. Claude and ChatGPT have to be connected again.
 
 **After corpus.**
 

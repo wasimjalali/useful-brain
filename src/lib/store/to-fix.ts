@@ -131,8 +131,8 @@ const answers = (answer: RequestAnswer, request: OpenRequestRow) =>
     (answer.standalone === 1 && request.askedAfter === null && request.scopeDocumentId === null));
 
 /**
- * By person and question, the whole answers newer than a request of theirs that's still open. Open requests never
- * expire, so neither does the window: it isn't the 30 days the rest of the list looks back.
+ * By person and question, the whole answers newer than a request of theirs that's still open. An open request
+ * can be months old, so the window follows the oldest: it isn't the 30 days the rest of the list looks back.
  */
 async function loadRequestAnswers(db: OperationsDatabase, owner: string | null): Promise<Map<string, RequestAnswer[]>> {
   const { results } = await db
@@ -654,4 +654,28 @@ export async function recordQuestionFix(
     )
     .bind(input.id, normalizeRequestQuestion(input.question), input.generationId, input.documentId, input.createdBy, input.now)
     .run();
+}
+
+/** How long the words of a settled or dismissed question are kept: twice what To fix looks back. */
+const QUESTION_WORDS_MS = 2 * TO_FIX_DAYS * DAY_MS;
+/** Rows deleted per run from each table. */
+const QUESTION_WORDS_PER_RUN = 500;
+
+/**
+ * Deletes settled fixes and marks, and dismissed questions, once they're old. They hold the question's words, and once
+ * its asker deleted the chat, an erase can't find them. Nothing here changes with it: no list reads a settled fix or
+ * mark, and a dismissal this old puts nothing aside any more (`loadClosed`). One that waits in a draft stays.
+ */
+export async function pruneQuestionWords(db: OperationsDatabase, now: number): Promise<void> {
+  await db.batch(
+    [
+      ["question_fixes", `settled_at < ?`],
+      ["question_marks", `settled_at < ?`],
+      ["dismissed_problems", `kind = 'question' AND through < ?`],
+    ].map(([table, old]) =>
+      db
+        .prepare(`DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM ${table} WHERE ${old} LIMIT ?)`)
+        .bind(now - QUESTION_WORDS_MS, QUESTION_WORDS_PER_RUN),
+    ),
+  );
 }

@@ -652,7 +652,8 @@ export async function renameConversation(
 /**
  * Everything deleting a chat takes with it, children first, for one transaction. `chats` picks rows of `conversations`
  * and has to pick the same ones until the last statement. A request for a document stays: it's its own thing in Your
- * requests, no longer tied to the chat. The chat's file and its quotes cascade, also one that's still being read.
+ * requests, no longer tied to the chat, and goes by its own age (chat-retention.ts). The chat's file and its quotes
+ * cascade, also one that's still being read.
  */
 export function deleteChatsStatements(db: OperationsDatabase, chats: SqlCondition) {
   const ids = `SELECT id FROM conversations WHERE ${chats.sql}`;
