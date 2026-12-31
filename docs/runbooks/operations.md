@@ -20,7 +20,7 @@ CI deploys every environment (decision 0005, `docs/ci.md`): it applies the D1 mi
 - No Cloudflare Access (decision 0012): the app's own sign-in is the only wall. The web Worker's sign-in guard (`src/lib/auth/sign-in-guard.ts`) runs on sign-in and invite accept: a per-IP limit (`AUTH_IP_LIMIT`, configured at 10 attempts a minute; not yet seen tripping live) and then Cloudflare Turnstile, checked with Siteverify. Brain still locks an email after 5 wrong passwords in 15 minutes.
 - Turnstile: the widget `useful-brain-staging-auth` (managed, invisible unless Cloudflare needs a click). Its site key is a var in `wrangler.jsonc`; its secret is the `staging` Environment's `TURNSTILE_SECRET_KEY`, which the deploy hands to the web Worker and requires. To rotate it, rotate the widget's secret (`wrangler turnstile widget rotate-secret`), pipe the new one into `gh secret set TURNSTILE_SECRET_KEY --env staging` and let a deploy run; never paste it anywhere.
 - New passwords need at least 12 characters. Older, shorter passwords still sign in.
-- Health: `GET /api/health` (web) and Brain `/health`
+- Health: `GET /api/health` (web) answers with the commit each Worker runs, `{"version": "<web>", "brain": "<Brain>"}`. After a rollback of one of them the two differ. Brain's own `/health` is private.
 - Brain/Ingestion: `workers_dev: false`
 - **Corpus D1:** the config label `useful-brain-corpus-staging`.
   - **Since 2026-12-19** that label points at the D1 database named `useful-brain-corpus-staging-fra`: an exact copy, served from Frankfurt beside the operations database. The first copy sat in Bucharest, about 40 ms a round trip from Frankfurt against 10. It was deleted on 2026-12-19, after the switch.
@@ -53,9 +53,49 @@ Seed Brightwell, don't upload it. The promote guard scores its questions against
 ## Daily checks
 
 1. `GET /api/health` returns 200.
-2. Confirm `RESOURCES_PROVISIONED=true` only on staging.
-3. Confirm no real company objects in R2.
-4. Record gross Cloudflare spend before credits. Idle should stay at the existing Workers Paid minimum.
+2. Confirm no real company objects in R2.
+3. Record gross Cloudflare spend before credits. Idle should stay at the existing Workers Paid minimum.
+
+## Health alerts
+
+`.github/workflows/health.yml` looks at each environment every 30 minutes and fails when something's wrong, so GitHub emails you. It asks `/api/health` (does the app answer?), then `/api/health/deep`: two read-only queries in Brain, which answer with the codes below and never a count, name, id or size. Without the token that address is a 404 and reads no database. Off until you turn it on:
+
+1. Make a token: `openssl rand -hex 32 | gh secret set HEALTH_CHECK_TOKEN`
+2. Save the address: `gh secret set HEALTH_URL_STAGING` (and `HEALTH_URL_PRODUCTION`), such as `https://brain.example.com`.
+3. Deploy, so Brain gets the token. Staging: merge something, or re-run the latest Deploy run that a push to `main` started (a manual run doesn't deploy staging). Production: deploy it as you always do.
+4. Name the environments to check: `gh variable set HEALTH_CHECKS --body staging` (or `"staging production"`).
+5. Try it: `gh workflow run health.yml`. A manual run fails on any problem, so green means healthy.
+6. Have the emails come to you: `gh workflow disable health.yml`, then `gh workflow enable health.yml`. GitHub sends them to whoever last turned the workflow on or changed its schedule, and only if Actions emails are on in your notification settings.
+7. Prove an email arrives. Do steps 1, 2, 4 and 6 before you deploy: Brain has no token yet, so the next scheduled run fails with `CHECK_REFUSED` and should email you within the hour. Then do steps 3 and 5. Already deployed? Set a new token (step 1), wait for the email, then deploy.
+
+To change the token, repeat steps 1 and 3. To stop, delete the variable `HEALTH_CHECKS`.
+
+**These are repository secrets and variables, not a GitHub Environment's.** A job that names an Environment with a required reviewer waits for that person every time, and each run would count as a deploy there. So staging and production share one token. All it opens is this check. A `HEALTH_CHECK_TOKEN` on an Environment would win over it at deploy and break the check, so don't set one.
+
+**A lasting problem emails once a day, not every 30 minutes.** A scheduled run fails for a problem the scheduled run before it didn't find, and again each new day (UTC) it lasts. One that clears and comes back emails again each time. The runs between are green with a warning, so only a manual run's green is proof of health.
+
+**In a public repository anyone can read the codes**, and so see when your app is down. A company may prefer a private copy.
+
+**What it can't tell you.** A public repository's schedule stops after 60 days without activity in the repository, and nothing emails you about that: turn it on again as in step 6. Runs can start late when GitHub is busy. In a private repository each run costs a minute, about 1,440 a month: roughly $9 of the $12 of Actions usage in GitHub's free plan (December 2026). Public repositories don't pay.
+
+| Code | What it means | What to do |
+|---|---|---|
+| `APP_DOWN` | `/api/health` didn't answer 200 three times in a minute | Open the app. Down after a deploy: roll back (`rollback.md`). Otherwise check Cloudflare's status page and the Worker's errors in the dashboard |
+| `CHECK_REFUSED` | Brain has no token, or another one | Repeat step 3, then steps 1 and 3 |
+| `CHECK_FAILED` | The app answers, but its deep check gave no usable answer | Run the workflow again. If it stays, look at Brain's errors in the Cloudflare dashboard |
+| `NOT_SET_UP` | The address or the token isn't set on the repository, or `HEALTH_CHECKS` names something other than `staging` and `production` | Steps 1, 2 and 4 |
+| `CORPUS_DB_DOWN`, `OPERATIONS_DB_DOWN` | The documents database, or the one with accounts and chats, failed the check's query | Check Cloudflare's status page and the database in the dashboard. Right after a deploy: did its migrations run? |
+| `CORPUS_DB_NEARLY_FULL`, `OPERATIONS_DB_NEARLY_FULL` | The database is at 8 GB. D1 stops at 10 GB, and Cloudflare can't raise that | Plan now: find what grows with `wrangler d1 info` and the row counts. On Workers Free the limit is 500 MB, which this doesn't watch |
+| `NO_LIVE_DOCUMENTS` | Documents were published before, but none are live, so every question is refused | Admin, Sources: roll back to the version before, or publish the draft |
+| `UPLOAD_STUCK` | A file in the open draft hasn't moved for 3 hours | Admin, Sources: discard the draft and upload again |
+| `DRAFT_STUCK` | The draft hasn't moved for 3 hours, or stayed paused past the day its checks could run again. A draft that waits for you (ready, or failed its checks) isn't stuck | Admin, Sources: discard the draft and start again. If it comes back, look at the ingestion workflow's errors in the dashboard |
+| `SYNC_STUCK` | A GitHub or Drive sync is still open an hour past its 2-hour deadline, so the upkeep that should end it isn't working | Check in the dashboard that Brain's scheduled runs (every 5 minutes) pass |
+| `APPROVAL_STUCK` | Someone approved an action, and 3 hours after the approval ran out it neither ran nor ended | The same check as for `SYNC_STUCK`, and Brain's queue |
+| `QUESTIONS_FAILING` | The last 3 questions within 3 hours ended without an answer because a search, a model or the app failed. A refusal for lack of evidence doesn't count, nor does pressing Stop | Ask a question. If it fails, Admin, Activity shows why. Then as for the model codes below |
+| `WORKERS_AI_FAILING`, `AI_GATEWAY_FAILING` | The last 3 calls to the models, or to Gemini through AI Gateway, failed, all within 3 hours | Ask a question. If it fails, check Cloudflare's status page, then the account's limits and credits. It clears with the next call that works |
+| `VECTORIZE_FAILING` | The last 3 questions within 3 hours searched by keyword only: the search index or the embedding model failed | As above. Answers still come, but they find less |
+
+The question, model and search codes read what people's own questions recorded, so they say nothing while nobody asks.
 
 ## Vectorize inventory secrets (Ingestion worker)
 
@@ -108,16 +148,16 @@ Behavior to know:
 
 ## Claude and ChatGPT access (Brain)
 
-Decision 0023. Staging has its token store (steps 1 to 3, done 2026-12-29), so an admin can turn access on in Settings. Without a store, `/mcp` and the sign-in paths answer 404, Settings has no Claude and ChatGPT row, and Brain refuses to turn it on. The steps below are how staging was set up, each a Lane 4 step for Wasim. They're for staging only: `src/lib/cf/wrangler-config.test.ts` refuses the store and `PUBLIC_ORIGIN` in any other environment, so adding one means changing that test in the same PR.
+Decision 0023. Staging has its token store (steps 1 to 3, done 2026-12-29), so an admin can turn access on in Settings. Without a store, `/mcp` and the sign-in paths answer 404, Settings has no Claude and ChatGPT row, and Brain refuses to turn it on. The steps below are how staging was set up, each a Lane 4 step for Wasim. A company's own install does steps 1, 2 and 4 on its own names and sets the id as the `OAUTH_KV_ID` variable instead of step 3 (`docs/ci.md`, "A company's own install"). `src/lib/cf/wrangler-config.test.ts` refuses a committed store or `PUBLIC_ORIGIN` anywhere but staging.
 
 1. Create the store: `npx wrangler kv namespace create useful-brain-connected-apps-staging`. It prints an id. Don't let Wrangler add it to a config.
 2. Give the `staging` Environment's Cloudflare token the account permission **Workers KV Storage: Read**, which the preflight needs to find the store. The plan the token was made from (`docs/plans/2026-12-10-e2e-and-ship.md` §2) has no KV permission, so CI can't create or see a namespace.
 3. A config PR adds one line to the `staging` block of `workers/brain/wrangler.jsonc`: `"kv_namespaces": [{ "binding": "OAUTH_KV", "id": "<the id>" }],`. The preflight fails before any migration when that id doesn't exist or is left out.
-4. After that deploy, an admin opens Settings, Connectors and presses Turn on. Connect Claude or ChatGPT with the link under Settings, Account, and check that a document you can't read isn't found.
+4. After that deploy, an admin opens Settings, Workspace and turns on Claude and ChatGPT. Connect Claude or ChatGPT with the link under Settings, Account, and check that a document you can't read isn't found.
 
 `PUBLIC_ORIGIN` in the same block must be the web app's own host: tokens are bound to `<PUBLIC_ORIGIN>/mcp`, so changing it ends every connection (a test compares it with the web route). Never bind the store in the demo.
 
-- **Stop everything now:** Turn off in Settings. It works from the next request, and turning it on again doesn't bring old connections back.
+- **Stop everything now:** turn it off in Settings, Workspace. It works from the next request, and turning it on again doesn't bring old connections back.
 - **Who looked at what:** `connected_app_events` in operations D1 holds each connect, refresh, search, fetch (with the document id) and disconnect. Never search words, text or tokens.
 - **Emptying or replacing the store** signs every app out. Nothing else is in it.
 
@@ -126,7 +166,7 @@ Decision 0023. Staging has its token store (steps 1 to 3, done 2026-12-29), so a
 The GitHub connector token is stored envelope-encrypted in corpus D1 ([decision 0006](../decisions/0006-github-connector-token-storage.md)). Brain encrypts with the public key; only Ingestion holds the private key and can decrypt. Use one key pair per environment.
 
 1. CI applies corpus migration `0007_connectors.sql` (additive) before the deploy, so there's nothing to run.
-2. Generate an RSA-OAEP key pair (SHA-256, 3072 bits or more) and send the private JWK straight into the Ingestion secret. It never touches disk, the repo or a chat. Only the public members (`kty`, `n`, `e`) go to `connector-public-key.json`:
+2. Generate an RSA-OAEP key pair (SHA-256, 3072 bits or more) and send the private JWK straight into the GitHub Environment (`staging` or `production`). It never touches disk, the repo or a chat. Only the public members (`kty`, `n`, `e`) go to `connector-public-key.json`:
 
    ```bash
    node --input-type=module -e '
@@ -137,15 +177,17 @@ The GitHub connector token is stored envelope-encrypted in corpus D1 ([decision 
    const pub = await crypto.subtle.exportKey("jwk", publicKey);
    writeFileSync("connector-public-key.json", JSON.stringify({ kty: pub.kty, n: pub.n, e: pub.e }));
    process.stdout.write(JSON.stringify(await crypto.subtle.exportKey("jwk", privateKey)));
-   ' | npx wrangler secret put CONNECTOR_TOKEN_PRIVATE_KEY -c workers/ingestion/wrangler.jsonc --env staging
+   ' | gh secret set CONNECTOR_TOKEN_PRIVATE_KEY --env <env>
    ```
 
-3. Put the contents of `connector-public-key.json` (a JSON string, quotes escaped) into `CONNECTOR_TOKEN_PUBLIC_KEY` in that environment's `vars` in `workers/brain/wrangler.jsonc`, through a PR. It's public, so it's committed. `src/lib/cf/wrangler-config.test.ts` refuses anything but `kty`, `n` and `e`, a non-RSA key or a modulus under 3072 bits. Then delete the file.
-4. Merge the PR. CI deploys Brain and Ingestion from that commit; the private key is already on Ingestion, so the order doesn't matter.
+3. Give Brain the public half, then delete the file.
+   - **Production:** `gh variable set CONNECTOR_TOKEN_PUBLIC_KEY --env production < connector-public-key.json`. The deploy checks that the two halves match.
+   - **Staging:** put the file's contents (a JSON string, quotes escaped) into `CONNECTOR_TOKEN_PUBLIC_KEY` in the `staging` block of `workers/brain/wrangler.jsonc`, through a PR. It's public, so it's committed. `src/lib/cf/wrangler-config.test.ts` refuses anything but `kty`, `n` and `e`, a non-RSA key or a modulus under 3072 bits.
+4. The next deploy gives Ingestion and Brain their halves together: the PR's merge on staging, a **Deploy** run on production.
 
 Behavior to know:
 
-- Every Ingestion block lists `CONNECTOR_TOKEN_PRIVATE_KEY` under `secrets.required`, so **an Ingestion deploy fails until the secret is set** in that environment. Set it before the first CI deploy of Ingestion in that environment. `wrangler secret put` also deploys a new version of the Worker it targets; it's the one laptop step left, since the deploy workflow doesn't carry this key yet (#453). Production also requires `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`, since it runs with `IDENTITY_MODE=access`.
+- Staging's and the preview's Ingestion blocks list `CONNECTOR_TOKEN_PRIVATE_KEY` under `secrets.required`, so an Ingestion deploy there fails when neither the Worker nor the GitHub Environment has it. Staging's Worker has held its key since before CI carried it, so its Environment needs none until the next rotation. In production it's optional: without the pair, GitHub sync stays off.
 - Once `secrets` is declared, local dev loads only the listed keys from `workers/ingestion/.dev.vars`. The local blocks (top level and `development`) therefore also list `VECTORIZE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`; a missing one only warns. Deployed blocks don't list them, since they're optional there. For local connector work, generate a separate local pair and put the private JWK in `.dev.vars` as `CONNECTOR_TOKEN_PRIVATE_KEY`.
 - While `CONNECTOR_TOKEN_PUBLIC_KEY` is empty, Brain can't store a token: connecting fails with `KEY_UNAVAILABLE`.
 - The key id is the RFC 7638 thumbprint of the key, computed by both Workers, so there's no key id to set.
@@ -216,8 +258,6 @@ Development already points at `useful-brain-development-bge-m3`, created on 2026
 npx wrangler vectorize create useful-brain-development-bge-m3 --dimensions=1024 --metric=cosine
 npx wrangler vectorize create-metadata-index useful-brain-development-bge-m3 --propertyName=acl_group --type=string
 ```
-
-Production has no index yet.
 
 ## Incidents (fail closed)
 

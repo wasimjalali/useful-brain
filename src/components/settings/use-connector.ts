@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { problemText } from "@/components/auth/sign-in-again";
 import { markPagesChanged } from "@/components/shell/page-freshness";
 import { rejectedAction, type ActionResult } from "@/lib/rag/app-errors";
 
@@ -70,7 +71,7 @@ export function useConnector<T, M>({
         setState({ data: result.data, at: Date.now() });
         setProblem(null);
       } else {
-        setProblem({ message: result.error.message, retry: result.error.retryable });
+        setProblem({ message: problemText(result.error), retry: result.error.retryable });
       }
     });
     return () => {
@@ -91,7 +92,7 @@ export function useConnector<T, M>({
         // Sources and Overview show the draft too.
         markPagesChanged();
       } else if (result && !result.error.retryable) {
-        setProblem({ message: result.error.message, retry: false });
+        setProblem({ message: problemText(result.error), retry: false });
         return;
       }
       timer = setTimeout(() => void tick(), CONNECTOR_POLL_MS);
@@ -113,7 +114,7 @@ export function useConnector<T, M>({
     writing.current = false;
     setBusy(false);
     if (!result.ok) {
-      setProblem({ message: result.error.message, retry: false });
+      setProblem({ message: problemText(result.error), retry: false });
       return null;
     }
     setState((current) => (current ? { data: merge(current.data, result.data), at: Date.now() } : current));
