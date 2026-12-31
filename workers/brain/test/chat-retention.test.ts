@@ -5,6 +5,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { adminChangeSentence } from "../../../src/lib/admin-change-sentence";
 import type { AdminChangesResponse } from "../../../src/lib/contracts/admin-changes";
 import type { BrainConfig } from "../../../src/lib/contracts/brain-config";
+import type { OwnRequestsResponse } from "../../../src/lib/contracts/document-requests";
 import type { ShellResponse } from "../../../src/lib/contracts/shell";
 import { deleteQuietChats, retentionCutoff } from "../../../src/lib/store/chat-retention";
 import worker from "../src";
@@ -72,11 +73,11 @@ describe("how long chats are kept", () => {
     await seedTurn({ id: "new", question: "New?", at: NOW - 10 * DAY });
     await db.batch([
       db.prepare(`INSERT INTO message_feedback (message_id, principal_id, value, created_at) VALUES ('old', 'member-maya', 'up', 1)`),
-      db.prepare(`INSERT INTO document_requests (id, principal_id, message_id, question_normalized, created_at) VALUES ('dr-old', 'member-maya', 'old', 'old?', 1)`),
+      db.prepare(`INSERT INTO document_requests (id, principal_id, message_id, question_normalized, created_at) VALUES ('dr-old', 'member-maya', 'old', 'old?', ?)`).bind(NOW - 100 * DAY),
       db.prepare(`INSERT INTO chat_files (id, owner_principal_id, conversation_id, request_id, file_name, byte_size, state, text, created_at, expires_at) VALUES ('cf-old', 'member-maya', 'conv-old', 'r', 'a.pdf', 1, 'ready', 'words', 1, ?)`).bind(NOW + DAY),
     ]);
     const config = (await (await send("GET", "/config")).json()) as BrainConfig;
-    expect(config.chats).toEqual({ months: null, wouldDelete: { 12: 1, 6: 2, 3: 2 } });
+    expect(config.chats).toEqual({ months: null, wouldDelete: { 12: { chats: 1, requests: 0 }, 6: { chats: 2, requests: 0 }, 3: { chats: 2, requests: 1 } } });
 
     expect((await keepFor(6)).status).toBe(200);
     expect(await chatIds()).toHaveLength(3);
@@ -85,9 +86,78 @@ describe("how long chats are kept", () => {
     for (const table of ["message_feedback", "evidence_snapshots", "approvals", "agent_runs", "chat_files"]) {
       expect((await db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first<{ n: number }>())?.n, table).toBe(0);
     }
-    // As when its owner deletes the chat: the request stays in Your requests.
+    // It's younger than its chat: it stays until its own time is up.
     expect(await db.prepare(`SELECT message_id FROM document_requests WHERE id = 'dr-old'`).first()).toEqual({ message_id: null });
     expect(((await (await send("GET", "/shell", undefined, "member-maya")).json()) as ShellResponse).keepChats).toBe(6);
+  });
+
+  it("deletes a request once it's as old as the rule, from when it was asked or got its outcome, whatever its chat", async () => {
+    await seedTurn({ id: "live", question: "Parking abroad?", answerType: "insufficient_evidence", at: NOW - 200 * DAY });
+    await db.prepare(`UPDATE conversations SET updated_at = ?`).bind(NOW).run();
+    const request = (id: string, question: string, asked: number, status = "open", resolved: number | null = null, message: string | null = null) =>
+      db
+        .prepare(`INSERT INTO document_requests (id, principal_id, message_id, question, question_normalized, created_at, status, resolved_at) VALUES (?, 'member-maya', ?, ?, ?, ?, ?, ?)`)
+        .bind(id, message, question, question.toLowerCase(), NOW - asked * DAY, status, resolved === null ? null : NOW - resolved * DAY);
+    await db.batch([
+      request("open-old", "Parking abroad?", 200, "open", null, "live"),
+      request("open-new", "Open new?", 80),
+      request("answered-old", "Answered old?", 300, "answered", 100),
+      request("answered-new", "Answered new?", 300, "answered", 80),
+      request("declined-old", "Declined old?", 300, "declined", 100),
+    ]);
+    const maya = async (path: string) => (await send("GET", path, undefined, "member-maya")).json();
+    const listed = async () => ((await maya("/document-requests")) as OwnRequestsResponse).requests.map(({ id }) => id).sort();
+    const toFix = async () => JSON.stringify(await (await send("GET", "/admin/to-fix")).json());
+
+    await worker.scheduled(createScheduledController(), sessionEnv);
+    expect(await listed()).toHaveLength(5);
+    expect(await toFix()).toContain("Parking abroad?");
+
+    await keepFor(3);
+    await worker.scheduled(createScheduledController(), sessionEnv);
+    expect(await listed()).toEqual(["answered-new", "open-new"]);
+    expect(await toFix()).toContain("Open new?");
+    expect(await toFix()).not.toContain("Parking abroad?");
+    // The chat goes on, and its refusal offers the request again.
+    const chat = (await maya("/conversations/conv-live")) as { turns: Array<{ documentRequested: boolean; requestOutcome?: unknown }> };
+    expect(chat.turns).toHaveLength(1);
+    expect(chat.turns[0].documentRequested).toBe(false);
+    expect(chat.turns[0].requestOutcome).toBeUndefined();
+  });
+
+  it("deletes at most 500 requests a run, and none once an admin picked a longer time", async () => {
+    await db
+      .prepare(
+        `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 501)
+         INSERT INTO document_requests (id, principal_id, question_normalized, created_at) SELECT 'r-' || i, 'member-maya', 'q' || i, ? FROM n`,
+      )
+      .bind(NOW - 200 * DAY)
+      .run();
+    const left = async () => (await db.prepare(`SELECT COUNT(*) AS n FROM document_requests`).first<{ n: number }>())!.n;
+    await keepFor(3);
+    // The rule changes after the job read it.
+    const interrupted = {
+      prepare: (sql: string) => {
+        const statement = db.prepare(sql);
+        if (!sql.includes("DELETE FROM document_requests")) return statement;
+        return {
+          bind: (...values: unknown[]) => ({
+            run: async () => {
+              await db.prepare(`UPDATE chat_retention SET months = 12`).run();
+              return statement.bind(...values).run();
+            },
+          }),
+        };
+      },
+      batch: (statements: D1PreparedStatement[]) => db.batch(statements),
+    } as unknown as Parameters<typeof deleteQuietChats>[0];
+    await deleteQuietChats(interrupted, NOW);
+    expect(await left()).toBe(501);
+    await keepFor(3);
+    await deleteQuietChats(db, NOW);
+    expect(await left()).toBe(1);
+    await deleteQuietChats(db, NOW);
+    expect(await left()).toBe(0);
   });
 
   it("keeps a chat with a new message, even one that hasn't moved the chat yet", async () => {

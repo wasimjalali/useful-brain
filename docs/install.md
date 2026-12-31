@@ -335,8 +335,9 @@ gh workflow enable health.yml
 ## 13. Limits, and how long things are kept
 
 - **Questions:** 200 a person and 2,000 for the company each day, counted in UTC, so a script or a mistake can't run up a bill. It's fixed in the code. **Overview** shows today's count.
-- **Chats:** kept until their owner deletes them. **Settings**, **Workspace**, **Keep chats for** changes that to 12, 6 or 3 months after a chat's last message, for everyone. Pick it before people start.
+- **Chats:** kept until their owner deletes them. **Settings**, **Workspace**, **Keep chats for** changes that to 12, 6 or 3 months after a chat's last message, for everyone. Requests for a document then go after the same time, counted from when they were asked or answered; without it they stay. Pick it before people start.
 - **People who leave:** **People**, **More**, **Remove** closes the account at once. Then **More**, **Erase data** deletes their chats, name and email for good.
+- **People who never joined:** their address goes by itself, 30 days after their invite expired or was revoked.
 - **Documents:** deleting one takes it out of search and answers. It doesn't wipe every stored copy. Read [data-handling.md](data-handling.md#deleting) first.
 
 ## 14. Optional: GitHub, Google Drive, Claude and ChatGPT

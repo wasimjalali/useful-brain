@@ -57,7 +57,7 @@ Nobody, until an admin turns on one of the first two. Turnstile is always on:
 |---|---|
 | A member | Documents shared with everyone, their department or their role. Their own chats |
 | An admin, in the app | Everyone's questions, votes and requests, and which documents an answer used, without the passages. Documents only like any member |
-| An admin who wants more | Can give themselves a department or role, use **View as** to get answers as someone else, or make a reset link and sign in as that person. Each is recorded. So choose admins as if they could read everything |
+| An admin who wants more | Can give themselves a department or role, use **View as** to get answers as someone else, or make a reset link and sign in as that person. Each is recorded, and so is every use of a reset link, though not who used it. So choose admins as if they could read everything |
 | Whoever manages the Cloudflare account | **Everything**: all documents, all chats, the files. The app keeps no record of what they read |
 | Whoever can change the GitHub repo's workflows or holds the Cloudflare token | The same, in effect: they can deploy code that reads anything |
 
@@ -65,7 +65,7 @@ Passwords can't be read by anyone. Cloudflare as a company has the access its ag
 
 ## Logs
 
-- **Activity**, in the app, keeps admin changes and each question with its steps. There's no time limit on admin changes. A question's steps go with its chat.
+- **Activity**, in the app, keeps admin changes and each question with its steps. There's no time limit on admin changes, but the address of someone who never joined goes from them. A question's steps go with its chat.
 - **Cloudflare's Workers Logs** get our own lines from about 1 in 10 requests to the two back-end Workers, [for 7 days](https://developers.cloudflare.com/workers/observability/logs/workers-logs/). They hold codes, times and ids, never questions, passages or names. The web Worker keeps no logs there.
 - **What people type into Search stays out of them.** It's part of a request's address, so two settings are on in every Worker: Cloudflare writes no line of its own for a request (`invocation_logs`), and cuts the search words from any address it does log (`redact_query_string`). By its docs, read 31 December 2026. We haven't looked at a log since turning them on.
 
@@ -73,10 +73,11 @@ Passwords can't be read by anyone. Cloudflare as a company has the access its ag
 
 | What | What really happens |
 |---|---|
-| Someone deletes a chat | Its questions, answers and passages are deleted at once |
-| **Keep chats for** 12, 6 or 3 months | The same, for every chat with no message for that long. Without it, chats stay until deleted |
+| Someone deletes a chat | Its questions, answers and passages are deleted at once. A document request made in it stays, with the question's words and who asked |
+| **Keep chats for** 12, 6 or 3 months | The same, for every chat with no message for that long. Document requests go too, that long after they were asked or answered. Without it, chats stay until deleted, and requests until the person's data is erased |
 | A person is removed | They can't sign in from then on. Their chats and name stay |
-| **Erase data**, on a removed person | Their chats, name, email and sign-in are deleted. Tickets and the log of changes stay, without their name. A private document of theirs stays stored, closed to everyone. What documents or other people's chats say about them stays too |
+| **Erase data**, on a removed person | Their chats, requests, name, email and sign-in are deleted. Tickets and the log of changes stay, without their name. A private document of theirs stays stored, closed to everyone. What documents or other people's chats say about them stays too |
+| An invite nobody used | It works for 7 days. 30 days after it expired or was revoked, the address is deleted, also from the log of changes, which then says "someone" |
 | **A document is deleted in Sources** | Once that draft is promoted, nobody finds, opens or gets answers from it. **But its text stays in the versions that were live before, so an admin can roll back, and its original file stays in the bucket.** Old answers keep the passages they used, hidden from people who may not read them. Sentences from a check for documents that disagree go within a day of that check |
 | A file added to a chat | Its text goes after 24 hours at most. The file itself is never stored. The words an answer quoted go with it |
 | A connector is disconnected | Its documents stay until you delete them. GitHub's stored token is cleared, but works until you delete it on GitHub |

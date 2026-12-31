@@ -6,6 +6,8 @@ import type { OperationsDatabase } from "./conversations";
 /** Chats deleted per transaction, and transactions per run: bounded work whatever the backlog. */
 export const CHATS_PER_BATCH = 25;
 export const CHAT_BATCHES_PER_RUN = 20;
+/** Document requests deleted per run. */
+const REQUESTS_PER_RUN = 500;
 
 /** `months` calendar months before now, in UTC. 31 May less 3 months is the end of February, never a day in March. */
 export function retentionCutoff(now: number, months: number): number {
@@ -25,27 +27,37 @@ const quietSince = (cutoff: number): SqlCondition => ({
   params: [cutoff, cutoff],
 });
 
+/** A document request nobody asked or answered since `cutoff`. It counts for itself, whatever its chat does. */
+const requestQuietSince = (cutoff: number): SqlCondition => ({
+  sql: `COALESCE(resolved_at, created_at) < ?`,
+  params: [cutoff],
+});
+
 export async function loadChatRetention(db: OperationsDatabase): Promise<ChatRetention> {
   const row = await db.prepare(`SELECT months FROM chat_retention WHERE id = 1`).first<{ months: ChatRetention }>();
   return row?.months ?? null;
 }
 
-/** The rule, and how many chats each choice would delete now. A number only: never whose they are. */
+/** The rule, and how much each choice would delete now. Numbers only: never whose they are. */
 export async function loadChatRetentionView(db: OperationsDatabase, now: number): Promise<ChatRetentionView> {
   const count = async (months: number) => {
-    const quiet = quietSince(retentionCutoff(now, months));
+    const cutoff = retentionCutoff(now, months);
+    const [chat, request] = [quietSince(cutoff), requestQuietSince(cutoff)];
     const row = await db
-      .prepare(`SELECT COUNT(*) AS n FROM conversations WHERE ${quiet.sql}`)
-      .bind(...quiet.params)
-      .first<{ n: number }>();
-    if (!row) throw new Error("the chat count returned no row");
-    return [months, row.n] as const;
+      .prepare(
+        `SELECT (SELECT COUNT(*) FROM conversations WHERE ${chat.sql}) AS chats,
+                (SELECT COUNT(*) FROM document_requests WHERE ${request.sql}) AS requests`,
+      )
+      .bind(...chat.params, ...request.params)
+      .first<{ chats: number; requests: number }>();
+    if (!row) throw new Error("the count of old chats returned no row");
+    return [months, row] as const;
   };
   const [months, ...counts] = await Promise.all([loadChatRetention(db), ...CHAT_RETENTION_MONTHS.map(count)]);
   return { months, wouldDelete: Object.fromEntries(counts) as ChatRetentionView["wouldDelete"] };
 }
 
-/** Saves the rule with its audit row. Saving the one there is changes nothing. The scheduled job deletes the chats. */
+/** Saves the rule with its audit row. Saving the one there is changes nothing. The scheduled job deletes. */
 export async function saveChatRetention(
   db: OperationsDatabase,
   input: { months: ChatRetention; principalId: string; requestId: string; now: number },
@@ -78,16 +90,27 @@ export async function saveChatRetention(
 }
 
 /**
- * Deletes the chats whose time is up, the longest quiet first, exactly as their owner's own delete does. What's left
- * after one bounded run waits for the next. Each transaction asks again whether the chat is still quiet and the rule
- * still the same, so a new message or a longer rule in between keeps the chat.
+ * Deletes what's older than the rule: document requests, and chats exactly as their owner's own delete does, the
+ * longest quiet first. What's left after one bounded run waits for the next. Each transaction asks again whether they're
+ * still quiet and the rule still the same, so a new message or a longer rule in between keeps them. Returns how many
+ * chats.
  */
 export async function deleteQuietChats(db: OperationsDatabase, now: number): Promise<number> {
   const months = await loadChatRetention(db);
   if (months === null) {
     return 0;
   }
-  const quiet = quietSince(retentionCutoff(now, months));
+  const cutoff = retentionCutoff(now, months);
+  const sameRule: SqlCondition = { sql: `EXISTS (SELECT 1 FROM chat_retention WHERE id = 1 AND months = ?)`, params: [months] };
+  const request = requestQuietSince(cutoff);
+  await db
+    .prepare(
+      `DELETE FROM document_requests WHERE ${sameRule.sql} AND id IN (
+         SELECT id FROM document_requests WHERE ${request.sql} ORDER BY COALESCE(resolved_at, created_at), id LIMIT ?)`,
+    )
+    .bind(...sameRule.params, ...request.params, REQUESTS_PER_RUN)
+    .run();
+  const quiet = quietSince(cutoff);
   let deleted = 0;
   for (let batch = 0; batch < CHAT_BATCHES_PER_RUN; batch += 1) {
     const { results } = await db
@@ -99,9 +122,8 @@ export async function deleteQuietChats(db: OperationsDatabase, now: number): Pro
     }
     await db.batch(
       deleteChatsStatements(db, {
-        sql: `id IN (SELECT value FROM json_each(?)) AND ${quiet.sql}
-              AND EXISTS (SELECT 1 FROM chat_retention WHERE id = 1 AND months = ?)`,
-        params: [JSON.stringify(results.map(({ id }) => id)), ...quiet.params, months],
+        sql: `id IN (SELECT value FROM json_each(?)) AND ${quiet.sql} AND ${sameRule.sql}`,
+        params: [JSON.stringify(results.map(({ id }) => id)), ...quiet.params, ...sameRule.params],
       }),
     );
     deleted += results.length;

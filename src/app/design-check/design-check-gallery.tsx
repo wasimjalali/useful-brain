@@ -836,7 +836,7 @@ export function DesignCheckGallery() {
             <SettingsPanel
               account={ADMIN_ACCOUNT}
               config={MODEL_CONFIG}
-              chats={{ months: 12, wouldDelete: { 12: 0, 6: 4, 3: 9 } }}
+              chats={{ months: 12, wouldDelete: { 12: { chats: 0, requests: 0 }, 6: { chats: 4, requests: 1 }, 3: { chats: 9, requests: 2 } } }}
               connectors={CONNECTORS}
               initialSection="workspace"
               isAdmin

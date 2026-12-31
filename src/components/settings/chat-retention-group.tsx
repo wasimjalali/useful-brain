@@ -24,15 +24,25 @@ const OPTIONS = [
 const valueOf = (months: ChatRetention) => (months === null ? UNTIL_DELETED : String(months));
 const monthsOf = (value: string): ChatRetention => CHAT_RETENTION_MONTHS.find((months) => String(months) === value) ?? null;
 
-function confirmBody(months: NonNullable<ChatRetention>, chats: number): string {
+type Going = { chats: number; requests: number };
+
+/** "4 chats and 1 request", without the ones there are none of. */
+const counted = ({ chats, requests }: Going) =>
+  [[chats, "chat"] as const, [requests, "request"] as const]
+    .filter(([n]) => n > 0)
+    .map(([n, what]) => `${n} ${what}${n === 1 ? "" : "s"}`)
+    .join(" and ");
+
+function confirmBody(months: NonNullable<ChatRetention>, going: Going): string {
+  const total = going.chats + going.requests;
   const now =
-    chats === 0
-      ? "No chat is that old now."
-      : `${chats === 1 ? "1 chat is" : `${chats} chats are`} older than that now and will be deleted in the next minutes, for everyone, with any file in ${chats === 1 ? "it" : "them"}. This can't be undone.`;
-  return `A chat is deleted ${months} months after its last message. ${now}`;
+    total === 0
+      ? "No chat or document request is that old now."
+      : `${counted(going)} ${total === 1 ? "is" : "are"} older than that now and will be deleted in the next minutes, for everyone${going.chats > 0 ? ", files in chats included" : ""}. This can't be undone.`;
+  return `A chat is deleted ${months} months after its last message, and a document request ${months} months after it was asked or answered. ${now}`;
 }
 
-/** How long everyone's chats are kept. A shorter time deletes chats, so it says how many and asks first. */
+/** How long everyone's chats and document requests are kept. A shorter time deletes some, so it says how many and asks first. */
 export function ChatRetentionGroup({ chats, onSet }: { chats: ChatRetentionView; onSet?: SetChatRetention }) {
   const [asking, setAsking] = useState<NonNullable<ChatRetention> | null>(null);
   /** The pick on its way to the server. The field shows it at once, and the saved rule again if it's refused. */
@@ -75,12 +85,12 @@ export function ChatRetentionGroup({ chats, onSet }: { chats: ChatRetentionView;
     }
   }
 
-  const goes = asking === null ? 0 : chats.wouldDelete[asking];
+  const going = asking === null ? "" : counted(chats.wouldDelete[asking]);
   return (
     <div className="flex flex-col gap-3">
       <SettingsGroup label="Chats">
         <SettingsRow
-          description={<span role="status">{saving ? "Saving" : "Counted from the last message."}</span>}
+          description={<span role="status">{saving ? "Saving" : "Counted from the last message. Document requests too, from when they're asked or answered."}</span>}
           title={<label htmlFor="keep-chats">Keep chats for</label>}
           wrap
         >
@@ -99,9 +109,9 @@ export function ChatRetentionGroup({ chats, onSet }: { chats: ChatRetentionView;
       {problem ? <ProblemAlert>{problem}</ProblemAlert> : null}
       {asking !== null ? (
         <ConfirmDialog
-          body={confirmBody(asking, goes)}
+          body={confirmBody(asking, chats.wouldDelete[asking])}
           busy={saving !== null}
-          confirmLabel={goes === 0 ? `Keep for ${asking} months` : `Delete ${goes === 1 ? "1 chat" : `${goes} chats`}`}
+          confirmLabel={going ? `Delete ${going}` : `Keep for ${asking} months`}
           onCancel={() => setAsking(null)}
           onConfirm={() => void save(asking)}
           title={`Keep chats for ${asking} months?`}

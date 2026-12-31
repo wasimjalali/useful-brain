@@ -131,8 +131,8 @@ const answers = (answer: RequestAnswer, request: OpenRequestRow) =>
     (answer.standalone === 1 && request.askedAfter === null && request.scopeDocumentId === null));
 
 /**
- * By person and question, the whole answers newer than a request of theirs that's still open. Open requests never
- * expire, so neither does the window: it isn't the 30 days the rest of the list looks back.
+ * By person and question, the whole answers newer than a request of theirs that's still open. An open request
+ * can be months old, so the window follows the oldest: it isn't the 30 days the rest of the list looks back.
  */
 async function loadRequestAnswers(db: OperationsDatabase, owner: string | null): Promise<Map<string, RequestAnswer[]>> {
   const { results } = await db

@@ -43,7 +43,7 @@ People: erase a removed person's data
 
 People: make a password reset link
   Selector: button "More for <name>", menu item "Make reset link", dialog "Reset link for <name>" with field "Reset link", buttons "Copy" and "Done"
-  Expected: for someone who forgot their password. The link shows once, for the admin to pass on, and says it works once, for 24 hours. It replaces an older one. Whoever has the link can set the password and sign in as that person, so it goes only to them. Their password, sessions and connected apps stay as they are until it's used ([sign-in](auth.md)). Then the old password stops working, which is how the person notices a reset they didn't ask for. Not offered on your own row (change your own in Settings, Account) or a removed person's, and Brain refuses both. Any admin can make one for another admin. Each is a line in Activity ("made a password reset link for Priya Shah"), never with the link.
+  Expected: for someone who forgot their password. The link shows once, for the admin to pass on, and says it works once, for 24 hours. It replaces an older one. Whoever has the link can set the password and sign in as that person, so it goes only to them. Their password, sessions and connected apps stay as they are until it's used ([sign-in](auth.md)). Then the old password stops working, which is how the person notices a reset they didn't ask for. Not offered on your own row (change your own in Settings, Account) or a removed person's, and Brain refuses both. Any admin can make one for another admin. Making one is a line in Activity ("made a password reset link for Priya Shah"), and so is using it ("The password reset link Wasim made for Priya Shah was used"), never with the link. It can't say who used it: whoever has the link can.
   Covered:  src/components/admin/people/people-workspace.test.tsx, src/components/admin/people/people.test.tsx,
             src/app/admin-people-actions.test.ts, workers/brain/test/passwords.test.ts, workers/brain/test/admin-people.test.ts
 
@@ -56,8 +56,9 @@ People: invite someone
 People: open invites
   Selector: region "Waiting to join", buttons "Show N more", "New link for <email>" and "Revoke invite for <email>"
   Expected: open invites have their own list above the people, the one that expires first on top, five until Show N more; the People tab doesn't count them. An expiry within two days is marked. Each open invite shows its email, role, department, expiry and who sent it. Only a hash of a link is stored, so a link can't be shown twice: New link replaces the invite with a fresh one (same email, role and department, a new 7-day expiry) and the old link stops working. Revoke asks first; a revoked invite can't be accepted, and an accepted one can't be revoked.
+            Someone who never joined is forgotten by itself: 30 days after their last invite expired or was revoked, their address is gone, and Activity's lines about it say "someone".
   Covered:  src/components/admin/people/people.test.tsx, src/components/admin/people/people-workspace.test.tsx,
-            workers/brain/test/admin-people.test.ts
+            workers/brain/test/admin-people.test.ts, workers/brain/test/ended-invites.test.ts
 
 People: View as
   Path:     a person's row, View as

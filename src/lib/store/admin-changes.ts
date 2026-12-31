@@ -18,7 +18,7 @@ import { CONNECTED_APPS_ID, CONNECTED_APPS_NAME } from "../contracts/connected-a
 import { REMOVED_PERSON } from "../contracts/people";
 import type { UploadReaders } from "../contracts/sources";
 import { aclToReaders } from "../ingest/upload-validation";
-import type { SqlCondition } from "./admin-audit";
+import { INVITE_EMAIL, type SqlCondition } from "./admin-audit";
 import { encodeActivityCursor, type ActivityCursor } from "./admin-metrics";
 import type { OperationsDatabase } from "./conversations";
 import type { SqlExecutor } from "./corpus-d1";
@@ -53,9 +53,6 @@ function parsed(json: string | null): Json {
 const text = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
 const texts = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
-
-/** The email an invite's row names: a new invite has it after, a revoked one before. */
-const INVITE_EMAIL = `COALESCE(json_extract(after_json, '$.email'), json_extract(before_json, '$.email'))`;
 
 function auditQuery(kind: ChangeKind | null, cursor: ActivityCursor | null, person: SqlCondition | null) {
   const conditions: SqlCondition[] = [];

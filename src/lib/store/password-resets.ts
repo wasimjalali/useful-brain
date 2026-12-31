@@ -130,18 +130,18 @@ export async function createAdminResetLink(
 }
 
 /** The person an open link is for. A removed person's link is as dead as a used one. */
-async function findOpenReset(db: OperationsDatabase, token: unknown, now: number): Promise<{ id: string; email: string; tokenHash: string } | null> {
+async function findOpenReset(db: OperationsDatabase, token: unknown, now: number): Promise<{ id: string; email: string; createdBy: string; tokenHash: string } | null> {
   const tokenHash = await sentTokenHash(token);
   if (tokenHash === null) {
     return null;
   }
   const row = await db
     .prepare(
-      `SELECT u.id AS id, u.email AS email FROM password_resets r JOIN auth_users u ON u.id = r.user_id
+      `SELECT u.id AS id, u.email AS email, r.created_by AS createdBy FROM password_resets r JOIN auth_users u ON u.id = r.user_id
        WHERE r.token_hash = ? AND r.expires_at > ? AND u.disabled_at IS NULL`,
     )
     .bind(tokenHash, now)
-    .first<{ id: string; email: string }>();
+    .first<{ id: string; email: string; createdBy: string }>();
   return row ? { ...row, tokenHash } : null;
 }
 
@@ -157,11 +157,12 @@ export async function checkResetLink(
 
 /**
  * Sets the new password and ends every session and connected app the person has. Nobody is signed in by it: they sign
- * in with the new password. Role, departments and removal stay as they are.
+ * in with the new password. Role, departments and removal stay as they are. The audit trail says it was used and whose
+ * link it was: nobody is signed in here, so who used it isn't known, and that can be the admin who made it.
  */
 export async function acceptResetLink(
   db: OperationsDatabase,
-  input: { token?: unknown; password?: unknown },
+  input: { token?: unknown; password?: unknown; requestId: string },
   now = Date.now(),
 ): Promise<void> {
   // As in acceptInvite: what's wrong with the password says nothing about the token, and a miss writes nothing.
@@ -174,6 +175,20 @@ export async function acceptResetLink(
   // The first statement claims the link: a second use, a newer link or a removal in between matches no row. The rest run
   // only when this hash landed, and its random salt makes it this request's own.
   const landed = `EXISTS (SELECT 1 FROM auth_users WHERE id = ? AND password_hash = ?)`;
+  const audit = adminAuditStatement(
+    db,
+    {
+      adminPrincipalId: reset.createdBy,
+      action: "person.reset_used",
+      targetType: "person",
+      targetId: reset.id,
+      before: null,
+      after: null,
+      requestId: input.requestId,
+    },
+    { sql: landed, params: [reset.id, passwordHash] },
+    now,
+  );
   const results = (await db.batch([
     db
       .prepare(
@@ -183,6 +198,7 @@ export async function acceptResetLink(
            AND EXISTS (SELECT 1 FROM password_resets WHERE user_id = ? AND token_hash = ? AND expires_at > ?)`,
       )
       .bind(passwordHash, now, reset.id, reset.id, reset.tokenHash, now),
+    audit.statement,
     db.prepare(`DELETE FROM password_resets WHERE user_id = ? AND ${landed}`).bind(reset.id, reset.id, passwordHash),
     db.prepare(`DELETE FROM auth_sessions WHERE user_id = ? AND ${landed}`).bind(reset.id, reset.id, passwordHash),
     disconnectStatement(db, { sql: `c.principal_id = ? AND ${landed}`, params: [reset.id, reset.id, passwordHash] }, now),

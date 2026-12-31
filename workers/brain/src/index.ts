@@ -96,6 +96,7 @@ import {
 import { limitsHold, pruneQuestionCounts } from "../../../src/lib/store/question-counts";
 import { deleteQuietChats, loadChatRetention, loadChatRetentionView } from "../../../src/lib/store/chat-retention";
 import { finishErases } from "../../../src/lib/store/erase-person";
+import { pruneEndedInvites } from "../../../src/lib/store/invites";
 import { sweepChatFiles } from "../../../src/lib/store/chat-files";
 import { interruptStaleEvalRuns } from "../../../src/lib/store/eval-runs";
 import { getGithubConnector } from "../../../src/lib/store/connectors";
@@ -1490,6 +1491,7 @@ const brainWorker = {
     } catch {
       console.error("login_attempts_prune_failed");
     }
+    await pruneEndedInvites(env.OPERATIONS_DB as OperationsDatabase, Date.now()).catch((error: unknown) => console.error("invites_prune_failed", String(error)));
     // Erases first: what a person was promised goes before what's only old.
     if (!isDemoMode(env)) {
       try {

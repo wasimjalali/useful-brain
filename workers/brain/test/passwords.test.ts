@@ -4,10 +4,12 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { authenticateAccount, changePassword } from "../../../src/lib/auth/session-account";
 import { AuthInvalidCredentialsError, AuthValidationError } from "../../../src/lib/auth/session-errors";
+import { adminChangeSentence } from "../../../src/lib/admin-change-sentence";
+import type { AdminChangesResponse } from "../../../src/lib/contracts/admin-changes";
 import { readSessionToken } from "../../../src/lib/auth/session-cookie";
 import { sha256Hex } from "../../../src/lib/ingest/digests";
 import type { OperationsDatabase } from "../../../src/lib/store/conversations";
-import { acceptResetLink, createResetLink } from "../../../src/lib/store/password-resets";
+import { acceptResetLink, createAdminResetLink, createResetLink } from "../../../src/lib/store/password-resets";
 import worker from "../src";
 import { seedPasswordUser, seedPersonas, seedPrincipals, type PersonaId } from "./seed";
 
@@ -143,7 +145,7 @@ describe("POST /account/password", () => {
     const token = readSessionToken(new Headers({ cookie: await session(person.email) }));
     const link = await resetLink();
     await expect(
-      changePassword(interrupted(() => acceptResetLink(db, { token: link, password: "the reset password" })), {
+      changePassword(interrupted(() => acceptResetLink(db, { token: link, password: "the reset password", requestId: "r-reset" })), {
         userId: person.id,
         sessionToken: token,
         currentPassword: OLD,
@@ -188,7 +190,7 @@ describe("a sign-in with the old password", () => {
   it("gets no session when the password changed while it was checked", async () => {
     const link = await resetLink();
     await expect(
-      authenticateAccount(interrupted(() => acceptResetLink(db, { token: link, password: NEW })), {
+      authenticateAccount(interrupted(() => acceptResetLink(db, { token: link, password: NEW, requestId: "r-reset" })), {
         email: person.email,
         password: OLD,
       }),
@@ -288,6 +290,47 @@ describe("POST /auth/reset/accept", () => {
     for (const dead of [replaced, token, expired, "0".repeat(64), "nope", undefined]) {
       expect(await ask(dead), String(dead)).toEqual({ open: false });
     }
+  });
+
+  it("is in Activity once, about the person and naming whose link it was, with no token and no address", async () => {
+    const said = async (id: string) =>
+      ((await (await send("GET", `/admin/changes?kind=people&person=${id}`, cookies["member-jordan"])).json()) as AdminChangesResponse).changes.map(adminChangeSentence);
+    const used = () => count(`SELECT COUNT(*) AS n FROM admin_audit WHERE action = 'person.reset_used' AND target_id = ?`, person.id);
+    const { name } = (await one<{ name: string }>(`SELECT name FROM auth_users WHERE id = ?`, person.id))!;
+    const token = await resetLink();
+    // Opening it, a weak password and a made-up link use nothing.
+    await isOpen(token);
+    await accept(token, "short");
+    await accept("0".repeat(64));
+    expect(await used()).toBe(0);
+
+    await Promise.all([accept(token), accept(token)]);
+    await accept(token);
+    expect(await used()).toBe(1);
+    expect(await said(person.id)).toEqual([
+      `The password reset link Jordan Ellis made for ${name} was used`,
+      `Jordan Ellis made a password reset link for ${name}`,
+    ]);
+    const row = await one<Record<string, unknown>>(`SELECT * FROM admin_audit WHERE action = 'person.reset_used' AND target_id = ?`, person.id);
+    expect(row).toEqual({
+      id: expect.any(String),
+      admin_principal_id: "member-jordan",
+      action: "person.reset_used",
+      target_type: "person",
+      target_id: person.id,
+      before_json: "null",
+      after_json: "null",
+      request_id: expect.any(String),
+      created_at: expect.any(Number),
+    });
+    expect(JSON.stringify(row)).not.toContain(await sha256Hex(token));
+  });
+
+  it("names the operator script when the link was its own", async () => {
+    await db.prepare(`INSERT INTO roles (principal_id, role) VALUES (?, 'admin')`).bind(person.id).run();
+    const link = await createAdminResetLink(db, { email: person.email, requestId: "r-script" });
+    expect((await accept(link!.url.split("/").pop())).status).toBe(200);
+    expect(await one(`SELECT admin_principal_id AS maker FROM admin_audit WHERE action = 'person.reset_used' AND target_id = ?`, person.id)).toEqual({ maker: "operator-script" });
   });
 
   it("works once, also when two uses arrive together", async () => {

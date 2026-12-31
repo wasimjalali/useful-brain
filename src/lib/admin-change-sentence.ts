@@ -138,6 +138,10 @@ export function adminChangeSentence({ actor, action, target, details }: Omit<Adm
   if (action === "generation.auto_promote") {
     return `Drive sync published changes${details.folder ? ` from ${details.folder}` : ""}${contents(details.draft)}. ${who} turned this on.`;
   }
+  // Nobody is signed in when a link is used, so it only says whose link it was.
+  if (action === "person.reset_used") {
+    return `The password reset link ${actor ?? "an admin"} made for ${target ?? "someone"} was used`;
+  }
   const said = Object.hasOwn(ACTIONS, action) ? ACTIONS[action](target, details) : "made a change this page can't describe yet";
   return `${who} ${said}`;
 }

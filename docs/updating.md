@@ -81,5 +81,5 @@ Going back changes the code, not the data. The old version runs on the newer tab
 ## What can't be undone
 
 - **A migration.** The way back from damaged data is [the restore runbook](runbooks/restore.md), which also loses what people did since.
-- **Deletes.** A chat that was deleted, by its owner or by **Keep chats for**, and a person whose data was erased. Going back to an older version doesn't bring them back.
+- **Deletes.** A chat that was deleted, by its owner or by **Keep chats for**, a document request that rule deleted, and a person whose data was erased. Going back to an older version doesn't bring them back.
 - **An older version than your databases.** Rolling back works, deploying one doesn't.
