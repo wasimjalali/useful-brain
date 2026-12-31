@@ -82,6 +82,7 @@ describe("mapAdminSettings", () => {
       { id: "github", kind: "github", status: "not_connected", connectable: false },
       { id: "support-desk", kind: "action", approval: false, status: "revoked" },
       { id: "google-drive", kind: "google-drive", status: "connected", connectable: true },
+      { id: "chat-files", kind: "chat-files", status: "on" },
       { id: "connected-apps", kind: "apps", status: "off" },
     ];
     expect(mapAdminSettings({ ...config, connectors: demo }, 1).connectors).toEqual([
@@ -93,6 +94,12 @@ describe("mapAdminSettings", () => {
         description: "Keep documents from shared folders up to date",
         status: "connected",
         connectable: true,
+      },
+      {
+        id: "chat-files",
+        name: "Files in chats",
+        description: "People can ask about a file of their own. Only they can see it, for up to 24 hours. Each person can add 20 a day.",
+        status: "on",
       },
       {
         id: "connected-apps",

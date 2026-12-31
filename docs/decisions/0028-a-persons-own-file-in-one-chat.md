@@ -1,6 +1,6 @@
 # 0028: A person's own file in one chat
 
-Date: 2026-12-30. Status: accepted (Wasim approved it for loop 5, tracking issue #585, Lane 4). Part of #578. This record covers the whole feature. Its first PR (#603) reads and stores the file and is switched off. The second answers with it, still switched off (see "How a question is answered", 2026-12-31). The composer and the admin's switch come later.
+Date: 2026-12-30. Status: accepted (Wasim approved it for loop 5, tracking issue #585, Lane 4). Part of #578. This record covers the whole feature. Its first PR (#603) reads and stores the file and is switched off. The second answers with it, still switched off (see "How a question is answered", 2026-12-31). The third adds the composer's side and the admin's switch (see "How it's added", 2026-12-31). The switch stays off until the attach eval passes.
 
 ## Context
 
@@ -42,6 +42,17 @@ What follows from that:
 - **Activity shows only that a file was used. To fix leaves these questions out:** without the file, which no admin sees, they can't be judged, and they settle nobody else's. A document the person asks for still shows. The person's own question is theirs to word: if they type the file's words into it, it's stored like any question.
 - **View as and connected apps never use a file.**
 
+## How it's added
+
+- **The page learns from its shell data whether files are on.** Off, on the demo and in View as, it loads no code for them, asks nothing about them and looks as before.
+- **The chip is the chat's, not the question's.** It names the file and says "for this whole chat", in the dashed edge that marks "Your file" in an answer. The page sends the file's id with every question while it shows, except with a saved question asked again, which keeps its own.
+- **Send waits until the file is read,** and in a saved chat until the page knows whether it has one. Otherwise a question could go without the file while the person thinks it went along. If that check fails, or the code for files can't be loaded, the page says so and lets questions go.
+- **The page never cuts off a read.** Brain takes a person's next file only once the last read has ended, and one whose page went away can hold that up for 4 minutes. So a file that takes another's place waits in the page. So does one added while a new chat's first question runs: it's sent once, for the chat that question makes, or for the next blank chat when the person leaves before that chat has its id.
+- **A question whose file is gone is asked again as a new one,** with another file or none. As a retry it would keep the file that's gone.
+- **The composer says how long a file can be used, not when it's deleted,** and that pictures next to its text aren't read.
+- **The admin's switch is the connector state the routes already check** (`POST /admin/connectors/state`), so it's in Activity like the others. It can't be turned on where nothing can read a file.
+- **It says when it reads the file.** The progress step holds no name.
+
 ## How it holds
 
 - **What the file says is untrusted.** It's bounded, reaches the model as one JSON string, and comes back only as quotes to its owner. A turn with a file offers no tool that writes.
@@ -54,9 +65,9 @@ What follows from that:
 
 - **File quotes are stored apart from `evidence_snapshots`,** in a table of their own. A Brain rolled back to before files would show anything in `evidence_snapshots` as company evidence. The same goes for Activity, To fix and the source-changed check, which read that table.
 - **After it's turned on, a rollback to before this record stops the clean-up.** The rollback runbook says what to do.
-- **D1's own backups keep deleted rows for up to 30 days** ([Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/)). Only a restore of the whole database could bring one back, and the clean-up then deletes it again once its 24 hours are over. The admin's switch and the composer should not promise more than this.
+- **D1's own backups keep deleted rows for up to 30 days** ([Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/)). Only a restore of the whole database could bring one back, and the clean-up then deletes it again once its 24 hours are over. The admin's switch and the composer promise no more than this.
 - **A 12 megapixel photo inside a PDF is refused** with its reason: a page may take 53 MB, half of what an upload's may, which leaves room for others to arrive. An A4 page scanned at 300 dpi usually fits (49.8 MB), but not one saved at full colour resolution (74.7 MB). The same photo added as a JPEG is read.
-- **Pictures on a page or in a Word file with text of its own aren't read,** as for uploads. A chart in a report is missing from the text. The composer should say so.
+- **Pictures on a page or in a Word file with text of its own aren't read,** as for uploads. A chart in a report is missing from the text. The composer says so.
 - **During a long sync or a large upload, files in chats may be turned away more often,** since uploads go first.
 - **Before the switch: on staging, add the heaviest file that's allowed while an upload with a full-page photo is read.** Both must finish. The memory figures are measured for uploads and worked out for the two together.
 - **A file added before a chat's first question has no chat yet.** The transaction that saves that question ties it to the chat, so of two first questions sent at once with one file, one is saved.

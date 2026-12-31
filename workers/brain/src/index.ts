@@ -39,6 +39,7 @@ import {
 } from "../../../src/lib/store/principal-directory";
 import { evaluateToolPolicy, type ApprovalBinding } from "../../../src/lib/agent/policy";
 import { SUPPORT_DESK_CONNECTOR_ID, type BrainConfig } from "../../../src/lib/contracts/brain-config";
+import { CHAT_FILES_ID } from "../../../src/lib/contracts/chat-files";
 import { CONNECTED_APPS_ID } from "../../../src/lib/contracts/connected-apps";
 import {
   EvalModelOverrideForbidden,
@@ -110,7 +111,7 @@ import {
 import { REAL_STACK_FINGERPRINT } from "../../../src/lib/retrieve/fingerprint";
 import { ConversationRunLock } from "./conversation-lock";
 import { latestUnseenOutcomeAt } from "../../../src/lib/store/document-requests";
-import { handleChatFilesRoute } from "./routes/chat-files";
+import { chatFilesCanRun, chatFilesOn, handleChatFilesRoute } from "./routes/chat-files";
 import { handleChatRoute, pendingTurnProgress, resolveTurnRepeat, resolveTurnRetry } from "./routes/chat";
 import type { TurnRequestBody } from "../../../src/lib/contracts/chat";
 import { handleTurnEventsRoute } from "./routes/turn-events";
@@ -571,12 +572,13 @@ const brainWorker = {
         // Wired only when policy allows it and the durable approval-resume dispatcher can execute it. The demo binds
         // no approval workflow, so Support desk isn't connected there.
         const deskWired = !demo && ticketPolicy.action !== "deny" && DURABLE_RESUME_TOOLS.has("create_ticket");
-        const [activeId, github, driveFolders, deskState, appsState] = await Promise.all([
+        const [activeId, github, driveFolders, deskState, filesState, appsState] = await Promise.all([
           env.CORPUS_DB ? activeGenerationId(env.CORPUS_DB as SqlExecutor) : null,
           // GitHub is wired through the admin GitHub routes, which the demo doesn't serve.
           env.CORPUS_DB && !demo ? getGithubConnector(env.CORPUS_DB as SqlExecutor) : null,
           env.CORPUS_DB && !demo ? listDriveFolders(env.CORPUS_DB as SqlExecutor) : [],
           deskWired ? connectorStatus(env.OPERATIONS_DB as OperationsDatabase, SUPPORT_DESK_CONNECTOR_ID) : null,
+          chatFilesCanRun(env) ? connectorStatus(env.OPERATIONS_DB as OperationsDatabase, CHAT_FILES_ID) : null,
           connectedApps ? connectorStatus(env.OPERATIONS_DB as OperationsDatabase, CONNECTED_APPS_ID) : null,
         ]);
         // Exactly the rows Settings shows, in its order.
@@ -600,6 +602,10 @@ const brainWorker = {
             status: driveFolders.some((folder) => folder.state !== "disconnected") ? "connected" : "not_connected",
             connectable: Boolean(env.CORPUS_DB) && !demo,
           },
+          // No row where files can't be read: the demo.
+          ...(filesState === null
+            ? []
+            : [{ id: CHAT_FILES_ID, kind: "chat-files", status: filesState === "active" ? "on" : "off" } as const]),
           // No row where it can't run: the demo, and an environment with no token store yet.
           ...(appsState === null
             ? []
@@ -652,7 +658,7 @@ const brainWorker = {
         operation = "shell";
         // One sign-in check for the whole app shell; every read below runs side by side.
         const retrievalMode: CorpusStatus["retrievalMode"] = env.VECTORIZE ? "hybrid" : "keyword";
-        const [identity, conversations, workspace, corpus, unseenOutcomeAt] = await Promise.all([
+        const [identity, conversations, workspace, corpus, unseenOutcomeAt, chatFiles] = await Promise.all([
           identityBody(env, principal),
           listRecentConversations(env.OPERATIONS_DB as OperationsDatabase, principal.id),
           loadWorkspaceBranding(env.OPERATIONS_DB as OperationsDatabase),
@@ -663,6 +669,7 @@ const brainWorker = {
               ? loadCorpusStatus(env.CORPUS_DB as SqlExecutor, retrievalMode)
               : { embeddingStorageStatus: NO_CORPUS_STATUS, retrievalMode },
           latestUnseenOutcomeAt(env.OPERATIONS_DB as OperationsDatabase, principal.id),
+          chatFilesOn(env, principal),
         ]);
         writeOperationalLog({
           requestId,
@@ -671,7 +678,7 @@ const brainWorker = {
           status: "ok",
           durationMs: Date.now() - started,
         });
-        return json({ identity, conversations, workspace, corpus, unseenOutcomeAt } satisfies ShellResponse, requestId);
+        return json({ identity, conversations, workspace, corpus, unseenOutcomeAt, chatFiles } satisfies ShellResponse, requestId);
       }
 
       if (path === "/approvals/start" && request.method === "POST") {

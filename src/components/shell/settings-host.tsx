@@ -1,9 +1,10 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { signOutAction, type WorkspaceIdentity } from "@/app/actions";
-import { loadAdminSettingsAction, setConnectedAppsAction, setSupportDeskAction, type AdminSettingsData } from "@/app/settings-actions";
+import { loadAdminSettingsAction, setChatFilesAction, setConnectedAppsAction, setSupportDeskAction, type AdminSettingsData } from "@/app/settings-actions";
 import { SESSION_ENDED, SIGN_IN } from "@/components/auth/sign-in-again";
 import { ConnectedApps } from "@/components/settings/connected-apps";
 import { mapAccount } from "@/components/settings/settings-mapper";
@@ -41,6 +42,7 @@ export function SettingsHost({
   onSignOutFailed: () => void;
   onSaveWorkspace: (branding: WorkspaceBranding) => Promise<string | null>;
 }) {
+  const router = useRouter();
   const isAdmin = identity?.isAdmin === true;
   const [admin, setAdmin] = useState<AdminState>({ status: "loading" });
   // Bumped by Retry to read the admin data again.
@@ -121,6 +123,13 @@ export function SettingsHost({
     return null;
   }
 
+  async function setChatFiles(status: "active" | "revoked"): Promise<string | null> {
+    const problem = await setConnector("chat-files", setChatFilesAction(status));
+    // The chat behind this window has the plus button's menu, or loses it, at once.
+    if (!problem) router.refresh();
+    return problem;
+  }
+
   async function signOut() {
     try {
       await beforeSignOut();
@@ -153,6 +162,7 @@ export function SettingsHost({
       }
       onSaveWorkspace={isAdmin ? onSaveWorkspace : undefined}
       onSignInAdmin={admin.status === "error" && admin.signedOut ? SIGN_IN.onClick : undefined}
+      onSetChatFiles={isAdmin ? setChatFiles : undefined}
       onSetConnectedApps={isAdmin ? (status) => setConnector("connected-apps", setConnectedAppsAction(status)) : undefined}
       onSetSupportDesk={isAdmin ? (status) => setConnector("support-desk", setSupportDeskAction(status)) : undefined}
       onSignOut={() => void signOut()}

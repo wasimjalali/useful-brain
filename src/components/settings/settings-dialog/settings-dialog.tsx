@@ -107,6 +107,8 @@ type SettingsProps = {
   onSetSupportDesk?: (status: "active" | "revoked") => Promise<string | null>;
   /** Admins only: turns Claude and ChatGPT on or off, the same way. */
   onSetConnectedApps?: (status: "active" | "revoked") => Promise<string | null>;
+  /** Admins only: turns files in chats on or off, the same way. */
+  onSetChatFiles?: (status: "active" | "revoked") => Promise<string | null>;
   /** The person's own connected apps, at the end of Account. It reads its own data. */
   connectedApps?: ReactNode;
   initialSection?: SettingsSection;
@@ -249,6 +251,7 @@ function SettingsBody({
   onSaveWorkspace,
   onSetSupportDesk,
   onSetConnectedApps,
+  onSetChatFiles,
   connectedApps,
   isAdmin,
   onSignOut,
@@ -379,6 +382,7 @@ function SettingsBody({
       <ConnectorsSection
         connectors={connectors ?? []}
         onPanel={setPanel}
+        onSetChatFiles={onSetChatFiles}
         onSetConnectedApps={onSetConnectedApps}
         onSetSupportDesk={onSetSupportDesk}
         panel={panel}

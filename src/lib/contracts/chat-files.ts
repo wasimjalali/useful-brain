@@ -2,6 +2,8 @@ import type { UploadErrorCode } from "./sources";
 
 /** The `connector_states` row that lets people add a file to a chat. Off until its own eval passes (decision 0028). */
 export const CHAT_FILES_ID = "chat-files";
+/** Its name in Settings and Activity. */
+export const CHAT_FILES_NAME = "Files in chats";
 
 export const CHAT_FILE_TYPES = ["pdf", "docx", "png", "jpg", "jpeg", "webp"] as const;
 export type ChatFileType = (typeof CHAT_FILE_TYPES)[number];

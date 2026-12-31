@@ -155,6 +155,24 @@ Chat: pick a document to ask about
             src/components/library/library-client.test.tsx, src/lib/dictation/title-list.test.ts, src/app/api/library/titles/route.test.ts,
             workers/brain/test/turn-integration-tools.test.ts, workers/brain/test/chat-retry.test.ts, e2e/composer.spec.ts, e2e/workspace-member-flows.spec.ts
 
+Chat: add a file of your own
+  Path:     the composer -> the plus button -> Attach a file, or drop a file on the chat, or paste one or a screenshot in the field. Only while an admin has files in chats on (Settings, Connectors, "Files in chats"), which is off for now. Not in View as or on the public demo
+  Selector: button "Add a file or a document" (`[data-composer-document]`), menu items "Attach a file" and "Ask about a document", group "Your file in this chat: <name>, <state>" with button "Remove <name>", group "Replace the file" with buttons "Replace file" and "Keep this one", buttons "Try again", "Check again", "Add it again", "Ask with this chat's file" and "Ask without it"
+  Expected: while files are off there's no trace of this: the plus is "Ask about a document" and opens the list in one press, and the page asks nothing about files. On, the plus opens a menu of the two, each with how long it counts.
+            The file stands over the field in a dashed chip, the edge an answer gives "Your file": "waiting" while it can't be sent yet, "reading", then "for this whole chat", or "couldn't be read" with the reason and what to do. The document chip is filled and says "this question only". Both can be there at once, on a phone too. Until the first question with it, a line says that answers show what the file says beside what company documents say, that it can be used for up to 24 hours, and, for a PDF or Word file, that pictures next to its text aren't read.
+            Send waits while the file is read, and says so. A wrong type, an empty or too large file, a bad name and two files at once are refused before anything is sent. A full day is refused before the file's bytes are sent. Beside a file the chat has, the words name the one that wasn't added. Every reason says what to do next. A file that couldn't be added holds nothing up: questions go without it.
+            Files are read one at a time. Replacing or removing one that's being read never cuts that read off: the next one waits for it. One added while a new chat's first question runs waits for the chat that question makes, and is sent once. If the person leaves that page before the chat has its id, the file goes to the next blank chat instead.
+            A second file asks first: "There's one file per chat. Replace contract.pdf with offer.docx?" The first one goes only after a yes, or once its owner removes it, and what answers quoted from it goes too. Send waits meanwhile. The same shows when another tab added one.
+            Every question carries the file while its chip shows. Retry keeps the file its saved question had. Edit question repeats the saved question only when the file is still the same, and any change of file makes it a new one. While the file is read for an answer, the progress line says "Reading your file".
+            A question whose file is gone offers Add it again (pick it, and the question goes out as a new one once it's read; not if it can't be, or if the chat turns out to hold another file) and Ask without it. When the chat has another file by then, the first is Ask with this chat's file. With files off, only Ask without it.
+            A file added before the first question stays with the unsent question through a look at another page, and New chat on the blank chat removes it. A saved chat finds its file again on a reload, and looks again when the window gets focus, so another tab's change shows. Until that's known Send waits. After a second it says why. If it can't be checked, also because the code for files couldn't be loaded, it says so, offers Check again and lets questions go without the file.
+            Offline halfway: it says the connection was lost and offers Try again, which never adds the file twice. A lost answer takes the file Brain has read. An ended session offers Sign in, and signing in drops a file that wasn't added yet.
+            A file dropped beside the chat goes nowhere, and never opens in place of the app.
+            Pasted words stay words, also when Office puts a picture of them beside them.
+  Covered:  src/components/chat/files/chat-file-store.test.ts, src/components/chat/chat-files.test.tsx, src/components/chat/chat-files-unavailable.test.tsx, src/components/chat/answer/answer.test.tsx,
+            src/lib/ingest/chat-file-rules.test.ts, src/components/chat/live-turn.test.ts, src/lib/cf/turn-events.test.ts, src/app/shell-data.test.ts, src/app/api/chat-files/chat-files.test.ts,
+            src/app/design-check/samples.test.tsx, workers/brain/test/chat-files.test.ts, workers/brain/test/chat-file-answers.test.ts, e2e/chat-files.spec.ts
+
 Chat: honest refusal
   Path:     ask something the readable corpus can't answer
   Selector: list "Closest documents", buttons "Edit question", "Search documents" and "Request this document" ("Request a missing document" under a list)
@@ -185,7 +203,7 @@ Chat: a figure worked out from cited ones
             src/lib/answer/contract.test.ts, src/components/chat/answer-view.test.ts
 
 Chat: an answer beside the person's own file
-  Path:     not reachable yet: files in chats are switched off and the composer can't add one (decision 0028). A question sent with a file's id is answered like this.
+  Path:     ask a question while the chat has a file ("Chat: add a file of your own"). Files in chats are switched off for now (decision 0028).
   Selector: region "Your file" (its quotes, each marked "Your file"), then "Company documents" over the answer
   Expected: the file's own words first, under its name, each quote in a dashed box as plain text without a source number. A quote is one unbroken piece of the file, with "…" only at its start or end. A list item or table row starts at the line that leads into it, with everything between them. When that's too long, it starts after "…" at the nearest line that leads in, or stands alone after "…". A long text is cut around the quoted words. Then the company's side, with its citations as always. No sentence comes from both, and nothing says whether the two fit: the person compares.
             With nothing in the file it says "I found nothing in it to quote for this question." With nothing in the documents, the company's side says that. With neither, the refusal reads "I couldn't find this in your file or the documents you can read, so I won't guess."

@@ -21,6 +21,8 @@ export type ShellData = {
   retrievalMode: KnowledgeInventory["retrievalMode"];
   retrievalReady: boolean;
   workspace: WorkspaceBranding;
+  /** Whether this person can add a file to a chat. */
+  chatFiles: boolean;
   /** When the newest outcome the person hasn't seen was set, for the dot on Library. */
   unseenOutcomeAt: number | null;
   error: string | null;
@@ -91,7 +93,7 @@ export async function loadHomeDestination(): Promise<"/chat" | "/admin/sources">
 /** Everything the shell layout needs, loaded once per full page load (the layout and its tab title share it). */
 export const loadShellData = cache(async (): Promise<ShellData> => {
   try {
-    const { identity, conversations, workspace, corpus, unseenOutcomeAt } = await loadShell();
+    const { identity, conversations, workspace, corpus, unseenOutcomeAt, chatFiles } = await loadShell();
     return {
       identity,
       conversations,
@@ -99,6 +101,8 @@ export const loadShellData = cache(async (): Promise<ShellData> => {
       retrievalMode: corpus?.retrievalMode ?? "keyword",
       retrievalReady: corpus ? isRetrievalReady(corpus.embeddingStorageStatus) : true,
       workspace,
+      // A Brain from before files doesn't say.
+      chatFiles: chatFiles === true,
       unseenOutcomeAt,
       error: null,
     };
@@ -112,6 +116,7 @@ export const loadShellData = cache(async (): Promise<ShellData> => {
       retrievalReady: true,
       // The shell around the load error keeps the product's own name.
       workspace: DEFAULT_WORKSPACE_BRANDING,
+      chatFiles: false,
       unseenOutcomeAt: null,
       error: "Useful Brain could not load the workspace.",
     };

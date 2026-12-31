@@ -116,19 +116,46 @@ afterEach(() => {
 });
 
 describe("while files in chats are off", () => {
-  it("is off in a new database, and an admin can't turn it on yet", async () => {
+  const flip = (status: string, who: PersonaId = "member-jordan", workerEnv?: typeof env) =>
+    send("/admin/connectors/state", { method: "POST", body: JSON.stringify({ connectorId: "chat-files", status }) }, who, workerEnv);
+  const said = async (path: string, who: PersonaId, workerEnv?: typeof env) => JSON.parse((await send(path, {}, who, workerEnv)).body);
+
+  it("is off in a new database", async () => {
     const { sql } = (env as unknown as { TEST_MIGRATIONS: Array<{ name: string; queries: string[] }> }).TEST_MIGRATIONS
       .filter(({ name }) => name.startsWith("0029"))
       .map(({ queries }) => ({ sql: queries.join("\n") }))[0]!;
     expect(sql).toMatch(/\('chat-files', 'revoked',/);
     await turn("revoked");
-    const switched = await send(
-      "/admin/connectors/state",
-      { method: "POST", body: JSON.stringify({ connectorId: "chat-files", status: "active" }) },
-      "member-jordan",
-    );
-    expect(switched.status).toBe(404);
     expect((await add()).status).toBe(404);
+  });
+
+  it("only an admin turns it on and off, the page and Settings follow, and Activity lists it", async () => {
+    await turn("revoked");
+    expect((await flip("active", "member-maya")).status).toBe(403);
+    const seen = async () => [
+      (await said("/shell", "member-maya")).chatFiles,
+      (await said("/config", "member-jordan")).connectors.find(({ id }: { id: string }) => id === "chat-files").status,
+    ];
+    expect(await seen()).toEqual([false, "off"]);
+    expect((await flip("active")).status).toBe(200);
+    expect(await seen()).toEqual([true, "on"]);
+    const { id } = await attach();
+    expect((await flip("revoked")).status).toBe(200);
+    expect(await seen()).toEqual([false, "off"]);
+    expect([(await add()).status, (await show(id)).status]).toEqual([404, 404]);
+    const { changes } = await said("/admin/changes", "member-jordan");
+    expect(changes.slice(0, 2).map(({ action, target }: { action: string; target: string }) => [action, target])).toEqual([
+      ["connector.revoke", "Files in chats"],
+      ["connector.restore", "Files in chats"],
+    ]);
+  });
+
+  it("isn't offered where no file can be read, as on the demo", async () => {
+    const noReader = { ...sessionEnv, DRIVE_ACCESS: undefined } as unknown as typeof env;
+    expect((await said("/shell", "member-maya", noReader)).chatFiles).toBe(false);
+    expect((await said("/config", "member-jordan", noReader)).connectors.map(({ id }: { id: string }) => id)).not.toContain("chat-files");
+    expect((await flip("active", "member-jordan", noReader)).status).toBe(404);
+    expect((await flip("revoked", "member-jordan", noReader)).status).toBe(200);
   });
 
   it("answers every route as an unknown address, for a file that's there too", async () => {

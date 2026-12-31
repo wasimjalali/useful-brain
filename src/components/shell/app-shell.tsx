@@ -27,6 +27,7 @@ import { forgetTitles } from "@/lib/dictation/title-list";
 import { fullLoad } from "@/lib/full-load";
 import type { WorkspaceBranding } from "@/lib/workspace-branding";
 
+import { forgetNewChatFile } from "../chat/chat-file-link";
 import { forgetChat, forgetChats } from "../chat/chat-memory";
 import { draftAbout, NEW_CHAT, readDraft, unsentThen, writeDraft, type AboutDocument } from "../chat/drafts";
 
@@ -94,6 +95,8 @@ function keepUnlessScrim(event: CustomEvent<{ originalEvent: PointerEvent }>) {
 }
 
 export type AppShellProps = {
+  /** The person can add a file to a chat. Left out, they can't. */
+  chatFiles?: boolean;
   children: ReactNode;
   /** Defaults to DELETE /api/conversations/<id>. */
   deleteConversation?: (id: string) => Promise<ActionResult<null>>;
@@ -110,6 +113,7 @@ export type AppShellProps = {
 };
 
 export function AppShell({
+  chatFiles = false,
   children,
   deleteConversation = deleteChat,
   identity,
@@ -274,9 +278,13 @@ export function AppShell({
     // Coming from anywhere else, New chat brings back the question left in the blank chat. View as shows no draft, so
     // it counts as elsewhere.
     const { pathname: at, search } = window.location;
-    if (options?.chosen && at === "/chat" && !new URLSearchParams(search).has("viewAs")) writeDraft(NEW_CHAT, "");
-    // Ask about this brings its own document, which takes the place of one picked earlier.
-    else if (!options?.chosen && options?.pushUrl === false) writeDraft(NEW_CHAT, readDraft(NEW_CHAT));
+    if (options?.chosen && at === "/chat" && !new URLSearchParams(search).has("viewAs")) {
+      writeDraft(NEW_CHAT, "");
+      forgetNewChatFile();
+    } else if (!options?.chosen && options?.pushUrl === false) {
+      // Ask about this brings its own document, which takes the place of one picked earlier.
+      writeDraft(NEW_CHAT, readDraft(NEW_CHAT));
+    }
     setNewChatNonce((value) => value + 1);
     setFreshFromPath(pathname);
     // The URL must say /chat too, so a reload or a shared link opens the blank
@@ -522,6 +530,7 @@ export function AppShell({
 
   const context = useMemo<ShellContextValue>(
     () => ({
+      chatFiles,
       identity,
       conversations,
       retrievalReady,
@@ -550,6 +559,7 @@ export function AppShell({
       showToast,
     }),
     [
+      chatFiles,
       freshFromPath,
       newChatComing,
       narrow,

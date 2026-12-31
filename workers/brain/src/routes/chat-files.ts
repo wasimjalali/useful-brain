@@ -4,6 +4,7 @@ import { parseBoundedId } from "../../../../src/lib/cf/bounded-id";
 import { errorCause, writeOperationalLog } from "../../../../src/lib/cf/operational-log";
 import { withRequestId } from "../../../../src/lib/cf/request-id";
 import { WorkerNotFoundError, WorkerValidationError } from "../../../../src/lib/cf/worker-errors";
+import { isDemoMode } from "../../../../src/lib/demo/demo-mode";
 import { CHAT_FILES_ID, type ChatFile, type ChatFileOfChat, type ChatFileReason, type ChatFileRefusal } from "../../../../src/lib/contracts/chat-files";
 import {
   chatFileMessage,
@@ -31,7 +32,16 @@ const MAX_REQUEST_BYTES = 4096;
 
 const STATUS: Partial<Record<ChatFileReason, number>> = { CHAT_HAS_FILE: 409, STILL_READING: 409, DAILY_LIMIT: 429, BUSY: 503 };
 
-type Env = { OPERATIONS_DB: unknown; DRIVE_ACCESS?: unknown };
+type Env = { OPERATIONS_DB: unknown; DRIVE_ACCESS?: unknown; DEMO_MODE?: string };
+
+/** Whether files can be read here at all: never on the public demo, which has no model and no reader. */
+export const chatFilesCanRun = (env: Omit<Env, "OPERATIONS_DB">): boolean => Boolean(env.DRIVE_ACCESS) && !isDemoMode(env);
+
+/** Whether this person can add a file to a chat. */
+export async function chatFilesOn(env: Env, principal: DirectoryRecord): Promise<boolean> {
+  if (principal.kind !== "user" || !chatFilesCanRun(env)) return false;
+  return (await connectorStatus(env.OPERATIONS_DB as OperationsDatabase, CHAT_FILES_ID)) === "active";
+}
 
 /**
  * A person's own file in one of their chats (decision 0028). `POST /chat-files` makes room for it, `PUT
@@ -58,7 +68,7 @@ export async function handleChatFilesRoute(input: {
   }
   const db = env.OPERATIONS_DB as OperationsDatabase;
   const reader = env.DRIVE_ACCESS as FileTextPort | undefined;
-  if (principal.kind !== "user" || !reader || (await connectorStatus(db, CHAT_FILES_ID)) !== "active") {
+  if (!reader || !(await chatFilesOn(env, principal))) {
     return null;
   }
   const reply = (operation: string, body: ChatFile | ChatFileOfChat | ChatFileRefusal | { ok: true }, status = 200) => {

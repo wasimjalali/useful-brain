@@ -19,6 +19,8 @@ describe("the status line rule", () => {
     const cases: Array<[TurnEventStep[], string]> = [
       [[{ kind: "started" }], "Starting"],
       [[{ kind: "started" }, { kind: "searching", documents: 42 }], "Searching 42 documents"],
+      [[{ kind: "started" }, { kind: "file" }], "Reading your file"],
+      [[{ kind: "file" }, { kind: "searching", documents: 42 }], "Searching 42 documents"],
       [[{ kind: "searching", documents: 1 }], "Searching 1 document"],
       [[{ kind: "searching", documents: 42 }, { kind: "sources", count: 6, titles: ["A"] }], "Found 6 sources"],
       [[{ kind: "sources", count: 1, titles: ["A"] }], "Found 1 source"],

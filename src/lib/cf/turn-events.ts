@@ -29,6 +29,8 @@ const CITATION_LABEL = /^\[\d{1,2}\]$/;
 export type TurnEventStep =
   /** The turn holds its conversation's lock. A stored turn names its conversation. */
   | { kind: "started"; conversationId?: string }
+  /** The person's own file is being read for this question (decision 0028). Never its name. */
+  | { kind: "file" }
   | { kind: "searching"; documents: number }
   | { kind: "sources"; count: number; titles: string[] }
   | { kind: "reading"; passages: number }
@@ -119,6 +121,7 @@ export function parseTurnEventStep(value: unknown): TurnEventStep | null {
       if (!citations.every((label) => typeof label === "string" && CITATION_LABEL.test(label))) return null;
       return { kind: "paragraph", index, text, citations: [...citations] as string[] };
     }
+    case "file":
     case "writing":
     case "checking":
     case "done":

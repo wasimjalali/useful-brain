@@ -80,7 +80,7 @@ export function applyPolledProgress(live: LiveTurn, body: unknown): LiveTurn {
     return { ...live, end: record.errorCode === "CANCELLED" ? "cancelled" : "failed" };
   }
   const stage = normalizeTurnStage(record.stage);
-  const order: Array<LiveTurn["step"]> = [null, "started", "searching", "sources", "reading", "writing", "checking"];
+  const order: Array<LiveTurn["step"]> = [null, "started", "file", "searching", "sources", "reading", "writing", "checking"];
   const ahead = (step: LiveTurn["step"]) => order.indexOf(step) >= order.indexOf(live.step);
   if (stage === "searching" && isTurnProgressCount(record.readableDocuments) && ahead("searching")) {
     return { ...live, step: "searching", documents: record.readableDocuments };
@@ -110,6 +110,8 @@ export function statusWords(live: LiveTurn | null): string | null {
   switch (live.step) {
     case "started":
       return "Starting";
+    case "file":
+      return "Reading your file";
     case "searching":
       return `Searching ${plural(live.documents ?? 0, "document", "documents")}`;
     case "sources":
