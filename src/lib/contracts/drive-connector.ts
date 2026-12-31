@@ -153,7 +153,7 @@ export function driveSyncErrorMessage(code: string, item: string | null): string
 export const DRIVE_FILE_ISSUES = {
   EXPORT_TOO_LARGE: "Google can't export a Doc or Sheet over 10 MB. Split it into smaller files.",
   DOWNLOAD_BLOCKED: "Its owner turned off downloads for viewers. Turn them on in Google Drive.",
-  NOT_DELIVERED: "Google Drive didn't deliver this file. The next check tries again.",
+  NOT_DELIVERED: "Google Drive didn't deliver this file. The next check tries again. If it keeps failing, move it out of the folder.",
   SHORTCUT: "This is a shortcut, and shortcuts aren't followed. Move the file itself into the folder.",
   TYPE_NOT_SYNCED: "This file type isn't synced. Use a Google Doc or Sheet, PDF, Word, Excel, CSV, text or an image.",
 } as const;

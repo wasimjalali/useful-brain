@@ -589,7 +589,7 @@ export function useChatTurn({
       follows(null);
 
       if (!result.ok) {
-        const { code, message, retryable, turn: storedTurn } = result.error;
+        const { code, message, retryable, turn: storedTurn, limit } = result.error;
         const cancelled = code === "CANCELLED";
         // Brain stored the failed turn (in a conversation it may have just
         // created): keep both ids so Retry and the next question stay in it.
@@ -598,6 +598,7 @@ export function useChatTurn({
             error: cancelled ? null : message,
             errorRetryable: retryable,
             ...(cancelled ? {} : { errorCode: code }),
+            ...(limit ? { limit } : {}),
             ...(storedTurn ? { messageId: storedTurn.assistantMessageId } : {}),
             cancelled,
           }),

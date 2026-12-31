@@ -16,10 +16,19 @@ import { aclToReaders, type UploadAcl } from "../ingest/upload-validation";
 import { activeGenerationId, draftIsOpen, type SqlExecutor } from "./corpus-d1";
 import { driveDocuments, driveFileIssues, drivePdfReads, heldByRollback, type DriveFolderRow } from "./drive-folders";
 
+/** The upload codes' copy asks to add the file again, which nobody does for a synced one. */
+const NEXT_CHECK = "The next check tries again. If it keeps failing, move it out of the folder.";
+const RETRIED: Partial<Record<DriveIssueCode, string>> = {
+  TIMED_OUT: `Reading this file took too long. ${NEXT_CHECK}`,
+  READ_FAILED: `We couldn't read this file. ${NEXT_CHECK}`,
+  NOT_RECEIVED: `We couldn't read this file. ${NEXT_CHECK}`,
+  INTERNAL: `Something went wrong with this file. ${NEXT_CHECK}`,
+};
+
 function issueReason(code: DriveIssueCode): string {
-  return Object.hasOwn(DRIVE_FILE_ISSUES, code)
+  return RETRIED[code] ?? (Object.hasOwn(DRIVE_FILE_ISSUES, code)
     ? DRIVE_FILE_ISSUES[code as DriveFileIssueCode]
-    : uploadErrorMessage(code as string)!;
+    : uploadErrorMessage(code as string)!);
 }
 
 type SyncRow = {

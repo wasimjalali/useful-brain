@@ -4,6 +4,7 @@ import { besideFileQuotes } from "../answer/file-quotes";
 import type { ChatFileAnswer } from "../contracts/chat-files";
 import { sha256Hex } from "../ingest/digests";
 import type { TokenUsage } from "../models/token-usage";
+import { countStatement, hasRoom, QuestionLimitError, reachedLimit } from "./question-counts";
 import { fileAnswersOf, fileAnswersStatement, loadFileAnswers, usableChatFile } from "./chat-files";
 import {
   type CitedRetrievalResult,
@@ -547,6 +548,8 @@ export async function createPendingTurn(
      * One that can't be used throws FILE_GONE, with nothing stored.
      */
     chatFileId?: string;
+    /** The demo and local runs: no daily limit holds, and nothing is counted. */
+    uncounted?: boolean;
     now: number;
   },
 ): Promise<{ conversationId: string; assistantMessageId: string; duplicate: boolean }> {
@@ -567,9 +570,18 @@ export async function createPendingTurn(
     if (input.conversationId !== undefined) {
       await assertConversationOwner(db, input.conversationId, ownerPrincipalId);
     }
+    await refuseOverLimit(db, { ...input, ownerPrincipalId });
     throw new ConversationStoreError("FILE_GONE");
   }
   return createPendingTurnByClaim(db, { ...input, ownerPrincipalId, requestId, payloadDigest });
+}
+
+async function refuseOverLimit(
+  db: OperationsDatabase,
+  { ownerPrincipalId, uncounted, now }: { ownerPrincipalId: string; uncounted?: boolean; now: number },
+): Promise<void> {
+  const limit = uncounted ? null : await reachedLimit(db, { principalId: ownerPrincipalId, now });
+  if (limit) throw new QuestionLimitError(limit);
 }
 
 /** The value as a bounded id when it already is one exactly, else undefined. */
@@ -596,8 +608,9 @@ export function batchRows<T>(results: unknown, index: number): T[] {
 /**
  * The common case in one round trip: a request id nobody claimed yet. One batch (a
  * single D1 transaction) claims it, but only when no assistant message holds it yet and
- * the asker owns the conversation and the reused message; materializes the turn only
- * when that claim is this call's; then reads the materialized turn back. Returns null
+ * the asker owns the conversation and the reused message and has questions left today;
+ * materializes the turn only when that claim is this call's; reads the materialized turn
+ * back; and counts the question, so a resent one counts once and a refused one never. Returns null
  * when anything else happened (the id was claimed or answered, a guard refused, or a
  * unique index fired and rolled the batch back): nothing of this call's was written
  * then, and the caller takes the full claim path, which decides from the stored state.
@@ -615,6 +628,7 @@ async function tryCreateFreshTurn(
     reuseUserMessageId?: string;
     repeatOfUserMessageId?: string;
     chatFileId?: string;
+    uncounted?: boolean;
     payloadDigest: string;
     now: number;
   },
@@ -645,6 +659,8 @@ async function tryCreateFreshTurn(
           isNewChat: !existingConversationId,
           now: input.now,
         });
+  const asked = { principalId: input.ownerPrincipalId, now: input.now };
+  const room = input.uncounted ? null : hasRoom(asked);
   let results: unknown;
   try {
     results = await db.batch([
@@ -660,7 +676,7 @@ async function tryCreateFreshTurn(
              ))
              AND (? = 0 OR EXISTS (
                SELECT 1 FROM messages WHERE id = ? AND role = 'user' AND conversation_id = ?
-             ))${file ? ` AND ${file.sql}` : ""}
+             ))${file ? ` AND ${file.sql}` : ""}${room ? ` AND ${room.sql}` : ""}
            ON CONFLICT(request_id) DO NOTHING`,
         )
         .bind(
@@ -679,6 +695,7 @@ async function tryCreateFreshTurn(
           userId,
           conversationId,
           ...(file ? file.values : []),
+          ...(room ? room.values : []),
         ),
       db
         .prepare(
@@ -749,6 +766,9 @@ async function tryCreateFreshTurn(
               .bind(conversationId, input.chatFileId, input.requestId, assistantMessageId),
           ]
         : []),
+      ...(input.uncounted
+        ? []
+        : [countStatement(db, asked, { sql: claimIsOurs, values: [input.requestId, assistantMessageId] })]),
     ]);
   } catch (error) {
     if (isUniqueConstraintError(error)) {
@@ -782,6 +802,7 @@ async function createPendingTurnByClaim(
     scopeDocumentId?: string;
     reuseUserMessageId?: string;
     repeatOfUserMessageId?: string;
+    uncounted?: boolean;
     payloadDigest: string;
     now: number;
   },
@@ -859,26 +880,40 @@ async function createPendingTurnByClaim(
     userId = newBoundedId("m");
   }
   const assistantMessageId = newBoundedId("m");
-  await db
-    .prepare(
-      `INSERT INTO request_id_claims (
-         request_id, conversation_id, user_message_id, assistant_message_id,
-         owner_principal_id, created_at, payload_digest
-       ) VALUES (?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(request_id) DO NOTHING`,
-    )
-    .bind(
-      requestId,
-      conversationId,
-      userId,
-      assistantMessageId,
-      ownerPrincipalId,
-      input.now,
-      payloadDigest,
-    )
-    .run();
+  const asked = { principalId: ownerPrincipalId, now: input.now };
+  const room = input.uncounted ? { sql: "1", values: [] } : hasRoom(asked);
+  // Claimed and counted in one transaction, as in tryCreateFreshTurn.
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO request_id_claims (
+           request_id, conversation_id, user_message_id, assistant_message_id,
+           owner_principal_id, created_at, payload_digest
+         ) SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${room.sql}
+         ON CONFLICT(request_id) DO NOTHING`,
+      )
+      .bind(
+        requestId,
+        conversationId,
+        userId,
+        assistantMessageId,
+        ownerPrincipalId,
+        input.now,
+        payloadDigest,
+        ...room.values,
+      ),
+    ...(input.uncounted
+      ? []
+      : [
+          countStatement(db, asked, {
+            sql: `EXISTS (SELECT 1 FROM request_id_claims WHERE request_id = ? AND assistant_message_id = ?)`,
+            values: [requestId, assistantMessageId],
+          }),
+        ]),
+  ]);
   const winner = await loadRequestIdClaim(db, requestId);
   if (!winner) {
+    await refuseOverLimit(db, { ...input, ownerPrincipalId });
     throw new ConversationStoreError("request id claim is missing");
   }
   await assertReplayPayload(db, {
