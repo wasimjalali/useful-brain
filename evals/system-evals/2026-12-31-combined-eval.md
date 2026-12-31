@@ -1,6 +1,6 @@
 # Combined eval: 118 of 120, and a faster search that didn't hold up
 
-**118 of 120 is the current score**, from one locked run of the code that shipped on 30 December 2026: 0 leaks, and every question that must be refused was refused. The run answers #571, which put off all measuring of loop 4 and the first wave of loop 5 to one place.
+**118 of 120** was the score until [the whole-answers run](2026-12-31-whole-multi-part.md) later on 31 December, from one locked run of the code that shipped on 30 December 2026: 0 leaks, and every question that must be refused was refused. The run answers #571, which put off all measuring of loop 4 and the first wave of loop 5 to one place.
 
 Two changes were on trial, and neither ships:
 

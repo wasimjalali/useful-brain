@@ -187,8 +187,8 @@ export function OpenLanding() {
                 to say so.
               </p>
               <p className={LEAD}>
-                In this run it answered none of those. In its {BRIGHTWELL_SCORE.questions - BRIGHTWELL_SCORE.passed} misses, it said it
-                couldn&apos;t answer when the documents had the answer.
+                This run missed {BRIGHTWELL_SCORE.questions - BRIGHTWELL_SCORE.passed}: it answered one of those with a related fact,
+                refused 2 it could have answered and left out part of a job title. Nobody was shown a document they may not read.
               </p>
               <p className="text-base text-foreground-3">
                 Measured on {BRIGHTWELL_SCORE.measuredOn}. We corrected the answer key on 29 December, so scores from before

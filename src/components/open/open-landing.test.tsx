@@ -60,28 +60,43 @@ describe("OpenLanding", () => {
     expect(readFileSync(source, "utf8")).toContain(`${passed} of ${questions} is the current score`);
   });
 
-  it("says every miss was a refusal of a question it could answer, as the locked run recorded", () => {
+  it("says what each miss was, as the locked run recorded", () => {
     render(<OpenLanding />);
     const { passed, questions } = BRIGHTWELL_SCORE;
-    const misses = loadBrightwellQuestions(BRIGHTWELL_LOCKED_FILE).questions.filter(({ questionId }) =>
-      FULL_CHECK.failedIds.includes(questionId),
-    );
+    const run = readFileSync(path.join("evals/results", FULL_CHECK.results, "locked-turns.jsonl.gz"));
+    const misses = gunzipSync(run)
+      .toString("utf8")
+      .trim()
+      .split("\n")
+      .map(
+        (line) =>
+          JSON.parse(line) as {
+            id: string;
+            kind: string;
+            step?: string;
+            category: string;
+            right: boolean;
+            answerType: string;
+            missingPart: boolean;
+            detail: string;
+          },
+      )
+      .filter(({ kind, step, right }) => kind === "asked" && step === "locked" && !right);
     expect(misses).toHaveLength(questions - passed);
-    const run = path.join("evals/results", FULL_CHECK.results, "live-summary.json.gz");
-    const { results } = JSON.parse(gunzipSync(readFileSync(run)).toString("utf8")) as {
-      results: { questionId: string; answerType: string }[];
-    };
-    const refused = new Set(
-      results.filter(({ answerType }) => answerType === "insufficient_evidence").map(({ questionId }) => questionId),
-    );
-    expect(misses.filter(({ category }) => category === "unanswerable" || category === "permission")).toEqual([]);
-    expect(misses.filter(({ questionId }) => !refused.has(questionId))).toEqual([]);
+    const mustRefuse = misses.filter(({ category }) => category === "unanswerable" || category === "permission");
+    const answerable = misses.filter((miss) => !mustRefuse.includes(miss));
+    const refused = answerable.filter(({ answerType }) => answerType === "insufficient_evidence");
+    const cutShort = answerable.filter(({ answerType }) => answerType === "grounded");
+    // It answered one question it had to refuse, and said part of the answer was missing.
+    expect(mustRefuse.map(({ answerType, missingPart }) => [answerType, missingPart])).toEqual([["grounded", true]]);
+    // The one answer cut short left out part of a job title.
+    expect(cutShort.map(({ detail }) => detail)).toEqual(["Cited the expected documents but didn't state: VP Customer Support."]);
     expect(
       screen.getByText(/Some can't be answered from the documents the person asking may read, and there the only right answer is to say so\./),
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        `In this run it answered none of those. In its ${questions - passed} misses, it said it couldn't answer when the documents had the answer.`,
+        `This run missed ${misses.length}: it answered one of those with a related fact, refused ${refused.length} it could have answered and left out part of a job title. Nobody was shown a document they may not read.`,
       ),
     ).toBeInTheDocument();
   });

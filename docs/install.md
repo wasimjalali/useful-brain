@@ -16,7 +16,7 @@ The examples use the address `https://brain.example.com`, the GitHub owner `acme
 | What | Price | Notes |
 |---|---|---|
 | Cloudflare Workers Paid | [$5 a month](https://developers.cloudflare.com/workers/platform/pricing/) | Needed. The answer model [doesn't run on the free plan](https://developers.cloudflare.com/workers-ai/platform/pricing/), and a free database stops at 500 MB |
-| Answers | about $0.0022 each | What the answer model cost in [our last test](../evals/system-evals/2026-12-31-combined-eval.md) of 120 questions, on made-up documents. 100 questions a day is about $7 a month. The daily limit of 2,000 is about $4.40 a day |
+| Answers | about $0.0022 each | What the answer model cost in [our last test](../evals/system-evals/2026-12-31-whole-multi-part.md) of 120 questions, on made-up documents. 100 questions a day is about $7 a month. The daily limit of 2,000 is about $4.40 a day |
 | Reading documents | cents | Indexing 91 documents costs well under a cent. Scans and pictures cost more, since a model reads each one |
 | Storage | usually nothing extra | Workers Paid includes [5 GB of database](https://developers.cloudflare.com/d1/platform/pricing/), and the [first 10 GB of files](https://developers.cloudflare.com/r2/pricing/) are free. See how large a library can get, below |
 | Turnstile, the check for bots at sign-in | [free](https://developers.cloudflare.com/turnstile/plans/) | |
