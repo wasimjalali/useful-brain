@@ -5,6 +5,7 @@ import { quotesFromFile } from "../../src/lib/answer/file-quotes";
 import { CHAT_FILE_MAX_CHARS } from "../../src/lib/contracts/chat-files";
 import { brightwellSeedDocuments } from "../../src/lib/eval/brightwell-seed";
 import { extractUploadText } from "../../src/lib/ingest/extract";
+import { createFileQuotePass } from "../../src/lib/models/workers-ai-file-quotes";
 import { ALL_FILES, ATTACH_CASES, ATTACH_FILES, HELD_OUT_CASES, type AttachCase, type FileKey } from "./cases";
 import { bytesOf } from "./files";
 import { pageLines } from "./pdf";
@@ -56,6 +57,8 @@ function turn(id: string, quotes: string[], claims: Claim[], more: Partial<Attac
     ...rest,
   };
 }
+
+const wordsOf = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}'$]+/gu) ?? [];
 
 const NET_45 = "Standard vendor terms are net 45.";
 
@@ -114,6 +117,20 @@ describe("the questions", () => {
     for (const name of names) {
       expect(files).toContain(name);
       expect(library).not.toContain(name);
+    }
+  });
+});
+
+describe("the file prompt", () => {
+  it("holds no wording of the questions, so a pass shows that its rule works and not that it knows them", async () => {
+    let prompt = "";
+    const ai = { run: async (_model: string, input: Record<string, unknown>) => ((prompt = (input.messages as Array<{ content: string }>)[0].content), { choices: [{ finish_reason: "stop", message: { content: '{"quotes":[]}' } }] }) };
+    await createFileQuotePass(ai)({ text: "x", question: "x", earlierQuestions: [] });
+    expect(prompt).toContain("You find what a file says");
+    for (const { id, question } of EVERY_CASE) {
+      const asked = wordsOf(question);
+      const runs = asked.slice(3).map((_, at) => ` ${asked.slice(at, at + 4).join(" ")} `);
+      expect(runs.filter((run) => ` ${wordsOf(prompt).join(" ")} `.includes(run)), id).toEqual([]);
     }
   });
 });

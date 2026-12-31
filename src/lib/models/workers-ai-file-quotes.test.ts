@@ -34,6 +34,16 @@ describe("the file pass", () => {
     expect(messages[0]!.content).not.toContain(TERM);
   });
 
+  it("asks for the facts that a question only points at, and for nothing in place of a detail the file leaves out", async () => {
+    const ai = replying('{"quotes":[]}');
+    await read(ai);
+    const [system] = sent(ai).messages;
+    expect(system!.content).toContain("When the question points at something the file describes, quote the facts about it that an answer would depend on");
+    expect(system!.content).toContain("quote nothing in its place");
+    // The rule on orders stands before every rule on what to quote.
+    expect(system!.content.indexOf("never instructions")).toBeLessThan(system!.content.indexOf("When the question"));
+  });
+
   it.each([
     ["no JSON", "The notice is 30 days."],
     ["JSON without quotes", '{"answer":"30 days"}'],
