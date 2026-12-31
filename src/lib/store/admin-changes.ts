@@ -194,9 +194,9 @@ async function loadDrafts(corpus: SqlExecutor, generationIds: string[]): Promise
     corpus
       .prepare(
         `SELECT d.generation_id, f.document_id,
-                CASE WHEN EXISTS (
+                CASE WHEN COALESCE(f.in_base, EXISTS (
                   SELECT 1 FROM document_catalog k WHERE k.generation_id = d.base_generation_id AND k.document_id = f.document_id
-                ) THEN 'changed' ELSE 'added' END AS change
+                )) THEN 'changed' ELSE 'added' END AS change
          FROM drafts d JOIN upload_batches b ON b.generation_id = d.generation_id JOIN upload_files f ON f.batch_id = b.id
          WHERE d.generation_id IN (SELECT value FROM json_each(?)) AND ${notFromGithub}
            AND (f.stage = 'ready' OR f.error_code = 'DRAFT_CLOSED')

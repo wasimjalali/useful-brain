@@ -256,6 +256,14 @@ describe("what a draft held", () => {
     await audit(env.CORPUS_DB, { action: "generation.promote", target: ["generation", "g-upload"], after: { generationId: "g-upload" } });
     const [sentence] = await sentences();
     expect(sentence).toMatch(/^Jordan Ellis promoted a draft: 1 added, 1 changed, 1 removed \((Security Basics, Vendor List|Vendor List, Security Basics) and 1 more\)$/);
+
+    // The version it was built on was emptied since, and noted which files it had: the counts stay.
+    await env.CORPUS_DB.batch([
+      env.CORPUS_DB.prepare("UPDATE upload_files SET in_base = (document_id = 'doc-public-security') WHERE batch_id = 'ub-up'"),
+      env.CORPUS_DB.prepare("INSERT INTO corpus_generations (id, state, created_at, updated_at, emptying_since) VALUES ('g-gone', 'archived', 1, 1, 2)"),
+      env.CORPUS_DB.prepare("UPDATE drafts SET base_generation_id = 'g-gone' WHERE generation_id = 'g-upload'"),
+    ]);
+    expect(await sentences()).toEqual([sentence]);
   });
 });
 

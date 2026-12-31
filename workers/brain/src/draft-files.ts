@@ -23,7 +23,7 @@ export type QueueLike = { send(message: { jobId: string; idempotencyKey: string 
 export type BucketLike = {
   put(key: string, value: ReadableStream | Uint8Array, options?: unknown): Promise<{ size: number } | null>;
   head(key: string): Promise<{ customMetadata?: Record<string, string> } | null>;
-  delete(key: string): Promise<void>;
+  delete(keys: string | string[]): Promise<void>;
 };
 
 export type RequestLog = { requestId: string; started: number };

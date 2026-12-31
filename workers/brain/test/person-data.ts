@@ -61,7 +61,7 @@ export const OPERATIONS_TABLES: Record<string, PersonData | string> = {
 const byId = (who: string[], rest: string): PersonData => ({ who, rest, erase: "kept" });
 
 export const CORPUS_TABLES: Record<string, PersonData | string> = {
-  corpus_generations: byId(["promoted_by"], "id state chunking_version embedding_model embedding_dimensions metadata_index_ready error_code created_at updated_at promoted_at"),
+  corpus_generations: byId(["promoted_by"], "id state chunking_version embedding_model embedding_dimensions metadata_index_ready error_code created_at updated_at promoted_at emptying_since emptied_at document_count"),
   drafts: byId(["created_by"], "generation_id slot kind base_generation_id base_copied_at job_enqueued_at finalize_owner closed_at purged_at created_at"),
   upload_batches: byId(["created_by"], "id generation_id access_scope allowed_roles allowed_departments idempotency_key job_enqueued_at created_at source_id effective_date review_by replaced_dates replaces_document"),
   draft_actions: byId(["requested_by"], "id generation_id kind document_id access_scope allowed_roles allowed_departments status error_code job_enqueued_at created_at finished_at sets_dates effective_date review_by"),
@@ -81,7 +81,7 @@ export const CORPUS_TABLES: Record<string, PersonData | string> = {
   corpus_state: "singleton active_generation_id",
   vector_mutations: "generation_id mutation_id recorded_at",
   reconciliation_audits: "id generation_id status missing_count orphan_count created_at",
-  upload_files: "id batch_id file_name byte_size document_id r2_key stage error_code chunks_total chunks_embedded created_at updated_at source_path source_url",
+  upload_files: "id batch_id file_name byte_size document_id r2_key stage error_code chunks_total chunks_embedded created_at updated_at source_path source_url in_base",
   draft_checks: "generation_id status reconciled reconcile_mode acl_leaks live_recall questions_run error_code started_at finished_at inventory_checked orphan_vectors orphan_vectors_in_draft titles_searched titles_missed",
   discarded_vectors: "generation_id vector_id",
   drive_file_issues: "drive_folder_id file_id version name error_code updated_at",

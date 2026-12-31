@@ -1040,6 +1040,7 @@ describe("SourcesWorkspace admin changes", () => {
     id: "g-old",
     promotedAt: Date.UTC(2026, 8, 1),
     replacedAt: Date.UTC(2026, 8, 6),
+    emptied: false,
     documents: 60,
     chunks: 750,
     promotedBy: "Jordan Ellis",
@@ -1070,6 +1071,14 @@ describe("SourcesWorkspace admin changes", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Roll back" }));
     await tick(0);
     expect(a.rollback).toHaveBeenCalledExactlyOnceWith("g-old");
+  });
+
+  it("keeps the line of one that was emptied, and says it can't be rolled back to instead of offering it", () => {
+    mount(sources({ pastGenerations: [past, { ...past, id: "g-older", emptied: true, documents: 41, chunks: 0 }] }), actions());
+    const [kept, emptied] = within(openPast()).getAllByRole("listitem");
+    expect(within(kept).getByRole("button", { name: "Roll back" })).toBeEnabled();
+    expect(emptied).toHaveTextContent("Live 1 Sep 2026 to 6 Sep 202641 documents · promoted by Jordan EllisCan't be rolled back to any more");
+    expect(within(emptied).queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("explains an open draft instead of rolling back", async () => {

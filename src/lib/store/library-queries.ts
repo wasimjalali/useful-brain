@@ -1,4 +1,4 @@
-import { readableCatalogRow, readableDocumentPredicate, type Principal } from "../acl/access";
+import { readableCatalogRow, readableCitedRow, readableDocumentPredicate, type Principal } from "../acl/access";
 import { WorkerNotFoundError } from "../cf/worker-errors";
 import { findRelianceSentences } from "../answer/sentence-match";
 import type {
@@ -248,12 +248,13 @@ export async function loadCitedDates(
   if (!cited) {
     return null;
   }
-  const readable = readableDocumentPredicate(cited.generation_id, principal);
+  const readable = readableCitedRow(principal);
   const row = await corpus
     .prepare(
-      `SELECT c.effective_date, c.review_by FROM document_catalog c WHERE c.document_id = ? AND ${readable.sql}`,
+      `SELECT c.effective_date, c.review_by FROM document_catalog c
+       WHERE c.document_id = ? AND c.generation_id = ? AND ${readable.sql}`,
     )
-    .bind(documentId, ...readable.params)
+    .bind(documentId, cited.generation_id, ...readable.params)
     .first<DatesRow>();
   return row ? datesOf(row) : null;
 }
@@ -283,15 +284,16 @@ export async function loadEvidenceDates(
     return new Map();
   }
   const readable = readableCatalogRow(principal);
+  const readableCited = readableCitedRow(principal);
   const [versions, live] = await Promise.all([
     corpus
       .prepare(
         `SELECT c.generation_id, c.document_id, c.effective_date FROM json_each(?) p
          JOIN document_catalog c
            ON c.generation_id = json_extract(p.value, '$[0]') AND c.document_id = json_extract(p.value, '$[1]')
-         WHERE ${readable.sql}`,
+         WHERE ${readableCited.sql}`,
       )
-      .bind(JSON.stringify([...pairs.values()]), ...readable.params)
+      .bind(JSON.stringify([...pairs.values()]), ...readableCited.params)
       .all<{ generation_id: string; document_id: string; effective_date: string | null }>(),
     corpus
       .prepare(

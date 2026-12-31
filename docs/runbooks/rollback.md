@@ -4,7 +4,7 @@ Going back to an earlier version of the documents or the app, on staging, the de
 
 ## Corpus
 
-1. In Sources, under Past generations, pick the generation and press Roll back (`POST /admin/generations/:id/rollback`). Only an archived generation that was live before qualifies, and only with no draft open.
+1. In Sources, under Past generations, pick the generation and press Roll back (`POST /admin/generations/:id/rollback`). Only an archived generation that was live before qualifies, and only with no draft open. The 10 that were live last are kept (decision 0034). Older ones are emptied and say they can't be rolled back to.
 2. Brain checks a sample of that generation's vectors is still in Vectorize; if they're gone it refuses, and the fix is a re-index.
 3. Confirm `corpus_state.active_generation_id` moved to the retained generation, and the `generation.rollback` row in the corpus `admin_audit` table.
 4. A failed draft must leave the active pointer unchanged.
@@ -31,6 +31,7 @@ Proof: `src/lib/store/generations.test.ts`, `workers/ingestion/test/generations.
 - Rolling Brain back past migration 0030 (answers with a file): the older Brain shows such an answer without the file's side, and doesn't say that a file was used. Its quotes still go with the file. A question sent with a file is asked without it, so roll web back too.
 - A revert PR for build loop 4 (#555) keeps `0028_request_scope_document.sql`: migrations only go forward, and the check for that stops a deploy with one removed.
 - Rolling web back alone past the old-chat sources release (#585): the older web shows a hidden source with a blank name. Roll web and Brain back together.
+- Rolling Brain back past migration 0016 of the corpus (old versions are deleted, decision 0034): the older Brain deletes none, so the database grows with every publish again. What was deleted stays deleted. It offers Roll back on such a version too, and the database refuses it with an error. Old chats hide the quotes that came from one.
 - Do not delete staging D1/R2.
 
 ## Data

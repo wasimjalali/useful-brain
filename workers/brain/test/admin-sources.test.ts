@@ -25,6 +25,7 @@ import { claimDiscard, draftRevision, ensureOpenDraft, failDraft, markJobPublish
 import { finishSync } from "../../../src/lib/store/connector-syncs";
 import { createUploadBatch, UploadDatesNeededError } from "../../../src/lib/store/uploads";
 import { DISCARD_GRACE_MS, finalizeDocument, UPLOADS_SOURCE_ID, writeDocumentChunks } from "../../../src/lib/ingest/draft-index";
+import { KEPT_GENERATIONS } from "../../../src/lib/ingest/old-generations";
 import { runSourcesMaintenance } from "../src/routes/admin-sources";
 import { seedCorpus, seedPersonas, seedPrincipals, CORPUS_DOCUMENT_IDS, type PersonaId } from "./seed";
 
@@ -2015,6 +2016,51 @@ describe("rolling back to a past generation", () => {
       expect((await rollback(activeId)).status).toBe(200);
     } finally {
       await env.CORPUS_DB.prepare("DELETE FROM vector_mutations WHERE mutation_id = 'm-rollback-test'").run();
+    }
+  });
+});
+
+describe("a generation too old to keep", () => {
+  it("is emptied by the scheduled job, keeps its line in the history and is refused as a rollback target", async () => {
+    const old = `g-old-${crypto.randomUUID().slice(0, 8)}`;
+    const oldId = (column: string) => `${column} || '-${old}'`;
+    await env.CORPUS_DB.batch([
+      env.CORPUS_DB.prepare("INSERT INTO corpus_generations (id, state, promoted_at, promoted_by, created_at, updated_at) VALUES (?, 'archived', 5, 'member-jordan', 1, 10)").bind(old),
+      env.CORPUS_DB.prepare(
+        `INSERT INTO chunks (chunk_id, document_id, document_version_id, generation_id, heading, chunk_index, content,
+           start_offset, end_offset, content_digest, vector_id, acl_group, access_scope, allowed_roles, allowed_departments, metadata, created_at)
+         SELECT ${oldId("chunk_id")}, document_id, 'v', ?, heading, chunk_index, content,
+           start_offset, end_offset, content_digest, ${oldId("vector_id")}, acl_group, access_scope, allowed_roles, allowed_departments, metadata, created_at
+         FROM chunks WHERE generation_id = ?`,
+      ).bind(old, activeId),
+      env.CORPUS_DB.prepare(
+        `INSERT INTO document_catalog (document_id, generation_id, title, access_scope, chunk_count, file_name, updated_at)
+         SELECT document_id, ?, title, access_scope, chunk_count, file_name, updated_at FROM document_catalog WHERE generation_id = ?`,
+      ).bind(old, activeId),
+      ...Array.from({ length: KEPT_GENERATIONS }, (_, n) =>
+        env.CORPUS_DB.prepare("INSERT INTO corpus_generations (id, state, created_at, updated_at) VALUES (?, 'archived', 2, ?)").bind(`${old}-newer-${n}`, 20 + n),
+      ),
+    ]);
+    const line = async () =>
+      ((await (await call("/admin/sources", admin())).json()) as SourcesResponse).pastGenerations.find((generation) => generation.id === old);
+    try {
+      const before = await line();
+      expect(before).toMatchObject({ emptied: false, documents: CORPUS_DOCUMENT_IDS.length, promotedBy: "Jordan Ellis" });
+      const live = await count("SELECT COUNT(*) AS n FROM chunks WHERE generation_id = ?", activeId);
+      const vectors = (await env.CORPUS_DB.prepare("SELECT vector_id FROM chunks WHERE generation_id = ?").bind(old).all<{ vector_id: string }>()).results;
+      deletedVectors = [];
+      await runSourcesMaintenance(sessionEnv as never, Date.now());
+      expect(await count("SELECT COUNT(*) AS n FROM chunks WHERE generation_id = ?", old)).toBe(0);
+      expect(await count("SELECT COUNT(*) AS n FROM chunks WHERE generation_id = ?", activeId)).toBe(live);
+      expect(deletedVectors).toEqual(expect.arrayContaining(vectors.map((row) => row.vector_id)));
+      // Who, when and how many documents. Nothing about what a rollback would do.
+      expect(await line()).toEqual({ ...before, emptied: true, chunks: 0, comesBack: 0, readersChanged: 0 });
+      const refused = await call(`/admin/generations/${old}/rollback`, admin(), { method: "POST" });
+      expect(refused.status).toBe(409);
+      expect(((await refused.json()) as { message: string }).message).toMatch(/too old/);
+      expect(await activeGenerationId(env.CORPUS_DB as never)).toBe(activeId);
+    } finally {
+      await env.CORPUS_DB.prepare("DELETE FROM corpus_generations WHERE id LIKE ?").bind(`${old}%`).run();
     }
   });
 });
