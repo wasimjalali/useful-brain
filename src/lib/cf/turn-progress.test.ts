@@ -93,6 +93,7 @@ describe("turn failure codes", () => {
       "RATE_LIMITED",
       "PROVIDER_TEMPORARY",
       "VALIDATION_FAILED",
+      "FILE_GONE",
       "INTERNAL_ERROR",
     ]) {
       expect(turnFailureCode(code)).toBe(code);

@@ -217,7 +217,7 @@ function AssistantBody({
             <span className="font-mono text-[11px] wrap-anywhere text-muted-foreground" data-searched="">
               Searched {turn.scopeTitle ?? "this document"}
             </span>
-            <Button icon={<SquarePenIcon className="size-4" />} onClick={onEditQuestion} size={32} variant="secondary">
+            <Button icon={<SquarePenIcon className="size-4" />} onClick={onEditQuestion} size={32} touch variant="secondary">
               Edit question
             </Button>
           </div>
