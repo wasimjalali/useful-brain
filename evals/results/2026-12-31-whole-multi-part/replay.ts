@@ -1,6 +1,7 @@
 /**
  * Free: every stored tuning turn's own draft and replies, played through one checkout's code. No model, no locked question.
  *   npx jiti evals/results/2026-12-31-whole-multi-part/replay.ts <checkout> <out.jsonl>
+ * With a third argument, only the turns of that file: this eval's own turns.jsonl(.gz).
  * The turns of the combined eval keep their exact passages. Older traces name a passage's document and section only, so all
  * chunks of that section stand behind its label. A call the code makes that the run never logged answers nothing and is flagged.
  */
@@ -60,17 +61,17 @@ type Asked = {
   calls: Array<{ pass: string; text?: string | null }>;
   response: { searchCapped?: boolean; retrieval?: { results: Array<{ citationLabel: string; chunkId: string; documentId: string; section: string; source: string; text: string }> } };
 };
-function combined(): Turn[] {
-  return read(`${RESULTS}/2026-12-30-combined-eval/turns.jsonl.gz`).flatMap((line) => {
+function driven(file: string): Turn[] {
+  return read(file).flatMap((line) => {
     // Locked lines are dropped unread.
-    if (!line || !/"unit":"(?:smoke|tuning|first-search)\//.test(line)) return [];
+    if (!line || !/"unit":"(?:smoke|tuning|first-search|probe|pairs-[ab])\//.test(line)) return [];
     const row = JSON.parse(line) as Asked;
     const question = known.get(row.query);
     const draft = row.kind === "asked" ? row.calls.filter(({ pass }) => pass === "agent").at(-1)?.text : null;
     if (!question || !draft) return [];
     const said = (pass: string) => row.calls.filter((call) => call.pass === pass).map(({ text }) => text ?? "");
     const evidence = (row.response.retrieval?.results ?? []).map((item) => ({ ...item, label: item.citationLabel }));
-    return [{ run: `combined/${row.unit}/${row.firstSearch ?? ""}`, ...question, question: row.query, draft, capped: Boolean(row.response.searchCapped), cover: said("coverage").at(-1), repairs: said("repair"), evidence }];
+    return [{ run: `${row.unit}/${row.firstSearch ?? ""}`, ...question, question: row.query, draft, capped: Boolean(row.response.searchCapped), cover: said("coverage").at(-1), repairs: said("repair"), evidence }];
   });
 }
 
@@ -86,7 +87,7 @@ async function main() {
   Object.assign(AGENT_BUDGETS, { maxInputTokens: 1e9, maxOutputTokens: 1e9 });
 
   const lines: string[] = [];
-  for (const { evidence, cover, repairs, ...turn } of [...traces(), ...combined()]) {
+  for (const { evidence, cover, repairs, ...turn } of process.argv[4] ? driven(process.argv[4]) : [...traces(), ...driven(`${RESULTS}/2026-12-30-combined-eval/turns.jsonl.gz`)]) {
     const hits: SearchHit[] = evidence.map(({ chunkId, documentId, section, source, text }) => ({
       chunkId, content: text, score: 0.9,
       citation: { chunkId, documentId, sourceName: source, sourcePath: source, sectionHeading: section, charStart: 0, charEnd: text.length },

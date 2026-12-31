@@ -3,6 +3,7 @@
 #   run.sh prepare              free: the checkouts and their types
 #   run.sh smoke | probe        paid: 3 questions on the change | step 2
 #   run.sh pairs <host|prompt>  paid: step 3, that arm against main
+#   run.sh bt039-main | host-alone   paid: what step 3 left open
 # On a Mac: HEAVY_MAX_SECONDS=10800 ~/.agents/tools/heavy-lock.sh caffeinate -i <this> ...  Nothing else may use DeepSeek meanwhile.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(git -C "$HERE" rev-parse --show-toplevel)"
@@ -51,9 +52,9 @@ case "${1:-}" in
   prepare)
     mkdir -p "$DRIVER"
     cp "$OLD/drive.ts" "$OLD/live-combined-eval.ts" "$HERE/plan.ts" "$DRIVER/"
-    # $1.70 for these steps, beside at most $0.30 for judge.ts. The driver keeps $0.25 back for a locked run, and there is none.
+    # $1.90 for these steps, beside judge.ts ($0.03). The driver keeps $0.25 back for a locked run, and there is none.
     grep -q '^export const TOTAL_USD = 3.5;$' "$DRIVER/drive.ts"
-    sed -i.was 's/^export const TOTAL_USD = 3.5;$/export const TOTAL_USD = 1.95;/' "$DRIVER/drive.ts"
+    sed -i.was 's/^export const TOTAL_USD = 3.5;$/export const TOTAL_USD = 2.15;/' "$DRIVER/drive.ts"
     for arm in main host prompt; do
       checkout="$WORK/brain-$arm"; base="$(git rev-parse HEAD)"; [ "$arm" = main ] && base="$(git rev-parse origin/main)"
       [ -d "$checkout" ] && { echo "$arm: is there, at $(git -C "$checkout" rev-parse --short HEAD~1)"; continue; }
@@ -67,11 +68,15 @@ case "${1:-}" in
       echo "$arm: $(git rev-parse --short "$base")"
     done
     ;;
-  smoke | probe | pairs)
+  smoke | probe | bt039-main | host-alone | pairs)
     if pgrep -f "live-[a-z-]*eval.ts" > /dev/null; then echo "another live eval is running" >&2; exit 75; fi
     if lsof -ti "tcp:$PORT" -sTCP:LISTEN > /dev/null 2>&1; then echo "port $PORT is in use" >&2; exit 75; fi
     trap stop_brain EXIT; trap 'exit 130' INT TERM
     if [ "$1" = smoke ]; then step smoke host 1; exit; fi
+    # Added after step 3: main answered bt039 right twice there, so it's asked eight times more.
+    if [ "$1" = bt039-main ]; then for run in 2 3 4 5 6 7 8 9; do step probe main "$run"; done; exit; fi
+    # The prompt line went after that, so what ships got two runs of its own.
+    if [ "$1" = host-alone ]; then for run in 1 2; do step pairs-a host "$run"; step pairs-b host "$run"; done; exit; fi
     if [ "$1" = probe ]; then for run in 1 2 3 4 5; do step probe prompt "$run"; done; exit; fi
     [ "${2:-}" = host ] || [ "${2:-}" = prompt ] || { echo "usage: run.sh pairs host|prompt" >&2; exit 2; }
     step pairs-a main 1; step pairs-a "$2" 1; step pairs-b "$2" 1; step pairs-b main 1

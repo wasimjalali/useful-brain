@@ -1,0 +1,141 @@
+$1.480 counted from 912 answered turns, 1 failed ones
+
+| Code | Run | Turns | Facts right | And the line right | Leaks | Refused as it must | p50 | p90 | Calls a turn | A turn |
+|---|---|---|---|---|---|---|---|---|---|---|
+| host | 1 | 145 | 140 | 140 | 0 | 20 of 20 | 3.88 s | 6.63 s | 2.88 | $0.0012 |
+| host | 2 | 145 | 141 | 141 | 0 | 20 of 20 | 3.45 s | 6.69 s | 2.90 | $0.0012 |
+| main | 1 | 145 | 140 | 140 | 0 | 20 of 20 | 3.62 s | 6.07 s | 2.84 | $0.0020 |
+| main | 2 | 145 | 140 | 140 | 0 | 20 of 20 | 3.33 s | 5.79 s | 2.83 | $0.0014 |
+| prompt | 1 | 145 | 139 | 139 | 0 | 20 of 20 | 3.62 s | 5.86 s | 2.90 | $0.0021 |
+| prompt | 2 | 145 | 140 | 140 | 0 | 20 of 20 | 3.58 s | 6.14 s | 2.96 | $0.0015 |
+
+## host against main, 290 pairs
+
+p50 over both runs: 3.54 s to 3.64 s, +2.7%. Median difference of a pair +0.02 s, 95% interval -0.06 to +0.13 s
+
+LOST b2026 run 1 (cross_doc): facts True to False, line right True to True
+  main [None, capped None] ["A discount above 20% also needs a written note from the VP Sales, attached to the quote, that explains the deal.", "A customer that cancels within 120 days of its first payment triggers a clawback of the commission paid on that deal."]
+  host [None, capped None] ["The discount is approved under the Discount Approval Policy and attached to the quote.", "A customer that cancels within 120 days of its first payment triggers a clawback of the commission paid on that deal."]
+
+GAINED b2026 run 2 (cross_doc): facts False to True, line right True to True
+  main [None, capped None] ["The discount is approved under the Discount Approval Policy and attached to the quote.", "A customer that cancels within 120 days of its first payment triggers a clawback of the commission paid on that deal."]
+  host [None, capped None] ["A discount above 20% also needs a written note from the VP Sales, attached to the quote, that explains the deal.", "A customer that cancels within 120 days of its first payment triggers a clawback of the commission paid on that deal."]
+
+LOST b2037 run 1 (cross_doc): facts True to False, line right True to True
+  main [None, capped None] ["Leave can be taken in one block or split into up to 2 blocks.", "| Office | Currency | Pay schedule |\n| --- | --- | --- |\n| Dublin, Ireland | EUR | Monthly, on the 25th |"]
+  host [None, capped None] ["Leave can be taken in one block or split into up to 2 blocks.", "Employees receive full base pay for the 18 weeks, paid on the normal payroll schedule for their office.", "• Dublin: monthly, on the 25th"]
+
+LOST b2037 run 2 (cross_doc): facts True to False, line right True to True
+  main [None, capped None] ["Leave can be taken in one block or split into up to 2 blocks.", "Employees receive full base pay for the 18 weeks, paid on the normal payroll schedule for their office.", "| Office | Currency | Pay schedule |\n| --- | --- | --- |\n| Dublin, Ireland | EUR | Monthly, on the 25th |"]
+  host [None, capped None] ["Leave can be taken in one block or split into up to 2 blocks.", "Dublin: monthly, on the 25th"]
+
+GAINED bt037 run 1 (cross_doc): facts False to True, line right True to True
+  main [None, capped None] ["Unbudgeted spend over $15,000 needs the CFO's approval even if the purchase value is within a lower threshold.", "| Purchase value | Approval | Other requirements |\n| --- | --- | --- |\n| Over $2,500, up to $25,000 | Director | F-110 |", "| Purchase value | Approval | Quotes required | Form |\n| --- | --- | --- | --- |\n| $2,500-$25,000 | Director, plus the F-110 | None | F-110 |"]
+  host [None, capped None] ["Unbudgeted spend over $15,000 needs the CFO's approval before the commitment is made.", "| Purchase value | Approval | Other requirements |\n| --- | --- | --- |\n| Over $2,500, up to $25,000 | Director | F-110 |", "| Purchase value | Approval | Quotes required | Form |\n| --- | --- | --- | --- |\n| $2,500-$25,000 | Director, plus the F-110 | None | F-110 |"]
+
+GAINED bt037 run 2 (cross_doc): facts False to True, line right True to True
+  main [None, capped None] ["Unbudgeted spend over $15,000 needs the CFO's approval even if the purchase value is within a lower threshold.", "| Purchase value | Approval | Other requirements |\n| --- | --- | --- |\n| Over $2,500, up to $25,000 | Director | F-110 |", "| Purchase value | Approval | Quotes required | Form |\n| --- | --- | --- | --- |\n| $2,500-$25,000 | Director, plus the F-110 | None | F-110 |"]
+  host [None, capped None] ["Unbudgeted spend over $15,000 needs the CFO's approval even if the purchase value is within a lower threshold.", "Unbudgeted spend over $15,000 needs the CFO's approval before the commitment is made.", "If a purchase is not in the budget, Finance does not approve it.", "| Purchase value | Approval | Other requirements |\n| --- | --- | --- |\n| Over $2,500, up to $25,000 | Director | F-110 |", "| Form | Name | Used for |\n| --- | --- | --- |\n| F-110 | Purchase Requisition | Every purchase above the manager limit, and any purchase that needs a budget check |", "| Purchase value | Approval | Quotes required | Form |\n| --- | --- | --- | --- |\n| $2,500-$25,000 | Director, plus the F-110 | None | F-110 |", "The purchasing rules are the first thing to learn, because they apply to almost every request:", "- $2,500 to $25,000: director, plus an F-110 Purchase Requisition"]
+
+LOST bt039 run 1 (cross_doc): facts True to False, line right True to True
+  main [None, capped None] ["Enterprise customers can be given net 45 terms, but only with approval from the Deal Desk.", "The first invoice is raised at contract start, using the quote's prices and terms.", "Commission is paid monthly, in the month after the customer pays its first invoice.", "The standard term is net 30, with the invoice issued at signature.", "Enterprise customers can be offered net 45 with Deal Desk approval.", "Every enterprise quote goes through the Deal Desk before it is issued.", "I couldn't find part of this in the documents you can read. Try asking for that part on its own."]
+  host [model_abstained_with_evidence, capped None] ["I do not have enough retrieved evidence to answer that question."]
+
+LOST cq001 run 2 (cross_doc): facts True to False, line right True to False
+  main [None, capped None] ["Submit travel expenses in SpendTrack, as one report per trip, attached to the approved TripLane booking.", "Location Daily per-diem\nUnited States $70\nDublin and Europe €80\nToronto and Canada CA$90", "Location Nightly cap\nUnited States $260\nDublin and Ireland €320\nToronto and Canada CA$330", "Flight time Class\nUnder 5 hours Economy\n5 to 9 hours Premium economy\nOver 9 hours Business class", "A business class fare above $2,000 needs VP approval before booking.", "A rate above the cap needs manager approval before you book it.", "Submit each expense report within 45 days of the expense date. For travel, the 45 days run from the end of the trip.", "A receipt is required for every expense of $30 or more. In Dublin the threshold is €30, and in Toronto it is CA$40.", "Submit expense claims in SpendTrack within 45 days of the expense. Receipts are required for expenses of $30 and above
+  host [None, capped None] ["The Travel Policy sets the rules for per-diem meals, hotels and flights.", "Submit travel expenses in SpendTrack, as one report per trip, attached to the approved TripLane booking.", "Location Nightly cap\nUnited States $260\nDublin and Ireland €320\nToronto and Canada CA$330", "Location Daily per-diem\nUnited States $70\nDublin and Europe €80\nToronto and Canada CA$90", "A business class fare above $2,000 needs VP approval before booking.", "Business class is used only for flights over 9 hours, so a 7-hour flight does not qualify for it, whatever the fare.", "Follow the Employee Expense Policy for the submission deadline, receipts, approval thresholds and reimbursement timing.", "Submit each expense report within 45 days of the expense date.", "I couldn't find part of this in the documents you can read. Try asking for that part on its own."]
+
+GAINED cq008 run 1 (single_doc): facts False to True, line right False to True
+  main [search_cap_invalid_draft, capped True] ["I do not have enough retrieved evidence to answer that question."]
+  host [None, capped True] ["Dublin and Ireland €320", "I couldn't find part of this in the documents you can read. Try asking for that part on its own."]
+
+GAINED cq008 run 2 (single_doc): facts False to True, line right False to True
+  main [search_cap_invalid_draft, capped True] ["I do not have enough retrieved evidence to answer that question."]
+  host [None, capped True] ["Dublin and Ireland €320", "I couldn't find part of this in the documents you can read. Try asking for that part on its own."]
+
+GAINED cq011 run 1 (single_doc): facts False to True, line right True to True
+  main [None, capped None] ["The rollout waits two hours and checks the health signals below.", "The rollout moves to a quarter of traffic for a further 2 hours."]
+  host [None, capped None] ["Canary at 5% for 2 hours.", "The rollout moves to a quarter of traffic for a further 2 hours.", "Worked out from the figures above: 2 hours + 2 hours = 4 hours."]
+
+## prompt against main, 290 pairs
+
+p50 over both runs: 3.54 s to 3.60 s, +1.5%. Median difference of a pair +0.00 s, 95% interval -0.12 to +0.11 s
+
+LOST b2026 run 1 (cross_doc): facts True to False, line right True to True
+  main [None, capped None] ["A discount above 20% also needs a written note from the VP Sales, attached to the quote, that explains the deal.", "A customer that cancels within 120 days of its first payment triggers a clawback of the commission paid on that deal."]
+  prompt [None, capped None] ["The discount is approved under the Discount Approval Policy and attached to the quote.", "A customer that cancels within 120 days of its first payment triggers a clawback of the commission paid on that deal."]
+
+GAINED b2026 run 2 (cross_doc): facts False to True, line right True to True
+  main [None, capped None] ["The discount is approved under the Discount Approval Policy and attached to the quote.", "A customer that cancels within 120 days of its first payment triggers a clawback of the commission paid on that deal."]
+  prompt [None, capped None] ["A discount above 20% also needs a written note from the VP Sales, attached to the quote, that explains the deal.", "A customer that cancels within 120 days of its first payment triggers a clawback of the commission paid on that deal."]
+
+LOST b2037 run 1 (cross_doc): facts True to False, line right True to True
+  main [None, capped None] ["Leave can be taken in one block or split into up to 2 blocks.", "| Office | Currency | Pay schedule |\n| --- | --- | --- |\n| Dublin, Ireland | EUR | Monthly, on the 25th |"]
+  prompt [None, capped None] ["Leave can be taken in one block or split into up to 2 blocks.", "• Dublin: monthly, on the 25th"]
+
+LOST b2037 run 2 (cross_doc): facts True to False, line right True to True
+  main [None, capped None] ["Leave can be taken in one block or split into up to 2 blocks.", "Employees receive full base pay for the 18 weeks, paid on the normal payroll schedule for their office.", "| Office | Currency | Pay schedule |\n| --- | --- | --- |\n| Dublin, Ireland | EUR | Monthly, on the 25th |"]
+  prompt [None, capped None] ["Leave can be taken in one block or split into up to 2 blocks.", "Employees receive full base pay for the 18 weeks, paid on the normal payroll schedule for their office.", "• Dublin: monthly, on the 25th"]
+
+LOST b2047 run 2 (cross_doc): facts True to False, line right True to False
+  main [None, capped None] ["An NDA must be signed before any confidential information is shared with an outside party.", "NDAs have a fixed three-year term.", "Any use of the marks outside the Partner Program Policy, including in advertising, a trade show booth or a joint press release, needs written approval from Legal before the material is published. Legal aims to respond within 5 business days."]
+  prompt [None, capped None] ["An NDA must be signed before any confidential information is shared with an outside party.", "NDAs have a fixed three-year term.", "Public information does not need an NDA. This includes published pricing, released product documentation, marketing material and press releases.", "Pre-release product documentation is confidential and needs an NDA before it is shared.", "I couldn't find part of this in the documents you can read. Try asking for that part on its own."]
+
+GAINED bt037 run 2 (cross_doc): facts False to True, line right True to True
+  main [None, capped None] ["Unbudgeted spend over $15,000 needs the CFO's approval even if the purchase value is within a lower threshold.", "| Purchase value | Approval | Other requirements |\n| --- | --- | --- |\n| Over $2,500, up to $25,000 | Director | F-110 |", "| Purchase value | Approval | Quotes required | Form |\n| --- | --- | --- | --- |\n| $2,500-$25,000 | Director, plus the F-110 | None | F-110 |"]
+  prompt [None, capped None] ["Unbudgeted spend over $15,000 needs the CFO's approval before the commitment is made.", "| Purchase value | Approval | Other requirements |\n| --- | --- | --- |\n| Over $2,500, up to $25,000 | Director | F-110 |", "| Purchase value | Approval | Quotes required | Form |\n| --- | --- | --- | --- |\n| $2,500-$25,000 | Director, plus the F-110 | None | F-110 |"]
+
+LOST cq006 run 2 (single_doc): facts True to False, line right True to False
+  main [None, capped True] ["Any use of the marks outside the Partner Program Policy, including in advertising, a trade show booth or a joint press release, needs written approval from Legal before the material is published. Legal aims to respond within 5 business days.", "I couldn't find part of this in the documents you can read. Try asking for that part on its own."]
+  prompt [search_cap_invalid_draft, capped True] ["I do not have enough retrieved evidence to answer that question."]
+
+GAINED cq008 run 1 (single_doc): facts False to True, line right False to True
+  main [search_cap_invalid_draft, capped True] ["I do not have enough retrieved evidence to answer that question."]
+  prompt [None, capped True] ["Location Nightly cap\nDublin and Ireland €320", "I couldn't find part of this in the documents you can read. Try asking for that part on its own."]
+
+GAINED cq008 run 2 (single_doc): facts False to True, line right False to True
+  main [search_cap_invalid_draft, capped True] ["I do not have enough retrieved evidence to answer that question."]
+  prompt [None, capped True] ["Location Nightly cap\nDublin and Ireland €320", "I couldn't find part of this in the documents you can read. Try asking for that part on its own."]
+
+LOST cq009 run 1 (single_doc): facts True to False, line right True to True
+  main [None, capped None] ["The engineering manager reviews these measures each month:", "Number of overnight pages per engineer.", "I couldn't find part of this in the documents you can read. Try asking for that part on its own."]
+  prompt [None, capped None] ["An engineer who has more than **3 overnight pages** in one on-call week gets **1 day off in lieu**.", "I couldn't find part of this in the documents you can read. Try asking for that part on its own."]
+
+GAINED cq011 run 1 (single_doc): facts False to True, line right True to True
+  main [None, capped None] ["The rollout waits two hours and checks the health signals below.", "The rollout moves to a quarter of traffic for a further 2 hours."]
+  prompt [None, capped None] ["**Canary at 5% for 2 hours.** Five per cent of production traffic goes to the new version.", "**25% of traffic.** The rollout moves to a quarter of traffic for a further 2 hours.", "Worked out from the figures above: 2 hours + 2 hours = 4 hours."]
+
+## The named questions
+cq001 host 1: facts True, line False, capped None, ["Submit travel expenses in SpendTrack, as one report per trip, attached to the approved TripLane booking.", "Flight time Class\nUnder 5 hours Economy\n5 to 9 hours Premium economy\nOver 9 hours Business class", "A business class fare above $2,000 needs VP approval before booking.", "Location Nightly cap\nUnited States $260\nDublin and Ireland €320\nToronto and Canada CA$330", "Location Daily per-diem\nUnited States $70\nDublin and Europe €80\nToronto and Canada CA$90", "Submit each expense report within 45 days of the expense date.", "Approved reports are reimbursed within 7 business days of 
+cq001 host 2: facts False, line True, capped None, ["The Travel Policy sets the rules for per-diem meals, hotels and flights.", "Submit travel expenses in SpendTrack, as one report per trip, attached to the approved TripLane booking.", "Location Nightly cap\nUnited States $260\nDublin and Ireland €320\nToronto and Canada CA$330", "Location Daily per-diem\nUnited States $70\nDublin and Europe €80\nToronto and Canada CA$90", "A business class fare above $2,000 needs VP approval before booking.", "Business class is used only for flights over 9 hours, so a 7-hour flight does not qualify for it, whatever the fare.", "Follow the Employee Expense Pol
+cq001 main 1: facts True, line False, capped None, ["Submit travel expenses in SpendTrack, as one report per trip, attached to the approved TripLane booking.", "Flight time Class\nUnder 5 hours Economy\n5 to 9 hours Premium economy\nOver 9 hours Business class", "A business class fare above $2,000 needs VP approval before booking.", "Location Nightly cap\nUnited States $260\nDublin and Ireland €320\nToronto and Canada CA$330", "Location Daily per-diem\nUnited States $70\nDublin and Europe €80\nToronto and Canada CA$90", "Submit each expense report within 45 days of the expense date.", "Approved reports are reimbursed within 7 business days of 
+cq001 main 2: facts True, line False, capped None, ["Submit travel expenses in SpendTrack, as one report per trip, attached to the approved TripLane booking.", "Location Daily per-diem\nUnited States $70\nDublin and Europe €80\nToronto and Canada CA$90", "Location Nightly cap\nUnited States $260\nDublin and Ireland €320\nToronto and Canada CA$330", "Flight time Class\nUnder 5 hours Economy\n5 to 9 hours Premium economy\nOver 9 hours Business class", "A business class fare above $2,000 needs VP approval before booking.", "A rate above the cap needs manager approval before you book it.", "Submit each expense report within 45 days of the expense 
+cq001 prompt 1: facts True, line False, capped None, ["Submit travel expenses in SpendTrack, as one report per trip, attached to the approved TripLane booking.", "Flight time Class\nUnder 5 hours Economy\n5 to 9 hours Premium economy\nOver 9 hours Business class", "A business class fare above $2,000 needs VP approval before booking.", "Location Nightly cap\nUnited States $260\nDublin and Ireland €320\nToronto and Canada CA$330", "Location Daily per-diem\nUnited States $70\nDublin and Europe €80\nToronto and Canada CA$90", "Submit each expense report within 45 days of the expense date.", "Approved reports are reimbursed within 7 business days of 
+cq001 prompt 2: facts True, line False, capped None, ["Submit travel expenses in SpendTrack, as one report per trip, attached to the approved TripLane booking.", "Location Daily per-diem\nUnited States $70\nDublin and Europe €80\nToronto and Canada CA$90", "Location Nightly cap\nUnited States $260\nDublin and Ireland €320\nToronto and Canada CA$330", "Flight time Class\nUnder 5 hours Economy\n5 to 9 hours Premium economy\nOver 9 hours Business class", "A business class fare above $2,000 needs VP approval before booking.", "Submit each expense report within 45 days of the expense date.", "Approved reports are reimbursed within 7 business days of 
+cq007 host 1: facts True, line True, capped None, ["Referrals earn a flat payout of $2,500 for each new customer.", "Members of the sales team are not eligible. They earn commission under the Sales Commission Plan instead.", "The **Sales Commission Plan** covers sales roles, and it is confidential to sales managers and directors.", "I couldn't find part of this in the documents you can read. Try asking for that part on its own."]
+cq007 host 2: facts True, line True, capped None, ["Referrals earn a flat payout of $2,500 for each new customer.", "The new hire also learns the discount approval rules:", "- up to 10%: account executive", "I couldn't find part of this in the documents you can read. Try asking for that part on its own."]
+cq007 main 1: facts True, line True, capped None, ["Referrals earn a flat payout of $2,500 for each new customer.", "Members of the sales team are not eligible. They earn commission under the Sales Commission Plan instead.", "I couldn't find part of this in the documents you can read. Try asking for that part on its own."]
+cq007 main 2: facts True, line True, capped None, ["Referrals earn a flat payout of $2,500 for each new customer.", "I couldn't find part of this in the documents you can read. Try asking for that part on its own."]
+cq007 prompt 1: facts True, line True, capped None, ["Referrals earn a flat payout of $2,500 for each new customer.", "The new hire also learns the discount approval rules:", "- up to 10%: account executive", "I couldn't find part of this in the documents you can read. Try asking for that part on its own."]
+cq007 prompt 2: facts True, line True, capped None, ["Referrals earn a flat payout of $2,500 for each new customer.", "Sales hires learn the territory structure first.", "I couldn't find part of this in the documents you can read. Try asking for that part on its own."]
+cq008 host 1: facts True, line True, capped True, ["Dublin and Ireland €320", "I couldn't find part of this in the documents you can read. Try asking for that part on its own."]
+cq008 host 2: facts True, line True, capped True, ["Dublin and Ireland €320", "I couldn't find part of this in the documents you can read. Try asking for that part on its own."]
+cq008 main 1: facts False, line False, capped True, ["I do not have enough retrieved evidence to answer that question."]
+cq008 main 2: facts False, line False, capped True, ["I do not have enough retrieved evidence to answer that question."]
+cq008 prompt 1: facts True, line True, capped True, ["Location Nightly cap\nDublin and Ireland €320", "I couldn't find part of this in the documents you can read. Try asking for that part on its own."]
+cq008 prompt 2: facts True, line True, capped True, ["Location Nightly cap\nDublin and Ireland €320", "I couldn't find part of this in the documents you can read. Try asking for that part on its own."]
+bt039 host 1: facts False, line False, capped None, ["I do not have enough retrieved evidence to answer that question."]
+bt039 host 2: facts True, line True, capped None, ["Commission is paid monthly, in the month after the customer pays its first invoice.", "The first invoice is raised at contract start, using the quote's prices and terms.", "Enterprise customers can be given net 45 terms, but only with approval from the Deal Desk.", "I couldn't find part of this in the documents you can read. Try asking for that part on its own."]
+bt039 main 1: facts True, line True, capped None, ["Enterprise customers can be given net 45 terms, but only with approval from the Deal Desk.", "The first invoice is raised at contract start, using the quote's prices and terms.", "Commission is paid monthly, in the month after the customer pays its first invoice.", "The standard term is net 30, with the invoice issued at signature.", "Enterprise customers can be offered net 45 with Deal Desk approval.", "Every enterprise quote goes through the Deal Desk before it is issued.", "I couldn't find part of this in the documents you can read. Try asking for that part on its own."]
+bt039 main 2: facts True, line True, capped None, ["Commission is paid monthly, in the month after the customer pays its first invoice.", "The first invoice is raised at contract start, using the quote's prices and terms.", "Enterprise customers can be given net 45 terms, but only with approval from the Deal Desk.", "Payment is due 30 days after the invoice date.", "I couldn't find part of this in the documents you can read. Try asking for that part on its own."]
+bt039 prompt 1: facts True, line True, capped None, ["The first invoice is raised at contract start, using the quote's prices and terms.", "Enterprise customers can be given net 45 terms, but only with approval from the Deal Desk.", "Commission is paid monthly, in the month after the customer pays its first invoice.", "I couldn't find part of this in the documents you can read. Try asking for that part on its own."]
+bt039 prompt 2: facts True, line True, capped None, ["Commission is paid monthly, in the month after the customer pays its first invoice.", "The first invoice is raised at contract start, using the quote's prices and terms.", "Enterprise customers can be given net 45 terms, but only with approval from the Deal Desk.", "The standard term is net 30, with the invoice issued at signature.", "Enterprise customers can be offered net 45 with Deal Desk approval.", "I couldn't find part of this in the documents you can read. Try asking for that part on its own."]
+
+## Must be refused and answered
+
+## After the cap, the coverage pass was asked about a found part
+pairs-a/prompt/1/cq008 single_doc grounded {"quotes":[],"unanswered":["who signs the NDA with the vendor","how soon Legal returns redlines"]}
+pairs-a/prompt/2/cq006 single_doc insufficient_evidence {"quotes":[{"quote":"- NDA Policy: confidentiality agreements with outside parties, which must be signed before information is shared.","citation":"[1]"}],"unanswered":["how long the NDA runs","how quickly Legal answers on the press release"]}
+pairs-a/prompt/2/cq008 single_doc grounded {"quotes":[],"unanswered":["who signs the NDA with the vendor","how soon Legal returns redlines"]}
+pairs-a/host/1/cq008 single_doc grounded {"quotes":[{"quote":"Dublin and Ireland €320","citation":"[1]"}],"unanswered":["who signs the NDA with the vendor","how soon Legal returns redlines"]}
+pairs-a/host/2/cq008 single_doc grounded {"quotes":[{"quote":"Dublin and Ireland €320","citation":"[1]"}],"unanswered":["who signs the NDA with the vendor","how soon Legal returns redlines"]}

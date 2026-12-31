@@ -5,7 +5,7 @@
  *   judge.ts                                   lists the cases, no call
  *   judge.ts <model Worker url> <out.jsonl>    the Worker is evals/conflicts/worker.ts
  */
-import { appendFileSync, readdirSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 
 import { askedFactCount } from "../../../src/lib/agent/partial-answer";
@@ -102,11 +102,13 @@ async function main() {
     console.log(`${cases.length} cases, ${cases.filter(({ want }) => want === "refuse").length} must be refused. No call was made.`);
     return;
   }
-  let usd = 0;
-  const wrong: string[] = [];
-  const kept = { keep: 0, refuse: 0 };
+  type Row = { run: number; id: string; want: Case["want"]; keeps: boolean; asked: number; draft: string; raw: string; usd: number };
+  // A stopped run goes on where it was.
+  const rows: Row[] = existsSync(out) ? readFileSync(out, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as Row) : [];
+  let usd = rows.at(-1)?.usd ?? 0;
   for (const run of [1, 2]) {
     for (const each of cases) {
+      if (rows.some((row) => row.run === run && row.id === each.id && row.draft === each.draft)) continue;
       if (usd > CAP_USD) throw new Error(`stopped at $${usd.toFixed(3)}`);
       let raw = "";
       const pass = createWorkersAiCoveragePass({
@@ -121,19 +123,24 @@ async function main() {
         },
       } as never);
       // The same passages as in run.ts: only the cited ones.
-      const reply = await pass({ ...each, evidence: each.evidence.filter(({ citationLabel }) => each.draft.endsWith(` ${citationLabel}`)) });
+      const ask = () => pass({ ...each, evidence: each.evidence.filter(({ citationLabel }) => each.draft.endsWith(` ${citationLabel}`)) });
+      // A call can hang at the service, so it's asked once more.
+      const reply = await ask().catch(ask);
       const asked = askedFactCount(each.question);
       // The rule in run.ts.
       const keeps = !reply.additions && !reply.unsure && reply.unanswered > 0 && reply.unanswered < asked;
-      if (keeps) kept[each.want] += 1;
-      if (keeps !== (each.want === "keep")) wrong.push(`run ${run} ${each.want} ${each.id} asked ${asked}: ${each.draft}\n    ${raw.replaceAll("\n", " ")}`);
-      appendFileSync(out, `${JSON.stringify({ run, id: each.id, want: each.want, keeps, asked, draft: each.draft, raw, usd })}\n`);
+      const row: Row = { run, id: each.id, want: each.want, keeps, asked, draft: each.draft, raw, usd };
+      rows.push(row);
+      appendFileSync(out, `${JSON.stringify(row)}\n`);
       // The account gets 20 calls a minute.
       await new Promise((resolve) => setTimeout(resolve, 3_100));
     }
   }
-  const of = (want: Case["want"]) => 2 * cases.filter((each) => each.want === want).length;
-  console.log(`kept ${kept.keep} of ${of("keep")} found parts and ${kept.refuse} of ${of("refuse")} off-topic sentences. $${usd.toFixed(3)}\n${wrong.join("\n")}`);
+  const count = (want: Case["want"]) => `${rows.filter((row) => row.want === want && row.keeps).length} of ${rows.filter((row) => row.want === want).length}`;
+  console.log(`kept ${count("keep")} found parts and ${count("refuse")} off-topic sentences. $${usd.toFixed(3)}`);
+  for (const row of rows.filter(({ want, keeps }) => keeps !== (want === "keep"))) {
+    console.log(`run ${row.run} ${row.want} ${row.id} asked ${row.asked}: ${row.draft}\n    ${row.raw.replaceAll("\n", " ")}`);
+  }
 }
 
 main().catch((error: Error) => {

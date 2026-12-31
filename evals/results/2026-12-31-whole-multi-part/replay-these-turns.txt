@@ -1,0 +1,127 @@
+912 turns, 141 must be refused. 17 answers change. The new question to the coverage pass after a cap: 7 turns
+Model calls after the draft: 589 before, 596 after
+
+## bp003 (single_doc)  x1: pairs-a/host/1/bp003/
+BEFORE (line True):
+Book flights at least 14 days ahead wherever the schedule allows.[1]
+
+Hotel rates are capped per night.[3]
+
+The cap is for the room, not the trip.[3]
+
+Location Nightly cap
+United States $260[3]
+AFTER (line True):
+Book flights at least 14 days ahead wherever the schedule allows.[1]
+
+Hotel rates are capped per night. The cap is for the room, not the trip.[3]
+
+Location Nightly cap
+United States $260[3]
+
+## bs016 (single_doc)  x6: pairs-a/host/1/bs016/, pairs-a/host/2/bs016/, pairs-a/main/1/bs016/, pairs-a/main/2/bs016/, pairs-a/prompt/1/bs016/, pairs-a/prompt/2/bs016/
+BEFORE (line True):
+A quote is valid for 30 days from its issue date.[1]
+
+A rep cannot extend the validity period on their own.[1]
+
+A sales manager can approve a written extension, and an extension is limited to a short, stated period.[1]
+AFTER (line True):
+A quote is valid for 30 days from its issue date.[1]
+
+A rep cannot extend the validity period on their own. A sales manager can approve a written extension, and an extension is limited to a short, stated period.[1]
+
+## bt037 (cross_doc)  x1: pairs-b/host/2/bt037/
+BEFORE (line False):
+Unbudgeted spend over $15,000 needs the CFO's approval even if the purchase value is within a lower threshold.[1]
+
+Unbudgeted spend over $15,000 needs the CFO's approval before the commitment is made.[7]
+
+If a purchase is not in the budget, Finance does not approve it.[1]
+
+| Over $2,500, up to $25,000 | Director | F-110 |[1]
+
+| F-110 | Purchase Requisition | Every purchase above the manager limit, and any purchase that needs a budget check |[9]
+
+$2,500-$25,000 | Director, plus the F-110 | None | F-110[3]
+
+- $2,500 to $25,000: director, plus an F-110 Purchase Requisition[2]
+AFTER (line False):
+Unbudgeted spend over $15,000 needs the CFO's approval even if the purchase value is within a lower threshold.[1]
+
+Unbudgeted spend over $15,000 needs the CFO's approval before the commitment is made.[7]
+
+If a purchase is not in the budget, Finance does not approve it.[1]
+
+| Over $2,500, up to $25,000 | Director | F-110 |[1]
+
+| F-110 | Purchase Requisition | Every purchase above the manager limit, and any purchase that needs a budget check |[9]
+
+$2,500-$25,000 | Director, plus the F-110 | None | F-110[3]
+
+The purchasing rules are the first thing to learn, because they apply to almost every request:[2]
+
+- $2,500 to $25,000: director, plus an F-110 Purchase Requisition[2]
+
+## bt039 (cross_doc)  x1: probe/main/5/bt039/
+BEFORE (line True):
+Enterprise customers can be given net 45 terms, but only with approval from the Deal Desk.[1]
+
+The first invoice is raised at contract start, using the quote's prices and terms.[3]
+
+Commission is paid monthly, in the month after the customer pays its first invoice.[9]
+
+The standard term is net 30, with the invoice issued at signature.[2]
+
+Standard customer terms are net 30 under the Customer Invoicing and Payment Terms.[4]
+
+Partner invoices follow the standard payment terms for partners, which is net 45, as set out in the Customer Invoicing and Payment Terms policy.[8]
+AFTER (line True):
+"Enterprise customers can be given net 45 terms, but only with approval from the Deal Desk."[1]
+
+"The first invoice is raised at contract start, using the quote's prices and terms."[3]
+
+"Commission is paid monthly, in the month after the customer pays its first invoice."[9]
+
+The standard term is net 30, with the invoice issued at signature.[2]
+
+Standard customer terms are net 30 under the Customer Invoicing and Payment Terms.[4]
+
+Partner invoices follow the standard payment terms for partners, which is net 45, as set out in the Customer Invoicing and Payment Terms policy.[8]
+
+## cq007 (single_doc)  x2: pairs-a/host/2/cq007/, pairs-a/prompt/1/cq007/
+BEFORE (line False):
+Referrals earn a flat payout of $2,500 for each new customer.[1]
+
+- up to 10%: account executive[7]
+AFTER (line True):
+Referrals earn a flat payout of $2,500 for each new customer.[1]
+
+The new hire also learns the discount approval rules:[7]
+
+- up to 10%: account executive[7]
+
+## cq008 (single_doc) capped x3: pairs-a/host/1/cq008/, pairs-a/host/2/cq008/, smoke/host/1/cq008/
+BEFORE (line False):
+I do not have enough retrieved evidence to answer that question.
+AFTER (line True):
+Dublin and Ireland €320[1]
+
+## cq008 (single_doc) capped x2: pairs-a/prompt/1/cq008/, pairs-a/prompt/2/cq008/
+BEFORE (line False):
+I do not have enough retrieved evidence to answer that question.
+AFTER (line True):
+Location Nightly cap
+Dublin and Ireland €320[1]
+
+## cq012 (single_doc)  x1: pairs-a/prompt/1/cq012/
+BEFORE (line True):
+Brightwell invoices customers on net 30 terms as standard.[2]
+
+Payment is due 30 days after the invoice date.[2]
+
+If an account is 60 days overdue, Brightwell gives the customer 10 days' written notice before suspending service.[1]
+AFTER (line True):
+Brightwell invoices customers on net 30 terms as standard. Payment is due 30 days after the invoice date.[2]
+
+If an account is 60 days overdue, Brightwell gives the customer 10 days' written notice before suspending service.[1]

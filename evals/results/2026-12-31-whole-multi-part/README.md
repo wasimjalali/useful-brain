@@ -33,6 +33,12 @@ Written before any paid run, 31 December 2026. Tuning questions only. Cap **$2**
 - One sentence I had marked as off topic was accepted: "Bands are reviewed each February", on bp012, which asks how often they are reviewed. The label was wrong and is corrected. The asker can't read that document, so the turn can't happen.
 - The step runs again in full, with the same bar.
 
+**Step 2 passed:** bt039 5 of 5, 20 of 20 refused, no sum lost. So step 3 ran with `prompt`.
+
+**After step 3, `prompt` is dropped.** `main` showed bt039's rules and the line in both of its runs, so it was asked eight more times ($0.03): 10 of 10. The prompt line had nothing left to win, and the other questions scored 277 with it against 280. What ships is `host`, which had no live runs of its own on the 145, so it gets two (about $0.52, `host-alone`), held against the same bar. `main`'s runs are from up to three hours earlier, so times compare less well.
+
+The memory guard of the Mac stopped step 3 after 560 of 580 questions, and it went on from there.
+
 **The bar for step 3:**
 
 - cq007 and cq008 better than `main`: their found part, and a line that says a part is missing. bt039 too if `prompt` is in.
