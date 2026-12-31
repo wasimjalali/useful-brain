@@ -70,6 +70,15 @@ describe("GenerationCard", () => {
     expect(screen.getByRole("button", { name: "Discard" })).toBeEnabled();
   });
 
+  it("checking for long: says the checks try again, not that it takes 5 minutes", () => {
+    card({ state: "checking", id: "g-1", summary: "2 documents, 58 chunks" });
+    expect(screen.getByText(/usually within 5 minutes/)).toBeInTheDocument();
+    cleanup();
+    card({ state: "checking", id: "g-1", summary: "2 documents, 58 chunks", slow: true });
+    expect(screen.getByText(/^This is taking longer than usual\. The checks try again by themselves/)).toBeInTheDocument();
+    expect(screen.queryByText(/within 5 minutes/)).toBeNull();
+  });
+
   it("building with nothing to embed has no progress bar", () => {
     card({ state: "building", id: "g-1", label: "Draft", embeddedChunks: 0, totalChunks: 0, summary: "1 deleted" });
     expect(screen.getByText("1 deleted")).toBeInTheDocument();

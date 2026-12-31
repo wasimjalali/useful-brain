@@ -116,6 +116,8 @@ export type SourcesDraft = {
   };
   /** The checks failed because the search index hadn't caught up: they can run again without rebuilding. */
   canRerunChecks: boolean;
+  /** Its checks have run for over 10 minutes: a service didn't answer, so they wait and try again by themselves. */
+  slowChecks?: true;
 };
 
 export type SourcesDocument = {

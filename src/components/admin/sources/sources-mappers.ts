@@ -76,7 +76,7 @@ function draftSize(draft: SourcesDraft, chunks = `, ${draft.totalChunks} chunks`
 function mapDraft(draft: SourcesDraft): DraftGenerationView {
   const size = draftSize(draft);
   if (draft.state === "checking") {
-    return { state: "checking", id: draft.id, summary: size };
+    return { state: "checking", id: draft.id, summary: size, slow: draft.slowChecks };
   }
   if (draft.state === "building") {
     return {
