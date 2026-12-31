@@ -1200,8 +1200,8 @@ function answerParagraphs(prose: string, evidence: CitedRetrievalResult[]): Grou
 
 /**
  * The final prose of a run that already showed `shown`: that prose, then the rest of the draft as it stands, with its
- * citations completed, or its cited paragraphs, or its verbatim quotes, whichever first passes grounding, or nothing more. The same passes a
- * draft with nothing shown goes through, on the rest only.
+ * citations completed, or its cited paragraphs, or its verbatim quotes, whichever first passes grounding, or nothing
+ * more. The same passes a draft with nothing shown goes through, on the rest only.
  */
 function continueReleased(
   shown: string,

@@ -476,7 +476,8 @@ function lineAboveList(quote: string, passage: string): string | null {
   if (at < 0) return null;
   while (at >= 0 && (LIST_ITEM.test(lines[at]) || lines[at].trim() === "")) at -= 1;
   const sentence = lines[at]?.trim().split(/(?<=[.!?])\s+/u).at(-1) ?? "";
-  return sentence.endsWith(":") ? sentence : null;
+  // One the citation check would refuse ("Rates:" is too short) would take every other addition down with it.
+  return sentence.endsWith(":") && textSupportedByPassages(sentence, [passage]) ? sentence : null;
 }
 
 const POINTER_HINTS: Record<PointerReason, (label: string, source: string) => string> = {

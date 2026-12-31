@@ -587,6 +587,8 @@ describe("Workers AI citation repair", () => {
       );
       await expect(cover(["up to 10%: account executive"], above)).resolves.toBe("up to 10%: account executive [1]");
       await expect(cover(["- A discount above 25% needs the CFO."])).resolves.toBe("- A discount above 25% needs the CFO. [1]");
+      // Too short to pass the citation check, so it would take every addition down with it.
+      await expect(cover(["- $40 a day"])).resolves.toBe("- $40 a day [1]");
     });
 
     it("is refused when it makes a health claim", async () => {

@@ -1,7 +1,7 @@
 1865 turns, 259 must be refused. 33 answers change. The new question to the coverage pass after a cap: 7 turns
 Model calls after the draft: 1311 before, 1318 after
 
-## b2047 (cross_doc)  x1: combined/tuning/old/1/cq006/
+## b2047 (cross_doc)  x1: tuning/old/1/cq006/
 BEFORE (line True):
 Any use of the marks outside the Partner Program Policy, including in advertising, a trade show booth or a joint press release, needs written approval from Legal before the material is published.[1]
 
@@ -83,7 +83,7 @@ A host must pre-register each visitor in the visitor system **at least 24 hours*
 
 Meeting rooms can be booked up to **4 weeks ahead** in PeopleDesk.[8][2][4][5]
 
-## bp002 (single_doc)  x1: combined/tuning/old/1/bp002/
+## bp002 (single_doc)  x1: tuning/old/1/bp002/
 BEFORE (line True):
 A host must pre-register each visitor in the visitor system at least 24 hours before the visit.[3]
 
@@ -93,7 +93,7 @@ A host must pre-register each visitor in the visitor system at least 24 hours be
 
 Meeting rooms can be booked up to 4 weeks ahead in PeopleDesk.[8][2]
 
-## bp003 (single_doc)  x1: combined/tuning/a6/2/bp003/
+## bp003 (single_doc)  x1: tuning/a6/2/bp003/
 BEFORE (line True):
 Book flights at least 14 days ahead wherever the schedule allows.[1]
 
@@ -173,7 +173,7 @@ Book flights at least 14 days ahead wherever the schedule allows.[1][3][7]
 Location Nightly cap
 United States $260[3][1][7]
 
-## bp004 (single_doc)  x1: combined/tuning/main/1/bp004/
+## bp004 (single_doc)  x1: tuning/main/1/bp004/
 BEFORE (line True):
 Employees can claim a commuter benefit of up to $120 a month for public transit.[1]
 
@@ -199,7 +199,7 @@ AFTER (line True):
 
 A Friday deployment needs the CTO's written approval and is logged as an exception.[4]
 
-## bs016 (single_doc)  x8: 2026-12-29-silent-losses/runs/base3-silent-1, 2026-12-29-silent-losses/runs/base3-silent-3, combined/tuning/a6/1/bs016/, combined/tuning/a6/2/bs016/, combined/tuning/a6/3/bs016/, combined/tuning/main/1/bs016/, combined/tuning/main/2/bs016/, combined/tuning/main/3/bs016/
+## bs016 (single_doc)  x8: 2026-12-29-silent-losses/runs/base3-silent-1, 2026-12-29-silent-losses/runs/base3-silent-3, tuning/a6/1/bs016/, tuning/a6/2/bs016/, tuning/a6/3/bs016/, tuning/main/1/bs016/, tuning/main/2/bs016/, tuning/main/3/bs016/
 BEFORE (line True):
 A quote is valid for 30 days from its issue date.[1]
 
@@ -211,7 +211,7 @@ A quote is valid for 30 days from its issue date.[1]
 
 A rep cannot extend the validity period on their own. A sales manager can approve a written extension, and an extension is limited to a short, stated period.[1]
 
-## bt037 (cross_doc)  x1: combined/first-search/main/1/bt037/host
+## bt037 (cross_doc)  x1: first-search/main/1/bt037/host
 BEFORE (line False):
 If a purchase is not in the budget, Finance does not approve it.[1]
 
@@ -257,7 +257,7 @@ AFTER (line False):
 
 "Commission is paid monthly, in the month after the customer pays its first invoice."[4]
 
-## cq007 (single_doc)  x1: combined/tuning/main/2/cq007/
+## cq007 (single_doc)  x1: tuning/main/2/cq007/
 BEFORE (line False):
 Referrals earn a flat payout of $2,500 for each new customer.[1]
 
@@ -269,7 +269,7 @@ The new hire also learns the discount approval rules:[7]
 
 - up to 10%: account executive[7]
 
-## cq007 (single_doc)  x3: combined/tuning/a6/3/cq007/, combined/tuning/main/3/cq007/, combined/tuning/old/1/cq007/
+## cq007 (single_doc)  x3: tuning/a6/3/cq007/, tuning/main/3/cq007/, tuning/old/1/cq007/
 BEFORE (line False):
 Referrals earn a flat payout of $2,500 for each new customer.[1]
 
