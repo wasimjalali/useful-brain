@@ -178,6 +178,28 @@ describe("a list item", () => {
     expect(quotesFromFile(text, ["item 38 of", "item 39 of"])).toEqual(["…- item 38 of the blue folders and paper\n- item 39 of the blue folders and paper"]);
   });
 
+  it("starts after an ellipsis at the nearest line that leads in, when the first one is too far up", () => {
+    const steps = Array.from({ length: 40 }, (_, n) => `Step ${n} is about the blue folders and the paper.`);
+    const text = ["The Supplier shall:", ...steps, "The Supplier shall not:", "- sell the data", "- lend the data"].join("\n\n");
+    expect(quotesFromFile(text, ["lend the data"])).toEqual(["…The Supplier shall not:\n- sell the data\n- lend the data"]);
+    const paragraphs = ["The Supplier shall:", ...steps, "The Supplier shall not:", "Sell the data."].join("\n\n");
+    expect(quotesFromFile(paragraphs, ["Sell the data."])).toEqual(["…The Supplier shall not:\nSell the data."]);
+  });
+
+  it("doesn't bury a sentence under a letter's opening line", () => {
+    const sentences = Array.from({ length: 14 }, (_, n) => `We looked at folder ${n} of your order and it was fine.`);
+    const letter = (count: number) => `Dear Ms. Jones:\n\n${[...sentences.slice(0, count), "We can refund half of it."].join(" ")}`;
+    expect(quotesFromFile(letter(14), ["We can refund half of it."])).toEqual(["…We can refund half of it."]);
+    expect(quotesFromFile(letter(3), ["We can refund half of it."])).toEqual([letter(3).replace("\n\n", "\n")]);
+  });
+
+  it("reads No and Yes as whole sentences", () => {
+    const text = "Is the deposit refundable? No. Is the fee refundable? Yes. Can I pay later? No! Ask us first.";
+    expect(quotesFromFile(text, ["Is the fee refundable? Yes."])).toEqual(["Is the fee refundable? Yes."]);
+    expect(quotesFromFile("Is the deposit refundable? No. Is the fee refundable?", ["No"])).toEqual(["No."]);
+    expect(quotesFromFile(text, ["Ask us first."])).toEqual(["Ask us first."]);
+  });
+
   it("leaves a sentence of a paragraph as it is", () => {
     const text = "Terms\n\nThe fee is 5% of what\nis paid. It's due in May.\n\nIt can go up. Not twice a year.";
     expect(quotesFromFile(text, ["It's due in May."])).toEqual(["It's due in May."]);
@@ -192,6 +214,9 @@ describe("a list item", () => {
     ["a paragraph right under a colon", "This isn't covered:\n\nFire damage. Theft.", "Theft."],
     ["a sentence with a title in it", "The Tenant shall not, except as agreed with Mr. Jones, sublet the premises.", "sublet the premises"],
     ["a later item of a file that starts with one", "- The supplier must not sell data\n- or lend it", "or lend it"],
+    ["one of several paragraphs under a colon", "The Supplier must not:\n\nAccept gifts.\n\nMove customer data abroad.", "Move customer data abroad."],
+    ["one after a page's footer and header", "You must not:\n\nPage 2 of 7\n\nAcme Home Policy\n\n- lend it", "lend it"],
+    ["one under a second line with a colon", "You must not:\n\nSell it.\n\nShare the data with:\n\nPartners of ours.", "Partners of ours."],
   ])("starts at what leads into it: %s", (_what, text, wanted) => {
     expect(quotesFromFile(text, [wanted])).toEqual([text.replace("damage\n1", "damage 1").replaceAll("\n\n", "\n")]);
   });

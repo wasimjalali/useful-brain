@@ -8,6 +8,8 @@ import { indexAt, readFileText, type FileText, type Range } from "./file-text";
 export const MAX_FILE_QUOTES = 6;
 /** Longer than any sentence worth showing. A cut at the start or the end is marked with an ellipsis. */
 export const MAX_FILE_QUOTE_CHARS = 1_200;
+/** What leads into a paragraph from further up than this would bury the sentence, as a letter's "Dear Ms. Jones:" does. */
+const MAX_PARAGRAPH_LEAD_CHARS = 400;
 
 /**
  * Host sentence under file quotes when no company document answers. Its "missing_part" kind counts the turn as answered,
@@ -75,13 +77,14 @@ function cutAfter(flat: string, from: number, to: number): number {
 }
 
 /**
- * The sentences, item or rows around the words, from the line that leads into them. When that doesn't fit, the item
- * alone, and when a sentence alone doesn't, the words. Several only when the words themselves are too long for one.
+ * The sentences, item or rows around the words, from the line that leads into them. When that doesn't fit, from the
+ * nearest such line, then the item alone, and when a sentence alone doesn't, the words. Several only when the words themselves are too long for one.
  */
 function quotesAt({ flat, segments }: FileText, place: Place, rank: number): Quote[] {
-  const { start: low, item, lead } = segments[indexAt(segments, place.start)];
+  const { start: low, item, lead, near, isListed } = segments[indexAt(segments, place.start)];
   const high = segments[indexAt(segments, place.end - 1)].end;
-  const whole = [lead, item, low].find((start) => high - start <= MAX_FILE_QUOTE_CHARS);
+  const isNear = (start: number) => high - start <= MAX_FILE_QUOTE_CHARS && (isListed || low - start <= MAX_PARAGRAPH_LEAD_CHARS);
+  const whole = [lead, near, item, low].find(isNear);
   if (whole !== undefined) return [{ start: whole, end: high, low: whole, high, lead, rank }];
   const words = withSigns(flat, place, { start: low, end: high });
   const parts: Quote[] = [];
