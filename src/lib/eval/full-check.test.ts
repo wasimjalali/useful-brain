@@ -8,21 +8,30 @@ import { FULL_CHECK, PERMISSION_QUESTIONS } from "./full-check";
 
 const { principals, questions } = loadBrightwellQuestions(BRIGHTWELL_LOCKED_FILE);
 
-function committed<T>(name: string): T {
-  return JSON.parse(gunzipSync(readFileSync(path.join("evals/results", FULL_CHECK.results, `${name}.json.gz`))).toString("utf8")) as T;
-}
-
-type Findings = {
-  model: string;
+type Turn = {
+  id: string;
+  unit: string;
+  attempt: string;
+  kind: string;
+  step?: string;
+  category: string;
+  right: boolean;
   pipelineVersion: string;
-  live: {
-    scored: number;
-    passed: number;
-    byCategory: Record<string, { scored: number; passed: number }>;
-    failures: { questionId: string }[];
+  calls: { model: string }[];
+  response: {
+    retrieval: { results: { documentId: string; citationLabel: string }[] };
+    structuredAnswer: { paragraphs: { citations: string[] }[] };
   };
 };
-type Summary = { results: { questionId: string; retrievedDocumentIds: string[]; citedDocumentIds: string[] }[] };
+
+/** The run's locked turns, as its locked-report.py counts them: those of each question's first finished attempt. */
+function lockedTurns(): Turn[] {
+  const file = readFileSync(path.join("evals/results", FULL_CHECK.results, "locked-turns.jsonl.gz"));
+  const lines = gunzipSync(file).toString("utf8").trim().split("\n").map((line) => JSON.parse(line) as Turn);
+  const finished = new Map<string, string>();
+  for (const line of lines) if (line.kind === "finished" && !finished.has(line.unit)) finished.set(line.unit, line.attempt);
+  return lines.filter((line) => line.kind === "asked" && line.step === "locked" && finished.get(line.unit) === line.attempt);
+}
 
 describe("the full check the Evals page shows", () => {
   it("adds up over the locked questions", () => {
@@ -40,24 +49,30 @@ describe("the full check the Evals page shows", () => {
   });
 
   it("is the committed run, number for number", () => {
-    const { model, pipelineVersion, live } = committed<Findings>("findings");
-    expect(FULL_CHECK.model).toBe(model);
-    expect(pipelineVersion.endsWith(`|effort-${FULL_CHECK.effort}`)).toBe(true);
-    expect([FULL_CHECK.passed, FULL_CHECK.questions]).toEqual([live.passed, live.scored]);
-    expect(FULL_CHECK.failedIds).toEqual(live.failures.map((failure) => failure.questionId));
-    expect(Object.fromEntries(FULL_CHECK.categories.map(({ id, passed, total }) => [id, [passed, total]]))).toEqual(
-      Object.fromEntries(Object.entries(live.byCategory).map(([id, value]) => [id, [value.passed, value.scored]])),
-    );
+    const turns = lockedTurns();
+    expect(new Set(turns.flatMap(({ calls }) => calls.map(({ model }) => model)))).toEqual(new Set([FULL_CHECK.model]));
+    expect(turns.filter(({ pipelineVersion }) => !pipelineVersion.endsWith(`|effort-${FULL_CHECK.effort}`))).toEqual([]);
+    expect([FULL_CHECK.passed, FULL_CHECK.questions]).toEqual([turns.filter(({ right }) => right).length, turns.length]);
+    expect(FULL_CHECK.failedIds).toEqual(turns.filter(({ right }) => !right).map(({ id }) => id));
+    const kinds = FULL_CHECK.categories.map(({ id }) => {
+      const asked = turns.filter(({ category }) => category === id);
+      return { id, passed: asked.filter(({ right }) => right).length, total: asked.length };
+    });
+    expect(FULL_CHECK.categories).toEqual(kinds);
   });
 
   it("asked the whole locked set, and found no one a document they can't read", () => {
-    const { results } = committed<Summary>("live-summary");
+    const turns = lockedTurns();
     const forbidden = new Map(questions.map((question) => [question.questionId, question.forbiddenDocumentIds]));
-    expect(results.map((result) => result.questionId)).toEqual(questions.map((question) => question.questionId));
+    expect(turns.map(({ id }) => id)).toEqual(questions.map((question) => question.questionId));
     expect(
-      results.filter((result) =>
-        [...result.retrievedDocumentIds, ...result.citedDocumentIds].some((id) => forbidden.get(result.questionId)!.includes(id)),
-      ),
+      turns.filter(({ id, response }) => {
+        const { results } = response.retrieval;
+        const cited = response.structuredAnswer.paragraphs
+          .flatMap(({ citations }) => citations)
+          .map((label) => results.find(({ citationLabel }) => citationLabel === label)!.documentId);
+        return [...results.map(({ documentId }) => documentId), ...cited].some((documentId) => forbidden.get(id)!.includes(documentId));
+      }),
     ).toEqual([]);
   });
 
