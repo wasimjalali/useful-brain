@@ -31,6 +31,8 @@ const folder = (over: Partial<DriveFolderStatus> = {}): DriveFolderStatus => ({
   documents: 12,
   waiting: false,
   unsynced: false,
+  failingSince: null,
+  unpublishedSince: null,
   rereadsWaiting: 0,
   nextCheckAt: null,
   lastSync: sync("succeeded"),
@@ -54,7 +56,9 @@ describe("folderSummary", () => {
     ["The draft was discarded", { lastChange: change("discarded") }, "sync"],
     ["Up to date", {}, "sync"],
     ["Up to date", { lastSync: sync("no_changes"), lastChange: change("discarded") }, "sync"],
-    ["Sync failed", { lastSync: sync("failed", "Google Drive didn't answer.") }, "sync"],
+    ["Sync failed", { lastSync: sync("failed", "Google Drive didn't answer."), failingSince: AT }, "sync"],
+    // Discarding its draft ends a running sync: the folder is fine.
+    ["Sync stopped", { lastSync: sync("failed", "The draft was discarded.") }, "sync"],
     ["Waiting for another draft", { waiting: true }, "sources"],
     ["Waiting for another draft", { waiting: true, lastSync: sync("failed", "Google Drive didn't answer.") }, "sources"],
     // Pausing ends a running sync as failed: that's not a failure to act on.
@@ -164,7 +168,7 @@ describe("driveOverview", () => {
   });
 
   it("names the folder that needs an admin most", () => {
-    const failed = folder({ id: "failed", name: "Failed", lastSync: sync("failed", "No.") });
+    const failed = folder({ id: "failed", name: "Failed", lastSync: sync("failed", "No."), failingSince: AT });
     const waiting = folder({ id: "waiting", name: "Waiting", waiting: true });
     const ready = folder({ id: "ready", name: "Ready", lastChange: change("ready") });
     expect(driveOverview([fresh, waiting, failed])).toMatchObject({ subject: "Failed", summary: { next: "sync" } });

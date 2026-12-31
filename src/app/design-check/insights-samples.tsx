@@ -92,6 +92,7 @@ const HEALTHY: HealthRow[] = [
 const folder = (lastSync: DriveFolderStatus["lastSync"]): DriveFolderStatus => ({
   id: "hr", name: "HR policies", url: "https://drive.google.com/drive/folders/hr", state: "connected", readers: { kind: "everyone" },
   autoPublish: { on: false, by: null, stopped: false, held: false }, revision: 1, documents: 12, waiting: false, unsynced: false,
+  failingSince: lastSync?.status === "failed" ? lastSync.finishedAt : null, unpublishedSince: null,
   rereadsWaiting: 0, nextCheckAt: null, lastSync, lastChange: null, issues: [],
 });
 const SYNCED = folder({ status: "no_changes", startedAt: NOW - 2 * 3_600_000, finishedAt: NOW - 2 * 3_600_000, error: null });

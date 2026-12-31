@@ -12,7 +12,7 @@ import { SystemHealth } from "./system-health";
 
 const PROBLEM = "flex items-baseline gap-2.5 border-t border-border py-2.5 text-sm leading-5 text-foreground";
 
-/** A connector with a problem already has its row, so the status line leaves it out. */
+/** A connector's problem already has its row, so the status line leaves it out. */
 const saidAbove = (row: SystemRowView, { problems }: StatusView) =>
   row.id.startsWith(CONNECTOR_ROW) && problems.some((problem) => problem.id === row.id);
 

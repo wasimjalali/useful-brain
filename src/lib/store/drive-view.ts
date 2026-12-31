@@ -15,7 +15,9 @@ import { hasRereadBudget } from "../ingest/draft-checks";
 import { uploadErrorMessage } from "../ingest/error-codes";
 import { aclToReaders, type UploadAcl } from "../ingest/upload-validation";
 import { activeGenerationId, draftIsOpen, type SqlExecutor } from "./corpus-d1";
-import { driveDocuments, driveFileIssues, drivePdfReads, heldByRollback, type DriveFolderRow } from "./drive-folders";
+import { driveDocuments, driveFileIssues, driveFailingSince, drivePdfReads, heldByRollback, WAITING_DRIVE_SYNCS, type DriveFolderRow } from "./drive-folders";
+
+const HOUR_MS = 60 * 60 * 1000;
 
 /** The upload codes' copy asks to add the file again, which nobody does for a synced one. */
 const NEXT_CHECK = "The next check tries again. If it keeps failing, move it out of the folder.";
@@ -146,7 +148,15 @@ export async function driveFolderStatus(
   runtimeEnv: RuntimeEnv,
   now = Date.now(),
 ): Promise<DriveFolderStatus> {
-  const [documents, last, change, issues, draftOpen, held, unsynced] = await Promise.all([
+  const [since, documents, last, change, issues, draftOpen, held, unsynced] = await Promise.all([
+    db
+      .prepare(
+        `SELECT ${driveFailingSince("?2", "?3")} AS failing,
+                (SELECT MIN(finished_at) FROM (${WAITING_DRIVE_SYNCS}) WHERE drive_folder_id = f.id) AS waiting
+         FROM drive_folders f WHERE f.id = ?1 AND f.state = 'connected'`,
+      )
+      .bind(folder.id, now - 24 * HOUR_MS, now - 3 * HOUR_MS)
+      .first<{ failing: number | null; waiting: number | null }>(),
     db
       .prepare(
         `SELECT COUNT(*) AS n FROM document_catalog k JOIN documents d ON d.id = k.document_id
@@ -200,6 +210,8 @@ export async function driveFolderStatus(
     documents: documents?.n ?? 0,
     waiting: connected && !syncing && draftOpen && folder.nextSyncAt <= now,
     unsynced,
+    failingSince: since?.failing ?? null,
+    unpublishedSince: since?.waiting ?? null,
     rereadsWaiting,
     nextCheckAt: connected && !syncing ? folder.nextSyncAt : null,
     lastSync: last

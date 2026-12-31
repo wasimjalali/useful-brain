@@ -31,6 +31,7 @@ const CONNECTED: GithubConnectorStatus = {
   lastChange: null,
   draftOpen: false,
   unsynced: false,
+  failingSince: null,
 };
 const QUEUED: GithubConnectorStatus = { ...CONNECTED, lastSync: { status: "queued", errorCode: null, finishedAt: null } };
 const SYNCED: GithubConnectorStatus = { ...CONNECTED, lastSync: { status: "succeeded", errorCode: null, finishedAt: 1 } };

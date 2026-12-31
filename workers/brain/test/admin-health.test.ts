@@ -134,6 +134,32 @@ describe("GET /admin/health", () => {
     }
   });
 
+  it("warns about an open draft nothing has moved for hours", async () => {
+    const HOUR = 60 * 60 * 1000;
+    const base = await env.CORPUS_DB.prepare(`SELECT updated_at FROM corpus_generations WHERE id = ?`).bind(generationId).first<{ updated_at: number }>();
+    const moved = async (at: number) => {
+      await env.CORPUS_DB.batch([
+        env.CORPUS_DB.prepare(`UPDATE corpus_generations SET updated_at = ? WHERE id = ?`).bind(at - 1, generationId),
+        env.CORPUS_DB.prepare(`UPDATE corpus_generations SET updated_at = ? WHERE id = 'gen-left'`).bind(at),
+      ]);
+      return row(await health(), "index");
+    };
+    await env.CORPUS_DB.batch([
+      env.CORPUS_DB.prepare(`INSERT INTO corpus_generations (id, state, created_at, updated_at) VALUES ('gen-left', 'indexing', 1, 1)`),
+      env.CORPUS_DB.prepare(`INSERT INTO drafts (generation_id, kind, created_by, created_at) VALUES ('gen-left', 'upload', 'member-jordan', 1)`),
+    ]);
+    try {
+      expect(await moved(Date.now() - 2 * HOUR)).toMatchObject({ status: "ok", detail: "draft_in_progress" });
+      expect(await moved(Date.now() - 4 * HOUR)).toMatchObject({ status: "warning", detail: "draft_stuck" });
+    } finally {
+      await env.CORPUS_DB.batch([
+        env.CORPUS_DB.prepare(`DELETE FROM drafts WHERE generation_id = 'gen-left'`),
+        env.CORPUS_DB.prepare(`DELETE FROM corpus_generations WHERE id = 'gen-left'`),
+        env.CORPUS_DB.prepare(`UPDATE corpus_generations SET updated_at = ? WHERE id = ?`).bind(base!.updated_at, generationId),
+      ]);
+    }
+  });
+
   it("reports a partial audit as a warning and drift as an error", async () => {
     await recordAudit(
       env.CORPUS_DB,

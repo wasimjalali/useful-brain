@@ -5,7 +5,7 @@ import { withRequestId } from "../../../../src/lib/cf/request-id";
 import { CHAT_RETENTION_MONTHS } from "../../../../src/lib/contracts/chat-retention";
 import { AI_GATEWAY_SERVICE, WORKERS_AI_SERVICE } from "../../../../src/lib/models/ai-health";
 import { retentionCutoff } from "../../../../src/lib/store/chat-retention";
-import { WAITING_DRIVE_SYNCS } from "../../../../src/lib/store/drive-folders";
+import { driveFailingSince, WAITING_DRIVE_SYNCS } from "../../../../src/lib/store/drive-folders";
 import { ERASE_UNFINISHED } from "../../../../src/lib/store/erase-person";
 
 /** Every code the check can answer with. docs/runbooks/operations.md says what each means and what to do. */
@@ -45,7 +45,7 @@ export type DeepHealthEnv = {
 
 const HOUR_MS = 60 * 60 * 1000;
 /** Work nothing has touched for this long is stuck: each step retries for minutes. It's also how far back "failing now" looks. */
-const STUCK_AFTER_MS = 3 * HOUR_MS;
+export const STUCK_AFTER_MS = 3 * HOUR_MS;
 /** How long a connection may fail to sync, or a Drive sync that removes documents or changes readers may wait. */
 const NOT_ARRIVING_MS = 24 * HOUR_MS;
 /** How long a checked draft, or what a Drive sync found, may wait for someone to publish it: the syncs behind it wait too. */
@@ -56,6 +56,21 @@ const OLD_CHATS_GRACE_MS = 24 * HOUR_MS;
 const SYNC_GRACE_MS = HOUR_MS;
 /** 80% of the 10 GB a D1 database can hold on Workers Paid, which can't be raised. */
 const NEARLY_FULL_BYTES = 8_000_000_000;
+
+/** The open draft hasn't moved since `since` and nobody has to act on it: it was left half built, or its work died. Overview asks too. */
+export const draftStuck = (since: string, day: string) => `EXISTS (
+  SELECT 1 FROM drafts d JOIN corpus_generations g ON g.id = d.generation_id
+  LEFT JOIN draft_checks c ON c.generation_id = d.generation_id
+  WHERE d.closed_at IS NULL AND g.state IN ('draft', 'indexing', 'reconciling') AND COALESCE(c.status, '') <> 'failed'
+    AND MAX(
+      g.updated_at,
+      COALESCE(c.started_at + CASE c.status WHEN 'paused' THEN ${day} ELSE 0 END, 0),
+      COALESCE((SELECT created_at FROM chunks WHERE generation_id = d.generation_id ORDER BY id DESC LIMIT 1), 0),
+      COALESCE((SELECT MAX(created_at) FROM draft_actions WHERE generation_id = d.generation_id), 0),
+      COALESCE((SELECT MAX(f.updated_at) FROM upload_files f JOIN upload_batches b ON b.id = f.batch_id
+                WHERE b.generation_id = d.generation_id), 0)
+    ) < ${since}
+)`;
 
 /**
  * One row, one column per problem. A draft counts as moving while its state, files, passages, changes or checks do. One
@@ -76,19 +91,7 @@ const CORPUS_SQL = `SELECT
     JOIN upload_files f ON f.batch_id = b.id
     WHERE d.closed_at IS NULL AND f.stage NOT IN ('ready', 'failed') AND f.updated_at < ?1
   ) AS UPLOAD_STUCK,
-  EXISTS (
-    SELECT 1 FROM drafts d JOIN corpus_generations g ON g.id = d.generation_id
-    LEFT JOIN draft_checks c ON c.generation_id = d.generation_id
-    WHERE d.closed_at IS NULL AND g.state IN ('draft', 'indexing', 'reconciling') AND COALESCE(c.status, '') <> 'failed'
-      AND MAX(
-        g.updated_at,
-        COALESCE(c.started_at + CASE c.status WHEN 'paused' THEN ?3 ELSE 0 END, 0),
-        COALESCE((SELECT created_at FROM chunks WHERE generation_id = d.generation_id ORDER BY id DESC LIMIT 1), 0),
-        COALESCE((SELECT MAX(created_at) FROM draft_actions WHERE generation_id = d.generation_id), 0),
-        COALESCE((SELECT MAX(f.updated_at) FROM upload_files f JOIN upload_batches b ON b.id = f.batch_id
-                  WHERE b.generation_id = d.generation_id), 0)
-      ) < ?1
-  ) AS DRAFT_STUCK,
+  ${draftStuck("?1", "?3")} AS DRAFT_STUCK,
   EXISTS (
     SELECT 1 FROM drafts d JOIN draft_checks c ON c.generation_id = d.generation_id
     WHERE d.closed_at IS NULL AND ((c.status = 'failed' AND c.finished_at < ?1) OR (c.status = 'passed' AND c.finished_at < ?4))
@@ -99,9 +102,7 @@ const CORPUS_SQL = `SELECT
     OR EXISTS (SELECT 1 FROM drive_syncs WHERE status IN ('queued', 'running') AND deadline_at < ?2) AS SYNC_STUCK,
   EXISTS (SELECT 1 FROM connectors WHERE status <> 'revoked' AND sync_failing_since < ?5)
     OR EXISTS (
-      SELECT 1 FROM drive_folders WHERE state = 'connected' AND (sync_failing_since < ?5 OR (
-        next_sync_at < ?5 AND NOT EXISTS (SELECT 1 FROM drafts WHERE closed_at IS NULL OR closed_at > ?1)
-      ))
+      SELECT 1 FROM drive_folders f WHERE f.state = 'connected' AND ${driveFailingSince("?5", "?1")} < ?5
     ) AS SYNC_FAILING`;
 
 /** True when a service's newest three calls since ?1 all failed. One bad call is no outage. */

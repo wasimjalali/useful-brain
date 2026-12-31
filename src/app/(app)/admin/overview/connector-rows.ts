@@ -1,31 +1,89 @@
-import type { ConnectorSummary } from "@/components/settings/connector-summary";
-import { statusLine } from "@/components/settings/connector-summary";
-import { driveOverview } from "@/components/settings/drive-status";
-import { githubSummary } from "@/components/settings/github-status";
+import { OLD_DRAFT, statusLine, UNSYNCED } from "@/components/settings/connector-summary";
+import { countOf, driveOverview, isSyncing } from "@/components/settings/drive-status";
+import { githubSummary, isGithubSyncing } from "@/components/settings/github-status";
 import type { SystemRowView } from "@/lib/contracts/admin-insights-view";
-import type { DriveConnectorResponse } from "@/lib/contracts/drive-connector";
-import type { GithubConnectorResponse } from "@/lib/contracts/github-connector";
+import type { DriveConnectorResponse, DriveFolderStatus } from "@/lib/contracts/drive-connector";
+import type { GithubConnectorResponse, GithubConnectorStatus } from "@/lib/contracts/github-connector";
+import { timeAgo } from "@/lib/format";
 
 /** What every connector row's id starts with. */
 export const CONNECTOR_ROW = "connector-";
-const SETTINGS = "/admin/overview?settings=connectors";
+const SETTINGS = { github: "/admin/overview?settings=github", drive: "/admin/overview?settings=google-drive" };
 const SOURCES = "/admin/sources";
+const DAY_MS = 86_400_000;
 
 /** A connector's own state. `failed`: it couldn't be read. Null: this install has none to ask, as on the demo. */
 export type ConnectorRead<T> = T | "failed" | null;
 
-const STATUS: Record<ConnectorSummary["tone"], SystemRowView["status"]> = {
-  success: "ok",
-  warning: "warning",
-  danger: "error",
-  ink: "idle",
-  muted: "idle",
-  faint: "idle",
-};
+/** One thing wrong with one connection. Nothing here depends on what else is wrong, so no problem hides another. */
+type Problem = { status: "error" | "warning" | "idle"; detail: string; href: string };
+
+const longAgo = (at: number, now: number) => now - at >= DAY_MS;
+
+/** What can be wrong with a Drive folder and a GitHub repository alike. `draftSaid`: Live documents names the draft. */
+function commonProblems(
+  { failingSince, unsynced, lastSync, lastChange }: DriveFolderStatus | GithubConnectorStatus,
+  { settings, syncing, draftSaid, now }: { settings: string; syncing: boolean; draftSaid: boolean; now: number },
+): Problem[] {
+  const draft = lastChange?.outcome;
+  const open = draft === "checking" || draft === "ready" || draft === "blocked";
+  const problems: Problem[] = [];
+  if (failingSince !== null) {
+    const detail = longAgo(failingSince, now)
+      ? `Hasn't synced since it failed ${timeAgo(failingSince, now)}`
+      : statusLine({ label: "Sync failed", at: failingSince }, now);
+    problems.push({ status: "error", detail, href: settings });
+  }
+  if (lastChange?.outdated && (draft === "checking" || draft === "ready")) problems.push({ status: "warning", detail: OLD_DRAFT.label, href: SOURCES });
+  if (draft === "ready" && !draftSaid) problems.push({ status: "warning", detail: "A draft is ready to promote", href: SOURCES });
+  if (draft === "blocked" && !draftSaid) problems.push({ status: "error", detail: "The draft can't go live", href: SOURCES });
+  if (draft === "failed" && !draftSaid && lastSync?.status !== "no_changes") problems.push({ status: "error", detail: "The draft failed", href: settings });
+  if (unsynced && !open && !syncing) problems.push({ status: "warning", detail: UNSYNCED, href: settings });
+  return problems;
+}
+
+function githubProblems(connector: GithubConnectorStatus, draftSaid: boolean, now: number): Problem[] {
+  const settings = SETTINGS.github;
+  // A refused token is why the syncs fail, so it's said once.
+  const refused = connector.status === "needs_token";
+  const problems = commonProblems(refused ? { ...connector, failingSince: null } : connector, {
+    settings, syncing: isGithubSyncing(connector), draftSaid, now,
+  });
+  if (refused) problems.push({ status: "warning", detail: "Needs a new token", href: settings });
+  // A draft was open when it was connected, and nothing starts the first sync later.
+  if (connector.lastSync === null) problems.push({ status: "warning", detail: "Not synced yet", href: settings });
+  return problems;
+}
+
+function folderProblems(folder: DriveFolderStatus, draftSaid: boolean, now: number): Problem[] {
+  const settings = SETTINGS.drive;
+  const problems = commonProblems(folder, { settings, syncing: isSyncing(folder), draftSaid, now });
+  const { state, unpublishedSince } = folder;
+  if (unpublishedSince !== null && longAgo(unpublishedSince, now)) {
+    problems.push({ status: "warning", detail: `Changes found ${timeAgo(unpublishedSince, now)} aren't live yet`, href: SOURCES });
+  }
+  if (state === "paused") problems.push({ status: "idle", detail: "Paused", href: settings });
+  return problems;
+}
+
+/** Files Drive's folders hold that aren't synced, as one row: a video in a folder is no fault, but nobody should have to guess. */
+function leftOutRow(folders: DriveFolderStatus[]): SystemRowView[] {
+  const having = folders.filter((folder) => folder.issues.length > 0);
+  if (having.length === 0) return [];
+  const files = countOf(having.reduce((sum, folder) => sum + folder.issues.length, 0), "file");
+  const one = having.length === 1;
+  return [{
+    id: `${CONNECTOR_ROW}drive-left-out`,
+    name: one ? `Google Drive, ${having[0]!.name}` : "Google Drive",
+    status: "idle",
+    detail: one ? `${files} didn't sync` : `${files} in ${having.length} folders didn't sync`,
+    href: SETTINGS.drive,
+  }];
+}
 
 /**
- * The connected connectors as Overview's rows, in the words Settings has for them: only what Settings shows green is
- * healthy here. `system`: the other rows, whose Live documents may already say that the draft needs an admin.
+ * The connected connectors as Overview's rows: one for each thing wrong, with its own source and link, or one that says
+ * where the connector stands. `system`: the other rows, whose Live documents may already say what the open draft needs.
  */
 export function connectorRows(
   { drive, github }: { drive: ConnectorRead<DriveConnectorResponse>; github: ConnectorRead<GithubConnectorResponse> },
@@ -33,31 +91,37 @@ export function connectorRows(
   now: number,
 ): SystemRowView[] {
   const draftSaid = system.some((row) => row.id.startsWith("index-draft_") && row.status !== "ok");
-  const unread = (id: string, name: string): SystemRowView => ({ id, name, status: "error", detail: "Couldn't load", href: SETTINGS });
-  const rowOf = (id: string, name: string, subject: string, summary: ConnectorSummary, extra: string | null): SystemRowView => {
-    const inSources = summary.next === "sources";
-    const status = inSources && draftSaid ? "idle" : STATUS[summary.tone];
-    return {
-      id,
-      name: status === "warning" || status === "error" ? `${name}, ${subject}` : name,
-      status,
-      detail: [statusLine(summary, now), extra].filter(Boolean).join(" · "),
-      href: inSources ? SOURCES : SETTINGS,
-    };
-  };
+  const unread = (id: string, name: string, href: string): SystemRowView => ({ id, name, status: "error", detail: "Couldn't load", href });
+  const rowsOf = (id: string, name: string, problems: Problem[]) =>
+    problems.map((problem, index): SystemRowView => ({ id: `${id}-${index}`, name, ...problem }));
 
   const rows: SystemRowView[] = [];
   const githubId = `${CONNECTOR_ROW}github`;
-  if (github === "failed") rows.push(unread(githubId, "GitHub"));
+  if (github === "failed") rows.push(unread(githubId, "GitHub", SETTINGS.github));
   else if (github?.connector && github.connector.status !== "revoked") {
     const { connector } = github;
-    rows.push(rowOf(githubId, "GitHub", connector.repository.split("/")[1]!, githubSummary(connector), null));
+    const problems = githubProblems(connector, draftSaid, now);
+    rows.push(
+      ...(problems.length > 0
+        ? rowsOf(githubId, `GitHub, ${connector.repository.split("/")[1]!}`, problems)
+        : [quietRow(githubId, "GitHub", githubSummary(connector), now)]),
+    );
   }
   const driveId = `${CONNECTOR_ROW}drive`;
-  if (drive === "failed") rows.push(unread(driveId, "Google Drive"));
-  else {
-    const overview = drive && driveOverview(drive.folders);
-    if (overview) rows.push(rowOf(driveId, "Google Drive", overview.subject, overview.summary, overview.extra));
+  if (drive === "failed") rows.push(unread(driveId, "Google Drive", SETTINGS.drive));
+  else if (drive) {
+    const folders = drive.folders.filter((folder) => folder.state !== "disconnected");
+    const found = [
+      ...folders.flatMap((folder) => rowsOf(`${driveId}-${folder.id}`, `Google Drive, ${folder.name}`, folderProblems(folder, draftSaid, now))),
+      ...leftOutRow(folders),
+    ];
+    const overview = driveOverview(folders);
+    rows.push(...(found.length > 0 || !overview ? found : [quietRow(driveId, "Google Drive", overview.summary, now)]));
   }
   return rows;
+}
+
+/** A connector with nothing wrong. Only what Settings shows green is green here: a sync on its way is grey. */
+function quietRow(id: string, name: string, summary: ReturnType<typeof githubSummary>, now: number): SystemRowView {
+  return { id, name, status: summary.tone === "success" ? "ok" : "idle", detail: statusLine(summary, now) };
 }

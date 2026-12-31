@@ -105,6 +105,7 @@ export const HEALTH_DETAIL_CODES = [
   "draft_checks_failed",
   "draft_checks_paused",
   "draft_ready",
+  "draft_stuck",
 ] as const;
 export type HealthDetailCode = (typeof HEALTH_DETAIL_CODES)[number];
 

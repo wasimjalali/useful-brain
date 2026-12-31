@@ -57,6 +57,7 @@ import { AI_GATEWAY_SERVICE, WORKERS_AI_SERVICE } from "../../../../src/lib/mode
 import { resolveChatBackend, type ChatBackendEnv } from "../../../../src/lib/models/chat-backend";
 import type { WorkersAiRunner } from "../../../../src/lib/embeddings/workers-ai-embed";
 import { isDemoMode } from "../../../../src/lib/demo/demo-mode";
+import { draftStuck, STUCK_AFTER_MS } from "./health-deep";
 
 type MetricsEnv = ChatBackendEnv & {
   CORPUS_DB?: unknown;
@@ -127,12 +128,12 @@ type NewerDraftRow = { state: string; updated_at: number; checks: "running" | "p
 
 /**
  * Index freshness: a draft newer than the active generation that failed or waits
- * for an admin, else one still being built or checked, else when the active
+ * for an admin or hasn't moved for hours, else one still being built or checked, else when the active
  * generation went live. A discarded draft is an admin's choice, not a failure.
  */
-async function indexRow(corpus: SqlExecutor, generationId: string): Promise<HealthRow> {
-  // Both reads at once: the newer-draft query reads the active generation's time itself.
-  const [active, newer] = await Promise.all([
+async function indexRow(corpus: SqlExecutor, generationId: string, now: number): Promise<HealthRow> {
+  // All reads at once: the newer-draft query reads the active generation's time itself.
+  const [active, newer, open] = await Promise.all([
     corpus
       .prepare(`SELECT updated_at FROM corpus_generations WHERE id = ?`)
       .bind(generationId)
@@ -148,6 +149,10 @@ async function indexRow(corpus: SqlExecutor, generationId: string): Promise<Heal
       )
       .bind(generationId, generationId)
       .first<NewerDraftRow>(),
+    corpus
+      .prepare(`SELECT ${draftStuck("?1", "?2")} AS stuck`)
+      .bind(now - STUCK_AFTER_MS, 24 * 60 * 60 * 1000)
+      .first<{ stuck: number }>(),
   ]);
   if (!active) {
     throw new Error("active generation is missing from corpus_generations");
@@ -165,6 +170,9 @@ async function indexRow(corpus: SqlExecutor, generationId: string): Promise<Heal
   }
   if (newer?.state === "ready" && newer.checks === "passed") {
     return { service: "index", status: "warning", detail: "draft_ready", at: newer.updated_at };
+  }
+  if (newer && open?.stuck) {
+    return { service: "index", status: "warning", detail: "draft_stuck", at: newer.updated_at };
   }
   if (newer) {
     return { service: "index", status: "ok", detail: "draft_in_progress", at: newer.updated_at };
@@ -203,7 +211,7 @@ async function corpusHealth(corpus: SqlExecutor | undefined, now: number): Promi
       .bind(activeId)
       .first<AuditRow>()
       .then((audit) => vectorRow(activeId, audit, now), () => unreachable("vector_index")),
-    indexRow(corpus, activeId).catch(() => unreachable("index")),
+    indexRow(corpus, activeId, now).catch(() => unreachable("index")),
   ]);
   return [corpusRow, vector, index];
 }

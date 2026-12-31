@@ -32,6 +32,8 @@ const PUBLISHED: DriveFolderStatus = {
   documents: 12,
   waiting: false,
   unsynced: false,
+  failingSince: null,
+  unpublishedSince: null,
   rereadsWaiting: 0,
   nextCheckAt: AT + 3_600_000,
   lastSync: { status: "succeeded", startedAt: AT, finishedAt: AT, error: null },
@@ -74,6 +76,7 @@ const FAILED: DriveFolderStatus = {
   name: "Sales playbooks",
   readers: { kind: "departments", names: ["sales"] },
   autoPublish: { on: false, by: null, stopped: false, held: false },
+  failingSince: AT,
   lastSync: {
     status: "failed",
     startedAt: AT,
@@ -123,6 +126,7 @@ const REPOSITORY: GithubConnectorStatus = {
   },
   draftOpen: false,
   unsynced: false,
+  failingSince: null,
 };
 
 const REPOSITORIES: GithubRepositoryOption[] = [
@@ -307,7 +311,7 @@ export function ConnectorSamples() {
         />
       </Panel>
       <Panel name="Connectors, a failed sync and nothing connected">
-        <List folders={[]} github={{ ...REPOSITORY, lastSync: { status: "failed", errorCode: "GITHUB_UNAVAILABLE", finishedAt: AT } }} />
+        <List folders={[]} github={{ ...REPOSITORY, failingSince: AT, lastSync: { status: "failed", errorCode: "GITHUB_UNAVAILABLE", finishedAt: AT } }} />
       </Panel>
       <Panel name="Connectors, readers changed but not live, and a paused folder">
         <List

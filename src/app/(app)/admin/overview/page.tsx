@@ -1,5 +1,6 @@
 import { OverviewView } from "@/components/admin/overview/overview-view";
 import { loadShellData } from "@/app/shell-data";
+import { PageProblem } from "@/components/auth/page-problem";
 import { PageHeader } from "@/ui/page-header";
 import { brainFetch, brainJson } from "@/lib/cf/brain-client";
 import type { CardState, SystemRowView } from "@/lib/contracts/admin-insights-view";
@@ -14,6 +15,7 @@ import { ADMIN_RANGE_DAYS, parseAdminRange, type AdminRange } from "@/lib/contra
 import type { DriveConnectorResponse } from "@/lib/contracts/drive-connector";
 import type { GithubConnectorResponse } from "@/lib/contracts/github-connector";
 import type { ToFixSummaryResponse } from "@/lib/contracts/to-fix";
+import { toPublicAppError } from "@/lib/rag/app-errors";
 
 import { connectorRows, type ConnectorRead } from "./connector-rows";
 import {
@@ -78,8 +80,9 @@ export default async function OverviewPage({
   const { range: rangeParam } = await searchParams;
   const range: AdminRange = parseAdminRange(typeof rangeParam === "string" ? rangeParam : null) ?? "7d";
   const overviewRead = brainJson<OverviewResponse>(`/admin/overview?range=${range}`);
-  const [kpis, subtitle, answers, toFix, system, evals, tokens] = await Promise.all(
+  const [signedOut, kpis, subtitle, answers, toFix, system, evals, tokens] = await Promise.all(
     [
+      overviewRead.then(() => false, (error: unknown) => toPublicAppError(error).code === "AUTH_REQUIRED"),
       card(overviewRead, mapKpis),
       card(overviewRead, (o) => rangeSubtitle(o.daily, o.range)),
       card(overviewRead, (o) => mapRecentAnswers(o)),
@@ -100,14 +103,18 @@ export default async function OverviewPage({
         title="Overview"
       />
       <div className="px-12 pt-6 pb-10">
-        <OverviewView
-          evals={evals}
-          kpis={kpis}
-          status={mapStatus(system, answers, evals, toFix)}
-          system={system}
-          tokens={tokens}
-          toFix={toFix}
-        />
+        {signedOut ? (
+          <PageProblem message="Couldn't load Overview." signedOut />
+        ) : (
+          <OverviewView
+            evals={evals}
+            kpis={kpis}
+            status={mapStatus(system, answers, evals, toFix)}
+            system={system}
+            tokens={tokens}
+            toFix={toFix}
+          />
+        )}
       </div>
     </ScrollPane>
   );

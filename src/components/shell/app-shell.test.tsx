@@ -420,10 +420,10 @@ describe("settings and chats", () => {
     replaceState.mockRestore();
   });
 
-  it("opens straight on Connectors from ?settings=connectors, and closes by dropping it", async () => {
+  it("opens straight on a connector from ?settings=google-drive, and closes by dropping it", async () => {
     setViewport(1400);
-    nav.search = "settings=connectors";
-    window.history.replaceState(null, "", "/admin/overview?settings=connectors");
+    nav.search = "settings=google-drive";
+    window.history.replaceState(null, "", "/admin/overview?settings=google-drive");
     renderShell({ identity: admin });
     expect(await screen.findByRole("button", { name: "Connectors", current: "page" })).toBeInTheDocument();
     const replaceState = vi.spyOn(window.history, "replaceState");

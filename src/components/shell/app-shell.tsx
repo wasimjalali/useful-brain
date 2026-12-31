@@ -22,6 +22,7 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { cleanChatTitle } from "@/lib/chat/chat-title";
 import type { ConversationTitle } from "@/lib/contracts/chat";
+import { isConnectorPanel } from "@/lib/contracts/settings-view";
 import type { ActionResult } from "@/lib/rag/app-errors";
 import type { EmbeddingStorageStatus } from "@/lib/rag/storage-records";
 import type { KnowledgeInventory } from "@/lib/store/knowledge-inventory";
@@ -757,7 +758,8 @@ export function AppShell({
                 await Promise.all(deleting.current);
               }}
               identity={identity}
-              initialSection={settingsParam === "connectors" ? "connectors" : settingsAt}
+              initialPanel={isConnectorPanel(settingsParam) ? settingsParam : undefined}
+              initialSection={settingsAt}
               onClose={closeSettings}
               onSaveWorkspace={saveWorkspace}
               onSignOutFailed={() =>

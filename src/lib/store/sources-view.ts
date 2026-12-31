@@ -434,7 +434,7 @@ async function loadSyncHistory(db: SqlExecutor): Promise<SyncHistoryEntry[]> {
        UNION ALL
        SELECT * FROM (
          SELECT s.id, 'drive' AS provider, f.name, s.status, s.error_code, s.error_item,
-                CASE WHEN s.status IN ('succeeded', 'no_changes') AND s.id = (
+                CASE WHEN s.id = (
                   SELECT n.id FROM drive_syncs n
                   WHERE n.drive_folder_id = s.drive_folder_id AND n.status IN ('succeeded', 'no_changes')
                   ORDER BY n.created_at DESC, n.rowid DESC LIMIT 1

@@ -13,6 +13,7 @@ import {
 import { createPortal } from "react-dom";
 
 import type { WorkspaceIdentity } from "@/app/actions";
+import { isConnectorPanel, type ConnectorPanel } from "@/lib/contracts/settings-view";
 import type { Conversation } from "@/lib/rag/chat-history";
 
 import type { AboutDocument } from "../chat/drafts";
@@ -123,9 +124,9 @@ export function useAddressWrite(switching: boolean): (write: (late: boolean) => 
   }, []);
 }
 
-/** What opens Settings from the address: `1`, or `connectors` for a link straight to that section. */
-export function opensSettings(value: string | null | undefined): value is "1" | "connectors" {
-  return value === "1" || value === "connectors";
+/** What opens Settings from the address: `1`, or a connector for a link straight to where it's managed. */
+export function opensSettings(value: string | null | undefined): value is "1" | ConnectorPanel {
+  return value === "1" || isConnectorPanel(value);
 }
 
 /**

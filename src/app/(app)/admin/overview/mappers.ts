@@ -185,6 +185,7 @@ const DETAIL_COPY: Record<HealthDetailCode, string> = {
   draft_checks_failed: "The draft failed its checks",
   draft_checks_paused: "The draft's checks are paused for today",
   draft_ready: "A draft is ready to promote",
+  draft_stuck: "The draft hasn't moved for hours",
 };
 
 /** Codes whose copy ends with how long ago the row's evidence happened. */

@@ -87,7 +87,10 @@ export function folderSummary(folder: DriveFolderStatus): ConnectorSummary {
     });
   }
   if (lastSync?.status === "failed") {
-    return say("Sync failed", { tone: "danger", detail: lastSync.error, at: lastSync.finishedAt });
+    // A discarded draft or a newer version ended it: the folder itself is fine.
+    return folder.failingSince === null
+      ? say("Sync stopped", { detail: lastSync.error, at: lastSync.finishedAt })
+      : say("Sync failed", { tone: "danger", detail: lastSync.error, at: lastSync.finishedAt });
   }
   if (lastSync === null) {
     return say("Not synced yet");
