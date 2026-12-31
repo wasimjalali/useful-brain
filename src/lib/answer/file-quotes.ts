@@ -16,6 +16,8 @@ const MAX_PARAGRAPH_LEAD_CHARS = 400;
  * never as fully answered. The words are ones a refusal check already knows, since later turns read them as history.
  */
 export const NO_COMPANY_DOCUMENT_TEXT = "I can't find any information about this in the company documents you can read.";
+/** The same when the question was about one document, the only one searched. It isn't named: its title can change, and access to it can end. */
+export const NO_ASKED_DOCUMENT_TEXT = "I can't find any information about this in the document you asked about.";
 
 const WORDS = /[\p{L}\p{N}_]+/gu;
 /** The same with hyphenated words as one, so "agree-" at a line's end and "ment" on the next are "agreement". */
@@ -172,9 +174,12 @@ export function quotesFromFile(text: string, wanted: string[]): string[] {
   return [...new Set(quotes.filter((quote) => kept.has(quote)).map((quote) => shown(flat, quote)))];
 }
 
-/** The company's side of an answer that also quotes a file. With nothing on it, it says so instead of refusing. */
-export function besideFileQuotes(company: StructuredGroundedAnswer, quotes: string[]): StructuredGroundedAnswer {
+/**
+ * The company's side of an answer that also quotes a file. With nothing on it, it says so instead of refusing. `oneDocument`:
+ * the question was about one document, so that says nothing about the others.
+ */
+export function besideFileQuotes(company: StructuredGroundedAnswer, quotes: string[], oneDocument = false): StructuredGroundedAnswer {
   return company.answerType === "insufficient_evidence" && quotes.length > 0
-    ? { answerType: "grounded", paragraphs: [{ text: NO_COMPANY_DOCUMENT_TEXT, citations: [], kind: "missing_part" }] }
+    ? { answerType: "grounded", paragraphs: [{ text: oneDocument ? NO_ASKED_DOCUMENT_TEXT : NO_COMPANY_DOCUMENT_TEXT, citations: [], kind: "missing_part" }] }
     : company;
 }

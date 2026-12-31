@@ -743,6 +743,7 @@ async function executeTurnFull(
             missingPart: result.missingPart,
             ticketDetails: result.ticketDetails,
             file,
+            scopeDocumentId: input.scopeDocumentId,
             evidence: storedEvidence,
             answerModel: result.model,
             embeddingModel: EMBEDDING_MODEL,
@@ -807,7 +808,9 @@ async function executeTurnFull(
             ? "CANCELLED"
             : failure instanceof WorkerUnavailableError
               ? "PROVIDER_TEMPORARY"
-              : "INTERNAL_ERROR",
+              : failure instanceof WorkerFileGoneError
+                ? "FILE_GONE"
+                : "INTERNAL_ERROR",
         now: Date.now(),
         modelRun,
       }).catch(async () => {

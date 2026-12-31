@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { INSUFFICIENT_EVIDENCE_ANSWER, PROMPT_VERSION } from "../../../src/lib/answer/contract";
-import { NO_COMPANY_DOCUMENT_TEXT } from "../../../src/lib/answer/file-quotes";
+import { NO_ASKED_DOCUMENT_TEXT, NO_COMPANY_DOCUMENT_TEXT } from "../../../src/lib/answer/file-quotes";
 import { LIVE_KNOWLEDGE_SYSTEM_PROMPT } from "../../../src/lib/agent/run";
 import { executeTurn, liveRuntime } from "../../../src/lib/brain/execute-turn";
 import { turnChannelName } from "../../../src/lib/cf/turn-events";
@@ -281,6 +281,62 @@ describe("a question with a file", () => {
       ["nothing", "grounded"],
       ["nothing", "insufficient_evidence"],
     ]);
+  });
+
+  it("says that the one document asked about has nothing, not every document, also later", async () => {
+    const chatFileId = await addFile();
+    script = [{ search: "hampers" }, INSUFFICIENT_EVIDENCE_ANSWER];
+    const { answer } = await ask({ chatFileId, scopeDocumentId: "bw_legal_gifts" });
+    const { conversationId, assistantMessageId } = answer;
+    const says = { answerType: "grounded", paragraphs: [{ text: NO_ASKED_DOCUMENT_TEXT, citations: [], kind: "missing_part" }] };
+    expect(answer).toMatchObject({ file: { state: "quoted" }, structuredAnswer: says });
+    expect((await open(conversationId!)).turns[0]).toMatchObject({
+      scopeDocumentId: "bw_legal_gifts",
+      scopeTitle: "Gift Policy",
+      file: { state: "quoted" },
+      answer: { answer: NO_ASKED_DOCUMENT_TEXT, structuredAnswer: says },
+    });
+    script = [{ search: "hampers" }, INSUFFICIENT_EVIDENCE_ANSWER];
+    expect((await ask({ repeatOfMessageId: assistantMessageId, conversationId })).answer.structuredAnswer).toEqual(says);
+
+    // A follow-up searches every document, and the model reads what was really searched before.
+    company = [];
+    script = [{ search: "gift policy limit" }, `${GIFT_RULE} [1]`];
+    await ask({ chatFileId, conversationId, question: "And what do the others say?" });
+    expect(company[0].messages.filter(({ role }) => role === "assistant").map(({ content }) => content)).toContain(NO_ASKED_DOCUMENT_TEXT);
+    expect(JSON.stringify(company[0].messages)).not.toContain(NO_COMPANY_DOCUMENT_TEXT);
+    expect((await open(conversationId!)).turns.at(-1)).not.toHaveProperty("scopeTitle");
+
+    const readers = (scope: string) =>
+      env.CORPUS_DB.batch(["chunks", "document_catalog"].map((table) => env.CORPUS_DB.prepare(`UPDATE ${table} SET access_scope = ? WHERE document_id = 'bw_legal_gifts'`).bind(scope)));
+    try {
+      await readers("private");
+      const [lost] = (await open(conversationId!)).turns;
+      expect(lost).toMatchObject({ scopeHidden: true, answer: { structuredAnswer: says } });
+      expect(lost).not.toHaveProperty("scopeTitle");
+    } finally {
+      await readers("public");
+    }
+  });
+
+  it.each<[string, (id: string) => Promise<unknown>]>([
+    ["the file is removed", (id) => db.prepare(`DELETE FROM chat_files WHERE id = ?`).bind(id).run()],
+    ["files are turned off", () => turnOn(false)],
+  ])("still says so after a reload when %s once the question is saved", async (_what, end) => {
+    const chatFileId = await addFile();
+    // Ends it right before the turn reads the file, after the question was saved with it.
+    const OPERATIONS_DB = {
+      prepare: (sql: string) => {
+        const statement = db.prepare(sql);
+        if (!sql.startsWith("SELECT text FROM chat_files")) return statement;
+        return { bind: (...values: unknown[]) => ({ first: async () => (await end(chatFileId), statement.bind(...values).first()) }) };
+      },
+      batch: db.batch.bind(db),
+    };
+    const sent = await send("/turns", { question: QUESTION, requestId: crypto.randomUUID(), chatFileId }, "member-maya", "POST", { ...sessionEnv, OPERATIONS_DB } as unknown as typeof env);
+    const { code, turn } = sent.json<{ code: string; turn: { conversationId: string } }>();
+    expect(code).toBe("FILE_GONE");
+    expect((await open(turn.conversationId)).turns).toMatchObject([{ question: QUESTION, answer: null, errorCode: "FILE_GONE", errorRetryable: false }]);
   });
 
   it.each([

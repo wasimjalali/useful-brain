@@ -19,9 +19,11 @@ import { RecordAnswerText } from "./record-answer-text";
 import type { LiveParagraph } from "./live-turn";
 import { readersPhrase } from "./reader-view";
 import type { ChatTurnState } from "./turn-model";
+import { SquarePenIcon } from "@/components/icons";
 import { Message, MessageContent } from "@/components/ui/message";
-import type { ClosestDocument } from "@/lib/contracts/chat";
+import { onlyMissing, type ClosestDocument } from "@/lib/contracts/chat";
 import type { FeedbackReason, FeedbackValue } from "@/lib/contracts/chat-view";
+import { Button } from "@/ui/button";
 
 export type AssistantTurnProps = {
   turn: ChatTurnState;
@@ -178,6 +180,8 @@ function AssistantBody({
   const changed =
     reveal || viewingAs ? [] : groupSources(sources).filter(({ key }) => turn.changedDocumentIds?.includes(key));
   const card = turn.approval ? approvalCardView(turn.approval, now) : null;
+  // Only the file had something, and one document was searched beside it.
+  const oneHadNothing = (turn.scopeDocumentId || turn.scopeHidden) && onlyMissing(answer.structuredAnswer.paragraphs);
   return (
     <>
       {turn.file ? (
@@ -205,6 +209,17 @@ function AssistantBody({
         {sources.length > 0 ? (
           <div className={reveal ? "settle-sources" : undefined}>
             <SourcesRow evidence={evidence} sources={sources} />
+          </div>
+        ) : null}
+        {/* As the refusal does (no-evidence.tsx): Edit question brings the document back as a chip that can be dropped. */}
+        {oneHadNothing ? (
+          <div className={reveal ? "settle-sources flex flex-col items-start gap-3" : "flex flex-col items-start gap-3"}>
+            <span className="font-mono text-[11px] wrap-anywhere text-muted-foreground" data-searched="">
+              Searched {turn.scopeTitle ?? "this document"}
+            </span>
+            <Button icon={<SquarePenIcon className="size-4" />} onClick={onEditQuestion} size={32} touch variant="secondary">
+              Edit question
+            </Button>
           </div>
         ) : null}
         {changed.length > 0 ? (

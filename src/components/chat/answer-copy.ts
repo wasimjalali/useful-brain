@@ -88,5 +88,6 @@ function fileLines(shown: Element): string[] {
 export function answerCopy(shown: Element, sources: SourceRefView[]): string {
   const paragraphs = [...shown.querySelectorAll("[data-look=answer]")].map((root) => blocksOf(root, "\n\n"));
   const lines = sourceLines(sources);
-  return [...fileLines(shown), ...paragraphs, ...(lines.length > 0 ? [["Sources", ...lines].join("\n")] : [])].join("\n\n");
+  const searched = shown.querySelector("[data-searched]")?.textContent;
+  return [...fileLines(shown), ...paragraphs, ...(searched ? [searched] : []), ...(lines.length > 0 ? [["Sources", ...lines].join("\n")] : [])].join("\n\n");
 }

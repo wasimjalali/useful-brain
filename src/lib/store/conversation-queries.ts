@@ -1,10 +1,11 @@
-import type {
-  ChatEvidenceRow,
-  ChatTurnView,
-  ConversationAnswerType,
-  ConversationView,
-  FeedbackReason,
-  FeedbackValue,
+import {
+  onlyMissing,
+  type ChatEvidenceRow,
+  type ChatTurnView,
+  type ConversationAnswerType,
+  type ConversationView,
+  type FeedbackReason,
+  type FeedbackValue,
 } from "../contracts/chat";
 import type { ApprovalView } from "../contracts/approvals";
 import type { Principal } from "../acl/access";
@@ -465,7 +466,7 @@ export async function loadConversationForUi(
           assistant.error_code === REFUSED_AS_BUSY ||
           assistant.error_code === "PROVIDER_TEMPORARY",
         // Only the codes that pick the copy reach the client.
-        ...(assistant.error_code === "PROVIDER_TEMPORARY" || assistant.error_code === REFUSED_AS_BUSY
+        ...(assistant.error_code === "PROVIDER_TEMPORARY" || assistant.error_code === REFUSED_AS_BUSY || assistant.error_code === "FILE_GONE"
           ? { errorCode: assistant.error_code }
           : {}),
         cancelled,
@@ -553,7 +554,8 @@ export async function loadConversationForUi(
     if (closest) {
       completedTurn.closestDocuments = closest;
     }
-    const scopeTitle = answerType === "insufficient_evidence" ? askedDocuments.get(completedTurn.scopeDocumentId ?? "") : undefined;
+    const foundNothing = answerType === "insufficient_evidence" || onlyMissing(paragraphs);
+    const scopeTitle = foundNothing ? askedDocuments.get(completedTurn.scopeDocumentId ?? "") : undefined;
     if (scopeTitle) {
       completedTurn.scopeTitle = scopeTitle;
     }

@@ -16,7 +16,7 @@ People want to ask about a file they have in hand: a supplier's contract against
 - **A scan is read whole or refused.** A PDF page with under 200 characters is read from its picture as well, and counts as one of the 5. If its picture can't be read, the file fails, so a contract is never kept as its page numbers and stamps alone.
 - **A file that couldn't be read leaves its name and the reason,** for its owner, as long as the text would have stayed. A new file in that chat takes its place.
 - **No verdicts.** An answer will show the file's words and the company's words side by side, each marked as what it is. The person compares. That serves "what does this error mean" well and "does this contract match our policy" only half.
-- **Off until its own eval passes.** The switch is the `chat-files` row in `connector_states`, seeded off, and Brain refuses to turn it on until the admin's switch ships. Off, every route answers as an unknown address. The public demo has no reader, so it's always off there.
+- **Off until its own eval passes.** The switch is the `chat-files` row in `connector_states`, seeded off. An admin turns it on or off in Settings, and Brain refuses to turn it on only where nothing can read a file. Off, every route answers as an unknown address. The public demo has no reader, so it's always off there.
 
 ## How a question is answered
 
@@ -31,10 +31,10 @@ What follows from that:
 
 - **Without a file nothing changes:** the prompt, the tools, the version and the stored rows are the same. With one, the prompt gets a rule of its own at its end, and its version ends in `+file.v2`.
 - **A turn with a file offers one tool, the search.** No ticket can be opened in it.
-- **Each side says when it has nothing.** If only the file has it, the company's side says it found no document. If neither has it, the answer is the ordinary refusal. If the file can't be read by the model, the question fails and can be tried again. It never says then that the file has nothing.
+- **Each side says when it has nothing.** If only the file has it, the company's side says it found no document. When the question was about one picked document, it says so of that document alone, the page names it, and Edit question can ask every document with the same file. If neither has it, the answer is the ordinary refusal. If the file can't be read by the model, the question fails and can be tried again. It never says then that the file has nothing.
 - **No sum uses a figure from the file.** The proof rule for sums (decision 0024) checks company evidence, and stretching it over both would mix the two sides. The company's own sums still work.
 - **No repair or coverage pass, and no paragraph shown early,** in a turn with a file. They would need rules of their own for a first version.
-- **The page names the file with every question** (`chatFileId`). A retry or a repeat uses the file the question had. A file that's gone, isn't ready or isn't theirs answers `FILE_GONE`, in the same words each time, and nothing is stored.
+- **The page names the file with every question** (`chatFileId`). A retry or a repeat uses the file the question had. A file that's gone, isn't ready or isn't theirs answers `FILE_GONE`, in the same words each time, and nothing is stored. When the file goes, or files are turned off, just after the question was saved, the question stays as a failed one with that code, so a reload says the same.
 - **File quotes have their own table, `chat_file_quotes`.** The question keeps only the file's id, which says that a file was used.
 - **When the file goes, its quotes go.** They are the file's text, and that text is deleted after 24 hours. The question and the company's side of the answer stay, with a line saying that a file was used and is deleted. If only the file had the answer, that line and "no company document" are what's left.
 - **The file's side follows its own rule, never the one for company sources.** A company source that the person can't read any more, or whose access couldn't be checked, is hidden on its own. The file's quotes stay until the file goes.

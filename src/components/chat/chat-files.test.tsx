@@ -509,6 +509,49 @@ describe("a chat that has a file", () => {
   });
 });
 
+describe("a file beside a question about one picked document that has nothing on it", () => {
+  const says = "I can't find any information about this in the document you asked about.";
+  const nothing = (scope: Partial<ChatTurnState> = {}) =>
+    storedTurn({
+      file: quoted,
+      answer: answered({
+        answer: says,
+        structuredAnswer: { answerType: "grounded", paragraphs: [{ text: says, citations: [], kind: "missing_part" }] },
+        retrieval: { embeddingModel: "embed", embeddingDimensions: 1024, results: [] },
+      }),
+      ...scope,
+    });
+
+  it("names the document, also in Copy, and Edit question can ask every document with the file", async () => {
+    inBrain = ready();
+    const writeText = vi.fn(async () => {});
+    Object.assign(navigator, { clipboard: { writeText } });
+    const ask = chat({ turns: [nothing({ scopeDocumentId: "bw_travel", scopeTitle: "Travel Rules" })] });
+    await chip("contract.pdf, for this whole chat");
+    expect(screen.getByText("Searched Travel Rules")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(`Your file (contract.pdf)\n"A hamper worth $240."\n\nCompany documents\n\n${says}\n\nSearched Travel Rules`),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit question" }));
+    expect(field()).toHaveValue("Does this fit?");
+    fireEvent.click(await screen.findByRole("button", { name: "Ask about every document instead" }));
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(ask).toHaveBeenCalledOnce());
+    expect(ask.mock.calls[0][0]).toMatchObject({ question: "Does this fit?", chatFileId: "cf-1", repeatOfMessageId: undefined });
+    expect(ask.mock.calls[0][0]).not.toHaveProperty("scopeDocumentId");
+  });
+
+  it("names none the person can't read any more, and adds nothing to a question about every document", async () => {
+    inBrain = ready();
+    chat({ turns: [nothing({ scopeHidden: true }), nothing({ id: "msg-2" }), storedTurn({ id: "msg-3", file: quoted, scopeDocumentId: "bw_gift" })] });
+    await chip("contract.pdf, for this whole chat");
+    expect(screen.getAllByText(/^Searched /).map((line) => line.textContent)).toEqual(["Searched this document"]);
+    expect(screen.getAllByRole("button", { name: "Edit question" })).toHaveLength(1);
+  });
+});
+
 describe("a question whose file is gone", () => {
   /** An answered question asked again, whose file ran out. */
   async function goneChat() {

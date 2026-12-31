@@ -108,6 +108,8 @@ export type CompleteTurnInput = {
   ticketDetails?: TicketDetail[];
   /** The person's own file this was asked with, and its words the answer shows. */
   file?: { id: string; quotes: string[] };
+  /** The one document the question was about, the only one searched. */
+  scopeDocumentId?: string;
   ownerPrincipalId: string;
   requestId: string;
   rawModelJson: string;
@@ -937,7 +939,7 @@ export async function completeTurn(
     ticketDetails: input.ticketDetails,
   });
   const quotes = input.file?.quotes ?? [];
-  const structured = besideFileQuotes(company, quotes);
+  const structured = besideFileQuotes(company, quotes, input.scopeDocumentId !== undefined);
   // Only the file answered: the passages the search came close to are no sources of that answer.
   const evidence = structured === company ? input.evidence : [];
   const content = structuredAnswerToText(structured);
