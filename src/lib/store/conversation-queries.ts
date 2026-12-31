@@ -16,9 +16,11 @@ import type { GroundedAnswerResponse } from "../rag/grounded-answer";
 import type { SqlExecutor } from "./corpus-d1";
 import { loadApprovalViewForMessage } from "./approval-view";
 import { loadChangedSources } from "./changed-sources";
+import { loadFileAnswers } from "./chat-files";
 import { loadClosestDocuments } from "./closest-documents";
 import { normalizeRequestQuestion } from "./document-requests";
-import { evidenceDatesKey, loadEvidenceDates } from "./library-queries";
+import { evidenceDatesKey } from "./library-queries";
+import { askedDocument, loadAskedDocuments, loadReadableSources, readableSources } from "./readable-sources";
 import {
   assertConversationOwner,
   ConversationStoreError,
@@ -211,7 +213,8 @@ export async function loadConversationForUi(
   corpus?: SqlExecutor,
   /**
    * Scores, generation id and chunk ids reach only an admin viewer; the default hides them. `reader` is whose read
-   * rights the cited documents' dates and changes, and a refusal's closest documents, are read with; without one there are none. `now` is for tests.
+   * rights the sources, their dates and changes, and a refusal's closest documents, are read with; without one every
+   * source is hidden. `now` is for tests.
    */
   options: { diagnostics?: boolean; reader?: Principal; now?: number } = {},
 ): Promise<ConversationView> {
@@ -226,11 +229,11 @@ export async function loadConversationForUi(
       .first<ConversationRow>(),
     db
       .prepare(
-        `SELECT id, role, content, status, parent_user_message_id, created_at
+        `SELECT id, role, content, status, parent_user_message_id, scope_document_id, chat_file_id, created_at
          FROM messages WHERE conversation_id = ? ORDER BY created_at ASC, id ASC`,
       )
       .bind(conversationId)
-      .all<HistoryMessageRow & { created_at: number }>(),
+      .all<HistoryMessageRow & { scope_document_id: string | null; chat_file_id: string | null; created_at: number }>(),
     db
       .prepare(
         `SELECT id, content, status, answer_type, answer_model, embedding_model, embedding_dimensions,
@@ -340,19 +343,21 @@ export async function loadConversationForUi(
     stepsByMessage.set(row.message_id, view);
   }
   const requestByQuestion = new Map(requestRows.map((row) => [row.question_normalized, row]));
-  // Third wave: cited documents' titles, dates and changes, each refusal's closest documents, and the owner-only view
-  // of each proposed action.
-  const [documentTitles, documentDates, changedSources, closestDocuments, approvals] = await Promise.all([
-    loadDocumentTitles(corpus, evidenceRows),
-    corpus && options.reader
-      ? loadEvidenceDates(
-          corpus,
-          options.reader,
-          evidenceRows.flatMap(({ generation_id: generationId, document_id: documentId }) =>
-            generationId && documentId ? [{ generationId, documentId }] : [],
-          ),
-        )
-      : null,
+  const askedWithFile = completedIds.filter((_, at) => byId.get(completed[at].parent_user_message_id ?? "")?.chat_file_id);
+  // Third wave: cited documents' titles, dates and changes, each refusal's closest documents, the documents questions
+  // were about, and the owner-only view of each proposed action.
+  const [documentTitles, documentDates, changedSources, closestDocuments, askedDocuments, approvals, fileAnswers] = await Promise.all([
+    loadDocumentTitles(corpus, evidenceRows).catch(() => {
+      console.error("evidence_titles_load_failed");
+      return new Map<string, string>();
+    }),
+    loadReadableSources(
+      corpus,
+      options.reader,
+      evidenceRows.flatMap(({ generation_id: generationId, document_id: documentId }) =>
+        generationId && documentId ? [{ generationId, documentId }] : [],
+      ),
+    ),
     corpus && options.reader
       ? loadChangedSources(
           corpus,
@@ -364,7 +369,10 @@ export async function loadConversationForUi(
               paragraphs: storedParagraphs(assistant),
               evidence: evidenceByMessage.get(assistant.id) ?? [],
             })),
-        )
+        ).catch(() => {
+          console.error("changed_sources_load_failed");
+          return null;
+        })
       : null,
     corpus && options.reader
       ? loadClosestDocuments(
@@ -378,10 +386,21 @@ export async function loadConversationForUi(
             })),
         )
       : null,
+    loadAskedDocuments(corpus, options.reader, messages.results.flatMap((row) => row.scope_document_id ?? [])),
     Promise.all(
       runRows.map(async (row) => [row.id, await loadApprovalViewForMessage(db, row.id, { id: ownerPrincipalId })] as const),
     ),
+    askedWithFile.length > 0
+      ? loadFileAnswers(db, { messageIds: askedWithFile, ownerId: ownerPrincipalId, now: options.now ?? Date.now() })
+      : null,
   ]);
+  const isReadable = (messageId: string, documentId: string) =>
+    (evidenceByMessage.get(messageId) ?? []).some(
+      (row) =>
+        row.document_id === documentId &&
+        row.generation_id !== null &&
+        documentDates?.has(evidenceDatesKey(row.generation_id, documentId)) === true,
+    );
   const approvalByMessage = new Map<string, ApprovalView>();
   for (const [messageId, view] of approvals) {
     if (view) {
@@ -436,6 +455,7 @@ export async function loadConversationForUi(
       turns.push({
         id: assistant.id,
         requestId: assistant.request_id ?? undefined,
+        ...askedDocument(parent?.scope_document_id, askedDocuments),
         question,
         answer: null,
         error: cancelled ? null : "The previous answer could not be completed.",
@@ -461,6 +481,7 @@ export async function loadConversationForUi(
     if (assistant.status !== "completed") {
       continue;
     }
+    const paragraphs = storedParagraphs(assistant);
     const evidence = {
       // A refusal cites nothing: what it says of the documents it read is `closestDocuments`, checked against today's
       // access. Its stored passages would name documents the person may have lost since.
@@ -474,6 +495,7 @@ export async function loadConversationForUi(
     const completedTurn: ChatTurnView = {
       id: assistant.id,
       requestId: assistant.request_id ?? undefined,
+      ...askedDocument(parent?.scope_document_id, askedDocuments),
       answerType: storedAnswerType,
       latencyMs: assistant.latency_ms,
       passagesRetrieved: assistant.passages_retrieved,
@@ -485,11 +507,11 @@ export async function loadConversationForUi(
         question,
         answer: assistant.content,
         answerModel: assistant.answer_model ?? "unknown",
-        structuredAnswer: { answerType, paragraphs: storedParagraphs(assistant) },
+        structuredAnswer: { answerType, paragraphs },
         retrieval: {
           embeddingModel: assistant.embedding_model ?? "unknown",
           embeddingDimensions: assistant.embedding_dimensions ?? 0,
-          results: evidence.results.map((item) => ({
+          results: readableSources(evidence.results.map((item) => ({
             rank: item.rank,
             score: diagnostics ? item.score : 0,
             chunkId: diagnostics ? item.chunk_id : `${assistant.id}:${item.rank}`,
@@ -510,7 +532,7 @@ export async function loadConversationForUi(
             keywordScore: diagnostics ? item.keyword_score : null,
             fusedScore: diagnostics ? item.fused_score : null,
             rerankScore: diagnostics ? item.rerank_score : null,
-          })) satisfies ChatEvidenceRow[],
+          })) satisfies ChatEvidenceRow[], paragraphs, documentDates && ((documentId) => isReadable(assistant.id, documentId))),
         },
         conversationId,
         assistantMessageId: assistant.id,
@@ -523,13 +545,21 @@ export async function loadConversationForUi(
     if (approval) {
       completedTurn.approval = approval;
     }
-    const changedDocumentIds = changedSources?.get(assistant.id);
-    if (changedDocumentIds) {
+    const changedDocumentIds = changedSources?.get(assistant.id)?.filter((documentId) => isReadable(assistant.id, documentId));
+    if (changedDocumentIds?.length) {
       completedTurn.changedDocumentIds = changedDocumentIds;
     }
     const closest = closestDocuments?.get(assistant.id);
     if (closest) {
       completedTurn.closestDocuments = closest;
+    }
+    const scopeTitle = answerType === "insufficient_evidence" ? askedDocuments.get(completedTurn.scopeDocumentId ?? "") : undefined;
+    if (scopeTitle) {
+      completedTurn.scopeTitle = scopeTitle;
+    }
+    const file = fileAnswers?.get(assistant.id);
+    if (file) {
+      completedTurn.file = file;
     }
     const steps = stepsByMessage.get(assistant.id);
     if (steps) {
@@ -672,6 +702,7 @@ export async function deleteConversation(
       )
       .bind(conversationId),
     db.prepare(`DELETE FROM messages WHERE conversation_id = ?`).bind(conversationId),
+    // Takes the chat's file with it, also one that's still being read (chat_files cascades).
     db
       .prepare(`DELETE FROM conversations WHERE id = ? AND owner_principal_id = ?`)
       .bind(conversationId, ownerPrincipalId),

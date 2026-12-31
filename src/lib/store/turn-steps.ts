@@ -1,3 +1,4 @@
+import { knownToolName } from "../agent/policy";
 import { redactJsonSecrets } from "../agent/redact-tool-result";
 import { parseBoundedId } from "../cf/bounded-id";
 import {
@@ -78,8 +79,21 @@ export async function recordTurnSteps(
   await db.batch(prepared);
 }
 
+/**
+ * What older traces hold and an admin isn't shown: passage ids, which name a document and its section, and a count that
+ * included the asker's private documents. Dropped from every trace, so a gap says nothing about one.
+ */
+const WITHHELD_KEY = /^(chunk\d+|readable)$/;
+
+function shownDetail(json: string): TurnStepDetail {
+  const detail = JSON.parse(json) as TurnStepDetail;
+  if (typeof detail.tool === "string") detail.tool = knownToolName(detail.tool);
+  return Object.fromEntries(Object.entries(detail).filter(([key]) => !WITHHELD_KEY.test(key)));
+}
+
 type StepRow = { seq: number; step: TurnStepName; detail_json: string; duration_ms: number | null };
 
+/** A trace as an admin may read it. */
 export async function loadTurnSteps(db: OperationsDatabase, messageId: string): Promise<TurnStep[]> {
   const { results } = await db
     .prepare(
@@ -90,7 +104,7 @@ export async function loadTurnSteps(db: OperationsDatabase, messageId: string): 
   return results.map((row) => ({
     seq: row.seq,
     step: row.step,
-    detail: JSON.parse(row.detail_json) as TurnStepDetail,
+    detail: shownDetail(row.detail_json),
     durationMs: row.duration_ms,
   }));
 }

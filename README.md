@@ -32,7 +32,7 @@ Open source under MIT, built to deploy to your own Cloudflare account.
 - **Overview.** Questions, answer quality and system health.
 - **Sources.** Upload documents or sync them from GitHub and Google Drive, review the draft's checks, then promote it.
 - **To fix.** Questions with no answer, answers people voted down, overdue documents and documents that disagree, each with its next step, such as a drafted answer to check.
-- **People.** Invite people, manage groups and use View as to get the answers a member would.
+- **People.** Invite people, manage groups and use View as to get the answers a member would, without their private documents.
 - **Evals.** Run the test questions on the live model and see what passed and what failed.
 - **Activity.** Every question with its redacted trace, and every admin change.
 - **Settings.** Connect GitHub and Google Drive, name the workspace, turn Claude and ChatGPT access on and revoke the Support desk.
@@ -63,7 +63,7 @@ The screenshots show the real app on the synthetic Brightwell company. Test chat
 - **Verbatim grounding.** A host-side validator accepts an answer only when each factual sentence is copied from retrieved evidence and cited with current-turn labels. The one exception is a sum of two cited figures, which code checks, works out and writes. The model can't waive this.
 - **Honest refusals.** Missing or below-floor evidence returns `insufficient_evidence` instead of a fluent guess.
 - **Approvals for actions.** Mutating tools stop at `pending_approval`. Approval binds the normalized arguments and an idempotency key, and any change invalidates it. High-risk tools are denied.
-- **Replayable answers.** Conversations store exact evidence snapshots, so you can inspect an answer after the corpus changes.
+- **Replayable answers.** Conversations store exact evidence snapshots, so you can inspect an answer after the corpus changes. A source shows only while you can still read it.
 - **Safe corpus promotion.** Uploads build a draft generation that must pass reconciliation and the ACL guard before promotion. A failed draft never touches the active generation.
 
 ## The eval story: 72% to 98.3% without touching the scorer

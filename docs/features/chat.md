@@ -16,7 +16,7 @@ Chat: ask a question and get a cited answer
             A table that a PDF wrote as bare lines ("Location Nightly cap", "United States $260") shows as those lines, one under the other: the header line, then the used rows, with no columns (decision 0026). A row that isn't surely in that table, or may have a condition right under it, drops the whole table. A lead-in right above it is checked by itself. Copied list items and short whole lines keep their own lines too; a wrapped sentence is one line.
             The question goes to POST /api/turns (same-origin JSON only), not a server action, so Stop and feedback never queue behind a running answer. The thread follows new content only while the reader is at its bottom: a reader who scrolled up stays put until they scroll back down or send, and "Scroll to end" jumps to the newest turn.
             On a blank chat, the code that draws answers, the evidence panel and the reader loads once the page is idle, before a first answer can arrive; a panel opened sooner says "Loading" until it's there. If that code can't load, the panel closes with a toast and the next open tries again. On every chat, the quote card's code loads the same way: a card asked for sooner shows when it's there, and a click on the number opens the reader either way.
-            The chat's title is its h1 at every desktop width; a blank chat's heading is "Ask about <company>", the workspace's company name (smaller below 640px). Under it, "Answers come from the <n> documents you can read, with citations." links to the Library (no number in View as, where the count would be the admin's). A blank chat opens with focus in the field, unless a window or another field already has it.
+            The chat's title is its h1 at every width; a blank chat's heading is "Ask about <company>", the workspace's company name. Under it, "Answers come from the <n> documents you can read, with citations." links to the Library (no number in View as, where the count would be the admin's). A blank chat opens with focus in the field, unless a window or another field already has it.
   Covered:  src/components/chat/chat-view.test.tsx, src/components/chat/late-parts.test.tsx, src/components/chat/use-chat-turn.test.tsx,
             src/components/markdown/markdown.test.tsx, src/components/markdown/marks.property.test.tsx,
             src/components/chat/chat-workspace.test.tsx, src/components/chat/reveal.test.tsx,
@@ -31,6 +31,17 @@ Chat: ask a question and get a cited answer
             src/lib/agent/early-paragraphs.test.ts, src/lib/models/streamed-chat.test.ts,
             workers/brain/test/early-paragraphs.test.ts,
             e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
+
+Chat: spreadsheet rows in an answer
+  Path:     /chat, ask for something a CSV or XLSX document holds (headcount, prices, on-call, budget)
+  Selector: in role "log", "Department: engineering" lines, or a region "Table"
+  Expected: a paragraph that is a row of a cited passage, or neighbouring cells of one, reads as labels and values, one a line ("Department:
+            engineering", "Open roles: 5"); neighbouring rows with the same labels are one table, each row keeping its citation. Values show
+            and copy exactly as stored, addresses too. Words count as a row only when another line of the cited passage has the same
+            labels, so a sentence and made-up pairs stay as written. A cell holding "; " or ": " usually leaves its row as written; if
+            several rows hold the same one (say "call; ext: 4"), it reads as an extra label, with the words unchanged. The evidence,
+            quote card, reader and highlight show the stored text. An early paragraph shaped like a row waits for the whole answer.
+  Covered:  src/components/chat/record-rows.test.tsx, src/components/chat/live-turn.test.ts
 
 Chat: a source changed since the answer
   Path:     a stored answer, opened after a document it cites got new text
@@ -113,6 +124,7 @@ Chat: starter questions
   Expected: four questions under the composer, drawn from a curated pool of 26 across eight departments. Brain sends every one whose document the asker can read (the retrieval ACL predicate decides), so Shuffle needs no second call; the demo offers its six scripted ones. Each new chat opens on a fresh four, from different departments when the pool has them, and no question comes back in the tab until all have shown. Picking one fills the composer and focuses it.
             Shuffle swaps in four others, row by row in under 400 ms, keeps focus on itself and reads the new ones out politely. It isn't offered when four or fewer can be read. The list keeps its height, and the server renders only its space, so nothing jumps.
             Left alone, one row at a time turns over every 8 s until each question has shown once. It holds still while a question is typed, the pointer or keyboard focus is on the list or the tab is hidden, and stays still with reduced motion or once Shuffle was used.
+            Under 768px a question takes up to two lines, in rows 56px high.
   Covered:  src/components/chat/answer/starter-questions.test.tsx, src/components/chat/answer/starter-deck.test.ts,
             src/lib/store/suggestions.test.ts, workers/brain/test/chat-suggestions.test.ts,
             workers/brain/test/demo-mode.test.ts, e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
@@ -120,7 +132,7 @@ Chat: starter questions
 Chat: ask about one document
   Path:     /chat?scope=<document id> (the reader's Ask about this, Search's Ask about this)
   Selector: group "Asking about <title>" with button "Ask about every document instead", textbox "Question"
-  Expected: a new chat with the document open in the reader beside it (from 1200px; narrower, no sheet opens over it, and focus is in the field) and a chip above the field naming it (below 640px, where the rail leaves a narrow column, it shows just the name, wrapped over as many lines as it needs); the field says "Ask about this document" and no starter questions show (they are about other documents). The first question is about that document only; the chip goes once it's asked, and so does the URL's scope once the chat has its own address (in View as, at once). If that question fails before it's stored, the chip is back and the next one is about the document too.
+  Expected: a new chat with the document open in the reader beside it (from 1200px; narrower, no sheet opens over it, and focus is in the field) and a chip above the field naming it (below 640px it shows just the name, wrapped over as many lines as it needs); the field says "Ask about this document" and no starter questions show (they are about other documents). The first question is about that document only; the chip goes once it's asked, and so does the URL's scope once the chat has its own address (in View as, at once). If that question fails before it's stored, the chip is back and the next one is about the document too.
             Dropping the chip asks about every document instead and takes the scope out of the URL. New chat starts unscoped, whether or not the scoped question was asked. Under 1200px a new answer stays uncovered: only an open panel follows it. There, a document that can't be read or loaded says so in a toast. In View as the reader doesn't open by itself (it would read with the admin's own rights), and the chip names the document only if the person viewed as can read it, and the admin can too; otherwise it says "this document". That read is audited like a question asked as them. A document the person can't read isn't found.
             When the answer arrives, the document stays open: a reader opened this way, or from Search, belongs to no answer. The answer's evidence is one click away on its Evidence button.
             Asked from a document open beside a saved chat, that chat makes way for the new one and is one Back away.
@@ -129,6 +141,19 @@ Chat: ask about one document
   Covered:  src/components/chat/chat-view.test.tsx, src/components/chat/chat-revisit.test.tsx, src/components/chat/use-chat-turn.test.tsx,
             workers/brain/test/chat-retry.test.ts, workers/brain/test/turn-integration-tools.test.ts, workers/brain/test/documents.test.ts,
             e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
+
+Chat: pick a document to ask about
+  Path:     the composer -> the plus button at its left (beside the text on one line, under it once the text wraps), in a new chat and in one that has answers. Not in View as (the list would be the admin's own)
+  Selector: button "Ask about a document" (`[data-composer-document]`), dialog "Ask about a document" with combobox "Search titles" and list "Documents", group "Asking about <title>, for this question only"
+  Expected: the button opens a list of the documents the person can read, A to Z, over the button, with "Search for a document to ask about" in its search field; under 768px it's a sheet from the bottom with its name, Close and rows at least 44px high. The search has focus at once (on a touch screen after a tap, so the keyboard doesn't cover the list) and looks through every title; the list draws 50 and says under it how many there are, also to a screen reader. A long title takes two lines. Arrows and Enter or a click pick; Escape or a press outside closes the list, with focus back on the button.
+            A pick puts the document in the same chip as "Ask about this", in place of any other, and focus goes back to the field with the caret where it was. Its document doesn't open beside the chat. The field reads out what the chip says. The chip's x asks about every document again and leaves focus in the field.
+            The chip counts for the next question only, and says so ("· this question only", or "· this question" below 640px, which stays whole while a long title is cut or wraps): it goes when that's sent, and every search of that answer stays in the document. It's kept with the unsent question and goes with New chat on a blank chat. While an answer runs, it can be picked for the question after. While someone dictates, the button is off.
+            Edit question brings back the document that question was about (none, when it was about every document). Picking or dropping one after it asks a new question instead of the saved one. When the person can't read that document any more, or it can't be checked, Edit question puts the question back without it, to ask about every document; the page is told only that the question was about one document, not which. Asking about one that was lost meanwhile, picked or not, says "You can't ask about that document any more." without saying why, keeps the question in the thread, and Ask every document asks it again in the same place.
+            While a question about one document runs, the progress line says "Searching 1 document". Its refusal names it ("Searched Travel Policy"), by today's title and only while the person can read it, else it says "Searched this document". The name shows once the stored answer is read; View as, which stores none, never has it.
+            The list says when it's loading and when there's nothing to read or no match. If it can't be read it offers Retry, or Sign in once the session ended. If its code can't load, a toast says so and the next press tries again. It comes from GET /api/library/titles, as dictation's titles do, stays in this tab's memory and goes on sign-out and when access or View as changes. A list older than a minute shows at once and is read again behind it.
+  Covered:  src/components/chat/document-picker.test.tsx, src/components/chat/chat-view.test.tsx, src/components/chat/answer/answer.test.tsx,
+            src/components/library/library-client.test.tsx, src/lib/dictation/title-list.test.ts, src/app/api/library/titles/route.test.ts,
+            workers/brain/test/turn-integration-tools.test.ts, workers/brain/test/chat-retry.test.ts, e2e/composer.spec.ts, e2e/workspace-member-flows.spec.ts
 
 Chat: honest refusal
   Path:     ask something the readable corpus can't answer
@@ -159,6 +184,17 @@ Chat: a figure worked out from cited ones
   Covered:  src/lib/answer/worked-out.test.ts, src/lib/agent/worked-out-run.test.ts, workers/brain/test/worked-out.test.ts,
             src/lib/answer/contract.test.ts, src/components/chat/answer-view.test.ts
 
+Chat: an answer beside the person's own file
+  Path:     not reachable yet: files in chats are switched off and the composer can't add one (decision 0028). A question sent with a file's id is answered like this.
+  Selector: region "Your file" (its quotes, each marked "Your file"), then "Company documents" over the answer
+  Expected: the file's own words first, under its name, each quote in a dashed box as plain text without a source number. A quote is one unbroken piece of the file, with "…" only at its start or end. A list item or table row starts at the line that leads into it, with everything between them. When that's too long, it starts after "…" at the nearest line that leads in, or stands alone after "…". A long text is cut around the quoted words. Then the company's side, with its citations as always. No sentence comes from both, and nothing says whether the two fit: the person compares.
+            With nothing in the file it says "I found nothing in it to quote for this question." With nothing in the documents, the company's side says that. With neither, the refusal reads "I couldn't find this in your file or the documents you can read, so I won't guess."
+            A reload, a follow-up, a retry and Copy keep both sides apart. A question with a file can't open a ticket. Search finds none of the file's words.
+            Once the file is removed or its 24 hours are over, its quotes are gone. The company's side stays, under "This question also used a file of yours. It's deleted, so what it said isn't shown any more." Deleting the chat deletes both.
+            A file that can't be used any more, isn't read yet or is someone else's stops the question before it's saved, always in the same words. View as and connected apps never use a file.
+  Covered:  workers/brain/test/chat-file-answers.test.ts, workers/brain/test/chat-files.test.ts, src/lib/answer/file-quotes.test.ts,
+            src/lib/models/workers-ai-file-quotes.test.ts, src/components/chat/chat-view.test.tsx, src/components/chat/answer-copy.test.tsx
+
 Chat: retry, cancel and unavailable
   Path:     a turn that fails or is stopped
   Selector: button "Retry", role "alert" (role "status" when the person stopped it)
@@ -166,8 +202,9 @@ Chat: retry, cancel and unavailable
             A stop is recorded as cancelled, never as an answer, and reads "You stopped this answer. Your question is saved." on a plain fill instead of an alert, also after a reload. A question refused because another one was still being answered in the chat says "This chat was still answering another question. Your question is saved.", and the chat then shows the running one, live, above it.
             Questions stand in the order they were asked, also after a reload. Only a Retry runs at the bottom in the tab that pressed it, and its outcome then takes its question's place. A Retry refused that way leaves how the question ended before as it was, after a reload. Stopping a new chat's first question moves the address to that chat at once. A stopped question keeps Retry after leaving the chat or a reload, and in another tab that was following it. Checked paragraphs that showed before the failure or the stop stay above that line until the page is reloaded; they aren't stored. When the connection drops after a new chat's first question started, Retry stays in that chat, on the document the question was about.
             After a lost connection, Retry first asks Brain what became of that question. Still being written: the failed card goes and the running answer shows, live. Finished: the answer shows in the card's place. Asked again meanwhile, in another tab: the chat shows that attempt instead of the card. None of these asks or pays again, also when another question was sent since, and a new chat keeps its one place in the rail. If the question is in another chat than the open one (the next question opened its own before this one's was known), Retry lists and opens that chat, and the open one stays as it is. Stopped, failed or dead for over 10 minutes there, or never received: the question is asked, as above. If Brain can't be reached, nothing is asked: the card stays and says the knowledge base is unavailable. View as stores no chat, so its Retry always asks.
+            A finished question that reaches Brain again with its request id gets its stored answer, checked against today's access: a source the person can't read any more keeps its number and says so, as in an old chat (see "Chat: a source the person can't read any more"). With the same access it's the same reply.
             Retry or Ask again on an answer asks its question again at the end of the chat, read against the turns that stood before it, not the chat's newest topic. Asking the new copy again, or retrying it after it failed or was stopped (also after a reload), reads it in that same place. The next typed follow-up is read against the newest turns, the new copy included.
-  Covered:  workers/brain/test/chat-retry.test.ts, workers/brain/test/follow-up.test.ts, workers/brain/test/turn-cancellation.test.ts,
+  Covered:  workers/brain/test/resent-question.test.ts, workers/brain/test/chat-retry.test.ts, workers/brain/test/follow-up.test.ts, workers/brain/test/turn-cancellation.test.ts,
             workers/brain/test/turn-availability.test.ts, workers/brain/test/early-paragraphs.test.ts,
             src/components/chat/use-chat-turn.test.tsx, src/components/chat/chat-view.test.tsx, workers/brain/test/conversation-lock.test.ts
 
@@ -207,6 +244,14 @@ Chat: citations and their quote cards
   Covered:  src/components/chat/chat-view.test.tsx, src/components/chat/evidence/evidence.test.tsx,
             src/components/chat/answer/answer.test.tsx, src/components/chat/answer/late-quote-card.test.tsx, e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
 
+Chat: a source the person can't read any more
+  Path:     an old chat, or a finished question sent again, that cites a document the person has lost access to
+  Selector: button "Citation <n>: You can't read this source any more", dialog "Citation <n>" with that sentence, group "Source: You can't read this source any more"; when access couldn't be checked, the same places say "We couldn't check this source. Reload to try again."
+  Expected: the answer's words and numbers stay as they were, and the other sources still open. A number whose source is hidden keeps its place; hovering, tabbing to or tapping it says "You can't read this source any more", also on a phone, and its name says it to a screen reader. The sources row, the evidence panel and Copy say the same sentence under that number, once for all such sources, except in the panel, which has a card each. Nothing about that source comes with the reply: no title, section, date, passage or id. A question about one document names it only while it can be read.
+            A source is read against today's access each time the chat is: the person must be able to read both the version cited and the live one. A deleted document looks the same as one they lost. When access can't be checked, every source is hidden and says that it couldn't be checked, not that it was lost, and the chat still opens. With access back, so is the source: what's stored never changes. A passage that was only read, not cited, is left out. Spreadsheet rows from a hidden source keep their labels and values, laid out from the answer's own words. Table rows from one stay a table under an empty header, because the header was only in the passage.
+  Covered:  workers/brain/test/old-chat-sources.test.ts, workers/brain/test/resent-question.test.ts,
+            src/components/chat/chat-view.test.tsx, src/components/chat/answer-view.test.ts
+
 Chat: evidence inspector
   Path:     an answer's "Evidence" button
   Selector: button "Evidence, <n> passages" (pressed while its panel shows), complementary "Evidence", heading "Cited in this answer", button "Also read, not cited", button "Retrieval details" (admins) and table "Retrieved passages", dialog "Evidence" (the sheet below 1200px)
@@ -236,4 +281,5 @@ Chat: document reader
 Chat: View as banner
   Path:     an admin using View as from People
   Expected: a banner names the person, their department and how many documents they can read, from the blank chat on (after a reload it says "Viewing as someone else" until the first answer); answers use their grants; nothing is stored, so the question isn't in Activity (each use is audited instead). Citations and sources work as in any answer and name documents by title. New chat (the rail, Cmd+N, Search) and Exit end it.
+            Private documents are in neither the count nor the answers, whoever owns them (see [People: View as](admin-people.md)).
   Covered:  src/components/chat/chat-view.test.tsx, workers/brain/test/assume-principal.test.ts

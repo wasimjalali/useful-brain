@@ -92,6 +92,12 @@ describe("the polled fallback", () => {
 });
 
 describe("early paragraphs", () => {
+  it("holds back a spreadsheet row, and what follows it, for the whole answer", () => {
+    const row = { kind: "paragraph" as const, index: 0, text: "office: Dublin; headcount: 70 [1]", citations: ["[1]"] };
+    const after = { kind: "paragraph" as const, index: 1, text: "After.", citations: ["[1]"] };
+    expect(fold([{ kind: "writing" }, row, after]).paragraphs).toEqual([]);
+  });
+
   const paragraph = (index: number) => ({ kind: "paragraph" as const, index, text: `Paragraph ${index}.`, citations: ["[1]"] });
 
   it("join in order without moving the status line; one that got lost holds back the rest", () => {

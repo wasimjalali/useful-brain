@@ -90,6 +90,7 @@ import {
   seedCorpusDocuments,
   type SeedDocumentInput,
 } from "../../../src/lib/store/corpus-seed";
+import { sweepChatFiles } from "../../../src/lib/store/chat-files";
 import { interruptStaleEvalRuns } from "../../../src/lib/store/eval-runs";
 import { getGithubConnector } from "../../../src/lib/store/connectors";
 import { listDriveFolders } from "../../../src/lib/store/drive-folders";
@@ -109,6 +110,7 @@ import {
 import { REAL_STACK_FINGERPRINT } from "../../../src/lib/retrieve/fingerprint";
 import { ConversationRunLock } from "./conversation-lock";
 import { latestUnseenOutcomeAt } from "../../../src/lib/store/document-requests";
+import { handleChatFilesRoute } from "./routes/chat-files";
 import { handleChatRoute, pendingTurnProgress, resolveTurnRepeat, resolveTurnRetry } from "./routes/chat";
 import type { TurnRequestBody } from "../../../src/lib/contracts/chat";
 import { handleTurnEventsRoute } from "./routes/turn-events";
@@ -879,6 +881,11 @@ const brainWorker = {
         if (!saved && body.scopeDocumentId !== undefined && body.scopeDocumentId !== null) {
           scopeDocumentId = parseBoundedId(body.scopeDocumentId, "document id");
         }
+        // The person's own file belongs to the question in the same way.
+        let chatFileId = saved?.chatFileId;
+        if (!saved && body.chatFileId !== undefined && body.chatFileId !== null) {
+          chatFileId = parseBoundedId(body.chatFileId, "file id");
+        }
         let assumePrincipalId: string | undefined;
         try {
           assumePrincipalId = parseAssumePrincipalId(identityMode, body.assumePrincipalId);
@@ -899,6 +906,7 @@ const brainWorker = {
           requireAdmin(principal);
           if (
             saved ||
+            chatFileId !== undefined ||
             body.evalModel !== undefined ||
             body.evalReasoningEffort !== undefined ||
             body.evalFirstSearch !== undefined ||
@@ -976,6 +984,7 @@ const brainWorker = {
           evalReasoningEffort,
           evalFirstSearch,
           scopeDocumentId,
+          chatFileId,
           question,
           conversationId,
           reuseUserMessageId: retry?.userMessageId,
@@ -1300,6 +1309,11 @@ const brainWorker = {
         return sourcesResponse;
       }
 
+      const chatFilesResponse = await handleChatFilesRoute({ request, path, env, principal, requestId, started });
+      if (chatFilesResponse) {
+        return chatFilesResponse;
+      }
+
       const chatResponse = await handleChatRoute({ request, path, env, principal, requestId, started });
       if (chatResponse) {
         return chatResponse;
@@ -1400,6 +1414,11 @@ const brainWorker = {
       await interruptStaleEvalRuns(env.OPERATIONS_DB as OperationsDatabase, Date.now());
     } catch {
       console.error("eval_run_stale_check_failed");
+    }
+    try {
+      await sweepChatFiles(env.OPERATIONS_DB as OperationsDatabase, Date.now());
+    } catch {
+      console.error("chat_files_sweep_failed");
     }
     if (isDemoMode(env)) {
       try {

@@ -21,6 +21,7 @@ import {
   loadReliedOnSpans,
   searchChats,
   searchDocuments,
+  findDocumentsByContent,
 } from "../../../../src/lib/store/library-queries";
 import { correctQuery } from "../../../../src/lib/store/search-typos";
 import { searchTerms } from "../../../../src/lib/search/match";
@@ -72,7 +73,7 @@ async function requireViewedPersonReads(input: {
   const { operations, documentId, requestId } = input;
   let person;
   try {
-    person = (await loadAssumedPerson(operations, input.viewAs)).record;
+    person = await loadAssumedPerson(operations, input.viewAs);
   } catch (error) {
     if (error instanceof BoundedIdError) {
       throw new WorkerNotFoundError();
@@ -90,8 +91,7 @@ async function requireViewedPersonReads(input: {
   let answerType = "error";
   let failure: unknown;
   try {
-    const reader = { userId: person.id, roles: person.roles, departments: person.departments };
-    await loadReadableDocument(input.corpus, input.generationId, reader, documentId);
+    await loadReadableDocument(input.corpus, input.generationId, person.reader, documentId);
     answerType = "document_readable";
   } catch (error) {
     if (error instanceof WorkerNotFoundError) answerType = "document_unreadable";
@@ -160,6 +160,13 @@ export async function handleLibraryRoute(input: {
     const query = (url.searchParams.get("q") ?? "").trim();
     if (query.length < MIN_QUERY || query.length > MAX_QUERY) {
       throw new WorkerValidationError();
+    }
+    // The Library narrows its own list by these: every match, no chats and no typo correction.
+    if (url.searchParams.get("for") === "library") {
+      const documents =
+        corpus && generationId ? await findDocumentsByContent(corpus, generationId, reader, searchTerms(query)) : [];
+      done("search");
+      return json({ documents }, requestId);
     }
     const find = async (text: string, suspects: SuspectWord[]) => {
       const terms = searchTerms(text);

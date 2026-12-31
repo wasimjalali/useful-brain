@@ -70,10 +70,15 @@ function mergeStoredTurn(local: ChatTurnState, stored: ChatTurnState): ChatTurnS
     latencyMs: stored.latencyMs ?? local.latencyMs ?? null,
     passagesRetrieved: stored.passagesRetrieved ?? local.passagesRetrieved ?? null,
     steps: stored.steps ?? local.steps,
+    // Asked again, a question can search every document: once an admin answered the request for it.
+    scopeDocumentId: stored.scopeDocumentId,
+    scopeHidden: stored.scopeHidden,
+    scopeTitle: stored.scopeTitle,
     approval: local.approval ?? stored.approval,
     documentRequested: local.documentRequested || stored.documentRequested || false,
     requestOutcome: stored.requestOutcome ?? local.requestOutcome,
     closestDocuments: stored.closestDocuments,
+    file: stored.file,
     answer:
       local.answer && stored.answer
         ? {
@@ -144,8 +149,10 @@ function mergeStored(
     const known = current.find(
       (local) => messageIdOf(local) === turn.id || (local.requestId && local.requestId === turn.requestId),
     );
-    // Retried here since this copy was read: the retry is the newer one.
-    const retry = known ? undefined : current.find((local) => local.replaces?.includes(turn.id));
+    // Retried here since this copy was read: the retry is the newer one. One this copy has too stands in its own place.
+    const retry = known
+      ? undefined
+      : current.find((local) => local.replaces?.includes(turn.id) && !stored.some(({ id }) => id === messageIdOf(local)));
     placed.add(known ?? retry);
     if (!known) return retry ?? turn;
     // Brain doesn't store what was read before a turn failed: this view keeps it.
@@ -300,7 +307,7 @@ export function useChatTurn({
 
   /** A turn that ended here. */
   const cardOf = useCallback(
-    ({ requestId, question, repeatOf, scopeDocumentId }: RunningTurn, outcome: Partial<ChatTurnState>): ChatTurnState => {
+    ({ requestId, question, repeatOf, scopeDocumentId, scopeHidden }: RunningTurn, outcome: Partial<ChatTurnState>): ChatTurnState => {
       turnSeq.current += 1;
       return {
         id: `turn_${turnSeq.current}`,
@@ -310,6 +317,7 @@ export function useChatTurn({
         error: null,
         repeatOf,
         scopeDocumentId,
+        scopeHidden,
         ...shownBy(requestId),
         ...outcome,
       };
@@ -509,7 +517,10 @@ export function useChatTurn({
         retryOfMessageId?: string;
         replaceTurnId?: string;
         repeatOf?: string;
-        scopeDocumentId?: string;
+        /** Null asks every document, also in a new chat scoped to one. */
+        scopeDocumentId?: string | null;
+        /** The saved question asked again is about a document the page isn't told: Brain says what became of it. */
+        scopeHidden?: true;
         /** The chat it's in, when this view has only just learned it. */
         chat?: string;
       } = {},
@@ -528,7 +539,9 @@ export function useChatTurn({
         startedAt: now,
         retryOf: options.replaceTurnId,
         repeatOf: options.repeatOf,
-        scopeDocumentId: options.scopeDocumentId ?? (chat === null ? (scopeDocumentId ?? undefined) : undefined),
+        scopeDocumentId:
+          (options.scopeDocumentId === undefined && chat === null ? scopeDocumentId : options.scopeDocumentId) ?? undefined,
+        scopeHidden: options.scopeHidden,
         awaited: true,
         checkAt: now + RUNNING_TURN_MAX_AGE_MS,
       };
@@ -598,11 +611,12 @@ export function useChatTurn({
       }
 
       const data = result.data as GroundedAnswerResponse &
-        Pick<ChatTurnState, "approval" | "closestDocuments" | "assumedPerson" | "adminDiagnostic">;
+        Pick<ChatTurnState, "approval" | "closestDocuments" | "file" | "assumedPerson" | "adminDiagnostic">;
       const newTurn = cardOf(turn, {
         answer: result.data,
         ...(data.approval ? { approval: data.approval } : {}),
         ...(data.closestDocuments ? { closestDocuments: data.closestDocuments } : {}),
+        ...(data.file ? { file: data.file } : {}),
         ...(data.assumedPerson ? { assumedPerson: data.assumedPerson } : {}),
         ...(data.adminDiagnostic ? { adminDiagnostic: data.adminDiagnostic } : {}),
       });
@@ -684,9 +698,9 @@ export function useChatTurn({
       if (!turn || runningRef.current) {
         return;
       }
-      const { scopeDocumentId, requestId } = turn;
+      const { scopeDocumentId, scopeHidden, requestId } = turn;
       if (turn.answer) {
-        await submit(turn.question, { repeatOf: messageIdOf(turn) ?? undefined, scopeDocumentId });
+        await submit(turn.question, { repeatOf: messageIdOf(turn) ?? undefined, scopeDocumentId, scopeHidden });
         return;
       }
       let failedId = messageIdOf(turn);
@@ -734,10 +748,20 @@ export function useChatTurn({
         ...(failedId ? { retryOfMessageId: failedId } : { repeatOf: turn.repeatOf }),
         replaceTurnId: turn.id,
         scopeDocumentId,
+        scopeHidden,
         chat,
       });
     },
     [assumePrincipalId, conversationId, learnChat, loadConversation, settle, submit, turns],
+  );
+
+  /** Asks a question whose document can't be read any more of every document, in its place. */
+  const askEveryDocument = useCallback(
+    async (turnId: string) => {
+      const turn = turns.find((candidate) => candidate.id === turnId);
+      if (turn) await submit(turn.question, { replaceTurnId: turn.id, scopeDocumentId: null });
+    },
+    [submit, turns],
   );
 
   /** New chat: drop the transcript and any in-flight answer. */
@@ -774,6 +798,7 @@ export function useChatTurn({
     isStopping,
     stopError,
     submit,
+    askEveryDocument,
     retryTurn,
     patchTurn,
     stop,

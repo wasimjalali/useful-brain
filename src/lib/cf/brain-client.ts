@@ -86,9 +86,11 @@ export function brainError(status: number, payload: unknown): AppError {
           ? "AUTH_REQUIRED"
           : record.code === "NOT_FOUND"
             ? "NOT_FOUND"
-            : record.code === "UNAVAILABLE"
-              ? "PROVIDER_TEMPORARY"
-              : "INTERNAL_ERROR";
+            : record.code === "FILE_GONE"
+              ? "FILE_GONE"
+              : record.code === "UNAVAILABLE"
+                ? "PROVIDER_TEMPORARY"
+                : "INTERNAL_ERROR";
   return new AppError(
     code,
     typeof record.message === "string" ? record.message : "The request could not be completed.",

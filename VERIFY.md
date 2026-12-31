@@ -18,7 +18,7 @@ Test rules:
 - No wall-clock assertions or fixed sleeps; use a fake clock or an operation count.
 - A bug fix shows its regression test failing on the old code (say how in the PR body or the `Verified:` trailer), then passing with the fix.
 - Test data is synthetic Brightwell only.
-- Playwright: desktop only, 1440px. Linux baselines change only through CI's `update-baselines` job (`docs/ci.md`), never from a Mac. `KNOWN_AXE` only shrinks. Specs run by file name on one worker: one that adds chats or activity sorts after `visual.spec.ts` or signs in its own visitor.
+- Playwright: 1440px, phones 390px. Linux baselines change only through CI's `update-baselines` job (`docs/ci.md`), never from a Mac. `KNOWN_AXE` only shrinks. Specs run by file name on one worker: one that adds chats or activity sorts after `visual.spec.ts` or signs in its own visitor.
 
 **The test map.** Catch each bug at the lowest group that can: A, the light checks; B, CI's `build` and `e2e` jobs; C, staging and the demo after a deploy, or a paid eval.
 

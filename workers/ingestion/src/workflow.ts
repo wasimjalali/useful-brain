@@ -78,6 +78,7 @@ import {
 } from "../../../src/lib/store/uploads";
 import { getConflictScan, type ConflictScan } from "../../../src/lib/store/conflicts";
 import { runConflictJob, type ConflictHost } from "./conflict-job";
+import { holdForUpload } from "./memory";
 import { runDriveSyncJob, type DriveSyncHost } from "./drive-sync-job";
 import { runSyncJob, type SyncHost } from "./sync-job";
 
@@ -655,18 +656,23 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
     throw new UploadFailure("TIMED_OUT");
   }
 
-  /** A stored original's text, and the hash of its bytes. A bad file throws UploadFailure. */
+  /** A stored original's text, and the hash of its bytes. A bad file throws UploadFailure. Never beside a chat's file. */
   private async readFile(r2Key: string, fileName: string): Promise<ExtractedUpload & { contentSha: string }> {
-    const object = await this.env.SOURCES.get(r2Key);
-    if (!object) {
-      throw new UploadFailure("INTERNAL", "the stored original is missing");
+    const release = await holdForUpload();
+    try {
+      const object = await this.env.SOURCES.get(r2Key);
+      if (!object) {
+        throw new UploadFailure("INTERNAL", "the stored original is missing");
+      }
+      if (object.size > MAX_UPLOAD_BYTES) {
+        throw new UploadFailure("FILE_TOO_LARGE");
+      }
+      const bytes = new Uint8Array(await object.arrayBuffer());
+      const contentSha = await sha256Hex(bytes);
+      return { ...(await extractUploadText(fileName, bytes, this.context().ai)), contentSha };
+    } finally {
+      release();
     }
-    if (object.size > MAX_UPLOAD_BYTES) {
-      throw new UploadFailure("FILE_TOO_LARGE");
-    }
-    const bytes = new Uint8Array(await object.arrayBuffer());
-    const contentSha = await sha256Hex(bytes);
-    return { ...(await extractUploadText(fileName, bytes, this.context().ai)), contentSha };
   }
 
   /** Like `readFile`, but an error nobody planned for says that it was reading that failed. */

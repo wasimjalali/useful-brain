@@ -23,6 +23,7 @@ export const TURN_REASONS = {
   search_failed: "A search failed.",
   invalid_search_call: "The model made a search call that couldn't run.",
   model_error: "The model call failed.",
+  file_gone: "The person's own file was removed or ran out before it was read.",
   stopped: "The turn was stopped.",
   busy: "Another question in this chat was still running.",
   internal_error: "Something went wrong inside the app.",

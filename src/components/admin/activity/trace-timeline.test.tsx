@@ -13,10 +13,10 @@ const steps: TraceStepView[] = [
   { step: "rewrite", detail: "queryTokens: 6", duration: "-" },
   {
     step: "retrieve",
-    detail: `mode: hybrid · generation: ${GEN} · readable: 35 · candidates: 7 · searches: 3`,
+    detail: `mode: hybrid · generation: ${GEN} · shared: 35 · candidates: 7 · searches: 3`,
     duration: "14000 ms",
   },
-  { step: "rerank", detail: "floor: 0.05 · chunk1: c-1 · score1: 0.064 · wobble: 3", duration: "-" },
+  { step: "rerank", detail: "floor: 0.05 · score1: 0.064 · wobble: 3", duration: "-" },
   {
     step: "generate",
     detail: "model: @cf/deepseek-ai/deepseek-v4.1-flash-1214 · citations: 0 · toolProposals: 0",
@@ -45,13 +45,19 @@ describe("TraceTimeline", () => {
     for (const chip of [
       "Hybrid",
       "3 searches",
-      "35 readable documents",
+      "35 shared documents",
       "Floor 0.05",
       "0 ticket proposals",
     ]) {
       expect(screen.getByText(chip)).toBeInTheDocument();
     }
     expect(screen.queryByText(/queryTokens|toolProposals|score1/)).toBeNull();
+  });
+
+  it("says that a file of the person's own was read, and no more", () => {
+    render(<TraceTimeline steps={[{ step: "generate", detail: "citations: 1 · ownFile: true", duration: "900 ms" }]} />);
+    open(/^Writ|^Answer|^Generat/);
+    expect(screen.getByText("Also read a file of the person's own")).toBeInTheDocument();
   });
 
   it("opens a step from its line and says so", () => {

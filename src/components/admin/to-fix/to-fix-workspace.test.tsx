@@ -644,3 +644,24 @@ describe("Mark as fixed", () => {
     expect(save()).toBeDisabled();
   });
 });
+
+describe("a question answered since", () => {
+  const answeredSince: QuestionRowView = { ...parking, step: "answered", problem: "Answered since" };
+
+  it("offers Mark answered first, with the writing steps still in its menu, and does nothing by itself", async () => {
+    const actions = { closeQuestion: vi.fn(async () => actionSuccess({ closed: true })) } as unknown as ToFixActions;
+    render(<ToFixWorkspace actions={actions} view={view({ rows: [answeredSince] })} />);
+    expect(screen.getByText("Answered since")).toBeInTheDocument();
+    expect(actions.closeQuestion).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Mark answered: Is there parking?" }));
+    });
+    expect(actions.closeQuestion).toHaveBeenCalledWith({
+      question: "Is there parking?",
+      requestIds: ["dr-1", "dr-2"],
+      outcome: "answered",
+      through: 42,
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("Answered. The 2 people who sent a request see it in Library.");
+  });
+});

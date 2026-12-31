@@ -75,6 +75,13 @@ const REGISTRY: Record<string, ToolPolicy> = {
   delete_records: { name: "delete_records", risk: "high_risk", executionMode: "sequential", connector: "records" },
 };
 
+/** The name of a tool call that's no tool of ours. */
+export const UNKNOWN_TOOL = "unknown";
+
+export function knownToolName(name: string): string {
+  return Object.hasOwn(REGISTRY, name) ? name : UNKNOWN_TOOL;
+}
+
 export function toolPolicy(name: string): ToolPolicy {
   const policy = REGISTRY[name];
   if (!policy) {

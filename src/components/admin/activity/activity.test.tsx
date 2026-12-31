@@ -290,6 +290,7 @@ describe("ActivitySummary", () => {
   it("says how many questions need a look: the failed, the badly cited and the skipped, not the refused or denied", () => {
     const { container } = render(
       <ActivitySummary
+        toFix={0}
         feedback="any"
         filters={counts({ all: 20, answered: 10, no_evidence: 4, invalid_citation: 1, must_retrieve: 1, approved: 1, denied: 1, error: 2 })}
         value="all"
@@ -309,15 +310,15 @@ describe("ActivitySummary", () => {
   });
 
   it("says nothing needs a look, and out of how many", () => {
-    render(<ActivitySummary feedback="any" filters={counts({ all: 1, no_evidence: 1 })} value="all" />);
+    render(<ActivitySummary toFix={0} feedback="any" filters={counts({ all: 1, no_evidence: 1 })} value="all" />);
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Nothing needs a look");
     expect(screen.getByText("1 question in the last 7 days")).toBeInTheDocument();
   });
 
   it("counts the ratings when they're what is filtered, because the counts then leave the rest out", () => {
-    const { rerender } = render(<ActivitySummary feedback="down" filters={counts({ all: 3, answered: 2, error: 1 })} value="all" />);
+    const { rerender } = render(<ActivitySummary toFix={0} feedback="down" filters={counts({ all: 3, answered: 2, error: 1 })} value="all" />);
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("3 thumbs down");
-    rerender(<ActivitySummary feedback="up" filters={counts({})} value="all" />);
+    rerender(<ActivitySummary toFix={0} feedback="up" filters={counts({})} value="all" />);
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("No thumbs up");
   });
 });
@@ -341,5 +342,26 @@ describe("empty and error states", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load activity.");
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(onRetry).toHaveBeenCalled();
+  });
+});
+
+describe("ActivitySummary with something to fix", () => {
+  const filters: ActivityFilterView[] = [{ value: "all", label: "All", count: 3 }];
+
+  it("leads with what there is to fix, and never says nothing needs a look", () => {
+    render(<ActivitySummary feedback="any" filters={filters} toFix={7} value="all" />);
+    const link = screen.getByRole("link", { name: "7 things to fix" });
+    expect(link).toHaveAttribute("href", "/admin/to-fix");
+    // It reads as a link before anyone hovers it.
+    expect(link.querySelector("svg")).toBeInTheDocument();
+    expect(link).not.toHaveClass("underline");
+    expect(screen.queryByText("Nothing needs a look")).not.toBeInTheDocument();
+    expect(screen.getByText("3 questions in the last 7 days")).toBeInTheDocument();
+  });
+
+  it("doesn't say nothing needs a look when To fix couldn't load", () => {
+    render(<ActivitySummary feedback="any" filters={filters} toFix={null} value="all" />);
+    expect(screen.queryByText("Nothing needs a look")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "3 questions in the last 7 days" })).toBeInTheDocument();
   });
 });

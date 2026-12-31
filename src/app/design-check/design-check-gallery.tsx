@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import { Button } from "@/ui/button";
 import { DIALOG_PANEL } from "@/ui/dialog";
 import { CitationLinkProvider } from "@/components/chat/evidence";
+import { RecordAnswerText } from "@/components/chat/record-answer-text";
 import { EMPTY_LIVE_TURN } from "@/components/chat/live-turn";
 import { DocumentReader } from "@/components/chat/evidence/document-reader";
 import { EvidencePanel } from "@/components/chat/evidence/evidence-panel";
@@ -367,6 +368,13 @@ const WIDE_TABLE_ANSWER = [
   },
 ];
 
+const HEADCOUNT_ROWS = [
+  "department: engineering; office: Denver; headcount: 92; open_roles: 6",
+  "department: engineering; office: Dublin; headcount: 70; open_roles: 5",
+  "department: engineering; office: Toronto; headcount: 28; open_roles: 2",
+];
+const HEADCOUNT = { retrieval: { results: [{ citationLabel: "[1]", text: HEADCOUNT_ROWS.join("\n") }] } };
+
 function AnswerAndEvidence() {
   const [reader, setReader] = useState<number | null>(null);
   const [answerFeedback, setAnswerFeedback] = useState<"up" | "down" | null>(null);
@@ -386,6 +394,13 @@ function AnswerAndEvidence() {
             sources={[
               { n: 1, document: "Parental Leave Policy", section: "Paid Leave Duration" },
               { n: 2, document: "Parental Leave Policy", section: "Eligibility" },
+            ]}
+          />
+          <SourcesRow
+            sources={[
+              { n: 1, document: "Employee Handbook", section: "Eligibility" },
+              { n: 2, document: "You can't read this source any more", section: "", hidden: true },
+              { n: 3, document: "You can't read this source any more", section: "", hidden: true },
             ]}
           />
           <SourceChanged disabled={false} documents={["Parental Leave Policy"]} onAskAgain={noop} />
@@ -530,6 +545,9 @@ export function DesignCheckGallery() {
           <div className="flex max-w-[720px] flex-col gap-8">
             <AnswerText paragraphs={MARKDOWN_ANSWER} />
             <AnswerText paragraphs={WIDE_TABLE_ANSWER} />
+            {/* Spreadsheet rows as they're quoted: one alone, then neighbours of one shape. */}
+            <RecordAnswerText answer={HEADCOUNT} paragraphs={[{ text: `${HEADCOUNT_ROWS[1]} [1]`, citations: [1] }]} />
+            <RecordAnswerText answer={HEADCOUNT} paragraphs={HEADCOUNT_ROWS.map((row) => ({ text: `${row} [1]`, citations: [1] }))} />
           </div>
         </CitationLinkProvider>
       </Group>

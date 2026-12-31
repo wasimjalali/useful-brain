@@ -30,6 +30,7 @@ import {
   normalizeToolArguments,
   policyGateway,
   PolicyError,
+  UNKNOWN_TOOL,
   toolPolicy,
   type ApprovalBinding,
 } from "./policy";
@@ -315,6 +316,8 @@ export function currentRunAssistantTokens(
 
 export async function runKnowledgeAgent(input: {
   question: string;
+  /** What the model reads in place of the bare question, when it needs more than that (beside-file.ts). Every check still uses `question`. */
+  userMessage?: string;
   pipeline: Pick<KnowledgePipeline, "search">;
   principal: Principal;
   policyPrincipal: PolicyPrincipal;
@@ -653,7 +656,7 @@ export async function runKnowledgeAgent(input: {
     },
   });
 
-  const pending = agent.prompt(input.question);
+  const pending = agent.prompt(input.userMessage ?? input.question);
   const abortNow = () => agent.abort();
   const wall = AbortSignal.timeout(AGENT_BUDGETS.wallTimeMs);
   wall.addEventListener("abort", abortNow);
@@ -995,7 +998,12 @@ export async function runKnowledgeAgent(input: {
     (isMultiPartQuestion(input.question) ||
       hintedUncitedDocuments(input.question, grounded, evidence).length > 0) &&
     new Set(evidence.map((item) => item.documentId)).size >= 2;
-  const recorded = toolCallsFromMessages(agent.state.messages);
+  // A call of a tool this run doesn't have counts as a call and no more.
+  const recorded = toolCallsFromMessages(agent.state.messages).map((call) =>
+    allowed.has(call.tool)
+      ? call
+      : { ...call, tool: UNKNOWN_TOOL, argumentFingerprint: argumentFingerprint({}), normalizedArguments: {}, redactedResult: "unknown tool" },
+  );
   const pendingApproval = recorded.some((call) => call.status === "pending_approval");
   // The draft passed every check and only the coverage pass, which adds
   // paragraphs after it, is left. Not beside a proposed action: one that

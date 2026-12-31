@@ -13,6 +13,7 @@ import {
   type PeopleResponse,
   type PersonView,
 } from "../../../src/lib/contracts/people";
+import type { LibraryResponse } from "../../../src/lib/contracts/library";
 import { DEMO_READ_ONLY_MESSAGE } from "../../../src/lib/demo/demo-mode";
 import { listPeople, removePerson, setPersonRole } from "../../../src/lib/store/people";
 import { CORPUS_DOCUMENT_IDS, EXPECTED_READABLE, seedCorpus, seedPersonas, seedPrincipals, seedSessionUser, type PersonaId } from "./seed";
@@ -95,6 +96,9 @@ async function invitedAccount(email: string, password = "correct horse battery")
   return { id: body.user.id, cookie: `usefulbrain.session=${body.sessionToken}` };
 }
 
+/** How many of `EXPECTED_READABLE` are the persona's own private documents. */
+const PRIVATE_DOCUMENTS: Record<PersonaId, number> = { "member-maya": 1, "member-priya": 0, "member-jordan": 0 };
+
 let cookies: Record<PersonaId, string>;
 let generationId: string;
 beforeAll(async () => {
@@ -153,26 +157,46 @@ describe("GET /admin/people", () => {
     expect(byEmail.get("jordan.ellis@brightwell.example")).toMatchObject({ name: "Jordan Ellis", role: "admin", roles: [], departments: ["operations"], removedAt: null, self: true });
     expect(byEmail.get("maya.chen@brightwell.example")).toMatchObject({ role: "member", roles: ["standard"], departments: ["engineering"], self: false });
     expect(typeof byEmail.get("maya.chen@brightwell.example")!.lastActive).toBe("number");
-    expect(body.activeDocuments).toBe(CORPUS_DOCUMENT_IDS.length);
+    // Maya's one private document is in nobody's count, so it isn't in the total either.
+    expect(body.activeDocuments).toBe(CORPUS_DOCUMENT_IDS.length - 1);
   });
 
-  it("the count route carries the same head counts and corpus total as the list, without the list", async () => {
+  it("the count route carries the same head counts and total as the list, without the list", async () => {
     const list = (await (await get("/admin/people", cookies["member-jordan"])).json()) as PeopleResponse;
     const count = (await (await get("/admin/people/count", cookies["member-jordan"])).json()) as PeopleCountResponse;
-    expect(count).toEqual({ total: list.total, enabledTotal: list.enabledTotal, activeDocuments: CORPUS_DOCUMENT_IDS.length, uploadedDocuments: CORPUS_DOCUMENT_IDS.length });
+    expect(count).toEqual({ total: list.total, enabledTotal: list.enabledTotal, activeDocuments: list.activeDocuments, uploadedDocuments: CORPUS_DOCUMENT_IDS.length });
   });
 
-  it("readable counts equal the whoami counts per persona", async () => {
+  it("the count route's total includes the admin's own private document and nobody else's", async () => {
+    const total = async () => ((await (await get("/admin/people/count", cookies["member-jordan"])).json()) as PeopleCountResponse).activeDocuments;
+    const give = (documentId: string, scope: string, metadata: string) =>
+      env.CORPUS_DB.batch(
+        ["chunks", "document_catalog"].map((table) =>
+          env.CORPUS_DB.prepare(`UPDATE ${table} SET access_scope = ?, metadata = ? WHERE generation_id = ? AND document_id = ?`).bind(scope, metadata, generationId, documentId),
+        ),
+      );
+    const before = await total();
+    try {
+      await give("doc-public-handbook", "private", JSON.stringify({ owner_user_id: "member-priya" }));
+      expect(await total()).toBe(before - 1);
+      await give("doc-public-handbook", "private", JSON.stringify({ owner_user_id: "member-jordan" }));
+      expect(await total()).toBe(before);
+    } finally {
+      await give("doc-public-handbook", "public", "{}");
+    }
+  });
+
+  it("readable counts equal the whoami counts per persona, without their private documents", async () => {
     const body = (await (await get("/admin/people", cookies["member-jordan"])).json()) as PeopleResponse;
     for (const persona of ["member-maya", "member-priya", "member-jordan"] as const) {
       const whoami = (await (await get("/whoami", cookies[persona])).json()) as { readableDocumentCount: number };
       const person = body.people.find((p) => p.id === persona)!;
-      expect(person.readableDocuments).toBe(whoami.readableDocumentCount);
-      expect(person.readableDocuments).toBe(EXPECTED_READABLE[persona]);
+      expect(whoami.readableDocumentCount).toBe(EXPECTED_READABLE[persona]);
+      expect(person.readableDocuments).toBe(whoami.readableDocumentCount - PRIVATE_DOCUMENTS[persona]);
     }
   });
 
-  it("People count equals the Library list length per persona, also for a mixed document", async () => {
+  it("People count equals the Library list length per persona, without private ones, also for a mixed document", async () => {
     const damage = (scope: string, departments: string) =>
       env.CORPUS_DB.prepare(
         `UPDATE chunks SET access_scope = ?, allowed_departments = ?
@@ -181,10 +205,10 @@ describe("GET /admin/people", () => {
     const check = async () => {
       const body = (await (await get("/admin/people", cookies["member-jordan"])).json()) as PeopleResponse;
       for (const persona of ["member-maya", "member-priya", "member-jordan"] as const) {
-        const library = (await (await get("/library", cookies[persona])).json()) as { documents: unknown[] };
+        const library = (await (await get("/library", cookies[persona])).json()) as LibraryResponse;
         const whoami = (await (await get("/whoami", cookies[persona])).json()) as { readableDocumentCount: number };
         const count = body.people.find((p) => p.id === persona)!.readableDocuments;
-        expect(count, persona).toBe(library.documents.length);
+        expect(count, persona).toBe(library.documents.filter(({ readers }) => readers.kind !== "private").length);
         expect(whoami.readableDocumentCount, persona).toBe(library.documents.length);
       }
     };
@@ -197,7 +221,7 @@ describe("GET /admin/people", () => {
     }
   });
 
-  it("admin grants no read rights in the count, and a private owner counts their own document", async () => {
+  it("admin grants no read rights in the count", async () => {
     const body = (await (await get("/admin/people", cookies["member-jordan"])).json()) as PeopleResponse;
     const jordan = body.people.find((p) => p.id === "member-jordan")!;
     const direct = await countReadableDocuments(env.CORPUS_DB, generationId, { userId: "member-jordan", roles: ["admin"], departments: ["operations"] });
@@ -205,8 +229,8 @@ describe("GET /admin/people", () => {
   });
 
   it("every person's count equals the per-person oracle, whoever shares roles and departments", async () => {
-    // Shapes repeat on purpose (the list counts each shape once) and one shares Maya's shape but not her
-    // private document, so a shared count that leaked an owner's private row would show here.
+    // Shapes repeat on purpose and one shares Maya's shape but not her private document: the two count the same, so
+    // the list doesn't say that she has one.
     const shapes: Array<[string[], string[]]> = [
       [["standard"], ["engineering"]],
       [["standard"], ["engineering"]],
@@ -229,7 +253,7 @@ describe("GET /admin/people", () => {
         .bind(listed.id, listed.id)
         .first<{ roles: string; departments: string }>();
       const oracle = await countReadableDocuments(env.CORPUS_DB, generationId, {
-        userId: listed.id,
+        userId: "",
         roles: JSON.parse(row!.roles) as string[],
         departments: JSON.parse(row!.departments) as string[],
       });
@@ -237,7 +261,7 @@ describe("GET /admin/people", () => {
     }
     const maya = body.people.find((p) => p.id === "member-maya")!;
     const mayaShape = body.people.find((p) => p.id !== "member-maya" && p.name.startsWith("Pat Admin") && p.departments.join() === "engineering" && p.roles.join() === "standard")!;
-    expect(maya.readableDocuments).toBe(mayaShape.readableDocuments + 1);
+    expect(maya.readableDocuments).toBe(mayaShape.readableDocuments);
   });
 });
 

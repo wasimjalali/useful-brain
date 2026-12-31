@@ -1,12 +1,16 @@
 "use client";
 
-import type { RefObject } from "react";
+import { useId, useRef, type RefObject } from "react";
+
+import { SESSION_ENDED, SIGN_IN } from "@/components/auth/sign-in-again";
 
 import { ArrowUpIcon, CheckIcon, FileTextIcon, SearchIcon } from "@/components/icons";
+import { SEARCH_SIGNED_OUT } from "@/components/search/search-client";
 import { cn } from "@/lib/utils";
 import { Button, iconButtonClass } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { FilterChips } from "@/ui/filter-chip";
+import { InlineAlert } from "@/ui/inline-alert";
 import { SearchField } from "@/ui/field";
 import {
   HIDDEN_UNDER_42REM,
@@ -38,18 +42,18 @@ function SortHead({
 }: {
   label: string;
   column: LibrarySort["key"];
-  sort: LibrarySort;
+  sort: LibrarySort | null;
   onSortChange: (sort: LibrarySort) => void;
   className?: string;
   arrowBefore?: boolean;
 }) {
-  const active = sort.key === column;
+  const active = sort?.key === column;
   // The slot keeps the label in place whether or not this column is sorted.
   const arrow = (
     <span aria-hidden="true" className="inline-flex size-3 shrink-0 items-center justify-center">
       {active ? (
         <ArrowUpIcon
-          className={`size-3 transition-transform duration-(--app-dur-tone) ${sort.direction === "desc" ? "rotate-180" : ""}`}
+          className={`size-3 transition-transform duration-(--app-dur-tone) ${sort?.direction === "desc" ? "rotate-180" : ""}`}
           height={12}
           strokeWidth={2}
           width={12}
@@ -59,7 +63,7 @@ function SortHead({
   );
   return (
     <TableHead
-      aria-sort={active ? (sort.direction === "asc" ? "ascending" : "descending") : "none"}
+      aria-sort={active ? (sort?.direction === "asc" ? "ascending" : "descending") : "none"}
       className={className}
     >
       <button
@@ -90,12 +94,16 @@ export function LibraryBody({
   requested = false,
   requestError = false,
   openRowButtonRef,
+  searching = false,
+  searchError = null,
+  onRetrySearch,
 }: {
   rows: LibraryRowView[];
   chips: LibraryChipView[];
   department: string;
   query: string;
-  sort: LibrarySort;
+  /** The column the rows are in the order of; null is best match, which no header claims. */
+  sort: LibrarySort | null;
   onQueryChange: (value: string) => void;
   onDepartmentChange: (department: string) => void;
   onSortChange: (sort: LibrarySort) => void;
@@ -111,15 +119,25 @@ export function LibraryBody({
   requestError?: boolean;
   /** Filled with the open row's title button, so closing the reader can return focus to it. */
   openRowButtonRef?: RefObject<HTMLButtonElement | null>;
+  /** The server is still looking inside documents. */
+  searching?: boolean;
+  /** Why looking inside documents failed; the title matches stay. */
+  searchError?: string | null;
+  onRetrySearch?: () => void;
 }) {
+  const whyId = useId();
+  const bodyRef = useRef<HTMLDivElement>(null);
   const empty = rows.length === 0;
   const hasQuery = query.trim() !== "";
   return (
-    <div className="flex flex-col gap-4 px-12 pb-8 pt-5">
+    <div
+      className="flex flex-col gap-4 px-12 pb-8 pt-5 max-md:px-5 max-md:*:data-[slot=input-group]:w-full!"
+      ref={bodyRef}
+    >
       <SearchField
-        label="Search titles and sections"
+        label="Search documents"
         onChange={onQueryChange}
-        placeholder="Search titles and sections"
+        placeholder="Search documents"
         value={query}
         width={340}
       />
@@ -131,7 +149,35 @@ export function LibraryBody({
           .map((chip) => ({ value: chip.label, label: chip.label, count: chip.count }))}
         value={department}
       />
-      {empty ? (
+      {/* Always mounted, so a screen reader hears the count once the search settles. */}
+      <p className="sr-only" role="status">
+        {hasQuery && !searching ? `${rows.length} ${rows.length === 1 ? "document" : "documents"}` : ""}
+      </p>
+      {searchError ? (
+        searchError === SEARCH_SIGNED_OUT ? (
+          <InlineAlert action={SIGN_IN}>{SESSION_ENDED}</InlineAlert>
+        ) : (
+          <InlineAlert
+            action={
+              onRetrySearch
+                ? {
+                    label: "Retry",
+                    // The alert and its button leave while the search runs again.
+                    onClick: () => {
+                      bodyRef.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
+                      onRetrySearch();
+                    },
+                  }
+                : undefined
+            }
+          >
+            Couldn&apos;t search inside documents. Only titles and headings are matched.
+          </InlineAlert>
+        )
+      ) : null}
+      {empty && hasQuery && searching ? (
+        <p className="m-0 text-[12.5px] text-foreground-3">Searching inside documents…</p>
+      ) : empty && hasQuery && searchError ? null : empty ? (
         <EmptyState
           description={hasQuery ? "It may not exist yet, or it may be restricted to another team." : undefined}
           icon={hasQuery ? <SearchIcon /> : <FileTextIcon />}
@@ -196,6 +242,7 @@ export function LibraryBody({
                   <PlainTableCell className="min-w-0">
                     <button
                       aria-current={open ? "true" : undefined}
+                      aria-describedby={row.why ? `${whyId}-${row.id}` : undefined}
                       className="ub-ring block w-full min-w-0 rounded-sm text-left text-[13.5px] leading-5 font-medium text-foreground after:absolute after:inset-0 after:rounded-lg after:content-['']"
                       onClick={() => onOpen(row.id)}
                       ref={
@@ -211,6 +258,11 @@ export function LibraryBody({
                         <span className="relative z-[1] block max-w-fit truncate">{row.title}</span>
                       </TextTip>
                     </button>
+                    {row.why ? (
+                      <span className="block truncate text-xs leading-4 text-muted-foreground" id={`${whyId}-${row.id}`}>
+                        {row.why}
+                      </span>
+                    ) : null}
                   </PlainTableCell>
                   <TableCell className={`text-[12.5px] text-foreground-3 ${HIDDEN_UNDER_42REM}`}>{row.readers}</TableCell>
                   <TableCell className="text-right text-[12.5px] text-foreground-3 tabular-nums">{row.effective}</TableCell>

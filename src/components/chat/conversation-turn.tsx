@@ -4,7 +4,9 @@ import {
   AnswerActions,
   AnswerText,
   ErrorAlert,
+  FileWords,
   RestrictedNote,
+  SideLabel,
   SourceChanged,
   SourcesRow,
 } from "./answer";
@@ -13,6 +15,7 @@ import { NoEvidence } from "./answer/late-no-evidence";
 import { groupSources } from "./answer/sources-row";
 import { approvalCardView } from "./approval-card-view";
 import { liveParagraphViews, paragraphDisplayViews, sourceRefs } from "./answer-view";
+import { RecordAnswerText } from "./record-answer-text";
 import type { LiveParagraph } from "./live-turn";
 import { readersPhrase } from "./reader-view";
 import type { ChatTurnState } from "./turn-model";
@@ -22,8 +25,8 @@ import type { FeedbackReason, FeedbackValue } from "@/lib/contracts/chat-view";
 
 export type AssistantTurnProps = {
   turn: ChatTurnState;
-  /** Documents the asker can read, for "Searched N documents". */
-  documentsSearched: number;
+  /** Documents the asker can read, for "Searched N documents". Null for a question about one document. */
+  documentsSearched: number | null;
   now: number;
   approvalBusy: boolean;
   /** Short failure text for the last action on this turn (feedback, request, approval). */
@@ -35,6 +38,8 @@ export type AssistantTurnProps = {
   /** The answer just arrived while the person watched: show it in a few quick steps. */
   reveal?: boolean;
   onRetry: () => void;
+  /** Asks this turn's question again without its document. */
+  onAskEveryDocument: () => void;
   /** Another question is running: Brain takes one at a time. */
   retryDisabled: boolean;
   /** Resolves to whether the answer reached the clipboard. */
@@ -93,6 +98,7 @@ function AssistantBody({
   viewingAs = false,
   reveal = false,
   onRetry,
+  onAskEveryDocument,
   retryDisabled,
   onCopy,
   onFeedback,
@@ -115,6 +121,7 @@ function AssistantBody({
         <ErrorAlert
           code={turn.errorCode}
           message={turn.error}
+          onAskEveryDocument={turn.scopeDocumentId || turn.scopeHidden ? onAskEveryDocument : undefined}
           onRetry={onRetry}
           onSignIn={onSignIn}
           retryDisabled={retryDisabled}
@@ -129,8 +136,11 @@ function AssistantBody({
     const diagnostic = turn.adminDiagnostic?.[0];
     return (
       <>
+        {turn.file?.state === "deleted" ? <FileWords file={turn.file} /> : null}
         <NoEvidence
+          alsoInFile={turn.file?.state === "nothing"}
           closest={turn.closestDocuments}
+          documentTitle={turn.scopeTitle}
           documentsSearched={documentsSearched}
           latencyMs={turn.latencyMs ?? undefined}
           onEdit={onEditQuestion}
@@ -155,7 +165,18 @@ function AssistantBody({
   const card = turn.approval ? approvalCardView(turn.approval, now) : null;
   return (
     <>
-      <AnswerText alreadyShown={turn.shownEarly?.length} paragraphs={paragraphDisplayViews(answer)} reveal={reveal} />
+      {turn.file ? (
+        <>
+          <FileWords file={turn.file} />
+          <SideLabel>Company documents</SideLabel>
+        </>
+      ) : null}
+      <RecordAnswerText
+        alreadyShown={turn.shownEarly?.length}
+        answer={answer}
+        paragraphs={paragraphDisplayViews(answer)}
+        reveal={reveal}
+      />
       {card ? (
         <ApprovalCard
           approval={card}

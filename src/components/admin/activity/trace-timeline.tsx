@@ -128,12 +128,14 @@ function detailText(step: string, key: string, value: string): string {
       return plural(value, "search", "searches");
     case "retrieve.candidates":
       return plural(value, "candidate", "candidates");
-    case "retrieve.readable":
-      return plural(value, "readable document", "readable documents");
+    case "retrieve.shared":
+      return plural(value, "shared document", "shared documents");
     case "rerank.floor":
       return `Floor ${value}`;
     case "generate.citations":
       return plural(value, "citation", "citations");
+    case "generate.ownFile":
+      return "Also read a file of the person's own";
     case "generate.toolProposals":
       return plural(value, "ticket proposal", "ticket proposals");
     case "approval.state":
@@ -201,13 +203,6 @@ function chip(step: string, k: string, v: string): ReactNode {
     return (
       <Chip key={k} title={v}>
         {modelDisplayName(v)}
-      </Chip>
-    );
-  }
-  if (step === "rerank" && /^chunk\d+$/.test(k)) {
-    return (
-      <Chip key={k} mono title={v}>
-        {humanize(k)}
       </Chip>
     );
   }

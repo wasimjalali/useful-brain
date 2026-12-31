@@ -2,10 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import type { EvalRunListItem, OverviewResponse, HealthRow, OverviewTotals } from "@/lib/contracts/admin-metrics";
 
-import type { SourcesResponse } from "@/lib/contracts/sources";
 
 import { timeAgo } from "@/lib/format";
-import { mapEvalsSummary, mapFacts, mapHealth, mapKpis, mapToFixSummary, rangeSubtitle, uploadHref } from "./mappers";
+import { mapEvalsSummary, mapHealth, mapKpis, mapToFixSummary, rangeSubtitle, uploadHref } from "./mappers";
 
 const totals = (over: Partial<OverviewTotals> = {}): OverviewTotals => ({
   questions: 214,
@@ -111,15 +110,20 @@ describe("mapKpis", () => {
 
 describe("mapToFixSummary", () => {
   it.each([
-    [{ questions: 6, documents: 3, conflicts: 2 }, "11 problems", "6 questions · 3 documents · 2 disagreements"],
-    [{ questions: 1, documents: 0, conflicts: 0 }, "1 problem", "1 question"],
-    [{ questions: 0, documents: 0, conflicts: 0 }, "Nothing to fix", ""],
-  ])("%o", (summary, headline, detail) => {
-    expect(mapToFixSummary(summary)).toEqual({ headline, detail });
+    [{ questions: 6, documents: 3, conflicts: 2 }, 11, "11 things to fix", "6 questions · 3 documents · 2 disagreements"],
+    [{ questions: 1, documents: 0, conflicts: 0 }, 1, "1 thing to fix", "1 question"],
+    [{ questions: 0, documents: 0, conflicts: 0 }, 0, "Nothing to fix", ""],
+  ])("%o", (summary, total, headline, detail) => {
+    expect(mapToFixSummary(summary)).toEqual({ total, headline, detail });
   });
 });
 
 describe("mapHealth", () => {
+  it("warns when nothing is live", () => {
+    const rows = mapHealth({ services: [{ service: "vector_index", status: "warning", detail: "no_active_generation" }], checkedAt: 0 });
+    expect(rows).toMatchObject([{ name: "Search index", status: "warning", detail: "Nothing live yet" }]);
+  });
+
   const now = Date.UTC(2026, 9, 8, 12);
   const row = (over: Partial<HealthRow>): HealthRow => ({ service: "corpus_db", status: "ok", detail: "ok", ...over });
   const health = (services: HealthRow[]) => mapHealth({ services, checkedAt: now });
@@ -134,14 +138,13 @@ describe("mapHealth", () => {
       row({ service: "index", detail: "draft_in_progress" }),
       row({ service: "connector_sync", detail: "sync_running" }),
     ]);
-    expect(rows[0]).toMatchObject({ name: "Vector index", detail: "Synced to g-c305cf57", mono: true });
+    expect(rows[0]).toMatchObject({ name: "Search index", detail: "Up to date" });
     expect(rows[1].detail).toBe("No calls yet");
-    expect(rows[2]).toMatchObject({ name: "Corpus database", status: "error", detail: "Last call failed" });
-    expect(rows[3]).toMatchObject({ name: "Corpus database", detail: "Healthy" });
+    expect(rows[2]).toMatchObject({ name: "Document storage", status: "error", detail: "Last call failed" });
+    expect(rows[3]).toMatchObject({ name: "Document storage", detail: "Healthy" });
     expect(rows[4].detail).toBe("Out of sync");
-    expect(rows[4].mono).toBeFalsy();
     expect(rows[5].detail).toBe("Last audit over 14 days ago");
-    expect(rows[6]).toMatchObject({ name: "Active generation", detail: "Building a draft", href: "/admin/sources" });
+    expect(rows[6]).toMatchObject({ name: "Live documents", detail: "Building a draft", href: "/admin/sources" });
     expect(rows[7]).toMatchObject({ name: "Connector sync", detail: "Syncing" });
   });
   it("says how long ago the index went live and the last sync ran or failed", () => {
@@ -208,31 +211,6 @@ describe("mapEvalsSummary", () => {
   it("is empty before the first run completes", () => {
     expect(mapEvalsSummary([])).toEqual({ running: false, latest: null });
     expect(mapEvalsSummary([run({ status: "interrupted" })]).latest).toBeNull();
-  });
-});
-
-describe("mapFacts", () => {
-  const sources = (active: SourcesResponse["active"]): SourcesResponse => ({
-    active,
-    draft: null,
-    documents: [],
-    pastGenerations: [],
-    history: { drafts: [], syncs: [] },
-  });
-  it("reads the active generation's documents, chunks and retrieval", () => {
-    expect(mapFacts(sources({ id: "g-1", promotedAt: 0, documents: 91, chunks: 988, retrieval: "keyword" }))).toEqual([
-      { label: "Active generation", value: "Live", live: true },
-      { label: "Documents", value: "91" },
-      { label: "Chunks", value: "988" },
-      { label: "Retrieval", value: "Keyword" },
-    ]);
-    expect(mapFacts(sources({ id: "g-1", promotedAt: 0, documents: 1200, chunks: 15400, retrieval: "hybrid" }))[3]).toEqual({
-      label: "Retrieval",
-      value: "Hybrid",
-    });
-  });
-  it("says so when nothing is live", () => {
-    expect(mapFacts(sources(null))).toEqual([{ label: "Active generation", value: "None yet", live: false }]);
   });
 });
 

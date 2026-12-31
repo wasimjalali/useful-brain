@@ -19,8 +19,9 @@ let closeOpenCard: (() => void) | null = null;
  * A citation number in an answer: a small outlined superscript. Hovering or focusing it opens a quote card under it
  * (above it when there's no room), placed from the number's own box, with the passage and the sentences the answer
  * relied on; the next number swaps the card at once. A click, or the card's Open at passage, opens the reader there.
+ * `hidden`: its source is hidden, so its name and its card say this sentence, and a tap opens the card.
  */
-export function CitedNumber({ n, display }: { n: number; display: number }) {
+export function CitedNumber({ n, display, hidden }: { n: number; display: number; hidden?: string }) {
   const { active, onHover, onClick, preview } = useCitationBinding(n);
   const [open, setOpen] = useState(false);
   const timer = useRef<number | null>(null);
@@ -53,6 +54,11 @@ export function CitedNumber({ n, display }: { n: number; display: number }) {
 
   function openReader() {
     clear();
+    if (hidden) {
+      prefetchQuoteCard();
+      setOpen(true);
+      return;
+    }
     setOpen(false);
     onClick();
   }
@@ -61,6 +67,7 @@ export function CitedNumber({ n, display }: { n: number; display: number }) {
     <>
       <CitationChip
         active={active}
+        {...(hidden ? { "aria-label": `Citation ${display}: ${hidden}` } : {})}
         n={display}
         onBlur={() => later(false, QUOTE_CLOSE_MS)}
         onClick={openReader}

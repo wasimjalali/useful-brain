@@ -58,6 +58,7 @@ export async function askGroundedQuestion(input: AskInput): Promise<ActionResult
           requestId: input.requestId,
           assumePrincipal: input.assumePrincipal ?? undefined,
           scopeDocumentId: input.scopeDocumentId,
+          chatFileId: input.chatFileId,
           assumePrincipalId: input.assumePrincipalId,
           // A View as answer reads no earlier turns, so there's no place in the chat to name.
           repeatOfMessageId: input.assumePrincipalId ? undefined : input.repeatOfMessageId,

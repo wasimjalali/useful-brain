@@ -18,7 +18,7 @@ import type { OperationsDatabase } from "./conversations";
 import type { AdminChange, SqlExecutor } from "./corpus-d1";
 import { loadConflicts, openConflicts, type FoundConflict, type FoundSide } from "./conflicts";
 import { fileNameOf } from "./document-catalog";
-import { listOpenRequestRows, normalizeRequestQuestion } from "./document-requests";
+import { listOpenRequestRows, normalizeRequestQuestion, type OpenRequestRow } from "./document-requests";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** The newest turns read, settled ones included: a busy month's refusals and down votes. */
@@ -47,6 +47,13 @@ export const BAD_TURN = `m.role = 'assistant' AND m.status = 'completed'
 /** One that didn't answer the whole question: a bad turn, or an answer that only found a part. */
 export const UNSETTLED_TURN = `(${BAD_TURN} OR (m.role = 'assistant' AND m.status = 'completed' AND ${missesPart("m")}))`;
 
+/**
+ * A question asked with a file of the person's own (`q`) says nothing without that file, which no admin sees, and the
+ * same words from someone else are another question. So it's no problem here and settles none. What the person asks an
+ * admin for still shows, as their request.
+ */
+const ABOUT_DOCUMENTS = `q.chat_file_id IS NULL`;
+
 /** The latest attempt at each question that was a bad turn, the newest first. A retry that only found a part doesn't count. */
 async function loadBadTurns(db: OperationsDatabase, since: number, owner: string | null): Promise<TurnRow[]> {
   const { results } = await db
@@ -61,7 +68,7 @@ async function loadBadTurns(db: OperationsDatabase, since: number, owner: string
        FROM messages m
        JOIN messages q ON q.id = m.parent_user_message_id AND q.role = 'user'
        JOIN conversations c ON c.id = m.conversation_id
-       WHERE ${BAD_TURN} AND m.created_at >= ?
+       WHERE ${BAD_TURN} AND m.created_at >= ? AND ${ABOUT_DOCUMENTS}
          AND ${latestAttempt("m", `AND NOT ${missesPart("n")}`)}
          AND (? IS NULL OR c.owner_principal_id = ?)
        ORDER BY m.created_at DESC, m.id DESC LIMIT ?`,
@@ -85,7 +92,7 @@ async function loadAnswered(db: OperationsDatabase, since: number, owner: string
        FROM messages m
        JOIN messages q ON q.id = m.parent_user_message_id AND q.role = 'user'
        JOIN conversations c ON c.id = m.conversation_id
-       WHERE m.role = 'assistant' AND m.status = 'completed' AND m.answer_type = 'grounded' AND m.created_at >= ?
+       WHERE m.role = 'assistant' AND m.status = 'completed' AND m.answer_type = 'grounded' AND m.created_at >= ? AND ${ABOUT_DOCUMENTS}
          AND (? IS NULL OR c.owner_principal_id = ?)
          AND NOT EXISTS (SELECT 1 FROM ${ASKER_DOWN})
          AND c.owner_principal_id IN (
@@ -107,6 +114,53 @@ async function loadAnswered(db: OperationsDatabase, since: number, owner: string
     }
   }
   return answered;
+}
+
+/** A whole answer its asker got after sending a request. `standalone`: nothing else was asked before it in its chat. */
+type RequestAnswer = { chat: string; at: number; standalone: number };
+
+/**
+ * Whether an answer to the same words can be relied on to answer a request. In its own chat it can. Elsewhere, "And
+ * in Dublin?" may be about something else, so both have to stand on their own, about no one document.
+ */
+const answers = (answer: RequestAnswer, request: OpenRequestRow) =>
+  answer.at > request.createdAt &&
+  (answer.chat === request.chat ||
+    (answer.standalone === 1 && request.askedAfter === null && request.scopeDocumentId === null));
+
+/**
+ * By person and question, the whole answers newer than a request of theirs that's still open. Open requests never
+ * expire, so neither does the window: it isn't the 30 days the rest of the list looks back.
+ */
+async function loadRequestAnswers(db: OperationsDatabase, owner: string | null): Promise<Map<string, RequestAnswer[]>> {
+  const { results } = await db
+    .prepare(
+      `SELECT q.content AS question, c.owner_principal_id AS person, m.conversation_id AS chat, m.created_at AS at,
+              q.scope_document_id IS NULL AND NOT EXISTS (
+                SELECT 1 FROM messages e WHERE e.conversation_id = q.conversation_id AND e.role = 'user'
+                  AND e.created_at < q.created_at AND e.content <> q.content
+              ) AS standalone
+       FROM messages m
+       JOIN messages q ON q.id = m.parent_user_message_id AND q.role = 'user'
+       JOIN conversations c ON c.id = m.conversation_id
+       WHERE m.role = 'assistant' AND m.status = 'completed' AND m.answer_type = 'grounded'
+         AND m.created_at > (SELECT MIN(created_at) FROM document_requests WHERE status = 'open')
+         AND EXISTS (SELECT 1 FROM document_requests r WHERE r.status = 'open'
+                       AND r.principal_id = c.owner_principal_id AND r.created_at < m.created_at)
+         AND ${ABOUT_DOCUMENTS}
+         AND (? IS NULL OR c.owner_principal_id = ?)
+         AND NOT ${missesPart("m")}
+         AND NOT EXISTS (SELECT 1 FROM ${ASKER_DOWN})
+       ORDER BY m.created_at DESC LIMIT ?`,
+    )
+    .bind(owner, owner, ANSWERED_MAX)
+    .all<RequestAnswer & { question: string; person: string }>();
+  const found = new Map<string, RequestAnswer[]>();
+  for (const { question, person, ...answer } of results) {
+    const key = personKey(normalizeRequestQuestion(question), person);
+    found.set(key, [...(found.get(key) ?? []), answer]);
+  }
+  return found;
 }
 
 /** Up to when each question is settled: for one person by the outcome they were given, for everyone by a dismissal. */
@@ -164,6 +218,10 @@ export type Group = {
   noAnswer: Set<string>;
   votes: Map<string, FeedbackReason | null>;
   requestIds: string[];
+  /** The open requests behind `requestIds`. */
+  requests: OpenRequestRow[];
+  /** Only requests are left on it, and each was reliably answered after it was sent. */
+  answeredSince: boolean;
   lastAt: number;
   /** Cited by answers voted down for what they said, with how many of those cite each. */
   cited: Map<string, number>;
@@ -175,10 +233,11 @@ async function loadQuestions(
   since: number,
   owner: string | null,
 ): Promise<{ groups: Group[]; waiting: Set<string> }> {
-  const [turns, answered, requests, closed, waiting] = await Promise.all([
+  const [turns, answered, requests, requestAnswers, closed, waiting] = await Promise.all([
     loadBadTurns(db, since, owner),
     loadAnswered(db, since, owner),
     listOpenRequestRows(db, owner),
+    loadRequestAnswers(db, owner),
     loadClosed(db, since),
     loadWaiting(db),
   ]);
@@ -190,7 +249,7 @@ async function loadQuestions(
     }
     let group = groups.get(key);
     if (!group) {
-      group = { key, wordings: [], askedAfter: [], turns: new Map(), partAt: new Map(), noAnswer: new Set(), votes: new Map(), requestIds: [], lastAt: at, cited: new Map() };
+      group = { key, wordings: [], askedAfter: [], turns: new Map(), partAt: new Map(), noAnswer: new Set(), votes: new Map(), requestIds: [], requests: [], answeredSince: false, lastAt: at, cited: new Map() };
       groups.set(key, group);
     }
     const wording = question.trim().replace(/\s+/g, " ");
@@ -211,6 +270,7 @@ async function loadQuestions(
       const group = groupOf(request.wording, at);
       if (group) {
         group.requestIds.push(request.id);
+        group.requests.push(request);
         group.noAnswer.add(request.principalId);
         if (request.askedAfter !== null && !group.askedAfter.includes(request.askedAfter)) {
           group.askedAfter.push(request.askedAfter);
@@ -252,6 +312,12 @@ async function loadQuestions(
     }
   }
   for (const group of groups.values()) {
+    group.answeredSince =
+      group.turns.size === 0 &&
+      group.requests.length > 0 &&
+      group.requests.every((request) =>
+        (requestAnswers.get(personKey(group.key, request.principalId)) ?? []).some((answer) => answers(answer, request)),
+      );
     for (const person of peopleOf(group)) {
       const key = personKey(group.key, person);
       const at = answered.part.get(key);
@@ -337,6 +403,7 @@ async function questionItem(group: Group, documents: Map<string, CatalogDocument
     document: document?.document ?? null,
     rewritten: document?.rewritten ?? false,
     waiting,
+    answeredSince: group.answeredSince,
   };
 }
 

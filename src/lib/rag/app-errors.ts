@@ -2,6 +2,8 @@ export type AppErrorCode =
   | "AUTH_REQUIRED"
   | "FORBIDDEN"
   | "NOT_FOUND"
+  /** The question's own file was removed or has run out. */
+  | "FILE_GONE"
   | "RATE_LIMITED"
   | "PROVIDER_TEMPORARY"
   | "VALIDATION_FAILED"

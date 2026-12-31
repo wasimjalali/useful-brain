@@ -1,3 +1,4 @@
+import { toFixHeadline } from "@/app/(app)/admin/overview/mappers";
 import type {
   ActivityFeedbackFilterValue,
   ActivityFilterValue,
@@ -7,7 +8,7 @@ import type {
 import { thumbsPhrase } from "@/app/(app)/admin/activity/mappers";
 import { ADMIN_RANGE_DAYS, type AdminRange } from "@/lib/contracts/admin-metrics";
 import { cn } from "@/lib/utils";
-import { HEADLINE } from "@/ui/panel";
+import { ArrowLink, HEADLINE } from "@/ui/panel";
 import type { StatusTone } from "@/ui/status";
 
 import { OUTCOME_TONE, wentWrong } from "./outcome-tone";
@@ -33,6 +34,10 @@ function headline(total: number, wrong: number, feedback: ActivityFeedbackFilter
 const BAR_ORDER: StatusTone[] = ["success", "faint", "ink", "muted", "warning", "danger"];
 const place = (outcome: OutcomeCount) => BAR_ORDER.indexOf(OUTCOME_TONE[outcome.value]);
 
+export function ToFixLink({ total }: { total: number }) {
+  return <ArrowLink href="/admin/to-fix">{toFixHeadline(total)}</ArrowLink>;
+}
+
 /**
  * The week in one line, then as one bar split by how questions ended. The filters under it are its legend: they carry
  * the same dots, names and counts, so the bar itself is only the picture.
@@ -42,11 +47,14 @@ export function ActivitySummary({
   value,
   feedback,
   range = "7d",
+  toFix,
 }: {
   filters: ActivityFilterView[];
   value: ActivityFilterValue;
   feedback: ActivityFeedbackFilterValue;
   range?: AdminRange;
+  /** How much there is to fix, whatever the period; null when it couldn't be read. */
+  toFix: number | null;
 }) {
   const period = `in the last ${ADMIN_RANGE_DAYS[range]} days`;
   const total = filters.find((filter) => filter.value === "all")?.count ?? 0;
@@ -54,16 +62,27 @@ export function ActivitySummary({
     .filter((filter): filter is OutcomeCount => filter.value !== "all" && filter.count > 0)
     .sort((a, b) => place(a) - place(b));
   const wrong = outcomes.filter((outcome) => wentWrong(outcome.value)).reduce((sum, outcome) => sum + outcome.count, 0);
+  const count = `${total} ${total === 1 ? "question" : "questions"} ${period}`;
+  // What there is to fix leads; the week's failures follow it.
+  const leads = feedback === "any" && toFix !== null && toFix > 0;
+  const unknown = feedback === "any" && toFix === null && wrong === 0;
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <h2 className={HEADLINE}>{headline(total, wrong, feedback)}</h2>
-        <p className="m-0 text-sm leading-5 text-foreground-3">
-          {/* The headline already says how many questions there were, unless nothing went wrong. */}
-          {feedback === "any" && wrong === 0
-            ? `${total} ${total === 1 ? "question" : "questions"} ${period}`
-            : `I${period.slice(1)}`}
-        </p>
+        <h2 className={HEADLINE}>
+          {/* With To fix unread, a clean week can't be called "Nothing needs a look": the count leads instead. */}
+          {leads ? <ToFixLink total={toFix} /> : unknown ? count : headline(total, wrong, feedback)}
+        </h2>
+        {unknown ? null : (
+          <p className="m-0 text-sm leading-5 text-foreground-3">
+            {/* The headline already says how many questions there were, unless it says something else. */}
+            {leads && wrong > 0
+              ? `${headline(total, wrong, feedback)} ${period}`
+              : leads || (feedback === "any" && wrong === 0)
+                ? count
+                : `I${period.slice(1)}`}
+          </p>
+        )}
       </div>
       <div aria-hidden="true" className="flex h-2 gap-0.5" data-slot="outcome-bar">
         {outcomes.map((outcome) => (

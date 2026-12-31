@@ -6,7 +6,7 @@ import type { TurnReason } from "../turn-reasons";
 const KEY_PATTERN = /^[a-z][A-Za-z0-9_]{0,31}$/;
 const TEXT_VALUE_PATTERN = /^[A-Za-z0-9@:._/-]{1,64}$/;
 const MAX_KEYS = 12;
-const TOP_CHUNKS = 3;
+const TOP_SCORES = 3;
 
 export type SearchRecord = {
   query: string;
@@ -18,12 +18,15 @@ export type SearchRecord = {
 
 export type TurnTraceInput = {
   generationId: string | null;
-  readableDocuments: number | null;
+  /** How many shared documents the asker can read: an admin reads it, so their private ones aren't in it. */
+  sharedDocuments: number | null;
   searches: SearchRecord[];
   relevanceFloor: number;
   model: string;
   citationCount: number;
   toolProposals: string[];
+  /** The question came with a file of the person's own. All an admin learns of it. */
+  usedFile?: boolean;
   /** The asker's question, used only to decide whether a search query was rewritten. */
   question: string;
   approvalState: "pending" | null;
@@ -93,15 +96,15 @@ export function buildTurnSteps(input: TurnTraceInput): TurnStepInput[] {
       detail: safeStepDetail({
         mode: degraded ? "keyword_only" : "hybrid",
         generation: input.generationId,
-        readable: input.readableDocuments,
+        shared: input.sharedDocuments,
         candidates: first.trace.candidateCount ?? first.hits,
         searches: input.searches.length,
       }),
       durationMs: Math.round(searchingMs(input.searches)),
     });
+    // Scores alone. A passage's id holds its document and section, and leaving out only a private one's would tell.
     const top: Record<string, unknown> = { floor: input.relevanceFloor };
-    first.trace.finalChunkIds.slice(0, TOP_CHUNKS).forEach((chunkId, index) => {
-      top[`chunk${index + 1}`] = chunkId;
+    first.trace.finalChunkIds.slice(0, TOP_SCORES).forEach((chunkId, index) => {
       const score = first.trace.rerankScores[chunkId];
       if (typeof score === "number") {
         top[`score${index + 1}`] = round(score);
@@ -116,6 +119,7 @@ export function buildTurnSteps(input: TurnTraceInput): TurnStepInput[] {
       model: input.model,
       citations: input.citationCount,
       toolProposals: input.toolProposals.length,
+      ...(input.usedFile ? { ownFile: true } : {}),
     }),
     durationMs: Math.max(0, Math.round(input.generateMs)),
   });

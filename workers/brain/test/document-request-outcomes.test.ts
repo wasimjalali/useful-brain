@@ -6,7 +6,7 @@ import type { OwnRequestsResponse } from "../../../src/lib/contracts/document-re
 import type { ShellResponse } from "../../../src/lib/contracts/shell";
 import type { ToFixQuestion, ToFixResponse } from "../../../src/lib/contracts/to-fix";
 import { personaCookies, seedTurn } from "./admin-helpers";
-import { call } from "./chat-helpers";
+import { call, seedChatCorpus } from "./chat-helpers";
 import type { PersonaId } from "./seed";
 
 const DAY = 24 * 3_600_000;
@@ -17,6 +17,7 @@ let admin: string;
 
 beforeAll(async () => {
   cookies = await personaCookies();
+  await seedChatCorpus();
   maya = cookies["member-maya"];
   priya = cookies["member-priya"];
   admin = cookies["member-jordan"];
@@ -152,18 +153,40 @@ describe("open requests", () => {
 
   it("names the one document a question was asked about, to its asker alone, also after the chat is deleted", async () => {
     const id = await refuse("member-maya", "Is there a gym?");
-    await env.OPERATIONS_DB.prepare(`UPDATE messages SET scope_document_id = 'doc-1' WHERE id = ?`).bind(`${id}-q`).run();
+    await env.OPERATIONS_DB.prepare(`UPDATE messages SET scope_document_id = 'doc-public-security' WHERE id = ?`).bind(`${id}-q`).run();
     await askFrom(maya, id);
     await askFrom(priya, await refuse("member-priya", "Is there a gym?"));
-    expect((await own(maya))[0].scopeDocumentId).toBe("doc-1");
+    expect((await own(maya))[0].scopeDocumentId).toBe("doc-public-security");
     expect((await own(priya))[0].scopeDocumentId).toBeNull();
     expect((await call(`/conversations/conv-${id}`, maya, { method: "DELETE" })).status).toBe(200);
-    expect((await own(maya))[0]).toMatchObject({ scopeDocumentId: "doc-1", followUpIn: null, messageId: null });
+    expect((await own(maya))[0]).toMatchObject({ scopeDocumentId: "doc-public-security", followUpIn: null, messageId: null });
 
     // Asked again of every document after it was declined, then opened again: it's about them all now.
     await resolve((await open()).groups[0].ids, "declined");
     await askLibrary(maya, "Is there a gym?");
     expect((await own(maya))[0]).toMatchObject({ status: "open", scopeDocumentId: null });
+  });
+
+  it("sends the document a request was about only while its asker can read it, else that there was one", async () => {
+    const scope = "doc-public-security";
+    const id = await refuse("member-maya", "Who feeds the office cat?");
+    await env.OPERATIONS_DB.prepare(`UPDATE messages SET scope_document_id = ? WHERE id = ?`).bind(scope, `${id}-q`).run();
+    await askFrom(maya, id);
+    const restrict = (access: string, departments: string) =>
+      env.CORPUS_DB.prepare(`UPDATE document_catalog SET access_scope = ?, allowed_departments = ? WHERE document_id = ?`)
+        .bind(access, departments, scope)
+        .run();
+    await restrict("department", '["finance"]');
+    try {
+      const [request] = await own(maya);
+      expect(request).toMatchObject({ scopeDocumentId: null, scopeHidden: true });
+      expect(JSON.stringify(request)).not.toContain(scope);
+    } finally {
+      await restrict("public", "[]");
+    }
+    const [request] = await own(maya);
+    expect(request.scopeDocumentId).toBe(scope);
+    expect(request).not.toHaveProperty("scopeHidden");
   });
 
   it("shows what the original was asked after when a question was asked again later in the chat", async () => {

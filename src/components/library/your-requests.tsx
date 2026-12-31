@@ -47,10 +47,10 @@ export function YourRequests({
   return (
     <ul aria-label="Your requests" className="m-0 list-none p-0">
       {requests.map((request) => (
-        <li className="flex items-center gap-4 border-b border-border py-3" key={request.id}>
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <li className="flex items-center gap-4 border-b border-border py-3 max-md:flex-wrap max-md:gap-y-2" key={request.id}>
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5 max-md:basis-full">
             <TextTip text={request.question}>
-              <span className="line-clamp-2 text-base leading-5 wrap-anywhere text-foreground">{request.question}</span>
+              <span className="line-clamp-2 text-base leading-5 wrap-anywhere text-foreground max-md:line-clamp-none">{request.question}</span>
             </TextTip>
             <span className="text-xs leading-4 text-muted-foreground">{newsOf(request)}</span>
           </div>

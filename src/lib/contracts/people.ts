@@ -87,11 +87,14 @@ export type PeopleResponse = {
   enabledTotal: number;
   /** The admins among them, whatever the search. */
   adminTotal: number;
+  /** What a person's `readableDocuments` is out of: neither holds a private document. */
   activeDocuments: number;
 };
 
 /** `GET /admin/people/count` (admin only): the head counts and the corpus total alone, for pages that need no list. */
-export type PeopleCountResponse = Pick<PeopleResponse, "total" | "enabledTotal" | "activeDocuments"> & {
+export type PeopleCountResponse = Pick<PeopleResponse, "total" | "enabledTotal"> & {
+  /** What the signed-in admin's own readable count is out of: the shared documents and their own private ones. */
+  activeDocuments: number;
   /** The active documents no connector synced: the built-in library and what admins uploaded. */
   uploadedDocuments: number;
 };

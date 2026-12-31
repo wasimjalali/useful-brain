@@ -43,6 +43,12 @@ Mutating tools stop at `pending_approval`. An approval binds the normalized argu
 
 Off by default (decision 0023). The web Worker forwards `/mcp`, `/oauth/token`, `/oauth/register` and two `/.well-known` files to Brain without cookies (`src/lib/mcp/forward.ts`), and shows the consent page `/oauth/authorize`. Brain (`workers/brain/src/connected-apps/`) runs OAuth and the two read-only tools, `search` and `fetch`, over the library's own queries as the connected person, read fresh from D1 on each request.
 
+## A person's own file in a chat
+
+Off by default (decision 0028). The browser asks for room (`POST /api/chat-files`), then sends the bytes (`PUT /api/chat-files/:id/content`). Brain (`workers/brain/src/routes/chat-files.ts`) streams them to Ingestion's `readFile` over `DRIVE_ACCESS`, which gives back text or a fixed error code, and keeps only the text in operations D1. It never enters the corpus.
+
+A question sent with `chatFileId` gets two separate steps (`src/lib/brain/execute-turn.ts`): one model call without tools picks quotes that code finds back in the file (`src/lib/answer/file-quotes.ts`, stored in `chat_file_quotes`), and the ordinary run answers from company evidence alone, using the quotes only to word its searches (`src/lib/agent/beside-file.ts`). The page gets the file's side as `file` beside the answer.
+
 ## Corpus generations
 
 Uploads stream to R2 and land in one open draft generation. The draft passes reconciliation (D1 against the Vectorize inventory) and the retrieval and ACL guard (0 leaks) before an admin can promote it. Promotion and rollback move a pointer; a failed draft never changes the active generation. Runbooks: [runbooks/operations.md](runbooks/operations.md), [runbooks/rollback.md](runbooks/rollback.md).

@@ -778,7 +778,7 @@ describe("revisiting a chat", () => {
 
       expect(window.location.pathname).toBe("/chat");
       expect(new URLSearchParams(window.location.search).get("scope")).toBe("d1");
-      expect(await screen.findByRole("group", { name: "Asking about Handbook" })).toBeInTheDocument();
+      expect(await screen.findByRole("group", { name: "Asking about Handbook, for this question only" })).toBeInTheDocument();
       fireEvent.change(screen.getByLabelText("Question"), { target: { value: "who do I ask?" } });
       await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Send" })));
       expect(askAction.mock.calls[0][0]).toMatchObject({ question: "who do I ask?", scopeDocumentId: "d1" });
@@ -859,6 +859,44 @@ describe("revisiting a chat", () => {
       await open(/New chat/);
       expect(screen.getByLabelText("Question")).toHaveValue("asked again");
       expect(askAction).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["is asked with it once the page is here", false],
+      ["comes back with it when the person goes elsewhere first", true],
+    ])("a document picked for a question sent early %s", async (_what, leaves) => {
+      const askAction = vi.fn<AskAction>(never);
+      const { navigate } = renderApp({ askAction, arrives: () => arrives });
+      const chip = () => screen.queryByRole("group", { name: "Asking about Handbook, for this question only" });
+      writeDraft(NEW_CHAT, "", undefined, { id: "d1", title: "Handbook" });
+      await open(/New chat/);
+      expect(chip()).not.toBeNull();
+      await askNow("asked early");
+      expect(chip()).toBeNull();
+      if (leaves) await navigate("/library");
+      await land();
+      if (leaves) {
+        await open(/New chat/);
+        expect(screen.getByLabelText("Question")).toHaveValue("asked early");
+        expect(chip()).not.toBeNull();
+        expect(askAction).not.toHaveBeenCalled();
+      } else {
+        expect(askAction).toHaveBeenCalledOnce();
+        expect(askAction.mock.calls[0][0]).toMatchObject({ question: "asked early", scopeDocumentId: "d1" });
+        expect(chip()).toBeNull();
+      }
+    });
+
+    it("Ask about this takes the place of a document picked earlier in the blank chat, also for a question sent early", async () => {
+      const askAction = vi.fn<AskAction>(never);
+      const app = renderApp({ start: "/chat/c1", askAction, arrives: () => arrives });
+      writeDraft(NEW_CHAT, "", undefined, { id: "d2", title: "Travel Policy" });
+      await app.askAbout("d1");
+      expect(screen.queryByRole("group", { name: /Travel Policy/ })).toBeNull();
+      await askNow("asked early");
+      await land();
+      expect(askAction).toHaveBeenCalledOnce();
+      expect(askAction.mock.calls[0][0]).toMatchObject({ question: "asked early", scopeDocumentId: "d1" });
     });
 
     type App = ReturnType<typeof renderApp>;
@@ -1138,7 +1176,7 @@ describe("revisiting a chat", () => {
   });
 
   it("the titles kept for dictation go when View as starts and when it ends", async () => {
-    const fetchTitles = vi.fn(async () => Response.json({ titles: ["Travel Policy"] }));
+    const fetchTitles = vi.fn(async () => Response.json({ documents: [{ id: "d1", title: "Travel Policy" }] }));
     vi.stubGlobal("fetch", fetchTitles);
     renderApp({ start: "/chat" });
     await loadTitles();

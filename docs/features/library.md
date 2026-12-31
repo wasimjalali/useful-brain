@@ -4,14 +4,17 @@ Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format an
 
 Library: browse readable documents
   Path:     /library
-  Selector: tab "Documents", label "Search titles and sections", radio group "Filter by department" ("All", "HR", ...), table "Documents" (columns "Document", "Who can read", "Effective"; each row's title is its button; the Document and Effective headers are sort buttons)
-  Expected: only documents the person can read, one line each (the title, who can read it and the effective date, right-aligned) in proportional columns that start on the page's left edge, filtered by department and as they type, and in the chosen order. Documents are by title A to Z by default; the Document header flips between A to Z and Z to A, and the Effective header sorts newest first then oldest first, with "Not set" always last. The active column says its order with aria-sort and a small arrow that leaves the labels in place, and the order stays through filtering and searching without going in the URL.
+  Selector: tab "Documents", label "Search documents", radio group "Filter by department" ("All", "HR", ...), table "Documents" (columns "Document", "Who can read", "Effective"; each row's title is its button; the Document and Effective headers are sort buttons)
+  Expected: only documents the person can read, one line each (the title, who can read it and the effective date, right-aligned) in proportional columns that start on the page's left edge, filtered by department and as they type, and in the chosen order.
+            Titles and headings match at once as typed. From two characters, documents that hold every searched word inside (the same index and everyday-word rules as Cmd+K, with no typo correction and no eight-result stop) join them when the server answers, each with one quiet line saying why (the section and passage); opening one lands on that section.
+            While a search is on, the best match comes first (Cmd+K's ranking, title matches included) and no header shows an arrow; a header click sorts the search by that column, and clearing the search brings back the order picked before. Until the first answer the title matches stand in that order; a focused row keeps its focus when it moves. The server only narrows the list the page holds, and only the first 200 characters are searched. If that search fails, the title matches stay and the page says so with Retry, or Sign in when the session ended. A screen reader hears the count once it settles. Documents are by title A to Z by default; the Document header flips between A to Z and Z to A, and the Effective header sorts newest first then oldest first, with "Not set" always last. The active column says its order with aria-sort and a small arrow that leaves the labels in place, and the order stays through filtering and searching without going in the URL.
             The effective date is the catalog's, read by the same ACL'd query as the list: a seeded document's own date, the date an upload was given, "Not set" for one given none and for a GitHub-synced file (it carries none).
             The table follows its own width, not the window's: beside the docked reader (under 42rem of table) Who can read leaves and the title takes its room. A title too long for its column shows whole in a hint on hover; the count matches the readable count. The department chips are one radio group: arrows move to a chip and pick it (the radio pattern), a click picks one, and the picked chip stays picked. A hovered chip's count keeps at least 4.5:1.
+            On a phone the page has smaller margins and the table shows the title and the effective date.
   Covered:  src/components/library/library-client.test.tsx, src/components/library/library-body.test.tsx,
-            src/lib/library/mappers.test.ts, workers/brain/test/library.test.ts,
+            src/lib/library/mappers.test.ts, workers/brain/test/library.test.ts, workers/brain/test/search-library.test.ts,
             workers/brain/test/document-catalog.test.ts, workers/ingestion/test/workflow.test.ts,
-            workers/ingestion/test/connector-sync.test.ts, e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
+            workers/ingestion/test/connector-sync.test.ts, e2e/workspace-member-flows.spec.ts, e2e/workspace-phone.spec.ts, e2e/visual.spec.ts
 
 Library: read a document
   Path:     /library?doc=<document id>
@@ -22,8 +25,8 @@ Library: read a document
             e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
 
 Library: no match
-  Selector: label "Search titles and sections"
-  Expected: a query nothing readable matches shows the shared empty state with the query, why it may be missing, Request this document and Clear search. A person with nothing readable sees "No documents you can read yet".
+  Selector: label "Search documents"
+  Expected: while the server is still looking and no title matches, the page says "Searching inside documents…", never "nothing found". A query nothing readable matches, by title or inside, shows the shared empty state with the query, why it may be missing, Request this document and Clear search. A person with nothing readable sees "No documents you can read yet".
   Covered:  src/components/library/library-body.test.tsx
 
 Library: request a document
@@ -35,8 +38,9 @@ Library: your requests
   Path:     /library?view=requests
   Selector: tab "Your requests", list "Your requests", button "Ask again: ..."
   Expected: the person's own requests only (the newest 100), from chat and the Library, in their own words, the latest news first: open, answered or declined, with its day. The outcome is fixed copy and never names a document, because the person may not be allowed to read it.
-            Ask again (on a resolved one) puts the question in a new chat's field, replacing an unsent draft there; once answered, it searches every document the person can read, because the answer may be in a new one. A declined one asked about a single document opens a new chat about that document, which says it isn't available, without its title, if the person can't read it any more (also once its chat is deleted; requests whose chat was deleted before this was stored search every document). A follow-up goes back to the chat it was asked in, because on its own it can't be answered. Sent unchanged there, it's read against the turns that stood before it when it was first asked, as the chat's own Ask again is: once answered it searches every document the person can read, a declined one stays on its document. Edited, it's a new question read against the newest turns.
+            Ask again (on a resolved one) puts the question in a new chat's field, replacing an unsent draft there; once answered, it searches every document the person can read, because the answer may be in a new one. A declined one asked about a single document opens a new chat about that document (also once its chat is deleted; requests whose chat was deleted before this was stored search every document). If the person can't read that document any more, the question comes back without it, as a new one about every document. A follow-up goes back to the chat it was asked in, because on its own it can't be answered. Sent unchanged there, it's read against the turns that stood before it when it was first asked, as the chat's own Ask again is: once answered it searches every document the person can read, a declined one stays on its document. Edited, it's a new question read against the newest turns.
             When a fix an admin wrote from To fix goes live, everyone it affects who can read the new document gets Answered here, also someone who only asked in chat or voted the answer down. A request outlives its chat. One stored before wordings were kept shows in lowercase.
             An outcome not seen yet puts a quiet dot on the rail's Library item and on the tab; both go once Your requests is shown, and only a newer outcome brings them back. The rail learns of an outcome with the shell's own read, so on a full load or a page refresh, not live. None yet is an empty state; a list that couldn't load says so with Retry and leaves Documents working.
-  Covered:  src/components/library/library-client.test.tsx, src/components/library/library-switch.test.tsx, src/components/chat/chat-revisit.test.tsx,
+            On a phone the question shows in full, with its status and Ask again under it.
+  Covered:  e2e/workspace-phone.spec.ts, src/components/library/library-client.test.tsx, src/components/library/library-switch.test.tsx, src/components/chat/chat-revisit.test.tsx,
             workers/brain/test/document-request-outcomes.test.ts, workers/brain/test/fix-outcomes.test.ts

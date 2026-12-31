@@ -23,13 +23,24 @@ function requestNote(requested: boolean, request: Outcome | undefined): string |
 const PILL = "inline-flex h-8 items-center gap-1.5 rounded-lg bg-fill px-3 text-[13px] font-medium text-muted-foreground";
 
 /** The documents the search came closest to. The line above them never says one has the answer: none was found in them. */
-function ClosestDocuments({ documents, onOpen }: { documents: ClosestDocument[]; onOpen: (document: ClosestDocument) => void }) {
+function ClosestDocuments({
+  documents,
+  only,
+  onOpen,
+}: {
+  documents: ClosestDocument[];
+  /** The one document was all that was searched: what came closest is a part of it. */
+  only: boolean;
+  onOpen: (document: ClosestDocument) => void;
+}) {
   return (
     <div className="flex max-w-lg flex-col gap-2">
       <p className="m-0 text-[13px] leading-5 text-foreground-3">
-        {documents.length === 1
-          ? "This document came closest. It may not have your answer."
-          : "These documents came closest. They may not have your answer."}
+        {only
+          ? "This part came closest. It may not have your answer."
+          : documents.length === 1
+            ? "This document came closest. It may not have your answer."
+            : "These documents came closest. They may not have your answer."}
       </p>
       <ul aria-label="Closest documents" className="m-0 flex list-none flex-col rounded-xl p-1 shadow-edge">
         {documents.map((document) => (
@@ -55,7 +66,9 @@ function ClosestDocuments({ documents, onOpen }: { documents: ClosestDocument[];
 }
 
 export function NoEvidence({
+  alsoInFile = false,
   closest = [],
+  documentTitle,
   documentsSearched,
   latencyMs,
   requested,
@@ -65,9 +78,14 @@ export function NoEvidence({
   onOpenClosest,
   onRequest,
 }: {
+  /** The person's own file was read too, and says nothing about it either. */
+  alsoInFile?: boolean;
   /** Readable documents the search came close to; without any, the card is only its next steps. */
   closest?: ClosestDocument[];
-  documentsSearched: number;
+  /** The one document searched, while the person can read it. */
+  documentTitle?: string;
+  /** Null when the question was about one document, the only one searched. */
+  documentsSearched: number | null;
   latencyMs?: number;
   /** An open request covers this question. */
   requested: boolean;
@@ -81,6 +99,7 @@ export function NoEvidence({
   /** Omitted for an answer Brain did not store: there is nothing to request against. */
   onRequest?: () => void;
 }) {
+  const one = documentsSearched === null;
   const note = requestNote(requested, request);
   // The outcome speaks for this refusal only when it came after it. A later refusal can be requested again.
   const outcome = requested || request?.refusedAgain ? undefined : request?.outcome;
@@ -91,14 +110,14 @@ export function NoEvidence({
     <Alert className="flex flex-col gap-3 rounded-none border-0 bg-transparent p-0" role={undefined}>
       <div className="flex flex-col gap-1">
         <p className="m-0 text-[15px] leading-6 text-foreground">
-          I couldn&apos;t find this in the documents you can read, so I won&apos;t guess.
+          I couldn&apos;t find this in {alsoInFile ? "your file or " : ""}{one ? "the document you asked about" : "the documents you can read"}, so I won&apos;t guess.
         </p>
-        <span className="font-mono text-[11px] text-muted-foreground">
-          Searched {plural(documentsSearched, "document", "documents")}
+        <span className="font-mono text-[11px] wrap-anywhere text-muted-foreground">
+          Searched {one ? (documentTitle ?? "this document") : plural(documentsSearched, "document", "documents")}
           {latencyMs === undefined ? null : ` · ${formatSeconds(latencyMs)}`}
         </span>
       </div>
-      {closest.length > 0 ? <ClosestDocuments documents={closest} onOpen={onOpenClosest} /> : null}
+      {closest.length > 0 ? <ClosestDocuments documents={closest} onOpen={onOpenClosest} only={one} /> : null}
       <div className={closest.length > 0 ? "-ml-3 flex flex-wrap items-center" : "flex flex-wrap items-center gap-2"}>
         <Button icon={<SquarePenIcon className="size-4" />} onClick={onEdit} size={32} variant={steps}>
           {outcome === "answered" ? "Ask again" : "Edit question"}
@@ -120,8 +139,8 @@ export function NoEvidence({
           </span>
         ) : onRequest ? (
           <Button icon={<FilePlusIcon className="size-4" />} onClick={onRequest} size={32} variant={steps}>
-            {/* Under a list, "this document" would read as one of the listed. */}
-            {request ? "Request again" : closest.length > 0 ? "Request a missing document" : "Request this document"}
+            {/* Under a list, or after a question about one, "this document" would read as that one. */}
+            {request ? "Request again" : one || closest.length > 0 ? "Request a missing document" : "Request this document"}
           </Button>
         ) : null}
       </div>

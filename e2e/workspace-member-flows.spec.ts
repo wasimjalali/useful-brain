@@ -229,7 +229,7 @@ test("an off-script question gets the not-enough-evidence answer, with no citati
   const mine = page.getByRole("list", { name: "Your requests" }).getByRole("listitem").filter({ hasText: question });
   await expect(mine.getByText("Open", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Overview", exact: true }).click();
-  await page.getByRole("region", { name: "To fix" }).getByRole("link", { name: "See all" }).click();
+  await page.getByRole("link", { name: /^\d+ things? to fix$/ }).click();
   await expect(page).toHaveURL(/\/admin\/to-fix$/);
   const problem = page.getByRole("list", { name: "To fix" }).getByRole("listitem").filter({ hasText: question });
   await expect(problem).toContainText("No answer · 1 person · 1 request · today");
@@ -531,7 +531,7 @@ test("Library filters by department and by title, and says when nothing matches"
   for (const doc of PRIVATE) {
     await expect(rows.filter({ hasText: doc.title })).toHaveCount(0);
   }
-  await expect(page.getByText(`${READABLE.length} documents you can read`, { exact: true })).toBeVisible();
+  await expect(page.getByRole("main").getByText(`${READABLE.length} documents you can read`, { exact: true })).toBeVisible();
   const all = filters.getByRole("radio", { name: `All ${READABLE.length}`, exact: true });
   await expect(all).toHaveAttribute("aria-checked", "true");
   // Every department has a document the visitor can read, so each gets a chip (an empty one gets none: unit-tested).
@@ -557,10 +557,12 @@ test("Library filters by department and by title, and says when nothing matches"
   await hr.click();
   await expect(rows).toHaveCount(inFolder("hr").length);
 
-  // The title search narrows within the picked department.
-  const search = page.getByRole("searchbox", { name: "Search titles and sections" });
+  // The search narrows within the picked department, best match first.
+  const search = page.getByRole("searchbox", { name: "Search documents" });
   await search.fill("parental leave policy");
-  await expect(rows).toHaveCount(1);
+  // By its title button: another row's reason line can name it too.
+  const leave = page.getByRole("button", { name: titleOf("bw_hr_leave_and_time_off_policy"), exact: true });
+  await expect(rows.filter({ has: leave })).toHaveCount(1);
   await expect(rows.first()).toContainText(titleOf("bw_hr_parental_leave_policy"));
 
   await search.fill("zebra migration");
@@ -598,6 +600,32 @@ test("a Library row opens the document beside the list, and Ask about this scope
   await chip.getByRole("button", { name: "Ask about every document instead" }).click();
   await expect(chip).toHaveCount(0);
   await expect(page).toHaveURL((url) => !url.searchParams.has("scope"));
+});
+
+test("a document picked with the plus button in a chat with answers is the only one searched, for that question alone", async ({ page }) => {
+  await askOffScript(page, "Who waters the office cactus?");
+  const field = page.getByRole("textbox", { name: "Question" });
+  await page.getByRole("button", { name: "Ask about a document" }).click();
+  const list = page.getByRole("dialog", { name: "Ask about a document" });
+  await list.getByRole("combobox").fill("travel policy");
+  const title = (await list.getByRole("option").first().innerText()).trim();
+  await page.keyboard.press("Enter");
+  const chip = page.getByRole("group", { name: `Asking about ${title}` });
+  await expect(chip).toBeVisible();
+  await expect(field).toBeFocused();
+  await page.keyboard.type("Who waters the travel cactus?");
+  await page.keyboard.press("Enter");
+  const log = page.getByRole("log");
+  // By name, once the stored answer is read.
+  const searched = log.getByText(`Searched ${title}`);
+  await expect(searched).toBeVisible();
+  await expect(chip).toHaveCount(0);
+  await field.fill("And the lobby cactus?");
+  await page.keyboard.press("Enter");
+  await expect(log.getByText(/^Searched \d+ documents/)).toHaveCount(2);
+  // Said from the stored chat too.
+  await page.reload();
+  await expect(searched).toHaveCount(1);
 });
 
 test("Ask about this from a cited passage scopes a new chat to that document, wide and in the sheet", async ({ page }) => {
@@ -1187,4 +1215,17 @@ test("an invite link that isn't open gets a notice and no form", async ({ page }
   await page.goto("/invite/not-a-real-token");
   await expect(page.getByRole("heading", { level: 1, name: "We couldn't check this invite link" })).toBeVisible();
   await expect(page.getByRole("textbox")).toHaveCount(0);
+});
+
+test("Library finds a document by what's in it and opens it at that section", async ({ page }) => {
+  await page.goto("/library");
+  await page.getByRole("searchbox", { name: "Search documents" }).fill("work from home");
+  const table = page.getByRole("table", { name: "Documents" });
+  const title = titleOf("bw_hr_hybrid_and_remote_work_policy");
+  const row = table.getByRole("button", { name: title, exact: true });
+  await expect(table.getByRole("row").filter({ has: page.getByRole("cell") }).first()).toContainText(title);
+  await expect(row).toHaveAccessibleDescription(/home/i);
+  await expect(page.getByRole("button", { name: "Request this document" })).toHaveCount(0);
+  await row.click();
+  await expect(page.getByRole("complementary", { name: "Document" }).getByRole("heading", { level: 2, name: title })).toBeVisible();
 });

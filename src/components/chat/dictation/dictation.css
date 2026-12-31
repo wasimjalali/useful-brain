@@ -51,6 +51,8 @@
 .dictation-slot[data-kind="error"] { color: var(--destructive); }
 .dictation-slot > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .dictation-foot { position: absolute; bottom: 8px; left: 20px; right: 188px; display: flex; align-items: center; height: 36px; overflow: hidden; font-size: 13px; white-space: nowrap; color: var(--muted-foreground); pointer-events: none; }
+/* Past the plus button at the left. */
+[data-dictates]:has([data-composer-document]) :is(.dictation-slot, .dictation-foot) { left: 48px; }
 .dictation-words { animation: dictation-in .12s ease; }
 
 /* Out of sight is out of reach too. */

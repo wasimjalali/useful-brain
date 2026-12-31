@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import type { AnswerParagraphView, SourceRefView } from "@/lib/contracts/chat-view";
 
-import { AnswerText } from "./answer";
+import { AnswerText, FileWords } from "./answer";
 import { answerCopy } from "./answer-copy";
 
 const source = (n: number, document: string, section: string, documentId = document): SourceRefView => ({
@@ -89,5 +89,18 @@ describe("answerCopy", () => {
 
   it("adds no sources heading when nothing is cited, as in a refusal", () => {
     expect(copyOf([{ text: "I couldn't find this.", citations: [] }])).toBe("I couldn't find this.");
+  });
+
+  it("says which words are the file's and which are the company's", () => {
+    const answer = <AnswerText paragraphs={[{ text: "Gifts over $75 are refused [1].", citations: [1] }]} />;
+    const quotes = ["The hamper is worth $240.", "See [our site](https://example.test) [1]"];
+    const { container, rerender } = render(<><FileWords file={{ state: "quoted", name: "offer.pdf", quotes }} />{answer}</>);
+    const company = "Company documents\n\nGifts over $75 are refused [1].\n\nSources\n[1] Gift Policy, Limits";
+    const sources = [source(1, "Gift Policy", "Limits")];
+    expect(answerCopy(container, sources)).toBe(`Your file (offer.pdf)\n"The hamper is worth $240."\n"See [our site](https://example.test) [1]"\n\n${company}`);
+    rerender(<><FileWords file={{ state: "nothing", name: "offer.pdf" }} />{answer}</>);
+    expect(answerCopy(container, sources)).toBe(`Your file (offer.pdf)\nNothing in it to quote for this question.\n\n${company}`);
+    rerender(<><FileWords file={{ state: "deleted" }} />{answer}</>);
+    expect(answerCopy(container, sources)).toBe(company.replace("Company documents\n\n", ""));
   });
 });

@@ -7,7 +7,7 @@ Every People change below is admin only (members get 403), refused in the demo, 
 People: list people and groups
   Path:     /admin/people
   Selector: searchbox "Search name, email or department", radio group "Filter by role" (Everyone, Admins), button "Load more"
-  Expected: the page opens with how many people can sign in, then how many are admins, the open invites and when the next one expires. The table shows each person's role (admin or member), every department, last active and what they can read ("31 of 62", of the live documents); the admin role adds no read rights, and the page's header says so. Your own row is tagged "You".
+  Expected: the page opens with how many people can sign in, then how many are admins, the open invites and when the next one expires. The table shows each person's role (admin or member), every department, last active and what they can read ("31 of 62", of the live shared documents); the admin role adds no read rights, and the page's header says so. Neither number includes private documents, for anyone, so someone who reads every shared one shows "62 of 62", the count is the one View as shows, and nothing says who has some; the header says that too. Your own row is tagged "You".
             Removed people stay listed, dimmed and tagged "Removed", after everyone else; group counts leave them out. Groups are Everyone, each department and each document-reader role, by name ("HR", "IT admins"), with the raw rule beside it. Under about 1024px of table width the role sits under the department, so names and emails keep room. The list comes 50 at a time: "Showing 50 of 149. Search to find anyone else." with Load more. Search (name, email or department) ignores case and accents ("elodie" and "élodie" both find "Élodie") and asks the server, so it reaches everyone, and so does Admins, which lists only enabled admins; matches among the loaded rows show at once, and a change to a searched row leaves the search on show, up to date. A failed load offers a retry.
   Covered:  src/components/admin/people/people.test.tsx, src/components/admin/people/people-mappers.test.ts,
             src/components/admin/admin-table-weight.test.tsx, workers/brain/test/admin-people.test.ts,
@@ -47,7 +47,9 @@ People: open invites
 People: View as
   Path:     a person's row, View as
   Expected: chat answers with that person's grants, resolved on the server; each use is audited; nothing persists.
+            Private documents aren't part of it: not the person's, and not the admin's own, also when they view as themselves. That holds for the search, the answer and its passages, titles, live steps and counts. Asking about one private document answers like one that doesn't exist. The page's header says it once, for everyone; nothing says that something was left out for this person.
   Covered:  src/components/admin/people/people-workspace.test.tsx, workers/brain/test/assume-principal.test.ts,
+            workers/brain/test/view-as-private.test.ts,
             workers/brain/test/view-as-audit-id.test.ts, e2e/admin.spec.ts
 
 Gaps: no browser flow drives these changes yet. The demo refuses them, so they wait on the write-flow specs (#150). Activity's Admin changes shows each one ([Activity](admin-activity.md)).

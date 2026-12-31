@@ -1,10 +1,8 @@
 import { activityHref } from "@/app/(app)/admin/activity/mappers";
 import { passedDiff } from "@/app/(app)/admin/evals/mappers";
 import { MONTHS, timeAgo } from "@/lib/format";
-import { shortGenerationId } from "@/lib/labels";
 import type {
   EvalsSummaryView,
-  FactView,
   KpiDayView,
   KpiView,
   SystemRowView,
@@ -20,7 +18,6 @@ import type {
   OverviewResponse,
 } from "@/lib/contracts/admin-metrics";
 import { ADMIN_RANGE_DAYS, STALE_AUDIT_MS } from "@/lib/contracts/admin-metrics";
-import type { SourcesSummaryResponse } from "@/lib/contracts/sources";
 import type { ToFixSummaryResponse } from "@/lib/contracts/to-fix";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -135,6 +132,9 @@ export function uploadHref(question?: string): string {
   return `/admin/sources?${query.toString()}`;
 }
 
+export const toFixHeadline = (total: number) =>
+  total === 0 ? "Nothing to fix" : `${total} ${total === 1 ? "thing" : "things"} to fix`;
+
 /** To fix in two lines: how many problems, and what they are. */
 export function mapToFixSummary({ questions, documents, conflicts }: ToFixSummaryResponse): ToFixSummaryView {
   const total = questions + documents + conflicts;
@@ -144,15 +144,16 @@ export function mapToFixSummary({ questions, documents, conflicts }: ToFixSummar
     ...(conflicts > 0 ? [`${conflicts} ${conflicts === 1 ? "disagreement" : "disagreements"}`] : []),
   ];
   return {
-    headline: total === 0 ? "Nothing to fix" : `${total} ${total === 1 ? "problem" : "problems"}`,
+    total,
+    headline: toFixHeadline(total),
     detail: parts.join(DOT),
   };
 }
 
 const SERVICE_NAME: Record<HealthService, string> = {
-  corpus_db: "Corpus database",
-  vector_index: "Vector index",
-  index: "Active generation",
+  corpus_db: "Document storage",
+  vector_index: "Search index",
+  index: "Live documents",
   connector_sync: "Connector sync",
   workers_ai: "Workers AI",
   ai_gateway: "AI Gateway (Gemini)",
@@ -168,8 +169,8 @@ const SERVICE_HREF: Partial<Record<HealthService, string>> = {
 const DETAIL_COPY: Record<HealthDetailCode, string> = {
   ok: "Healthy",
   unreachable: "Unreachable",
-  synced: "Synced",
-  no_active_generation: "No active generation",
+  synced: "Up to date",
+  no_active_generation: "Nothing live yet",
   no_audit: "Not audited yet",
   audit_partial: "Audit incomplete",
   audit_unsupported: "Audit unavailable",
@@ -193,16 +194,13 @@ const AGED = new Set<HealthDetailCode>(["active", "sync_ok", "draft_failed", "sy
 
 export function mapHealth(health: HealthResponse): SystemRowView[] {
   return health.services.map((r) => {
-    const synced = r.detail === "synced";
-    let detail = synced && r.generationId ? `Synced to ${shortGenerationId(r.generationId)}` : DETAIL_COPY[r.detail];
+    let detail = DETAIL_COPY[r.detail];
     if (AGED.has(r.detail) && r.at !== undefined) detail = `${detail} ${timeAgo(r.at, health.checkedAt)}`;
     return {
       id: `${r.service}-${r.detail}`,
       name: SERVICE_NAME[r.service],
       status: r.status,
       detail,
-      mono: synced && Boolean(r.generationId),
-      ...(synced && r.generationId ? { title: r.generationId } : {}),
       ...(SERVICE_HREF[r.service] ? { href: SERVICE_HREF[r.service] } : {}),
     };
   });
@@ -225,16 +223,4 @@ export function mapEvalsSummary(runs: EvalRunListItem[]): EvalsSummaryView {
         }
       : null,
   };
-}
-
-/** The knowledge base at a glance: the active generation, its documents and chunks, and how it's searched. */
-export function mapFacts(sources: SourcesSummaryResponse): FactView[] {
-  const active = sources.active;
-  if (!active) return [{ label: "Active generation", value: "None yet", live: false }];
-  return [
-    { label: "Active generation", value: "Live", live: true },
-    { label: "Documents", value: active.documents.toLocaleString("en-US") },
-    { label: "Chunks", value: active.chunks.toLocaleString("en-US") },
-    { label: "Retrieval", value: active.retrieval === "hybrid" ? "Hybrid" : "Keyword" },
-  ];
 }

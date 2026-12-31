@@ -211,6 +211,16 @@ describe("recordTurnSteps and the trace", () => {
     expect(row!.detail_json).not.toContain("abc123");
   });
 
+  it("names known tools only, also in an older trace", async () => {
+    await recordTurnSteps(env.OPERATIONS_DB, "ac-5", [
+      { step: "tool_call", detail: { tool: "create_ticket" } },
+      { step: "tool_call", detail: { tool: "look_up_marigold" } },
+      { step: "tool_call", detail: { tool: "constructor" } },
+    ]);
+    const response = await call("/admin/activity/ac-5", cookies["member-jordan"]);
+    expect(((await response.json()) as ActivityTraceResponse).steps.map(({ detail }) => detail)).toEqual([{ tool: "create_ticket" }, { tool: "unknown" }, { tool: "unknown" }]);
+  });
+
   it("needs admin and returns ordered steps with no evidence text", async () => {
     expect((await call("/admin/activity/ac-0")).status).toBe(401);
     expect((await call("/admin/activity/ac-0", cookies["member-maya"])).status).toBe(403);

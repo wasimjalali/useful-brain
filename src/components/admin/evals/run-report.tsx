@@ -93,12 +93,6 @@ export function RunReport({
         <Stat hint={detail.generationId} label="Generation" mono value={detail.generation} />
       </StatList>
       <RunCases detail={detail} />
-      {detail.versions ? (
-        <p className="m-0 text-xs leading-4 text-muted-foreground">
-          {"Prompt and retrieval versions: "}
-          <span className="font-mono text-2xs wrap-anywhere">{detail.versions}</span>
-        </p>
-      ) : null}
     </Panel>
   );
 }

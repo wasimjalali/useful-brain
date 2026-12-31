@@ -15,6 +15,8 @@ import { createPortal } from "react-dom";
 import type { WorkspaceIdentity } from "@/app/actions";
 import type { Conversation } from "@/lib/rag/chat-history";
 
+import type { AboutDocument } from "../chat/drafts";
+
 import { OverlayBoundary } from "./overlay-boundary";
 import type { ShowToast } from "./toasts";
 
@@ -63,10 +65,11 @@ export type ShellContextValue = {
   /**
    * A question sent in the blank chat while its page was still on its way. That page brings its own view of the chat,
    * and the document it's about, so the question waits here and is asked there. `to` is that page's address: another
-   * page that lands instead may be about another document or person, and doesn't ask it.
+   * page that lands instead may be about another document or person, and doesn't ask it. `about` is the document picked
+   * for it in the composer.
    */
-  heldQuestion: { text: string; to: string } | null;
-  holdQuestion: (question: string | null) => void;
+  heldQuestion: { text: string; to: string; about?: AboutDocument } | null;
+  holdQuestion: (question: string | null, about?: AboutDocument) => void;
   /** False until the first in-app page switch: the page on screen is still the one the server just sent. */
   navigated: boolean;
   /** The newest request outcome this tab has shown (its `resolvedAt`), 0 before any. */

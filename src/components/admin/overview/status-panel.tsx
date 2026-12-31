@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { StatusView } from "@/app/(app)/admin/overview/status-mapper";
 import { ArrowRightIcon } from "@/components/icons";
 import type { CardState, SystemRowView } from "@/lib/contracts/admin-insights-view";
-import { HEADLINE, Panel } from "@/ui/panel";
+import { ArrowLink, HEADLINE, Panel } from "@/ui/panel";
 import { RetryAlert } from "@/ui/retry-alert";
 import { StatusDot } from "@/ui/status";
 
@@ -11,15 +11,33 @@ import { SystemHealth } from "./system-health";
 
 const PROBLEM = "flex items-baseline gap-2.5 border-t border-border py-2.5 text-sm leading-5 text-foreground";
 
+/** A failed sync is already a problem row, so the status line leaves it out. */
+const saidAbove = (row: SystemRowView, { problems }: StatusView) =>
+  row.id.startsWith("connector_sync-") && problems.some((problem) => problem.id === row.id);
+
 /**
  * "Is everything all right, and what needs me now?" in one line, then each problem by name with the way to its
  * screen, then every check behind the answer.
  */
-export function StatusPanel({ status, system }: { status: StatusView; system: CardState<SystemRowView[]> }) {
+export function StatusPanel({
+  status,
+  system,
+  toFixFailed = false,
+}: {
+  status: StatusView;
+  system: CardState<SystemRowView[]>;
+  toFixFailed?: boolean;
+}) {
   return (
     <Panel className="gap-5 py-5" label="Status">
       <div className="flex flex-col gap-1">
-        <h2 className={HEADLINE}>{status.headline}</h2>
+        <h2 className={HEADLINE}>
+          {status.href ? (
+            <ArrowLink href={status.href}>{status.headline}</ArrowLink>
+          ) : (
+            status.headline
+          )}
+        </h2>
         {status.note ? <p className="m-0 text-sm leading-5 text-foreground-3">{status.note}</p> : null}
       </div>
       {status.problems.length > 0 ? (
@@ -47,7 +65,8 @@ export function StatusPanel({ status, system }: { status: StatusView; system: Ca
           })}
         </ul>
       ) : null}
-      {system.ok ? <SystemHealth rows={system.data} /> : <RetryAlert>{"Couldn't load system health."}</RetryAlert>}
+      {toFixFailed ? <RetryAlert>{"Couldn't load what there is to fix."}</RetryAlert> : null}
+      {system.ok ? <SystemHealth rows={system.data.filter((row) => !saidAbove(row, status))} /> : <RetryAlert>{"Couldn't load system health."}</RetryAlert>}
     </Panel>
   );
 }
