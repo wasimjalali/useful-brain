@@ -221,5 +221,6 @@ export type InviteState =
   | {
       status: "done";
       link: string;
-      expiresLabel: string;
+      /** How long it works. */
+      note: string;
     };

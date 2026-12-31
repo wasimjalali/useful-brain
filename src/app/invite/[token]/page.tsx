@@ -18,7 +18,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
   const { token } = await params;
   const { env } = await getCloudflareContext({ async: true });
   const guardEnv = env as SignInGuardEnv;
-  const state = await checkLink({ kind: "invite", token, env: guardEnv, headers: await headers() });
+  const { state } = await checkLink({ kind: "invite", token, env: guardEnv, headers: await headers() });
   const branding = await loadSignInBranding();
   if (state !== "open") {
     return <LinkNotice branding={branding} kind="invite" state={state} />;

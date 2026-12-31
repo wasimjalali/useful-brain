@@ -256,7 +256,7 @@ describe("PeopleWorkspace", () => {
     });
     expect(screen.getByRole("dialog", { name: "New invite link" })).toBeInTheDocument();
     expect((screen.getByLabelText("Invite link") as HTMLInputElement).value).toBe(`${window.location.origin}/invite/fresh`);
-    expect(screen.getByText("Expires 22 Oct 2026. The old link no longer works.")).toBeInTheDocument();
+    expect(screen.getByText("Works once, for 7 days. The old link no longer works.")).toBeInTheDocument();
   });
 
   it("Make reset link shows the link once, says what it does and changes nothing else", async () => {
@@ -271,7 +271,7 @@ describe("PeopleWorkspace", () => {
     const dialog = screen.getByRole("dialog", { name: "Reset link for Priya Shah" });
     expect((within(dialog).getByLabelText("Reset link") as HTMLInputElement).value).toBe(`${window.location.origin}/reset/fresh`);
     expect(dialog).toHaveTextContent(
-      "Expires 22 Oct 2026. Send it to Priya yourself. It works once and replaces any older one. Their password stays the same until they use it.",
+      "Works once, for 24 hours. Send it only to Priya: whoever has it can set the password and sign in as them. Their password stays the same until it's used.",
     );
     fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -313,7 +313,7 @@ describe("PeopleWorkspace", () => {
     await waitFor(() => expect(refresh).toHaveBeenCalled());
     const field = (await screen.findByLabelText("Invite link")) as HTMLInputElement;
     expect(field.value).toBe(`${window.location.origin}/invite/abc`);
-    expect(within(screen.getByRole("dialog")).getByText("Expires 15 Oct 2026")).toBeInTheDocument();
+    expect(within(screen.getByRole("dialog")).getByText("Works once, for 7 days.")).toBeInTheDocument();
   });
 
   it.each([

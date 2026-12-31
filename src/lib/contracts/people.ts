@@ -54,8 +54,11 @@ export function isReadRole(value: unknown): value is ReadRole {
 }
 
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+/** What a dialog says about it. A length, not a date, which would be a day off in some time zones. */
+export const INVITE_WORKS = "Works once, for 7 days.";
 /** A reset link and the first admin's link: whoever holds one gets an account that matters more, so they live a day. */
 export const SHORT_LINK_TTL_MS = 24 * 60 * 60 * 1000;
+export const SHORT_LINK_WORKS = "Works once, for 24 hours.";
 /** One page of `GET /admin/people`. */
 export const PEOPLE_PAGE_SIZE = 50;
 export const PEOPLE_QUERY_MAX = 100;

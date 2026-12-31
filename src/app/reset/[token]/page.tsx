@@ -18,10 +18,10 @@ export default async function ResetPage({ params }: { params: Promise<{ token: s
   const { token } = await params;
   const { env } = await getCloudflareContext({ async: true });
   const guardEnv = env as SignInGuardEnv;
-  const state = await checkLink({ kind: "reset", token, env: guardEnv, headers: await headers() });
+  const link = await checkLink({ kind: "reset", token, env: guardEnv, headers: await headers() });
   const branding = await loadSignInBranding();
-  if (state !== "open") {
-    return <LinkNotice branding={branding} kind="reset" state={state} />;
+  if (link.state !== "open") {
+    return <LinkNotice branding={branding} kind="reset" state={link.state} />;
   }
-  return <ResetPasswordForm branding={branding} token={token} turnstileSiteKey={turnstileSiteKey(guardEnv)} />;
+  return <ResetPasswordForm branding={branding} email={link.email ?? ""} token={token} turnstileSiteKey={turnstileSiteKey(guardEnv)} />;
 }

@@ -4,6 +4,7 @@ import { DEMO_VISITOR_ID_PREFIX, normalizeEmail, normalizePassword } from "../au
 import { SHORT_LINK_TTL_MS, type CreateInviteResponse } from "../contracts/people";
 import { sha256Hex } from "../ingest/digests";
 import { adminAuditStatement, audited, type SqlCondition } from "./admin-audit";
+import { disconnectStatement } from "./connected-apps";
 import type { OperationsDatabase } from "./conversations";
 import {
   actorIsAdmin,
@@ -129,29 +130,34 @@ export async function createAdminResetLink(
 }
 
 /** The person an open link is for. A removed person's link is as dead as a used one. */
-async function findOpenReset(db: OperationsDatabase, token: unknown, now: number): Promise<{ id: string; tokenHash: string } | null> {
+async function findOpenReset(db: OperationsDatabase, token: unknown, now: number): Promise<{ id: string; email: string; tokenHash: string } | null> {
   const tokenHash = await sentTokenHash(token);
   if (tokenHash === null) {
     return null;
   }
   const row = await db
     .prepare(
-      `SELECT u.id AS id FROM password_resets r JOIN auth_users u ON u.id = r.user_id
+      `SELECT u.id AS id, u.email AS email FROM password_resets r JOIN auth_users u ON u.id = r.user_id
        WHERE r.token_hash = ? AND r.expires_at > ? AND u.disabled_at IS NULL`,
     )
     .bind(tokenHash, now)
-    .first<{ id: string }>();
-  return row ? { id: row.id, tokenHash } : null;
+    .first<{ id: string; email: string }>();
+  return row ? { ...row, tokenHash } : null;
 }
 
-/** Read only, so opening a link never uses it up. */
-export async function isResetLinkOpen(db: OperationsDatabase, token: unknown, now = Date.now()): Promise<boolean> {
-  return Boolean(await findOpenReset(db, token, now));
+/** Read only, so opening a link never uses it up. Only an open link says whose account it's for. */
+export async function checkResetLink(
+  db: OperationsDatabase,
+  token: unknown,
+  now = Date.now(),
+): Promise<{ open: true; email: string } | { open: false }> {
+  const reset = await findOpenReset(db, token, now);
+  return reset ? { open: true, email: reset.email } : { open: false };
 }
 
 /**
- * Sets the new password and ends every session the person has. Nobody is signed in by it: they sign in with the new
- * password. Role, departments and removal stay as they are.
+ * Sets the new password and ends every session and connected app the person has. Nobody is signed in by it: they sign
+ * in with the new password. Role, departments and removal stay as they are.
  */
 export async function acceptResetLink(
   db: OperationsDatabase,
@@ -171,13 +177,15 @@ export async function acceptResetLink(
   const results = (await db.batch([
     db
       .prepare(
-        `UPDATE auth_users SET password_hash = ?, updated_at = ?
+        // The time it lands, not when the request came in: an app approved before it never starts (startConnection).
+        `UPDATE auth_users SET password_hash = ?, updated_at = MAX(?, CAST(unixepoch('subsec') * 1000 AS INTEGER))
          WHERE id = ? AND disabled_at IS NULL
            AND EXISTS (SELECT 1 FROM password_resets WHERE user_id = ? AND token_hash = ? AND expires_at > ?)`,
       )
       .bind(passwordHash, now, reset.id, reset.id, reset.tokenHash, now),
     db.prepare(`DELETE FROM password_resets WHERE user_id = ? AND ${landed}`).bind(reset.id, reset.id, passwordHash),
     db.prepare(`DELETE FROM auth_sessions WHERE user_id = ? AND ${landed}`).bind(reset.id, reset.id, passwordHash),
+    disconnectStatement(db, { sql: `c.principal_id = ? AND ${landed}`, params: [reset.id, reset.id, passwordHash] }, now),
     // Wrong guesses at the old password no longer keep them out.
     db
       .prepare(`DELETE FROM auth_login_attempts WHERE email = (SELECT email FROM auth_users WHERE id = ?) AND ${landed}`)

@@ -37,9 +37,10 @@ const form = () => screen.queryByRole("button", { name: "Save password" });
 // What the check itself does in each case is the invite page's test: both pages share it.
 describe("ResetPage", () => {
   it("shows the form for an open link, after counting the open against the sign-in limit", async () => {
-    brainFetch.mockResolvedValue(Response.json({ open: true }));
+    brainFetch.mockResolvedValue(Response.json({ open: true, email: "ana@acme.test" }));
     await open();
     expect(form()).toBeInTheDocument();
+    expect(screen.getByLabelText("Email")).toHaveValue("ana@acme.test");
     expect(limit).toHaveBeenCalledWith({ key: "auth:203.0.113.7" });
     expect(brainFetch).toHaveBeenCalledWith("/auth/reset/check", { method: "POST", json: { token: "t0ken" } });
   });
@@ -50,6 +51,15 @@ describe("ResetPage", () => {
     expect(screen.getByRole("heading", { name: "This reset link is no longer valid" })).toBeInTheDocument();
     expect(screen.getByText("Ask your admin for a new one.")).toBeInTheDocument();
     expect(form()).toBeNull();
+  });
+
+  it("shows no form when Brain doesn't say whose account it is", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    brainFetch.mockResolvedValue(Response.json({ open: true }));
+    await open();
+    expect(screen.getByRole("heading", { name: "We couldn't check this reset link" })).toBeInTheDocument();
+    expect(form()).toBeNull();
+    log.mockRestore();
   });
 
   it("says it's limited without asking Brain", async () => {

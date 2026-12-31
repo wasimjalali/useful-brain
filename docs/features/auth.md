@@ -47,9 +47,9 @@ Auth: accept an invite
 
 Auth: use a password reset link
   Path:     /reset/<token>
-  Selector: heading "Choose a new password", label "New password", button "Save password" ("Saving" while it runs), then heading "Your password is changed" and button "Go to sign-in"; headings "This reset link is no longer valid" and "We couldn't check this reset link"
-  Expected: works once, for 24 hours, under the invite's password rules, Turnstile check and per-IP limit. Saving ends every session the person has, lifts a sign-in lockout and signs nobody in: they sign in with the new password. Role, departments and a removal stay as they were. A used, expired, replaced or made-up link, a removed person's, and one whose admin was demoted or removed all read the same, with no form. Of two uses at once, one wins. Opening a link doesn't use it up. Closed in the demo.
-  Covered:  src/app/reset/[token]/page.test.tsx, src/components/auth/reset-password-form.test.tsx, workers/brain/test/passwords.test.ts,
+  Selector: heading "Choose a new password", labels "Email" (read-only) and "New password", button "Save password" ("Saving" while it runs), then heading "Your password is changed" and button "Go to sign-in"; headings "This reset link is no longer valid" and "We couldn't check this reset link"
+  Expected: works once, for 24 hours, under the invite's password rules, Turnstile check and per-IP limit. An open link's page says whose account it is, in a field password managers read. Saving ends every session the person has, disconnects every app they connected (Claude, ChatGPT), lifts a sign-in lockout and signs nobody in: they sign in with the new password. An app they had approved but not used yet doesn't start either. Role, departments and a removal stay as they were. A used, expired, replaced or made-up link, a removed person's, and one whose admin was demoted or removed all read the same, with no form and no email. Of two uses at once, one wins. Opening a link doesn't use it up. Closed in the demo.
+  Covered:  src/app/reset/[token]/page.test.tsx, src/components/auth/reset-password-form.test.tsx, workers/brain/test/passwords.test.ts, workers/brain/test/connected-apps.test.ts,
             src/app/api/auth/guarded-routes.test.ts, workers/brain/test/demo-mode.test.ts
 
 Auth: the first admin, and a locked-out one

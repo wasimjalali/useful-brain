@@ -23,7 +23,7 @@ Settings: open the dialog
 Settings: change your password
   Path:     Settings, Account, Profile, Password
   Selector: button "Change password", labels "Current password" and "New password", buttons "Save password" ("Saving" while it runs) and "Cancel"
-  Expected: the row turns into its form in place. The new password follows the invite's rules, checked before anything is sent. Saving ends every other session of theirs and any unused reset link; this session stays, and the row says "Password changed. Your other devices are signed out." A wrong current password says so and counts against the same limit as sign-in: 5 wrong in 15 minutes, both together, then "Try again in a few minutes." It only ever changes the signed-in account, View as or not. No row for the local operator, who has no password; the demo refuses it with its read-only message.
+  Expected: the row turns into its form in place. The new password follows the invite's rules, checked before anything is sent. Saving ends every other session of theirs and any unused reset link; this session and the apps they connected stay, and the row says "Password changed. Your other devices are signed out." The form says the apps stay and that they're disconnected under Your connected apps. A wrong current password says so and counts against the same limit as sign-in: 5 wrong in 15 minutes, both together, then "Try again in a few minutes." It only ever changes the signed-in account, View as or not. No row for the local operator, who has no password; the demo refuses it with its read-only message.
   Covered:  src/components/settings/profile-group.test.tsx, src/components/shell/settings-host.test.tsx, src/app/settings-actions.test.ts,
             workers/brain/test/passwords.test.ts, workers/brain/test/demo-mode.test.ts
 
@@ -53,7 +53,7 @@ Settings: turn Claude and ChatGPT on or off
 Settings: your connected apps
   Path:     Settings, Account
   Selector: button "Copy link" ("Copied"), links "Open Claude" and "Open ChatGPT", buttons "Disconnect <app>" ("Disconnecting" while it runs)
-  Expected: while an admin has it on, everyone sees the link with Copy, rows for Claude and ChatGPT, each with its maker's logo and one line on where to paste it, and that text goes to that app's company. Apps they connected are listed with the host and when each was last used. An app gets Claude's or ChatGPT's logo only when it sent the person back to `claude.ai` or `chatgpt.com`, never because of its name; any other shows a plug. Disconnect ends one at once, and focus goes to Copy link. Each person sees only their own. Nothing shows while it's off. A failed read says so with Retry.
+  Expected: while an admin has it on, everyone sees the link with Copy, rows for Claude and ChatGPT, each with its maker's logo and one line on where to paste it, and that text goes to that app's company. Apps they connected are listed with the host and when each was last used. An app gets Claude's or ChatGPT's logo only when it sent the person back to `claude.ai` or `chatgpt.com`, never because of its name; any other shows a plug. Disconnect ends one at once, and focus goes to Copy link. A password reset link ends them all; changing your own password ends none. Each person sees only their own. Nothing shows while it's off. A failed read says so with Retry.
   Covered:  src/components/settings/connected-apps.test.tsx, workers/brain/test/connected-apps.test.ts
 
 Connected apps: search and read

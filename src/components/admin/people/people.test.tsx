@@ -240,11 +240,11 @@ describe("InviteDialog", () => {
   it("result state: read-only link, expiry and Copy", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    invite({ status: "done", link: "https://x.example/invite/abc", expiresLabel: "Expires 15 Oct 2026" });
+    invite({ status: "done", link: "https://x.example/invite/abc", note: "Works once, for 7 days." });
     const field = screen.getByLabelText("Invite link") as HTMLInputElement;
     expect(field).toHaveAttribute("readonly");
     expect(field.value).toBe("https://x.example/invite/abc");
-    expect(screen.getByText("Expires 15 Oct 2026")).toBeInTheDocument();
+    expect(screen.getByText("Works once, for 7 days.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Copy" }));
     expect(writeText).toHaveBeenCalledWith("https://x.example/invite/abc");
     expect(await screen.findByText("Copied")).toBeInTheDocument();
@@ -252,7 +252,7 @@ describe("InviteDialog", () => {
 
   it("surfaces a clipboard failure instead of claiming it copied", async () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText: vi.fn().mockRejectedValue(new Error("no")) }, configurable: true });
-    invite({ status: "done", link: "https://x.example/i", expiresLabel: "Expires soon" });
+    invite({ status: "done", link: "https://x.example/i", note: "Works once, for 7 days." });
     fireEvent.click(screen.getByRole("button", { name: "Copy" }));
     expect(await screen.findByText("Couldn't copy. Select the link and copy it.")).toBeInTheDocument();
     expect(screen.queryByText("Copied")).not.toBeInTheDocument();

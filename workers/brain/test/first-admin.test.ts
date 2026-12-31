@@ -3,6 +3,8 @@ import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { databaseOver, makeAdminLink } from "../../../scripts/admin-link-command";
+import type { OperationsDatabase } from "../../../src/lib/store/conversations";
+import { acceptInvite, renewInvite } from "../../../src/lib/store/invites";
 import worker from "../src";
 import { seedPasswordUser } from "./seed";
 
@@ -105,6 +107,31 @@ describe("the first admin's link", () => {
     const cookie = `usefulbrain.session=${((await login.json()) as { sessionToken: string }).sessionToken}`;
     expect(await (await send("/admin/invites", undefined, cookie)).json()).toEqual({ invites: [] });
     expect((await db.prepare(`SELECT COUNT(*) AS n FROM roles WHERE role = 'admin'`).first<{ n: number }>())?.n).toBe(1);
+  });
+
+  it("makes nobody an admin when another one appears while it's being used", async () => {
+    const { token } = await link("first", ANA);
+    const other = await seedPasswordUser("other@brightwell.example", PASSWORD);
+    const interrupted: OperationsDatabase = {
+      prepare: (sql) => db.prepare(sql),
+      batch: async (statements) => {
+        await db.prepare(`INSERT INTO roles (principal_id, role) VALUES (?, 'admin')`).bind(other).run();
+        return db.batch(statements as D1PreparedStatement[]);
+      },
+    };
+    await expect(acceptInvite(interrupted, { token, name: "Ana", password: PASSWORD })).rejects.toThrow("no longer valid");
+    expect((await db.prepare(`SELECT principal_id FROM roles WHERE role = 'admin'`).all()).results).toEqual([{ principal_id: other }]);
+    expect(await db.prepare(`SELECT id FROM auth_users WHERE email = ?`).bind(ANA).first()).toBeNull();
+  });
+
+  it("can't be renewed from People: only the script makes one", async () => {
+    await link("first", ANA);
+    const other = await seedPasswordUser("other@brightwell.example", PASSWORD);
+    await db.prepare(`INSERT INTO roles (principal_id, role) VALUES (?, 'admin')`).bind(other).run();
+    const invites = () => db.prepare(`SELECT * FROM invites`).all().then(({ results }) => results);
+    const before = await invites();
+    expect(await renewInvite(db, before[0].id as string, { actorId: other, requestId: "r1" })).toEqual({ status: "closed" });
+    expect(await invites()).toEqual(before);
   });
 
   it("two uses at once make one admin", async () => {

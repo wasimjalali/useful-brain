@@ -12,6 +12,7 @@ import { Button } from "@/ui/button";
 import { PasswordField } from "@/ui/field";
 
 const CHANGE = "Change password";
+const CHANGED = "Password changed. Your other devices are signed out.";
 
 /** Resolves to what went wrong, or null once the password is changed. */
 export type ChangePassword = (change: PasswordChange) => Promise<string | null>;
@@ -63,6 +64,9 @@ function PasswordForm({ email, onSave, onCancel }: { email: string; onSave: Chan
         }}
         value={newPassword}
       />
+      <p className="text-xs leading-4 text-muted-foreground">
+        Any apps you connected stay connected. You can disconnect them under Your connected apps, further down.
+      </p>
       <FormEnd
         disabled={saving || !currentPassword || !newPassword}
         onCancel={onCancel}
@@ -94,6 +98,10 @@ export function ProfileGroup({
 
   return (
     <section ref={root}>
+      {/* Here from the start, so a screen reader hears it fill. */}
+      <span className="sr-only" role="status">
+        {password === "changed" ? CHANGED : ""}
+      </span>
       <SettingsGroup label="Profile">
         <SettingsRow
           description={account.name && account.name !== account.email ? account.email : undefined}
@@ -120,7 +128,7 @@ export function ProfileGroup({
             title="Password"
             value={
               password === "changed" ? (
-                <span role="status">Password changed. Your other devices are signed out.</span>
+                CHANGED
               ) : (
                 "Changing it signs you out on your other devices."
               )

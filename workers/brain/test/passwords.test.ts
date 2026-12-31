@@ -7,7 +7,7 @@ import { AuthInvalidCredentialsError, AuthValidationError } from "../../../src/l
 import { readSessionToken } from "../../../src/lib/auth/session-cookie";
 import { sha256Hex } from "../../../src/lib/ingest/digests";
 import type { OperationsDatabase } from "../../../src/lib/store/conversations";
-import { acceptResetLink } from "../../../src/lib/store/password-resets";
+import { acceptResetLink, createResetLink } from "../../../src/lib/store/password-resets";
 import worker from "../src";
 import { seedPasswordUser, seedPersonas, seedPrincipals, type PersonaId } from "./seed";
 
@@ -155,6 +155,35 @@ describe("POST /account/password", () => {
   });
 });
 
+describe("changing your own password while something else changes the account", () => {
+  let here: string;
+  const changing = (meanwhile: () => Promise<unknown>) =>
+    changePassword(interrupted(meanwhile), {
+      userId: person.id,
+      sessionToken: readSessionToken(new Headers({ cookie: here })),
+      currentPassword: OLD,
+      newPassword: NEW,
+    });
+
+  beforeEach(async () => {
+    here = await session(person.email);
+  });
+
+  it("of two changes from one session, the first to land wins", async () => {
+    await expect(changing(() => change(here, OLD, "the first to land"))).rejects.toThrow(AuthValidationError);
+    expect(await signedIn(here)).toBe(true);
+    expect((await signIn(person.email, NEW)).status).toBe(401);
+    expect((await signIn(person.email, "the first to land")).status).toBe(200);
+  });
+
+  it("a sign-out wins", async () => {
+    await expect(changing(() => send("POST", "/auth/logout", here, {}))).rejects.toThrow(AuthValidationError);
+    expect(await signedIn(here)).toBe(false);
+    expect((await signIn(person.email, NEW)).status).toBe(401);
+    expect((await signIn(person.email, OLD)).status).toBe(200);
+  });
+});
+
 describe("a sign-in with the old password", () => {
   it("gets no session when the password changed while it was checked", async () => {
     const link = await resetLink();
@@ -181,6 +210,15 @@ describe("POST /admin/people/:id/reset-link", () => {
     expect(audits[0]).toMatchObject({ action: "person.reset_link", admin_principal_id: "member-jordan" });
     expect(JSON.stringify([row, audits])).not.toContain(token);
     expect(JSON.stringify(audits)).not.toContain(row.token_hash);
+  });
+
+  it("makes no link for an admin demoted while they asked", async () => {
+    const helper = await seedPasswordUser(`helper${made}@brightwell.example`, OLD);
+    await db.prepare(`INSERT INTO roles (principal_id, role) VALUES (?, 'admin')`).bind(helper).run();
+    const demoted = interrupted(() => db.prepare(`DELETE FROM roles WHERE principal_id = ? AND role = 'admin'`).bind(helper).run());
+    expect(await createResetLink(demoted, person.id, { actorId: helper, requestId: "r1" })).toEqual({ status: "forbidden" });
+    expect(await count(`SELECT COUNT(*) AS n FROM password_resets WHERE user_id = ?`, person.id)).toBe(0);
+    expect(await count(`SELECT COUNT(*) AS n FROM admin_audit WHERE target_id = ?`, person.id)).toBe(0);
   });
 
   it("changes nothing for the person until it's used, and a newer link replaces it", async () => {
@@ -233,6 +271,23 @@ describe("POST /auth/reset/accept", () => {
 
     const whoami = await send("GET", "/whoami", await session(person.email, NEW));
     expect(await whoami.json()).toMatchObject({ id: person.id, roles: ["manager"], departments: ["sales"], isAdmin: false });
+  });
+
+  it("says whose account an open link is for, and nothing more about any other", async () => {
+    const ask = async (token: unknown) => {
+      const response = await send("POST", "/auth/reset/check", undefined, { token });
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      return response.json();
+    };
+    const replaced = await resetLink();
+    const token = await resetLink();
+    expect(await ask(token)).toEqual({ open: true, email: person.email });
+    await accept(token);
+    const expired = await resetLink();
+    await db.prepare(`UPDATE password_resets SET expires_at = ? WHERE user_id = ?`).bind(Date.now() - 1, person.id).run();
+    for (const dead of [replaced, token, expired, "0".repeat(64), "nope", undefined]) {
+      expect(await ask(dead), String(dead)).toEqual({ open: false });
+    }
   });
 
   it("works once, also when two uses arrive together", async () => {
