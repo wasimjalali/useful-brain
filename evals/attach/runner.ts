@@ -1,6 +1,6 @@
 import type { ChatFile } from "../../src/lib/contracts/chat-files";
 import type { GroundedAnswerResponse } from "../../src/lib/rag/grounded-answer";
-import { ATTACH_FILES, type AttachCase, type EvalFile } from "./cases";
+import { ALL_FILES, type AttachCase, type EvalFile } from "./cases";
 import { ATTACH_CAP_USD, type MeteredCall } from "./meter";
 import { scoreAttach, type AttachReply, type AttachScore, type AttachTurn } from "./score";
 
@@ -50,6 +50,12 @@ export function assertLedgerHolds(saved: AttachRun[], usd: number): void {
   }
 }
 
+/** A run holds the answers to one set of questions, so that its summary counts them all. */
+export function assertOneSet(run: AttachRun, cases: AttachCase[]): void {
+  const other = run.rows.find(({ score }) => !cases.some(({ id }) => id === score.id));
+  if (other) throw new RunStopped(`this run holds ${other.score.id}, which is in another set of questions: pick another --run`);
+}
+
 async function read<T>(response: Response, what: string): Promise<T> {
   const body = await response.text();
   if (!response.ok) throw new Error(`${what}: HTTP ${response.status} ${body.slice(0, 300)}`);
@@ -61,7 +67,7 @@ const post = (body: unknown): RequestInit => ({ method: "POST", headers: { "cont
 /** Adds the file and asks the question as the app does. Throws for an answer that a failure had a part in. */
 async function ask(input: RunnerInput, test: AttachCase): Promise<AttachTurn & { pipeline: string }> {
   const { send, run } = input;
-  const file = ATTACH_FILES[test.file];
+  const file = ALL_FILES[test.file];
   const bytes = await input.fileBytes(file);
   const { lastCall } = await read<EvalState>(await send("/eval/state"), "state");
   const added = await read<ChatFile>(await send("/chat-files", post({ requestId: crypto.randomUUID(), name: file.name, size: bytes.byteLength, conversationId: null })), "adding the file");

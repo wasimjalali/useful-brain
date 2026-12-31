@@ -4,6 +4,7 @@
 #   HEAVY_MAX_SECONDS=7200 ~/.agents/tools/heavy-lock.sh evals/attach/run.sh
 #   ... evals/attach/run.sh --only at01,at06,at22  a few questions once; the full run keeps their answers
 #   ... evals/attach/run.sh --run run-2            a second run of its own
+#   ... evals/attach/run.sh --set held-out         the 8 held-out questions, three times, in a run called held-out
 # eval-output/attach/state holds the ledger of what was spent. Never delete it: the $1.50 stop counts from it.
 set -euo pipefail
 cd "$(dirname "$0")/../.."

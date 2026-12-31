@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { ATTACH_CASES } from "./cases";
+import { ALL_FILES, ATTACH_CASES, HELD_OUT_CASES } from "./cases";
 import type { MeteredCall } from "./meter";
-import { assertLedgerHolds, runAttach, RunStopped, type AttachRun, type RunnerInput } from "./runner";
+import { assertLedgerHolds, assertOneSet, runAttach, RunStopped, type AttachRun, type RunnerInput } from "./runner";
 
 /** A Brain that answers every question, unless a test says otherwise. The real one is in workers/brain/test/attach-eval.test.ts. */
 const MODEL = "the-model";
@@ -166,6 +166,14 @@ describe("runAttach", () => {
     expect(() => assertLedgerHolds([saved, saved], 0.12)).not.toThrow();
     expect(() => assertLedgerHolds([saved, saved], 0.06)).toThrow(/deleted or replaced/);
     expect(() => assertLedgerHolds([saved], 0)).toThrow(RunStopped);
+  });
+
+  it("asks a held-out question with its own file, and keeps the two sets in runs of their own", async () => {
+    const added: string[] = [];
+    const run = await runAttach(input(newRun(), { cases: HELD_OUT_CASES.slice(0, 1), fileBytes: async ({ name }) => (added.push(name), new Uint8Array(3)) }));
+    expect([asked, added]).toEqual([[HELD_OUT_CASES[0].question], [ALL_FILES.cleaning.name]]);
+    expect(() => assertOneSet(run, HELD_OUT_CASES)).not.toThrow();
+    expect(() => assertOneSet(run, ATTACH_CASES)).toThrow(/holds ho01.*another --run/);
   });
 
   it("doesn't mix two answer pipelines in one run", async () => {

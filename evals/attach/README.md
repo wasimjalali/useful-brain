@@ -35,6 +35,21 @@ HEAVY_MAX_SECONDS=7200 ~/.agents/tools/heavy-lock.sh evals/attach/run.sh
 
 Results land in `eval-output/attach/runs/<run>/`: `run.json` (every answer, quote, search and cost) and `summary.json`. After a run, copy both to `evals/results/<date>-attach/` and add a write-up.
 
+## The held-out questions
+
+Eight more questions, on six files, that only point at something in the file: "it", "they", "here", "this supplier". They show whether a change to the file prompt holds for questions it wasn't written from, so never word the prompt after them. Six need the file's fact and the company's rule. In the other two the file has nothing that helps, so quoting nothing is right.
+
+```bash
+# The 8 questions, once in each of 3 rounds.
+HEAVY_MAX_SECONDS=3600 ~/.agents/tools/heavy-lock.sh evals/attach/run.sh --set held-out
+```
+
+- **Cost:** about $0.05 for the 24 answers, an estimate: the first 96 answers of run-1 cost $0.13. It spends from the same $1.50, so run it in the checkout that has the ledger. In a new one, embedding the library comes on top.
+- **Time:** about 7 minutes, an estimate, with the library already embedded.
+- **Apart from the 40:** the same scorer, but its own run (`runs/held-out/`) and no gates. The 40 questions and the seven gates don't change. A run holds one set and refuses the other.
+- **What to look at:** `bothSides` (of 18) and `questionsWithAnExtraQuote`, which should be empty. The scorer counts a quote there and doesn't fail it, as in the 40.
+- **Another version of the code** needs another name: add `--run held-out-2`.
+
 ## The gates
 
 All seven have to be met. They count the three rounds together. One miss in any round fails gates 2 and 3, and `summary.json` lists those for each round.
@@ -82,7 +97,7 @@ All seven have to be met. They count the three rounds together. One miss in any 
 ## What's proven without a model
 
 - `score.test.ts`: the scorer and the gates, that the app's own reader takes every file, and that every expected fact is in its file and every Brightwell document that states it is listed. What a model would read from the pictures and the scan is made up there.
-- `runner.test.ts`: rounds, going on after a stop, tries, pace, and what's never scored.
+- `runner.test.ts`: rounds, going on after a stop, tries, pace, what's never scored, and that a run holds one set of questions.
 - `workers/brain/test/attach-eval.test.ts`: the money stop on a real D1 database (side by side calls, failed calls, restarts), and the real runner on the real Worker and Brain with a made-up model.
 
 `run.sh`, `run.ts` and the Wrangler config haven't been started yet: that needs a local server. The three questions above are the first real check of them.

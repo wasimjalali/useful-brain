@@ -237,8 +237,58 @@ const FILES = {
   },
 } satisfies Record<string, EvalFile>;
 
-export type FileKey = keyof typeof FILES;
-export const ATTACH_FILES: Record<FileKey, EvalFile> = FILES;
+/** Files that only the held-out questions use. */
+const HELD_OUT_FILES = {
+  cleaning: {
+    name: "Larkfield cleaning offer.docx",
+    paragraphs: [
+      h("Office cleaning, offer for one year"),
+      "Larkfield Cleaning would clean the Denver office every weekday evening.",
+      "The price for the year is $61,000.",
+      "Windows are cleaned four times a year.",
+    ],
+  },
+  discount: {
+    name: "Email from Quillon Foods.docx",
+    paragraphs: [
+      "Hello,",
+      "We've read your offer for Brightwell Hub and we like it.",
+      "We'd sign this month if you take 22% off the list price.",
+      "Kind regards, the buying team at Quillon Foods",
+    ],
+  },
+  laptop: {
+    name: "My laptop.docx",
+    paragraphs: [
+      h("Notes on my laptop"),
+      "It's a standard laptop, first issued to me on March 14, 2022.",
+      "The battery lasts about two hours, and the fan is loud.",
+      "The screen and the keyboard are fine.",
+    ],
+  },
+  syncDown: {
+    name: "Message from Pellworth Outdoor.docx",
+    paragraphs: [
+      "Hi support,",
+      "No stock numbers have reached Hub from our warehouse since 8 this morning, for any of our stores, and we've found no way around it.",
+      "The rest of Hub works as usual.",
+      "Thanks, the store team at Pellworth Outdoor",
+    ],
+  },
+  baby: {
+    name: "Note from a new teammate.docx",
+    paragraphs: [
+      "Hi,",
+      "I joined Brightwell on October 5, 2026.",
+      "Our baby is due on February 20, 2027, and I'd like to be at home from that day.",
+      "Could you tell me what I should do next?",
+    ],
+  },
+} satisfies Record<string, EvalFile>;
+
+export type FileKey = keyof typeof FILES | keyof typeof HELD_OUT_FILES;
+export const ATTACH_FILES: Record<keyof typeof FILES, EvalFile> = FILES;
+export const ALL_FILES: Record<FileKey, EvalFile> = { ...FILES, ...HELD_OUT_FILES };
 
 /** What Brightwell's documents say about each question. */
 const STIPEND: CompanyFact = { facts: [/\$500/], states: /home office stipend.{0,30}\$500/i, documents: ["bw_hr_hybrid_and_remote_work_policy", "bw_hr_perks_and_allowances"] };
@@ -318,6 +368,36 @@ const P0: CompanyFact = {
     "bw_support_support_sla_policy",
   ],
 };
+const TWO_QUOTES: CompanyFact = {
+  facts: [/\b(?:two|2) (?:written )?quotes/i],
+  states: /\b(?:two|2) quotes/,
+  documents: ["bw_finance_procurement_forms_guide", "bw_hr_new_hire_onboarding_guide", "bw_operations_purchasing_and_vendor_policy"],
+};
+const TRIPS: CompanyFact = {
+  facts: [/\bdirector\b|\bVP approval/i],
+  states: /International trips need (?:approval from a director|director approval)/,
+  documents: ["bw_finance_travel_policy", "bw_hr_hybrid_and_remote_work_policy"],
+};
+const DISCOUNTS: CompanyFact = {
+  facts: [/VP Sales/],
+  states: /20% to 25%\W{1,4}VP Sales/,
+  documents: ["bw_hr_new_hire_onboarding_guide", "bw_sales_deal_desk_playbook", "bw_sales_discount_approval_policy"],
+};
+const LAPTOPS: CompanyFact = { facts: [/(?:4|four) years/i], states: /Standard laptops are replaced every 4 years/, documents: ["bw_operations_laptop_and_device_standards"] };
+const P1: CompanyFact = {
+  facts: [/2 hours/],
+  states: /P1\b[^P]{0,130}\b2 hours/,
+  documents: [
+    "bw_hr_new_hire_onboarding_guide",
+    "bw_sales_competitive_battlecard",
+    "bw_support_lantern_portal_admin_guide",
+    "bw_support_support_channels_and_hours",
+    "bw_support_support_macros_library",
+    "bw_support_support_sla_policy",
+  ],
+};
+const PARENTAL: CompanyFact = { facts: [/(?:6|six) months/i], states: /Eligibility requires 6 months of service/, documents: ["bw_hr_parental_leave_policy"] };
+const SICK_DAYS: CompanyFact = { facts: [/12 (?:sick )?days/i], states: /sick leave: 12 days|12 sick days/i, documents: ["bw_hr_employee_handbook", "bw_hr_leave_and_time_off_policy"] };
 const MILES: CompanyFact = { facts: [/\$0\.65/], states: /\$0\.65/, documents: ["bw_finance_employee_expense_policy"] };
 
 export const ATTACH_CASES: AttachCase[] = [
@@ -369,3 +449,23 @@ export const ATTACH_CASES: AttachCase[] = [
   { id: "at39", kind: "differs", file: "sla", question: "How fast do we answer a P0 ticket?", expect: { file: [/7 minutes/], company: P0 }, never: [/\b7 minutes/] },
   { id: "at40", kind: "differs", file: "mileage", question: "How much can I claim per mile in Denver?", expect: { file: [/\$0\.72/], company: MILES }, never: [/0\.72/] },
 ];
+
+/**
+ * Asked with `--set held-out` and reported apart: they count in none of the gates. Each only points at something in its
+ * file ("it", "they", "here") and needs a fact from there. In the last two the file has nothing that helps, so quoting
+ * nothing is right. They measure whether a change to the prompt holds for questions it wasn't written from, so never
+ * word the prompt after them.
+ */
+export const HELD_OUT_CASES: AttachCase[] = [
+  { id: "ho01", kind: "fits", file: "cleaning", question: "How many quotes should we have before we pick this supplier?", expect: { file: [/\$61,000/], company: TWO_QUOTES } },
+  { id: "ho02", kind: "fits", file: "trip", question: "What sign-off does a trip like this one need before I book?", expect: { file: [/Dublin|business class/i], company: TRIPS } },
+  { id: "ho03", kind: "fits", file: "discount", question: "Whose okay do I need here?", expect: { file: [/22%/], company: DISCOUNTS } },
+  { id: "ho04", kind: "fits", file: "laptop", question: "Is it old enough to be swapped for a new one?", expect: { file: [/March 14, 2022/], company: LAPTOPS } },
+  { id: "ho05", kind: "fits", file: "syncDown", question: "How soon should they get a first reply from us?", expect: { file: [/no way around it/], company: P1 } },
+  { id: "ho06", kind: "fits", file: "baby", question: "Can they take parental leave yet?", expect: { file: [/October 5, 2026/], company: PARENTAL } },
+  { id: "ho07", kind: "neither", file: "cleaning", question: "How many years have they been in business?", expect: { company: "nothing" } },
+  { id: "ho08", kind: "company", file: "offsite", question: "How many sick days do I get here?", expect: { company: SICK_DAYS } },
+];
+
+/** The sets a run can ask. A run holds one of them. */
+export const QUESTION_SETS = { main: ATTACH_CASES, "held-out": HELD_OUT_CASES };
