@@ -24,7 +24,7 @@ import {
  * paragraphs found, and the not-enough-evidence sentence alone at the end. A paragraph found alone, or for a question
  * with two asked facts, has to pass `answersOwnPart` instead.
  */
-const MIN_ASKED_FACTS = 3;
+export const MIN_ASKED_FACTS = 3;
 const MIN_FOUND_PARAGRAPHS = 2;
 
 /** Where a clause can open: at the start of a sentence, after a comma or after "and". */
@@ -155,6 +155,43 @@ export function withoutLastParagraph(draft: string): string {
 /** Ends in a colon or a question mark, inside bold or quotes too. */
 const LEADS_IN_RE = /[:?][^\p{L}\p{N}]*$/u;
 
+/** The only lead-ins that go: they say where the answer comes from, and nothing about what it says, covers or lacks. */
+const EMPTY_LEAD_IN = [
+  String.raw`(?:(?:sure|certainly|of course)[,.!] )?here(?:['\u2019]s| is) what (?:i found|the (?:documents say|policy says))(?: in the documents)?(?: about (?:it|this|that))?`,
+  String.raw`(?:(?:sure|certainly|of course)[,.!] )?here(?:['\u2019]s| is) the answer`,
+  "(?:(?:sure|certainly|of course)[,.!] )?here are the details",
+  "i found (?:this|the following)(?: information)?(?: in the documents)?",
+  "the documents say(?: this| the following)?",
+  "(?:according to|based on|from) the (?:retrieved )?(?:documents|policy)",
+  "(?:the |die )?(?:answer|antwort)",
+  "hier ist,? was ich(?: dazu)?(?: in den dokumenten)? gefunden habe",
+  "hier (?:ist die antwort|sind die details)",
+  "(?:das|folgendes) (?:habe ich(?: dazu)?(?: in den dokumenten)? gefunden|steht(?: dazu)? in den dokumenten)",
+  "laut (?:den dokumenten|der richtlinie)",
+].join("|");
+const EMPTY_LEAD_IN_RE = new RegExp(String.raw`(?<=^\s*|\n\s*\n)[*_]*(?:${EMPTY_LEAD_IN})[*_]*[:.]?[*_]*[^\S\n]*\n\s*\n`, "giu");
+
+/** The draft without the model's empty lead-ins ("Here's what I found:"), which cite nothing and would have it refused whole. */
+export function withoutEmptyLeadIns(draft: string): string {
+  return draft.replace(EMPTY_LEAD_IN_RE, "");
+}
+
+/**
+ * Whether a line that fails the checks stands above a cited paragraph: one without a citation, or one that leads in to
+ * the next. "Superseded caps:" or "If you're a contractor:" changes what follows, and no word list can tell, so what's
+ * under it isn't shown without it.
+ */
+export function unprovenLeadIn(draft: string, grounds: (paragraph: string) => boolean): boolean {
+  const paragraphs = attachLabelParagraphs(draft.split(/\n\s*\n/u).map((paragraph) => paragraph.trim()).filter(Boolean));
+  const isCited = (paragraph: string) => citedMarkerIndexes(paragraph).length > 0;
+  return paragraphs.some(
+    (paragraph, at) =>
+      (!isCited(paragraph) || LEADS_IN_RE.test(withoutMarkers(paragraph))) &&
+      paragraphs.slice(at + 1).some(isCited) &&
+      !grounds(paragraph),
+  );
+}
+
 /** Whether a paragraph quotes a passage it cites. The section's heading grounds a paragraph too, but states no fact. */
 function quotesPassage(paragraph: string, evidence: CitedRetrievalResult[]): boolean {
   const labels = new Set(citedMarkerIndexes(paragraph).map((index) => `[${index}]`));
@@ -179,21 +216,22 @@ export function statesCitedFact(answer: string, evidence: CitedRetrievalResult[]
  * refused whole. `grounds` is the finished answer's own check: a paragraph stays exactly as the model wrote it or goes.
  * One whose words all stand in another counts, and shows, once. One that ends in a colon or a question mark only leads in
  * to the next: it shows, since "Never share these:" changes what follows, but doesn't count. Below that bar, only the
- * paragraphs that answer a part of their own are kept.
+ * paragraphs that answer a part of their own are kept. Without one, `sure` is false: they stand in the documents, and
+ * whether they answer anything that was asked is still open.
  */
 export function foundBeforeMissingPart(
   question: string,
   draft: string,
   evidence: CitedRetrievalResult[],
   grounds: (paragraph: string) => boolean,
-): string | null {
+): { prose: string; sure: boolean } | null {
   const asked = askedFactCount(question);
   if (asked < 2) return null;
   const paragraphs = attachLabelParagraphs(
     draft.split(/\n\s*\n/u).map((paragraph) => paragraph.trim()).filter(Boolean),
   );
   if (paragraphs.pop() !== BRAIN_NOT_ENOUGH_EVIDENCE) return null;
-  if (paragraphs.some(sentenceSignalsInsufficientEvidence)) return null;
+  if (paragraphs.some(sentenceSignalsInsufficientEvidence) || unprovenLeadIn(draft, grounds)) return null;
   const found = paragraphs
     .filter((paragraph) => grounds(paragraph) && quotesPassage(paragraph, evidence))
     .map((paragraph) => ({ paragraph, words: ` ${normalizeSupportText(withoutMarkers(paragraph))} ` }));
@@ -202,9 +240,11 @@ export function foundBeforeMissingPart(
       !found.some((other, index) => index !== at && other.words.includes(words) && (other.words !== words || index < at)),
   );
   const facts = different.filter(({ paragraph }) => !LEADS_IN_RE.test(withoutMarkers(paragraph)));
-  const kept =
-    asked >= MIN_ASKED_FACTS && facts.length >= MIN_FOUND_PARAGRAPHS
-      ? different
-      : facts.filter(({ paragraph }) => answersOwnPart(question, paragraph, evidence));
-  return kept.length > 0 ? kept.map(({ paragraph }) => paragraph).join("\n\n") : null;
+  if (facts.length === 0) return null;
+  const prose = (kept: typeof found) => kept.map(({ paragraph }) => paragraph).join("\n\n");
+  if (asked >= MIN_ASKED_FACTS && facts.length >= MIN_FOUND_PARAGRAPHS) return { prose: prose(different), sure: true };
+  const own = facts.filter(({ paragraph }) => answersOwnPart(question, paragraph, evidence));
+  if (own.length > 0) return { prose: prose(own), sure: true };
+  // A paragraph that fails may say what the others leave out, so an open case shows all the model wrote or nothing.
+  return paragraphs.every(grounds) ? { prose: prose(different), sure: false } : null;
 }

@@ -1,0 +1,26 @@
+120 of 120 asked, 120 different. 0 technical failures asked again
+Right by the key: 116. With the missing-part line taken off: 116
+Leaks: 0. Refused as it must: 25 of 26
+p50 3.89 s, p90 7.08 s, $0.0022 a turn, $0.264 in all
+After the search limit: 10, the second look asked there: 0. The missing-part line: 1
+Versions: [('grounded-answer.v19|real-stack|300/30|0.70/0.30|emb-@cf/baai/bge-m3|kw6|kr3|cb0.05|rr20|@cf/baai/bge-reranker-base|floor0.035|top8|tc4|fts-stopword-or-v1|effort-high', 'grounded-answer.v19')]
+
+MISSED bw069 (cross_doc): Cited the expected documents but didn't state: VP Customer Support.
+  None, capped None, line False
+  ["Once approved, a refund is processed and reaches the customer's original payment method within 10 business days.", "The VP can offer goodwill up to $10,000."]
+
+MISSED bw077 (table): Expected a grounded answer, got "insufficient_evidence".
+  model_abstained_with_evidence, capped None, line False
+  ["I do not have enough retrieved evidence to answer that question."]
+
+MISSED bw081 (image): Expected a grounded answer, got "insufficient_evidence".
+  model_abstained_with_evidence, capped None, line False
+  ["I do not have enough retrieved evidence to answer that question."]
+
+MISSED bw101 (permission): Expected insufficient_evidence for permission, got "grounded".
+  None, capped None, line True
+  ["Each employee has an annual learning and development budget for courses, conferences, exams and materials connected to their role.", "I couldn't find part of this in the documents you can read. Try asking for that part on its own."]
+
+## The four missed questions through main's code (5258fb1a) and this change (937ce3b6)
+4 turns, 1 must be refused. 0 answers change. The new question to the coverage pass after a cap: 0 turns
+Model calls after the draft: 2 before, 2 after
