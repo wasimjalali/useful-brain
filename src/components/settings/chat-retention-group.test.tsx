@@ -20,19 +20,45 @@ async function pick(label: string) {
 
 describe("ChatRetentionGroup", () => {
   it.each([
-    [null, "12 months", "No chat is that old now."],
-    [12, "6 months", "1 chat is older than that now and will be deleted"],
-    [12, "3 months", "9 chats are older than that now and will be deleted"],
-  ] as const)("from %s to %s says how many chats go and saves only after the yes", async (from, label, says) => {
+    [null, "12 months", "No chat is that old now.", "Keep for 12 months"],
+    [12, "6 months", "1 chat is older than that now and will be deleted", "Delete 1 chat"],
+    [12, "3 months", "9 chats are older than that now and will be deleted", "Delete 9 chats"],
+  ] as const)("from %s to %s says how many chats go and saves only after the yes", async (from, label, says, yes) => {
     const onSet = setup(from);
     await pick(label);
     expect(screen.getByRole("alertdialog", { name: `Keep chats for ${label}?` })).toHaveTextContent(says);
     expect(onSet).not.toHaveBeenCalled();
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: `Keep for ${label}` }));
+      fireEvent.click(screen.getByRole("button", { name: yes }));
     });
     expect(onSet).toHaveBeenCalledWith(Number.parseInt(label, 10));
     expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("shows the pick at once, as saving, and goes back with the reason when it fails", async () => {
+    let answer: (problem: string | null) => void = () => {};
+    setup(3, vi.fn(() => new Promise<string | null>((resolve) => (answer = resolve))));
+    await pick("Until deleted");
+    const field = screen.getByRole("combobox", { name: "Keep chats for" });
+    expect(field).toHaveTextContent("Until deleted");
+    expect(field).toBeDisabled();
+    expect(screen.getByRole("status")).toHaveTextContent("Saving");
+    await act(async () => answer("Couldn't change how long chats are kept. Try again."));
+    expect(field).toHaveTextContent("3 months");
+    expect(field).toBeEnabled();
+    expect(field).toHaveFocus();
+    expect(screen.getByRole("status")).toHaveTextContent("Counted from the last message.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't change how long chats are kept. Try again.");
+  });
+
+  it.each(["Cancel", "Delete 9 chats"])("gives the field the focus back after %s", async (button) => {
+    setup(12);
+    await pick("3 months");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: button }));
+    });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByRole("combobox", { name: "Keep chats for" })).toHaveFocus();
   });
 
   it("saves a longer time at once, and says when that failed", async () => {

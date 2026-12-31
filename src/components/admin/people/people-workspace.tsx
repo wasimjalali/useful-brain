@@ -94,7 +94,7 @@ function confirmCopy(confirm: Confirm): { title: string; body: string; confirmLa
   if (confirm.kind === "erase") {
     return {
       title: `Erase ${confirm.person.name}'s data?`,
-      body: "Their name, email, chats, answers, votes, requests, files in chats and connected apps are deleted. This can't be undone. What admins did, documents' history and tickets stay, without their name. Private documents they own stay closed to everyone. You can invite the same email again later.",
+      body: `This is ${confirm.person.email}. Their name, email, chats, answers, votes, requests, files in chats and connected apps are deleted. This can't be undone. What admins did and documents' history stay, without their name. Tickets stay too: only their full name and email are cut from the text, so a first name alone stays. Private documents they own stay closed to everyone. You can invite the same email again later.`,
       confirmLabel: "Erase data",
     };
   }

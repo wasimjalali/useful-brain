@@ -200,6 +200,8 @@ describe("PeopleWorkspace", () => {
     const dialog = screen.getByRole("alertdialog", { name: "Erase Sam Ortiz's data?" });
     expect(dialog).toHaveTextContent("This can't be undone.");
     expect(dialog).toHaveTextContent("Private documents they own stay closed to everyone.");
+    expect(dialog).toHaveTextContent("only their full name and email are cut from the text");
+    expect(dialog).toHaveTextContent("sam@brightwell.example");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(actions.erasePerson).not.toHaveBeenCalled();
     openMore("Sam Ortiz");

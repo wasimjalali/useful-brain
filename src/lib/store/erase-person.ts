@@ -159,22 +159,24 @@ export async function erasePerson(
 }
 
 /**
- * The words of an erased person's questions outside their chats: what admins fixed or put aside in To fix. A fix that
- * still waits for its draft stays when someone else needs it too, or they'd never hear it was answered.
+ * The words of an erased person's questions outside their chats: what admins fixed or put aside in To fix. What someone
+ * else's same question needs stays: a fix that waits for its draft, or they'd never hear it was answered, and a
+ * dismissal, or the question would come back.
  */
 async function forgetQuestions(db: OperationsDatabase, personId: string, asked: string[], now: number): Promise<void> {
   const keys = [...new Set(asked.map(normalizeRequestQuestion))];
   for (let start = 0; start < keys.length; start += QUESTIONS_PER_STATEMENT) {
     const some = JSON.stringify(keys.slice(start, start + QUESTIONS_PER_STATEMENT));
-    const { results: waiting } = await db
+    const { results: standing } = await db
       .prepare(
         `SELECT question_normalized AS key FROM question_fixes WHERE status = 'waiting' AND question_normalized IN (SELECT value FROM json_each(?1))
-         UNION SELECT question_normalized FROM question_marks WHERE status = 'waiting' AND question_normalized IN (SELECT value FROM json_each(?1))`,
+         UNION SELECT question_normalized FROM question_marks WHERE status = 'waiting' AND question_normalized IN (SELECT value FROM json_each(?1))
+         UNION SELECT problem_key FROM dismissed_problems WHERE kind = 'question' AND problem_key IN (SELECT value FROM json_each(?1))`,
       )
       .bind(some)
       .all<{ key: string }>();
-    const groups = waiting.length > 0 ? await loadQuestionGroups(db, now) : null;
-    const needed = waiting.filter(({ key }) => {
+    const groups = standing.length > 0 ? await loadQuestionGroups(db, now, { dismissals: false }) : null;
+    const needed = standing.filter(({ key }) => {
       const group = groups?.get(key);
       return group !== undefined && peopleOf(group).some((id) => id !== personId);
     });
@@ -185,8 +187,11 @@ async function forgetQuestions(db: OperationsDatabase, personId: string, asked: 
       db.prepare(`DELETE FROM question_fixes WHERE ${theirs}`).bind(some, kept),
       db.prepare(`DELETE FROM question_marks WHERE ${theirs}`).bind(some, kept),
       db
-        .prepare(`DELETE FROM dismissed_problems WHERE kind = 'question' AND problem_key IN (SELECT value FROM json_each(?1))`)
-        .bind(some),
+        .prepare(
+          `DELETE FROM dismissed_problems WHERE kind = 'question' AND problem_key IN (SELECT value FROM json_each(?1))
+             AND problem_key NOT IN (SELECT value FROM json_each(?2))`,
+        )
+        .bind(some, kept),
     ]);
   }
 }

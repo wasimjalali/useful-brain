@@ -124,6 +124,20 @@ async function claimLoginAttempt(db: OperationsDatabase, email: string, now: num
   return row?.attempt ?? null;
 }
 
+/** Attempts one scheduled run deletes, so a long backlog goes in steps. */
+const LOGIN_ATTEMPTS_PER_PRUNE = 5000;
+
+/** Deletes the attempts that no longer count, oldest rows first. An attempt holds an address, so it isn't kept longer. */
+export async function pruneLoginAttempts(db: OperationsDatabase, now: number): Promise<void> {
+  await db
+    .prepare(
+      `DELETE FROM auth_login_attempts
+       WHERE rowid IN (SELECT rowid FROM auth_login_attempts WHERE attempted_at <= ? ORDER BY rowid LIMIT ?)`,
+    )
+    .bind(now - LOGIN_WINDOW_MS, LOGIN_ATTEMPTS_PER_PRUNE)
+    .run();
+}
+
 export async function authenticateAccount(
   db: OperationsDatabase,
   input: { email: unknown; password: unknown },

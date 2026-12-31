@@ -8,9 +8,10 @@ import type { ActivityResponse } from "../../../src/lib/contracts/admin-metrics"
 import { adminChangeSentence } from "../../../src/lib/admin-change-sentence";
 import { CHAT_BATCHES_PER_RUN, CHATS_PER_BATCH } from "../../../src/lib/store/chat-retention";
 import { startConnection } from "../../../src/lib/store/connected-apps";
-import { erasePerson, withoutPerson } from "../../../src/lib/store/erase-person";
+import { erasePerson, finishErases, withoutPerson } from "../../../src/lib/store/erase-person";
 import worker from "../src";
 import { CORPUS_TABLES, OPERATIONS_TABLES } from "./person-data";
+import { seedTurn } from "./admin-helpers";
 import { seedCorpus, seedPersonas, seedPrincipals, seedSessionUser, type PersonaId } from "./seed";
 
 const db = env.OPERATIONS_DB;
@@ -126,9 +127,10 @@ describe("the list of what an erase does to each table", () => {
   it.each([
     ["operations", env.OPERATIONS_DB, OPERATIONS_TABLES],
     ["corpus", env.CORPUS_DB, CORPUS_TABLES],
-  ] as const)("names every %s table and every column that points at a person", async (_name, database, list) => {
+  ] as const)("names every %s table and every column of it", async (_name, database, list) => {
     expect((await tablesOf(database)).sort()).toEqual(Object.keys(list).sort());
-    for (const [table, entry] of Object.entries(list)) {
+    for (const [table, entry] of Object.entries<(typeof list)[string]>(list)) {
+      const { who, words = [], rest = "" } = typeof entry === "string" ? { who: [], rest: entry } : entry;
       const { results: columns } = await database.prepare(`SELECT name FROM pragma_table_info(?)`).bind(table).all<{ name: string }>();
       const { results: links } = await database
         .prepare(`SELECT "from" AS name FROM pragma_foreign_key_list(?) WHERE "table" IN ('principals', 'auth_users')`)
@@ -138,9 +140,9 @@ describe("the list of what an erase does to each table", () => {
         ...columns.map(({ name }) => name).filter((name) => NAMES_A_PERSON.test(name) && !NOT_A_PERSON.test(`${table}.${name}`)),
         ...links.map(({ name }) => name),
       ]);
-      expect([...people].filter((name) => !entry?.who.includes(name)), table).toEqual([]);
-      const known = columns.map(({ name }) => name);
-      expect([...(entry?.who ?? []), ...(entry?.words ?? [])].filter((name) => !known.includes(name)), table).toEqual([]);
+      expect([...people].filter((name) => !who.includes(name)), table).toEqual([]);
+      const listed = [...who, ...words, ...rest.split(" ").filter(Boolean)];
+      expect(listed.sort(), table).toEqual(columns.map(({ name }) => name).sort());
     }
   });
 });
@@ -163,7 +165,12 @@ describe("erasing a removed person", () => {
     }
     const stillTheirs = new Set(left.filter(({ row }) => new RegExp(`"${person.id}"`).test(row)).map(({ table }) => table));
     const listed = { ...OPERATIONS_TABLES, ...CORPUS_TABLES };
-    expect([...stillTheirs].filter((table) => listed[table]?.erase !== "kept" && table !== "invites")).toEqual([]);
+    expect(
+      [...stillTheirs].filter((table) => {
+        const entry = listed[table];
+        return (typeof entry === "string" || entry.erase !== "kept") && table !== "invites";
+      }),
+    ).toEqual([]);
     expect([...stillTheirs]).toEqual(expect.arrayContaining(["auth_users", "principals", "tickets", "admin_audit", "eval_runs", "view_as_audits", "corpus_generations"]));
     expect(await db.prepare(`SELECT subject FROM tickets WHERE principal_id = ?`).bind(person.id).first()).toEqual({
       subject: `Call ${REMOVED_PERSON} or ${REMOVED_PERSON} back`,
@@ -235,6 +242,19 @@ describe("erasing a removed person", () => {
     expect(await db.prepare(`SELECT name FROM auth_users WHERE id = ?`).bind(person.id).first()).toEqual({ name: person.name });
   });
 
+  it("changes nothing at all when the one asking isn't an admin any more by the time it's written", async () => {
+    const person = await newPerson();
+    await leaveTraces(person);
+    await remove(person.id);
+    const before = await everything(db);
+    // Straight to the store: the route's own check has passed, and the role went in between.
+    expect(await erasePerson(db, person.id, { actorId: "member-maya", requestId: "r-demoted" })).toEqual({
+      outcome: { status: "forbidden" },
+      finished: false,
+    });
+    expect(await everything(db)).toEqual(before);
+  });
+
   it("does a large account in bounded steps that the scheduled job finishes, and can be asked twice", async () => {
     const person = await newPerson();
     const chats = CHAT_BATCHES_PER_RUN * CHATS_PER_BATCH + 1;
@@ -282,10 +302,25 @@ describe("erasing a removed person", () => {
     await remove(person.id);
     await erase(person.id);
     await run(`INSERT INTO conversations VALUES ('late-chat', ?, 'Late', 1, 1)`, person.id);
-    await run(`INSERT INTO question_counts VALUES (99999999, ?, 1, 0)`, person.id);
     await runSchedule();
     expect(await countOf(`SELECT COUNT(*) AS n FROM conversations WHERE id = 'late-chat'`)).toBe(0);
-    expect(await countOf(`SELECT COUNT(*) AS n FROM question_counts WHERE principal_id = ?`, person.id)).toBe(0);
+  });
+
+  it("repeats its deletes for an hour, for a late row that no chat or request gives away", async () => {
+    const person = await newPerson();
+    await remove(person.id);
+    await erase(person.id);
+    const late = () => run(`INSERT INTO question_counts VALUES (99999999, ?, 1, 0)`, person.id);
+    const left = () => countOf(`SELECT COUNT(*) AS n FROM question_counts WHERE principal_id = ?`, person.id);
+    // Only this person: earlier tests' erases would fill the run.
+    await run(`UPDATE auth_users SET erased_at = 1 WHERE erased_at IS NOT NULL AND id <> ?`, person.id);
+    const { at } = (await db.prepare(`SELECT erased_at AS at FROM auth_users WHERE id = ?`).bind(person.id).first<{ at: number }>())!;
+    await late();
+    await finishErases(db, at + 59 * 60_000);
+    expect(await left()).toBe(0);
+    await late();
+    await finishErases(db, at + 61 * 60_000);
+    expect(await left()).toBe(1);
   });
 
   it("keeps a waiting fix that someone else's open question needs, and everyone else's chats", async () => {
@@ -300,6 +335,43 @@ describe("erasing a removed person", () => {
     expect(await countOf(`SELECT COUNT(*) AS n FROM question_fixes WHERE id = 'fix-shared'`)).toBe(1);
     expect(await countOf(`SELECT COUNT(*) AS n FROM document_requests WHERE question_normalized = 'shared?'`)).toBe(1);
     expect(await countOf(`SELECT COUNT(*) AS n FROM conversations WHERE id = 'other-chat'`)).toBe(1);
+  });
+});
+
+describe("a question an admin put aside", () => {
+  const QUESTION_ASIDE = "Parking code?";
+  const listed = async () => JSON.stringify(await (await send("GET", "/admin/to-fix")).json()).includes(QUESTION_ASIDE);
+  const aside = () => countOf(`SELECT COUNT(*) AS n FROM dismissed_problems WHERE problem_key = 'parking code?'`);
+
+  it("stays aside while someone else asked it too, and goes with the last one who did", async () => {
+    const people = [await newPerson(), await newPerson()];
+    const at = Date.now() - 60_000;
+    for (const { id } of people) {
+      await seedTurn({ id: `aside-${id}`, owner: id, question: QUESTION_ASIDE, answerType: "insufficient_evidence", at });
+    }
+    expect(await listed()).toBe(true);
+    await run(`INSERT INTO dismissed_problems VALUES ('question', 'parking code?', ?, 'member-jordan', 1)`, Date.now());
+    expect(await listed()).toBe(false);
+
+    await remove(people[0].id);
+    await erase(people[0].id);
+    expect(await aside()).toBe(1);
+    expect(await listed()).toBe(false);
+
+    await remove(people[1].id);
+    await erase(people[1].id);
+    expect(await aside()).toBe(0);
+    expect(await listed()).toBe(false);
+  });
+});
+
+describe("sign-in attempts", () => {
+  it("are deleted by the scheduled job once they no longer count, and the ones that do stay", async () => {
+    const minutesAgo = (minutes: number) => Date.now() - minutes * 60_000;
+    await run(`INSERT INTO auth_login_attempts VALUES ('old@brightwell.example', ?), ('new@brightwell.example', ?)`, minutesAgo(16), minutesAgo(5));
+    await runSchedule();
+    const { results } = await db.prepare(`SELECT email FROM auth_login_attempts WHERE email LIKE '%@brightwell.example' ORDER BY email`).all<{ email: string }>();
+    expect(results).toEqual([{ email: "new@brightwell.example" }]);
   });
 });
 

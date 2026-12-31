@@ -1,6 +1,6 @@
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { argumentFingerprint } from "../../../src/lib/agent/policy";
 import { PROMPT_VERSION } from "../../../src/lib/answer/contract";
@@ -118,6 +118,27 @@ describe("approval start binding", () => {
       .first<{ idempotency_key: string; expires_at: number }>();
     expect(stored?.idempotency_key).toBe(body.binding.idempotencyKey);
     expect(stored?.expires_at).toBe(body.binding.expiresAt);
+  });
+
+  it("keeps a finished instance, which holds the ticket's words, for a day", async () => {
+    const token = await signToken(signing.privateKey, signing.kid);
+    const { runId } = await pendingRun("retention");
+    const create = vi.fn(async ({ id }: { id: string }) => ({ id }));
+    const ctx = createExecutionContext();
+    const response = await worker.fetch(
+      new IncomingRequest("https://brain.internal/approvals/start", {
+        method: "POST",
+        headers: { "cf-access-jwt-assertion": token, "content-type": "application/json" },
+        body: JSON.stringify({ runId }),
+      }),
+      { ...env, APPROVAL_WORKFLOW: { create } } as unknown as typeof env,
+      ctx,
+    );
+    await waitOnExecutionContext(ctx);
+    expect(response.status).toBe(202);
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({ retention: { successRetention: "1 day", errorRetention: "1 day" } }),
+    );
   });
 
   it("rejects a client binding that does not match the pending tool call", async () => {

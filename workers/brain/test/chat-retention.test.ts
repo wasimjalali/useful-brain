@@ -98,6 +98,28 @@ describe("how long chats are kept", () => {
     expect(await chatIds()).toEqual(["conv-retried"]);
   });
 
+  it.each([
+    ["a message arrives", () => db.prepare(`INSERT INTO messages (id, conversation_id, role, content, status, created_at, updated_at) VALUES ('just-now', 'conv-old', 'user', 'Still here', 'completed', ?1, ?1)`).bind(NOW).run()],
+    ["an admin picks a longer time", () => db.prepare(`UPDATE chat_retention SET months = 12`).run()],
+    ["an admin picks until deleted", () => db.prepare(`UPDATE chat_retention SET months = NULL`).run()],
+  ] as const)("keeps a chat it had already picked when %s before the delete", async (_what, meanwhile) => {
+    await seedTurn({ id: "old", question: "Old?", at: NOW - 200 * DAY });
+    await keepFor(3);
+    let batches = 0;
+    const interrupted = {
+      prepare: (sql: string) => db.prepare(sql),
+      batch: async (statements: D1PreparedStatement[]) => {
+        batches += 1;
+        if (batches === 1) await meanwhile();
+        return db.batch(statements);
+      },
+    } as unknown as Parameters<typeof deleteQuietChats>[0];
+    await deleteQuietChats(interrupted, NOW);
+    expect(batches).toBeGreaterThan(0);
+    expect(await chatIds()).toEqual(["conv-old"]);
+    expect((await db.prepare(`SELECT COUNT(*) AS n FROM messages WHERE id IN ('old', 'old-q')`).first<{ n: number }>())?.n).toBe(2);
+  });
+
   it("puts each change in Activity once, and going back to until deleted stops the job", async () => {
     await seedTurn({ id: "old", question: "Old?", at: NOW - 200 * DAY });
     await keepFor(3);

@@ -52,6 +52,7 @@ import {
 import { handleChangePassword, handlePublicAuthRoute, isPublicAuthPath } from "../../../src/lib/auth/session-routes";
 import {
   createDemoVisitor,
+  pruneLoginAttempts,
   resolveSessionPrincipal,
 } from "../../../src/lib/auth/session-account";
 import {
@@ -188,6 +189,7 @@ export type BrainEnv = ChatBackendEnv & Pick<ConnectedAppsEnv, "PUBLIC_ORIGIN" |
     create(options: {
       id?: string;
       params: { runId: string; binding: ApprovalBinding };
+      retention: { successRetention: "1 day"; errorRetention: "1 day" };
     }): Promise<{ id: string }>;
     get(id: string): Promise<{
       sendEvent(event: { type: string; payload: unknown }): Promise<void>;
@@ -769,6 +771,8 @@ const brainWorker = {
           await env.APPROVAL_WORKFLOW.create({
             id: workflowId,
             params: { runId, binding: serverBinding },
+            // The binding holds the ticket's words, and D1 has all that's read later: a finished one is only for debugging.
+            retention: { successRetention: "1 day", errorRetention: "1 day" },
           });
         } catch (error) {
           if (!isWorkflowAlreadyExists(error)) {
@@ -1480,6 +1484,11 @@ const brainWorker = {
       await pruneQuestionCounts(env.OPERATIONS_DB as OperationsDatabase, Date.now());
     } catch {
       console.error("question_counts_prune_failed");
+    }
+    try {
+      await pruneLoginAttempts(env.OPERATIONS_DB as OperationsDatabase, Date.now());
+    } catch {
+      console.error("login_attempts_prune_failed");
     }
     // Erases first: what a person was promised goes before what's only old.
     if (!isDemoMode(env)) {
