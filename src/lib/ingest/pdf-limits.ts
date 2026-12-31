@@ -17,7 +17,8 @@ export const MAX_PAGE_PIXELS = 2 * MAX_IMAGE_PIXELS;
 /**
  * What a page's images may take at once: a Worker's 128 MB, less the file itself and 22 for everything else, of which pdf.js
  * and the rest of the code take about 11. Measured on the staging Worker (30 December 2026): a page that holds 111 million
- * bytes with its file, a 12 megapixel photo at full colour resolution, is read there.
+ * bytes with its file is read there. A 12 megapixel JPEG at full colour resolution (4:4:4) takes 110 million, so it's read
+ * only in a file under about 1.4 MB, which a real photo rarely is. At 4:2:0 it takes less and is read.
  */
 export const imageBudget = (fileBytes: number) => 106 * 1024 * 1024 - fileBytes;
 /** Whether a page's images fit. A count that isn't one never does. */
