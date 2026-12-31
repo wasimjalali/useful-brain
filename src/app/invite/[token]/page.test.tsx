@@ -29,7 +29,7 @@ beforeEach(() => {
   env = {
     TURNSTILE_SITE_KEY: "site-key",
     TURNSTILE_SECRET_KEY: "secret-key",
-    TURNSTILE_HOSTNAMES: "brain-app.usefulbuild.com",
+    TURNSTILE_HOSTNAMES: "brain-staging.usefulbuild.com",
     AUTH_IP_LIMIT: { limit },
   };
 });
