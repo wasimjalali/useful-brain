@@ -152,6 +152,9 @@ export type CreateInviteResult =
 export type SetRoleRequest = { role: "admin" | "member" };
 export type SetAccessRequest = { roles: string[]; departments: string[] };
 
+/** What an erased person is called wherever a record of theirs has to stay (decision 0033). */
+export const REMOVED_PERSON = "Removed person";
+
 /** A refused People change (409), so the screen can say why. */
 export const PEOPLE_CHANGE_REASONS = [
   "last_admin",
@@ -164,10 +167,14 @@ export const PEOPLE_CHANGE_REASONS = [
 export type PeopleChangeReason = (typeof PEOPLE_CHANGE_REASONS)[number];
 
 /** `changed` is false when the person already had what was asked: nothing was written. */
-export type PeopleChangeResponse = { changed: boolean };
+export type PeopleChangeResponse = {
+  changed: boolean;
+  /** For an erase only: false while chats are left, which go in the next minutes. */
+  finished?: boolean;
+};
 
 export type PeopleChangeResult =
-  | { ok: true; changed: boolean }
+  | ({ ok: true } & PeopleChangeResponse)
   | { ok: false; error: { code: string; message: string; reason?: PeopleChangeReason } };
 
 /** A link shown once: a new invite link or a password reset link. */

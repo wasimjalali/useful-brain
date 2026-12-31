@@ -16,6 +16,7 @@ import {
   UserRoundIcon,
   XIcon,
 } from "@/components/icons";
+import { ChatRetentionGroup, type SetChatRetention } from "@/components/settings/chat-retention-group";
 import { ConnectorsSection, type PanelId } from "@/components/settings/connectors-section";
 import type { SetConnector } from "@/components/settings/connector-switch";
 import { ProfileGroup, type ChangePassword } from "@/components/settings/profile-group";
@@ -38,6 +39,7 @@ import { Dialog } from "@/ui/dialog";
 import { Meter } from "@/ui/meter";
 import { Segmented } from "@/ui/segmented";
 import { Tip } from "@/ui/tip";
+import type { ChatRetentionView } from "@/lib/contracts/chat-retention";
 import type {
   SettingsAccount,
   SettingsConnector,
@@ -96,6 +98,8 @@ type SettingsProps = {
   /** Required for admins. Read from live config, never hard-coded. */
   config?: SettingsModelConfig;
   connectors?: SettingsConnector[];
+  /** Admins only: how long chats are kept. Null where that can't be chosen: the demo. */
+  chats?: ChatRetentionView | null;
   /** Set when loading the admin data failed. Shown in the admin sections only. */
   adminError?: string;
   /** True while the admin data is read: the admin sections show skeleton rows in place. */
@@ -110,6 +114,8 @@ type SettingsProps = {
   onSetConnectedApps?: SetConnector;
   /** Admins only: turns files in chats on or off, the same way. */
   onSetChatFiles?: SetConnector;
+  /** Admins only: changes how long chats are kept and resolves to an error message, or null once saved. */
+  onSetChatRetention?: SetChatRetention;
   /** Changes the person's own password. Left out when the account has none. */
   onChangePassword?: ChangePassword;
   /** The person's own connected apps, at the end of Account. It reads its own data. */
@@ -139,6 +145,7 @@ function SettingsBody({
   account,
   config,
   connectors,
+  chats,
   adminError,
   adminLoading,
   onRetryAdmin,
@@ -146,6 +153,7 @@ function SettingsBody({
   onSetSupportDesk,
   onSetConnectedApps,
   onSetChatFiles,
+  onSetChatRetention,
   onChangePassword,
   connectedApps,
   isAdmin,
@@ -225,7 +233,10 @@ function SettingsBody({
       <>
         {onSaveWorkspace ? <WorkspaceForm onSave={onSaveWorkspace} /> : null}
         {pending ?? (
-          <Features connectors={connectors ?? []} onSetChatFiles={onSetChatFiles} onSetConnectedApps={onSetConnectedApps} />
+          <>
+            {chats ? <ChatRetentionGroup chats={chats} onSet={onSetChatRetention} /> : null}
+            <Features connectors={connectors ?? []} onSetChatFiles={onSetChatFiles} onSetConnectedApps={onSetConnectedApps} />
+          </>
         )}
       </>
     );

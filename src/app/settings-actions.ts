@@ -10,6 +10,7 @@ import {
 } from "@/lib/rag/app-errors";
 import { SUPPORT_DESK_CONNECTOR_ID, type BrainConfig } from "@/lib/contracts/brain-config";
 import { CHAT_FILES_ID } from "@/lib/contracts/chat-files";
+import { isChatRetention, type ChatRetention, type ChatRetentionView } from "@/lib/contracts/chat-retention";
 import { CONNECTED_APPS_ID, type ConnectedAppsResponse } from "@/lib/contracts/connected-apps";
 import type { PeopleCountResponse } from "@/lib/contracts/people";
 import type { PasswordChange, SettingsConnector, SettingsModelConfig } from "@/lib/contracts/settings-view";
@@ -44,6 +45,7 @@ import {
 export type AdminSettingsData = {
   config: SettingsModelConfig;
   connectors: SettingsConnector[];
+  chats: ChatRetentionView | null;
   totalDocuments: number;
 };
 
@@ -176,6 +178,22 @@ export async function saveWorkspaceAction(input: WorkspaceNames): Promise<Action
     return actionSuccess(await brainJson<WorkspaceBranding>("/admin/workspace", { method: "PUT", json: parsed.value }));
   } catch (error) {
     return actionFailure(error, { code: "INTERNAL_ERROR", message: "Couldn't save the names. Try again.", retryable: true });
+  }
+}
+
+/** Admin only: how long everyone's chats are kept after their last message. Answers the rule as it is now. */
+export async function setChatRetentionAction(months: ChatRetention): Promise<ActionResult<ChatRetentionView>> {
+  if (!isChatRetention(months)) {
+    return { ok: false, error: { code: "VALIDATION_FAILED", message: "Pick how long chats are kept.", retryable: false } };
+  }
+  try {
+    return actionSuccess(await brainJson<ChatRetentionView>("/admin/chat-retention", { method: "PUT", json: { months } }));
+  } catch (error) {
+    return actionFailure(error, {
+      code: "INTERNAL_ERROR",
+      message: "Couldn't change how long chats are kept. Try again.",
+      retryable: true,
+    });
   }
 }
 

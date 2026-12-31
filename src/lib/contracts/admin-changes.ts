@@ -1,3 +1,4 @@
+import type { ChatRetention } from "./chat-retention";
 import type { WorkspaceNames } from "../workspace-branding";
 import type { UploadReaders } from "./sources";
 
@@ -38,6 +39,8 @@ export type ChangeDetails = {
   outcome?: "answered" | "declined";
   /** Only the names that changed. */
   workspace?: Partial<WorkspaceNames>;
+  /** How long chats are kept from now on. Null: until they're deleted. */
+  keepChats?: ChatRetention;
   /** Only what an edit changed. */
   github?: { repository?: string; branch?: string; pathPrefix?: string };
 };

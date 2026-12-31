@@ -6,7 +6,7 @@ Shell: open the workspace
   Path:     / (routes by identity mode: loopback to the workspace, session to /login without a cookie)
   Selector: complementary "Workspace", link "New chat", navigation "Primary"
   Expected: the rail lists recent chats, Library and, for admins, the admin pages, under the workspace's product name (the two-pages mark with the name in the serif wordmark); a dot on Library means a request of theirs was answered or declined ([Library](library.md)); members land in chat, an admin with no ready corpus lands in Sources.
-            Until the company has a name, an admin's rail ends its admin pages with "Name your company", which opens Settings on Workspace and goes once a name is saved. Members never see it. Evals is in the rail and in Search only where our made-up company is ([Evals](admin-evals.md)).
+            When an admin set how long chats are kept, a line under the chats says so ([Settings](settings.md)). Until the company has a name, an admin's rail ends its admin pages with "Name your company", which opens Settings on Workspace and goes once a name is saved. Members never see it. Evals is in the rail and in Search only where our made-up company is ([Evals](admin-evals.md)).
             Chats are grouped Today, Previous 7 days and Older by the viewer's calendar day. The server renders in UTC,
             so its HTML and the hydration over it group by the UTC day, then the rail regroups by the local one: a full
             load doesn't fail hydration when the two days differ (just after local midnight east of UTC, say). On either

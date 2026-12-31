@@ -166,15 +166,15 @@ async function loadRequestAnswers(db: OperationsDatabase, owner: string | null):
 }
 
 /** Up to when each question is settled: for one person by the outcome they were given, for everyone by a dismissal. */
-async function loadClosed(db: OperationsDatabase, since: number): Promise<Map<string, number>> {
+async function loadClosed(db: OperationsDatabase, since: number, dismissals: boolean): Promise<Map<string, number>> {
   const { results } = await db
     .prepare(
       `SELECT question_normalized AS key, principal_id AS person, resolved_at AS through FROM document_requests
        WHERE status <> 'open' AND resolved_at >= ?
        UNION ALL
-       SELECT problem_key, '', through FROM dismissed_problems WHERE kind = 'question' AND through >= ?`,
+       SELECT problem_key, '', through FROM dismissed_problems WHERE kind = 'question' AND through >= ? AND ?`,
     )
-    .bind(since, since)
+    .bind(since, since, dismissals ? 1 : 0)
     .all<{ key: string; person: string; through: number }>();
   return new Map(results.map((row) => [personKey(row.key, row.person), row.through]));
 }
@@ -238,13 +238,14 @@ async function loadQuestions(
   db: OperationsDatabase,
   since: number,
   owner: string | null,
+  dismissals = true,
 ): Promise<{ groups: Group[]; waiting: Set<string> }> {
   const [turns, answered, requests, requestAnswers, closed, waiting] = await Promise.all([
     loadBadTurns(db, since, owner),
     loadAnswered(db, since, owner),
     listOpenRequestRows(db, owner),
     loadRequestAnswers(db, owner),
-    loadClosed(db, since),
+    loadClosed(db, since, dismissals),
     loadWaiting(db),
   ]);
   const groups = new Map<string, Group>();
@@ -586,9 +587,16 @@ async function dismissProblem(
   ]);
 }
 
-/** Every question that's a problem now, by its normalized words, with who it affects. For the server only. */
-export async function loadQuestionGroups(db: OperationsDatabase, now: number): Promise<Map<string, Group>> {
-  const { groups } = await loadQuestions(db, now - TO_FIX_DAYS * DAY_MS, null);
+/**
+ * Every question that's a problem now, by its normalized words, with who it affects. For the server only. Without
+ * `dismissals`, the ones that would be a problem if nobody had put them aside are in it too.
+ */
+export async function loadQuestionGroups(
+  db: OperationsDatabase,
+  now: number,
+  { dismissals = true }: { dismissals?: boolean } = {},
+): Promise<Map<string, Group>> {
+  const { groups } = await loadQuestions(db, now - TO_FIX_DAYS * DAY_MS, null, dismissals);
   return new Map(groups.map((group) => [group.key, group]));
 }
 

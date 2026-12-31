@@ -50,8 +50,20 @@ describe("ConfirmDialog", () => {
     expect(onCancel).not.toHaveBeenCalled();
   });
 
-  it("disables Promote while the step runs", () => {
-    setup(true);
+  it("can't be closed while the step runs, as if that stopped it", () => {
+    const { onCancel } = setup(true);
     expect(screen.getByRole("button", { name: "Promote" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
+    fireEvent.click(document.querySelector('[data-slot="alert-dialog-overlay"]') as HTMLElement);
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+
+  it("closes at any time when it only explains, with no step of its own to run", () => {
+    const onCancel = vi.fn();
+    render(<ConfirmDialog body="Promote or discard it first." busy onCancel={onCancel} title="A draft is open" />);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(onCancel).toHaveBeenCalledOnce();
   });
 });

@@ -72,6 +72,14 @@ Settings: workspace names
             workers/brain/test/admin-whoami.test.ts, src/app/shell-data.test.ts, src/components/shell/app-shell.test.tsx,
             src/components/auth/auth-form.test.tsx, src/components/auth/invite-accept-form.test.tsx
 
+Settings: how long chats are kept
+  Path:     Settings, Workspace (admin)
+  Selector: combobox "Keep chats for" (Until deleted, 12 months, 6 months, 3 months), alertdialog "Keep chats for <n> months?", button "Delete <n> chats", or "Keep for <n> months" when no chat is that old
+  Expected: one rule for everyone's chats, counted from a chat's last message. Until deleted is the default. A shorter time says how many chats are older than that now and asks once; a longer one saves at once. The pick shows right away with "Saving" under its name, and goes back with the reason if it fails. The scheduled job then deletes those chats, up to 500 every 5 minutes, exactly as their owner's own Delete does: the answers, votes and any file go, and a document request stays in Your requests. A new message starts the time again.
+            Everyone reads the rule under their chats in the rail ("Chats are deleted 6 months after their last message."), and nothing there while chats are kept until deleted. Each change is a line in Activity. Overview, Activity's questions and To fix look back 30 days (Overview compares with the 30 before), so no choice here changes their numbers; only an open request loses what was asked before it, and Last active in People falls back to the last sign-in, or "Never". Evals keep their results. The demo has no such row, and removes its visitors after a day.
+  Covered:  src/components/settings/chat-retention-group.test.tsx, src/components/shell/settings-host.test.tsx,
+            src/components/shell/rail.test.tsx, workers/brain/test/chat-retention.test.ts
+
 Settings: the connectors' everyday job
   Path:     Settings, Connectors
   Selector: buttons "Sync now, GitHub", "Replace token, GitHub", "Resume, Google Drive", "Manage GitHub", "Manage Google Drive", "Connect GitHub" and "Connect Google Drive", link "Open Sources, <connector>"

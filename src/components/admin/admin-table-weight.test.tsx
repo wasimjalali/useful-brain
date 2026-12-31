@@ -134,9 +134,8 @@ describe("admin table weight", () => {
     const small = people(49);
     const large = people(149);
     expect(perRow(small, large, bytes)).toBeLessThan(4_550);
-    // Every row menu is still there, one per person who isn't removed.
-    const menus = peopleAt(149).people.filter((person) => person.removedAt === null).length;
-    expect(count(large.html, /aria-label="More for /g)).toBe(menus);
+    // Every row menu is still there, one per person, removed ones included.
+    expect(count(large.html, /aria-label="More for /g)).toBe(149);
     expect(perRow(small, large, paths)).toBe(0);
     expect(perRow(small, large, tooltips)).toBeLessThanOrEqual(1);
     expect(perRow(small, large, tooltipProviders)).toBe(0);

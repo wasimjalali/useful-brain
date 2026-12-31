@@ -1,5 +1,6 @@
 import type { Conversation } from "../rag/chat-history";
 import type { EmbeddingStorageStatus } from "../rag/storage-records";
+import type { ChatRetention } from "./chat-retention";
 import type { WorkspaceBranding } from "../workspace-branding";
 
 /** Who is asking, as Brain `/whoami` and `/shell` report it. */
@@ -37,6 +38,8 @@ export type ShellResponse = {
   corpus: CorpusStatus | null;
   /** Whether this person can add a file to a chat: an admin has it on, and this environment can read files (decision 0028). */
   chatFiles: boolean;
+  /** How long this workspace keeps chats after their last message. Null: until they're deleted. */
+  keepChats: ChatRetention;
   /** When the person's newest unseen request outcome was set: the dot on Library. Null when there's none. */
   unseenOutcomeAt: number | null;
 };

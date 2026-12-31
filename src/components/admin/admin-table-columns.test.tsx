@@ -23,6 +23,7 @@ const actions = {
   onResetLink: () => {},
   onRemove: () => {},
   onReenable: () => {},
+  onErase: () => {},
   onRevokeInvite: () => {},
   onRenewInvite: () => {},
   pending: new Set<string>(),

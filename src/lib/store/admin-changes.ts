@@ -13,7 +13,9 @@ import {
 } from "../contracts/admin-changes";
 import { SUPPORT_DESK_CONNECTOR_ID } from "../contracts/brain-config";
 import { CHAT_FILES_ID, CHAT_FILES_NAME } from "../contracts/chat-files";
+import { isChatRetention } from "../contracts/chat-retention";
 import { CONNECTED_APPS_ID, CONNECTED_APPS_NAME } from "../contracts/connected-apps";
+import { REMOVED_PERSON } from "../contracts/people";
 import type { UploadReaders } from "../contracts/sources";
 import { aclToReaders } from "../ingest/upload-validation";
 import type { SqlCondition } from "./admin-audit";
@@ -109,19 +111,22 @@ async function loadRows(
   );
 }
 
-/** Everyone in the log: who made a change, whom one was about, and whoever joined from a logged invite. */
+/**
+ * Everyone in the log: who made a change, whom one was about, and whoever joined from a logged invite. Erased people
+ * can't be told apart, so they're not offered.
+ */
 async function loadPeople(corpus: SqlExecutor, operations: OperationsDatabase): Promise<ChangePerson[]> {
   const actors = await corpus.prepare(`SELECT DISTINCT admin_principal_id AS id FROM admin_audit`).all<{ id: string }>();
   const { results } = await operations
     .prepare(
       `SELECT p.id AS id, COALESCE(u.name, p.subject) AS name
        FROM principals p LEFT JOIN auth_users u ON u.id = p.id
-       WHERE p.id IN (
+       WHERE u.erased_at IS NULL AND (p.id IN (
            SELECT admin_principal_id FROM admin_audit
            UNION SELECT target_id FROM admin_audit WHERE target_type = 'person'
            UNION SELECT value FROM json_each(?)
          )
-         OR u.email IN (SELECT ${INVITE_EMAIL} FROM admin_audit WHERE target_type = 'invite')
+         OR u.email IN (SELECT ${INVITE_EMAIL} FROM admin_audit WHERE target_type = 'invite'))
        ORDER BY name COLLATE NOCASE, p.id`,
     )
     .bind(JSON.stringify(actors.results.map((row) => row.id)))
@@ -323,8 +328,10 @@ function described(row: AuditRow, { names, titles, drafts }: Lookups): Pick<Admi
   switch (family) {
     case "person": {
       const { role } = after;
+      const name = names.get(row.target_id);
       return {
-        target: names.get(row.target_id) ?? null,
+        // An erased person reads as "someone": "removed Removed person" says nothing.
+        target: name === undefined || name === REMOVED_PERSON ? null : name,
         details: {
           ...(role === "admin" || role === "member" ? { role } : {}),
           ...(row.action === "person.access"
@@ -365,6 +372,10 @@ function described(row: AuditRow, { names, titles, drafts }: Lookups): Pick<Admi
       };
     }
     case "workspace":
+      if (row.action === "workspace.chat_retention") {
+        const { months } = after;
+        return { target: null, details: isChatRetention(months) ? { keepChats: months } : {} };
+      }
       return { target: null, details: { workspace: changedFields(before, after, ["companyName", "productName"]) } };
     case "connector":
       return { target: CONNECTOR_NAMES[row.target_id] ?? null, details: {} };

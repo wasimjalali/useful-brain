@@ -9,6 +9,7 @@ import { MARK_VIEWBOX, UsefulBrainMarkPaths } from "@/components/useful-brain-lo
 import { IconButton } from "@/ui/button";
 import { ScrollPane } from "@/ui/scroll-pane";
 import { StatusDot } from "@/ui/status";
+import { chatRetentionLine, type ChatRetention } from "@/lib/contracts/chat-retention";
 import { initials } from "@/lib/format";
 import { departmentLabel } from "@/lib/labels";
 import { groupConversations } from "@/lib/chat/groups";
@@ -31,6 +32,8 @@ export type RailProps = {
   conversations: ConversationSummary[];
   conversationError?: string | null;
   identity: WorkspaceIdentity | null;
+  /** How long chats are kept after their last message. Null: until they're deleted, which needs no line. */
+  keepChats?: ChatRetention;
   /** A request of theirs was answered or declined and Your requests hasn't shown it yet. */
   newOutcome?: boolean;
   now: number;
@@ -60,6 +63,7 @@ export function Rail({
   conversationError = null,
   conversations,
   identity,
+  keepChats = null,
   newOutcome = false,
   now,
   onDeleteConversation,
@@ -224,6 +228,7 @@ export function Rail({
             </section>
           ))
         )}
+        {keepChats === null ? null : <p className="ub-rail-note">{chatRetentionLine(keepChats)}</p>}
         {conversationError ? (
           <p className="ub-rail-error" role="alert">
             {conversationError}

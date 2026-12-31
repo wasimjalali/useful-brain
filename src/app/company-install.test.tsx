@@ -90,6 +90,7 @@ const CONFIG: BrainConfig = {
     { id: "google-drive", kind: "google-drive", status: "not_connected", connectable: true },
     { id: "chat-files", kind: "chat-files", status: "off" },
   ],
+  chats: { months: null, wouldDelete: { 12: 0, 6: 0, 3: 0 } },
 };
 
 /** What Brain answers on day one, by path. A path a page starts to read has to be added here. */

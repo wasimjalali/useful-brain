@@ -62,6 +62,14 @@ function renderRail(props: Partial<RailProps> = {}) {
 }
 
 describe("Rail", () => {
+  it("says how long chats are kept under them, and nothing while they're kept until deleted", () => {
+    renderRail({ keepChats: 6 });
+    expect(within(screen.getByRole("region", { name: "Chats" })).getByText("Chats are deleted 6 months after their last message.")).toBeInTheDocument();
+    cleanup();
+    renderRail();
+    expect(screen.queryByText(/Chats are deleted/)).toBeNull();
+  });
+
   it("hydrates over the server's HTML when the browser's calendar day isn't the server's", async () => {
     // 00:27 in Berlin is 23:27 UTC the day before: a chat from that UTC afternoon is Today on the server (UTC) and
     // Previous 7 days in the browser. The first client render must match the server's, or React throws away the HTML.
