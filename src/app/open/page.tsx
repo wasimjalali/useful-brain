@@ -6,6 +6,9 @@ import { notFound } from "next/navigation";
 import { OpenLanding } from "@/components/open/open-landing";
 import { isDemoMode } from "@/lib/demo/demo-mode";
 
+// Which site this is, is only known on a visit: a build that renders the page has no bindings to ask.
+export const dynamic = "force-dynamic";
+
 const title = "Useful Brain";
 const description =
   "Answers from your company's own documents, with the passage behind each one, and a plain no when there isn't one.";
