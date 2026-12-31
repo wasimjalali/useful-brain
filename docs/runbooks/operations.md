@@ -1,6 +1,6 @@
-# Operations runbook (Phase 7A staging)
+# Operations runbook
 
-Local portfolio agent. Synthetic data only. No billing or production cutover.
+Written for our own staging, which holds made-up data only. **On a company's own install** (set up with [install.md](../install.md)) these sections apply, with `production` where they say `staging`: The first admin, Health alerts, Vectorize inventory secrets, Google Drive service account, Connector token key pair, Dictation's speech model and Revoking an action connector.
 
 CI deploys every environment (decision 0005, `docs/ci.md`): it applies the D1 migrations, then deploys Brain, Ingestion and web from one commit. Nobody runs `wrangler deploy` from a laptop. Where a step below says a change ships, it means merging it and letting that deploy run.
 
@@ -23,10 +23,10 @@ One script makes a one-time link: for the first admin of an install that has non
 
 ```sh
 npm ci
-npx wrangler login    # the Cloudflare account the install runs in
+npx wrangler login
 ```
 
-If your login reaches more than one Cloudflare account, put `CLOUDFLARE_ACCOUNT_ID=<the install's account id>` in front of the commands below.
+Sign in to the Cloudflare account the install runs in. If your login reaches more than one Cloudflare account, put `CLOUDFLARE_ACCOUNT_ID=<the install's account id>` in front of the commands below.
 
 **The first admin of an empty install:**
 
@@ -158,13 +158,13 @@ Verify after setting the secrets: upload one file on staging, let the draft fini
 
 ## Google Drive service account (Ingestion)
 
-Drive sync ([decision 0017](../decisions/0017-google-drive-sync.md)) signs in as a Google service account. Use one per environment. Without its key everything else works and Settings says Google Drive isn't set up.
+Drive sync ([decision 0017](../decisions/0017-google-drive-sync.md)) signs in as a Google service account. Use one per environment (`<env>` is `staging` or `production`). Without its key everything else works and Settings says Google Drive isn't set up.
 
 1. In the Google Cloud project, turn on the Drive API and create the account. Give it no project role and no domain-wide delegation: it only ever sees folders shared with its address.
 
    ```bash
    gcloud services enable drive.googleapis.com
-   gcloud iam service-accounts create drive-sync-staging --display-name "Drive sync (staging)"
+   gcloud iam service-accounts create drive-sync-<env> --display-name "Drive sync (<env>)"
    ```
 
 2. Create a key and send it straight into the GitHub Environment. It never touches disk, the repo or a chat.
@@ -172,10 +172,10 @@ Drive sync ([decision 0017](../decisions/0017-google-drive-sync.md)) signs in as
    ```bash
    gcloud iam service-accounts keys create /dev/stdout --iam-account <the account's address> \
      | jq -c '{client_email, private_key_id, private_key}' \
-     | gh secret set GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY --env staging
+     | gh secret set GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY --env <env>
    ```
 
-3. The next CI deploy uploads it to Ingestion. Settings, Connectors, Google Drive then shows the address to share folders with.
+3. The next CI deploy uploads it to Ingestion (on `production`, one you start). Settings, Connectors, Google Drive then shows the address to share folders with.
 
 Behavior to know:
 
@@ -186,7 +186,7 @@ Behavior to know:
 
 ## Claude and ChatGPT access (Brain)
 
-Decision 0023. Staging has its token store (steps 1 to 3, done 2026-12-29), so an admin can turn access on in Settings. Without a store, `/mcp` and the sign-in paths answer 404, Settings has no Claude and ChatGPT row, and Brain refuses to turn it on. The steps below are how staging was set up, each a Lane 4 step for Wasim. A company's own install does steps 1, 2 and 4 on its own names and sets the id as the `OAUTH_KV_ID` variable instead of step 3 (`docs/ci.md`, "A company's own install"). `src/lib/cf/wrangler-config.test.ts` refuses a committed store or `PUBLIC_ORIGIN` anywhere but staging.
+Decision 0023. Staging has its token store (steps 1 to 3, done 2026-12-29), so an admin can turn access on in Settings. Without a store, `/mcp` and the sign-in paths answer 404, Settings has no Claude and ChatGPT row, and Brain refuses to turn it on. The steps below are how staging was set up, each a Lane 4 step for Wasim. A company's own install follows [install.md](../install.md#14-optional-github-google-drive-claude-and-chatgpt) instead. `src/lib/cf/wrangler-config.test.ts` refuses a committed store or `PUBLIC_ORIGIN` anywhere but staging.
 
 1. Create the store: `npx wrangler kv namespace create useful-brain-connected-apps-staging`. It prints an id. Don't let Wrangler add it to a config.
 2. Give the `staging` Environment's Cloudflare token the account permission **Workers KV Storage: Read**, which the preflight needs to find the store. The plan the token was made from (`docs/plans/2026-12-10-e2e-and-ship.md` §2) has no KV permission, so CI can't create or see a namespace.
