@@ -277,29 +277,13 @@ button.ub-set-row:hover > svg {
   border-radius: 12px;
   background: var(--fill);
 }
-/* What a switch or a choice takes away: its icon, fill and shadow go, and its words stay readable in grey. */
+/* What a switch or a choice can take away. How it looks then is below, after every picture. */
 .ub-set-fades,
 .ub-set-ages > li {
   transition: background-color 220ms, box-shadow 220ms, color 220ms, transform 220ms;
 }
-.ub-set-pic [data-off="true"] {
-  background: transparent;
-  box-shadow: 0 0 0 1px var(--app-edge);
-  color: var(--muted-foreground);
-  transform: scale(0.96);
-}
-.ub-set-pic [data-off="true"] * {
-  color: inherit;
-}
-.ub-set-pic .ub-set-ask > [data-off="true"] {
-  box-shadow: none;
-}
 .ub-set-pic :is(svg, img, i) {
   transition: opacity 220ms;
-}
-.ub-set-pic [data-off="true"] :is(svg, img, i) {
-  opacity: 0.2;
-  filter: grayscale(1);
 }
 
 /* Look: the app in the theme that's on. */
@@ -820,6 +804,24 @@ button.ub-set-row:hover > svg {
 }
 .ub-set-facts > dd {
   text-align: right;
+}
+
+/* ---- Taken away: its icon, fill and shadow go, and its words stay readable in grey. After every picture's own rules, so it wins ---- */
+.ub-set-pic [data-off="true"] {
+  background: transparent;
+  box-shadow: 0 0 0 1px var(--app-edge);
+  color: var(--muted-foreground);
+  transform: scale(0.96);
+}
+.ub-set-pic [data-off="true"] * {
+  color: inherit;
+}
+.ub-set-pic .ub-set-ask > [data-off="true"] {
+  box-shadow: none;
+}
+.ub-set-pic [data-off="true"] :is(svg, img, i) {
+  opacity: 0.2;
+  filter: grayscale(1);
 }
 
 /* ---- A phone: the sidebar is a strip that scrolls sideways, over the section ---- */

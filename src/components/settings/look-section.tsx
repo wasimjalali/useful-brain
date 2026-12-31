@@ -1,5 +1,7 @@
 "use client";
 
+import { useId } from "react";
+
 import { Controls, Lockup, Picture } from "@/components/settings/section-parts";
 import { useWorkspaceBranding } from "@/components/shell/workspace-branding";
 import { initials } from "@/lib/format";
@@ -37,6 +39,7 @@ function Mini({ dark = false }: { dark?: boolean }) {
 export function LookSection({ name }: { name: string }) {
   const { choice, setChoice } = useTheme();
   const branding = useWorkspaceBranding();
+  const group = useId();
   return (
     <>
       <Picture decorative>
@@ -64,7 +67,7 @@ export function LookSection({ name }: { name: string }) {
         <div aria-label="Theme" className="ub-set-themes" role="radiogroup">
           {THEMES.map(({ value, label }) => (
             <label className="ub-set-theme" key={value}>
-              <input checked={choice === value} name="theme" onChange={() => setChoice(value)} type="radio" value={value} />
+              <input checked={choice === value} name={group} onChange={() => setChoice(value)} type="radio" value={value} />
               <span aria-hidden="true" className="ub-set-theme-art">
                 {value === "dark" ? null : <Mini />}
                 {value === "light" ? null : <Mini dark />}

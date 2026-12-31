@@ -229,7 +229,7 @@ const OWN: OwnSettings = {
 
 function SettingsSample({ section, isAdmin = false }: { section: SettingsSection; isAdmin?: boolean }) {
   return (
-    <div className={DIALOG_PANEL} style={{ height: SETTINGS_WINDOW.height }}>
+    <div className={`${DIALOG_PANEL} flex flex-col`} style={{ height: SETTINGS_WINDOW.height }}>
       <SettingsPanel
         account={isAdmin ? ADMIN_ACCOUNT : ACCOUNT}
         admin={isAdmin ? ADMIN : undefined}
