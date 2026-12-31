@@ -15,9 +15,9 @@ const HOURS = CHAT_FILE_LIFETIME_MS / 3_600_000;
 /** Pictures between the words of a PDF or Word file aren't read, as for uploads (decision 0028). */
 const skipsPictures = (name: string) => ["pdf", "docx"].includes(chatFileType(name) ?? "");
 
-function stateWords({ state, unreadable, removing }: ChatFileView): string {
+function stateWords({ state, unreadable, removing, waiting }: ChatFileView): string {
   if (removing) return "removing";
-  if (state === "reading") return "reading";
+  if (state === "reading") return waiting ? "waiting" : "reading";
   if (state === "ready") return "for this whole chat";
   return unreadable ? "couldn't be read" : "not added";
 }
@@ -77,7 +77,7 @@ export function FileSlot({
               className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-lg border border-dashed border-border-strong py-0.5 pr-0.5 pl-2 text-[13px] leading-5 text-foreground"
               role="group"
             >
-              <FileUpIcon className={cn("size-4 shrink-0 text-foreground-3", state === "reading" && "motion-safe:animate-pulse")} />
+              <FileUpIcon className={cn("size-4 shrink-0 text-foreground-3 max-[359px]:hidden", state === "reading" && "motion-safe:animate-pulse")} />
               <span className="min-w-0 truncate">{name}</span>
               <span className={cn("shrink-0 whitespace-nowrap", state === "failed" ? "text-destructive" : "text-foreground-3")}>· {words}</span>
               <button aria-label={`Remove ${name}`} className={XBUTTON} disabled={removing} onClick={onRemove} type="button">
@@ -98,7 +98,7 @@ export function FileSlot({
                 {notice.text}
               </p>
               {action ? (
-                <Button onClick={action.onClick} size={32}>
+                <Button onClick={action.onClick} size={32} touch>
                   {action.label}
                 </Button>
               ) : null}
@@ -115,11 +115,11 @@ export function FileSlot({
               <p className="m-0 min-w-0 flex-1 basis-48 text-[13px] leading-5 wrap-anywhere text-foreground" role="alert">
                 {`There's one file per chat. Replace ${name || "it"} with ${offer}?${fresh ? "" : " What answers quoted from it goes too."}`}
               </p>
-              <span className="flex gap-1.5">
-                <Button disabled={removing} onClick={onReplace} size={32}>
+              <span className="flex flex-wrap gap-1.5 max-md:gap-y-3">
+                <Button disabled={removing} onClick={onReplace} size={32} touch>
                   Replace file
                 </Button>
-                <Button onClick={onKeep} size={32} variant="ghost">
+                <Button onClick={onKeep} size={32} touch variant="ghost">
                   Keep this one
                 </Button>
               </span>

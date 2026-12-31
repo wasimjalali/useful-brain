@@ -11,7 +11,7 @@ import { answeringChats, resetAnswering, seedAnswering } from "./answering-store
 import { EMPTY_LIVE_TURN } from "./live-turn";
 import type { FollowTurnOptions, PollTurnOptions } from "./turn-feed";
 import { runningIndex, type ChatTurnState } from "./turn-model";
-import { useChatTurn, type AskAction, type CancelAction, type StoppedTurn } from "./use-chat-turn";
+import { useChatTurn, type AskAction, type CancelAction, type LoadConversationAction, type StoppedTurn } from "./use-chat-turn";
 
 const answer: GroundedAnswerResponse = {
   question: "Can customers return opened products?",
@@ -1037,6 +1037,22 @@ describe("useChatTurn stored extras", () => {
     expect(result.current.turns[0].latencyMs).toBe(2100);
     expect(result.current.turns[0].passagesRetrieved).toBe(8);
     expect(JSON.stringify(result.current.turns[0].answer?.retrieval.results)).toContain("Parental Leave Policy");
+  });
+
+  it("a file removed while the stored copy was read stays removed", async () => {
+    const file = { state: "quoted" as const, name: "contract.pdf", quotes: ["A hamper worth $240."] };
+    const askAction = vi.fn<AskAction>(async () => actionSuccess({ ...answer, assistantMessageId: "m1", file }));
+    let read!: () => void;
+    const turn = { id: "m1", question: "q", error: null, answerType: "grounded" as const, latencyMs: 1, passagesRetrieved: 1, feedback: null, documentRequested: false, answer, file };
+    const loadConversation = vi.fn<LoadConversationAction>(
+      () => new Promise((resolve) => (read = () => resolve(actionSuccess({ id: "conversation-1", title: "t", createdAt: 0, updatedAt: 0, turns: [turn] })))),
+    );
+    const { result } = renderHook(() => useChatTurn({ askAction, loadConversation }));
+    await act(async () => void (await result.current.submit("q")));
+    expect(result.current.turns[0].file).toEqual(file);
+    act(() => result.current.patchTurn(result.current.turns[0].id, { file: { state: "deleted" } }));
+    await act(async () => read());
+    expect(result.current.turns[0]).toMatchObject({ latencyMs: 1, file: { state: "deleted" } });
   });
 
   it("keeps the live answer when the stored read fails", async () => {

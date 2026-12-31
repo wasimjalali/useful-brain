@@ -14,7 +14,9 @@ const READY: ChatFileView = {
   state: "ready",
   id: "cf-1",
   name: "Northwind supplier contract 2027.pdf",
+  waiting: false,
   removing: false,
+  replacing: false,
   unreadable: false,
   slow: false,
   notice: null,
@@ -51,6 +53,7 @@ function Placeholder({ children }: { children: ReactNode }) {
 export function ChatFileSamples() {
   return (
     <>
+      <Slot name="waiting for the last one" view={{ state: "reading", waiting: true }} />
       <Slot name="reading" view={{ state: "reading" }} />
       <Slot fresh name="ready, before its first question" view={{}} />
       <Slot name="ready" view={{}} />

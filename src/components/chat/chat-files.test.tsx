@@ -37,6 +37,8 @@ let requests: string[];
 /** The chat's file in Brain. */
 let inBrain: ChatFile | null;
 let read: () => Response | Promise<Response>;
+/** Brain can't say whether the chat has a file. */
+let unchecked: boolean;
 
 const ready = (over: Partial<ChatFile> = {}): ChatFile => ({
   id: "cf-1", conversationId: CHAT, name: "contract.pdf", size: 5, state: "ready", failure: null, addedAt: 1, expiresAt: 2, ...over,
@@ -91,6 +93,17 @@ const sendButton = () => screen.getByRole("button", { name: "Send" });
 const pdf = (name = "contract.pdf") => new File(["hello"], name);
 const paste = (files: File[], text = "") => fireEvent.paste(field(), { clipboardData: { files, getData: () => text } });
 const chip = (words: string) => screen.findByRole("group", { name: `Your file in this chat: ${words}` });
+/** Presses Attach a file, and gives what answers the computer's own window. */
+async function openPicker() {
+  const opened = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementationOnce(() => {});
+  fireEvent.click(screen.getByRole("button", { name: "Add a file or a document" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: /^Attach a file/ }));
+  const input = opened.mock.contexts.at(-1) as HTMLInputElement;
+  return (file: File) => {
+    Object.defineProperty(input, "files", { value: [file] });
+    act(() => void input.dispatchEvent(new Event("change")));
+  };
+}
 /** Answers the window that picks a file. */
 function pickFile(file: File) {
   vi.spyOn(HTMLInputElement.prototype, "click").mockImplementationOnce(function (this: HTMLInputElement) {
@@ -111,6 +124,7 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/chat");
   requests = [];
   inBrain = null;
+  unchecked = false;
   read = () => Response.json((inBrain = ready()));
   vi.stubGlobal("EventSource", undefined);
   vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
@@ -118,7 +132,7 @@ beforeEach(() => {
     requests.push(`${method} ${url}`);
     if (url === "/api/library/titles") return Response.json({ documents: [{ id: "bw_gift", title: "Gift Policy" }] });
     if (!url.startsWith("/api/chat-files")) return new Response(null, { status: 404 });
-    if (url.includes("?")) return Response.json({ file: inBrain });
+    if (url.includes("?")) return unchecked ? new Response(null, { status: 503 }) : Response.json({ file: inBrain });
     if (method === "POST") return Response.json(ready({ state: "waiting" }));
     if (method === "PUT") return read();
     if (method === "DELETE") {
@@ -219,6 +233,65 @@ describe("adding a file", () => {
     expect(ask.mock.calls[1][0]).toMatchObject({ conversationId: CHAT, chatFileId: "cf-1" });
   });
 
+  it("puts the caret back in the field after a pick", async () => {
+    chat();
+    await loaded();
+    const pick = await openPicker();
+    // The menu gives it back to its button.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add a file or a document" })).toHaveFocus());
+    pick(pdf());
+    await chip("contract.pdf, for this whole chat");
+    expect(field()).toHaveFocus();
+  });
+
+  it("while a new chat's first question runs, it's for the chat that makes, however late it's picked", async () => {
+    for (const late of [false, true]) {
+      requests = [];
+      let answer!: () => void;
+      const ask = vi.fn<AskAction>(() => new Promise((resolve) => (answer = () => resolve(actionSuccess(answered())))));
+      chat({ ask });
+      await loaded();
+      type("Does this fit?");
+      fireEvent.click(sendButton());
+      await waitFor(() => expect(ask).toHaveBeenCalledOnce());
+      const pick = await openPicker();
+      if (!late) {
+        pick(pdf());
+        await chip("contract.pdf, waiting");
+        expect(aboutFiles()).toEqual([]);
+      }
+      await act(async () => answer());
+      if (late) pick(pdf());
+      await chip("contract.pdf, for this whole chat");
+      expect(aboutFiles().filter((request) => !request.startsWith("GET"))).toEqual(["POST /api/chat-files", "PUT /api/chat-files/cf-1/content"]);
+      expect((await loadChatFiles()).read(NEW_CHAT)).toBeNull();
+      cleanup();
+      CHAT = `${CHAT}-late`;
+      inBrain = null;
+    }
+  });
+
+  it("New chat takes the blank chat's file with it", async () => {
+    chat();
+    await loaded();
+    paste([pdf()]);
+    await chip("contract.pdf, for this whole chat");
+    fireEvent.click(screen.getByRole("link", { name: /New chat/ }));
+    await waitFor(() => expect(document.querySelector("[data-chat-file]")).toBeNull());
+    expect(aboutFiles()).toContain("DELETE /api/chat-files/cf-1");
+  });
+
+  it("a file dropped beside the chat goes nowhere, and never opens in place of the app", async () => {
+    chat();
+    await loaded();
+    const over = { dataTransfer: { types: ["Files"], files: [pdf()], dropEffect: "copy" } };
+    expect(fireEvent.dragOver(document.body, over)).toBe(false);
+    expect(over.dataTransfer.dropEffect).toBe("none");
+    expect(fireEvent.drop(document.body, over)).toBe(false);
+    expect(aboutFiles()).toEqual([]);
+    expect(fireEvent.drop(document.body, { dataTransfer: { types: ["text/plain"], files: [] } })).toBe(true);
+  });
+
   it("a dropped file is taken, and the page says where it goes while it's held", async () => {
     chat();
     await loaded();
@@ -284,6 +357,77 @@ describe("a chat that has a file", () => {
     await chip("offer.pdf, for this whole chat");
     expect(screen.queryByText("A hamper worth $240.")).toBeNull();
     expect(screen.getByText(/also used a file of yours/)).toBeInTheDocument();
+  });
+
+  it("looks again when the window gets focus: another tab may have changed it", async () => {
+    chat({ turns: [storedTurn()] });
+    await loaded();
+    await waitFor(() => expect(aboutFiles()).toHaveLength(1));
+    expect(document.querySelector("[data-chat-file]")).toBeNull();
+    inBrain = ready();
+    fireEvent.focus(window);
+    await chip("contract.pdf, for this whole chat");
+  });
+
+  it("when it can't be checked, Check again looks once more", async () => {
+    inBrain = ready();
+    unchecked = true;
+    chat({ turns: [storedTurn()] });
+    const again = await screen.findByRole("button", { name: "Check again" });
+    unchecked = false;
+    fireEvent.click(again);
+    await chip("contract.pdf, for this whole chat");
+    expect(field()).toHaveFocus();
+  });
+
+  it("Enter during a replace sends nothing", async () => {
+    inBrain = ready();
+    const ask = chat({ turns: [storedTurn()] });
+    await chip("contract.pdf, for this whole chat");
+    type("And now?");
+    paste([pdf("offer.pdf")]);
+    const original = fetch;
+    let gone!: () => void;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
+      if (init.method === "DELETE") await new Promise<void>((resolve) => (gone = resolve));
+      return original(url, init);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Replace file" }));
+    await chip("contract.pdf, removing");
+    expect(field()).toHaveFocus();
+    fireEvent.keyDown(field(), { key: "Enter" });
+    expect(sendButton()).toBeDisabled();
+    expect(ask).not.toHaveBeenCalled();
+    read = () => Response.json((inBrain = ready({ id: "cf-2", name: "offer.pdf" })));
+    await act(async () => gone());
+    await chip("offer.pdf, for this whole chat");
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(ask).toHaveBeenCalledOnce());
+    expect(ask.mock.calls[0][0]).toMatchObject({ chatFileId: "cf-2" });
+  });
+
+  it("Keep this one, Dismiss and Try again leave the caret in the field", async () => {
+    inBrain = ready();
+    chat({ turns: [storedTurn()] });
+    await chip("contract.pdf, for this whole chat");
+    const press = (name: string) => {
+      const button = screen.getByRole("button", { name });
+      button.focus();
+      fireEvent.click(button);
+      expect(field()).toHaveFocus();
+    };
+    paste([pdf("offer.pdf")]);
+    press("Keep this one");
+    paste([pdf("payroll.xlsx")]);
+    expect(screen.getByRole("alert")).toHaveTextContent(/^payroll\.xlsx wasn't added\. This file type/);
+    press("Dismiss");
+    press("Remove contract.pdf");
+    await waitFor(() => expect(document.querySelector("[data-chat-file]")).toBeNull());
+    read = () => Response.json({ code: "FILE_REFUSED", reason: "READ_FAILED", message: chatFileMessage("READ_FAILED") }, { status: 422 });
+    paste([pdf()]);
+    await chip("contract.pdf, couldn't be read");
+    press("Try again");
+    await chip("contract.pdf, couldn't be read");
   });
 
   it("removing it lets the next question go without it", async () => {
@@ -358,6 +502,49 @@ describe("a question whose file is gone", () => {
     return ask;
   }
   const fresh = { question: "Does this fit?", conversationId: expect.any(String), requestId: expect.any(String), repeatOfMessageId: undefined };
+
+  it("looks again whether the chat has a file, and one it has can be asked with", async () => {
+    const ask = await goneChat();
+    await waitFor(() => expect(aboutFiles()).toHaveLength(2));
+    inBrain = ready();
+    fireEvent.focus(window);
+    fireEvent.click(await screen.findByRole("button", { name: "Ask with this chat's file" }));
+    await waitFor(() => expect(ask).toHaveBeenCalledTimes(2));
+    expect(ask.mock.calls[1][0]).toEqual({ ...fresh, chatFileId: "cf-1" });
+  });
+
+  it.each([
+    ["right.pdf", "There's one file per chat. Replace wrong.pdf with right.pdf?"],
+    ["payroll.xlsx", "payroll.xlsx wasn't added."],
+  ])("Add it again never sends the question with another file than the one picked (%s)", async (picked, says) => {
+    const ask = await goneChat();
+    let done!: () => void;
+    read = () => new Promise((resolve) => (done = () => resolve(Response.json((inBrain = ready({ name: "wrong.pdf" }))))));
+    paste([pdf("wrong.pdf")]);
+    await waitFor(() => expect(done).toBeDefined());
+    pickFile(pdf(picked));
+    fireEvent.click(screen.getByRole("button", { name: "Add it again" }));
+    expect(await screen.findByText(says, { exact: false })).toBeInTheDocument();
+    await act(async () => done());
+    await chip("wrong.pdf, for this whole chat");
+    await act(async () => {});
+    expect(ask).toHaveBeenCalledOnce();
+  });
+
+  it("nor with one another tab added first", async () => {
+    const ask = await goneChat();
+    const original = fetch;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
+      if (init.method !== "POST") return original(url, init);
+      inBrain = ready({ id: "cf-9", name: "theirs.pdf" });
+      return Response.json({ code: "FILE_REFUSED", reason: "CHAT_HAS_FILE", message: chatFileMessage("CHAT_HAS_FILE") }, { status: 409 });
+    });
+    pickFile(pdf("right.pdf"));
+    fireEvent.click(screen.getByRole("button", { name: "Add it again" }));
+    await chip("theirs.pdf, for this whole chat");
+    await act(async () => {});
+    expect(ask).toHaveBeenCalledOnce();
+  });
 
   it("Ask without it sends a new question", async () => {
     const ask = await goneChat();

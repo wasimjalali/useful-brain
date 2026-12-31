@@ -16,7 +16,11 @@ export type ChatFileView = {
   /** The file's id, once Brain has given it one. */
   id: string | null;
   name: string;
+  /** It hasn't been sent yet: the last file is still being read, or the chat has no id until its first question ends. */
+  waiting: boolean;
   removing: boolean;
+  /** It's being removed for the next one, which goes in as soon as it's gone. */
+  replacing: boolean;
   /** Brain had the file and couldn't read it. False for one that was never added. */
   unreadable: boolean;
   /** The check takes long enough to say so. */
@@ -27,7 +31,7 @@ export type ChatFileView = {
   offer: string | null;
 };
 
-const NONE: ChatFileView = { state: "none", id: null, name: "", removing: false, unreadable: false, slow: false, notice: null, offer: null };
+const NONE: ChatFileView = { state: "none", id: null, name: "", waiting: false, removing: false, replacing: false, unreadable: false, slow: false, notice: null, offer: null };
 
 type Entry = {
   view: ChatFileView;
@@ -39,11 +43,12 @@ type Entry = {
   requestId: string;
   /** Goes up with everything that takes over, so an answer to what came before never lands. */
   run: number;
-  abort: AbortController | null;
   /** This tab is adding, reading or removing it: a look at the chat would only be older. */
   busy: boolean;
   /** A first question went out with it. It's that chat's from then on, not the blank chat's. */
   asked: boolean;
+  /** The blank chat's first question is running: a file added now waits for the chat that makes. */
+  asking: boolean;
 };
 
 const SLOW_MS = 1000;
@@ -56,7 +61,7 @@ const PASSING: ReadonlySet<ChatFileReason> = new Set(["READ_FAILED", "INTERNAL",
 const NOT_TAKEN: ReadonlySet<ChatFileReason> = new Set(["BUSY", "STILL_READING", "DAILY_LIMIT"]);
 const CONNECTION_LOST: Notice = { text: "The connection was lost before this file was read. Check it, then try again.", action: "again" };
 const FAILED: Notice = { text: "Something went wrong while this file was added.", action: "again" };
-const NOT_HERE: Notice = { text: "A file can't be added to this chat right now. An admin may have turned files off.", action: null };
+const NOT_HERE: Notice = { text: "A file can't be added to this chat right now. An admin may have turned files off. Ask without it, or reload the page to check.", action: null };
 const SIGNED_OUT: Notice = { text: SESSION_ENDED, action: "sign_in" };
 
 const entries = new Map<string, Entry>();
@@ -78,7 +83,7 @@ function show(entry: Entry, view: Partial<ChatFileView>): void {
 function entryOf(key: string, chatId: string | null): Entry {
   const known = entries.get(key);
   if (known) return known;
-  const entry: Entry = { view: NONE, chatId, file: null, offered: null, requestId: "", run: 0, abort: null, busy: false, asked: false };
+  const entry: Entry = { view: NONE, chatId, file: null, offered: null, requestId: "", run: 0, busy: false, asked: false, asking: false };
   entries.set(key, entry);
   return entry;
 }
@@ -105,8 +110,13 @@ const erase = (id: string) => call<{ ok: true }>(byId(id), { method: "DELETE", h
 /** Whether the file is off the server, however it got there. */
 const isErased = (reply: Reply<unknown>) => reply.ok || reply.status === 404;
 
-/** Brain takes one file of a person at a time, so this tab's wait for each other. */
+/**
+ * Brain reads one file of a person at a time, so this tab's wait for each other. A read is never cut off: Brain would
+ * refuse the next file until it had given up on this one, minutes later.
+ */
 let line: Promise<unknown> = Promise.resolve();
+/** How many files are in it. */
+let inLine = 0;
 
 /** `sent`: Brain had the whole file, so what it says is about reading it. */
 function fail(entry: Entry, reply: Refused, sent = false): void {
@@ -171,6 +181,7 @@ async function follow(entry: Entry, id: string): Promise<void> {
 async function send(entry: Entry, file: File, run: number): Promise<void> {
   const isCurrent = () => entry.run === run;
   if (!isCurrent()) return;
+  show(entry, { waiting: false });
   const add = () =>
     call<ChatFile>("", {
       method: "POST",
@@ -202,8 +213,7 @@ async function send(entry: Entry, file: File, run: number): Promise<void> {
   const { id } = reply.body;
   show(entry, { id });
   if (reply.body.state !== "waiting") return settle(entry, reply.body);
-  entry.abort = new AbortController();
-  const answer = await call<ChatFile>(`${byId(id)}/content`, { method: "PUT", body: file, signal: entry.abort.signal });
+  const answer = await call<ChatFile>(`${byId(id)}/content`, { method: "PUT", body: file });
   if (!isCurrent()) return;
   if (answer.ok) return settle(entry, answer.body);
   if (answer.reason || (answer.status > 0 && answer.status < 500)) {
@@ -219,39 +229,56 @@ async function send(entry: Entry, file: File, run: number): Promise<void> {
 }
 
 function start(entry: Entry, file: File, requestId = createId()): void {
-  entry.abort?.abort();
   Object.assign(entry, { file, offered: null, requestId, busy: true, asked: false });
   const run = ++entry.run;
-  show(entry, { ...NONE, state: "reading", name: file.name });
-  line = line.then(() => send(entry, file, run)).catch((error: unknown) => {
-    console.error("chat_file_add_failed", error);
-    if (entry.run !== run) return;
-    entry.busy = false;
-    fail(entry, { ok: false, status: 500 });
-  });
+  show(entry, { ...NONE, state: "reading", name: file.name, waiting: entry.asking || inLine > 0 });
+  // asking() or move() starts it.
+  if (entry.asking) return;
+  inLine += 1;
+  line = line
+    .then(() => send(entry, file, run))
+    .catch((error: unknown) => {
+      console.error("chat_file_add_failed", error);
+      if (entry.run !== run) return;
+      entry.busy = false;
+      fail(entry, { ok: false, status: 500 });
+    })
+    .finally(() => (inLine -= 1));
 }
 
-/** Adds a file. One that can't be read here is refused before it's sent, and a second one waits for a yes. */
-export function add(key: string, chatId: string | null, files: readonly File[]): void {
+/**
+ * Adds a file. One that can't be read here is refused before it's sent, and a second one waits for a yes. Returns
+ * whether it took this file.
+ */
+export function add(key: string, chatId: string | null, files: readonly File[]): boolean {
   const [file] = files;
-  if (!file) return;
+  if (!file) return false;
   const entry = entryOf(key, chatId);
-  const holds = entry.view.state === "ready" || entry.view.state === "reading";
+  const { state } = entry.view;
+  const holds = state === "ready" || state === "reading";
   const reason = chatFileRefusal({ name: file.name.trim(), size: file.size });
-  const problem = files.length > 1 ? "One file per chat. Add only the one you want to ask about." : reason && chatFileMessage(reason);
-  if (problem) {
-    const notice: Notice = { text: problem, action: null };
-    if (holds) return show(entry, { notice, offer: null });
+  if (files.length > 1 || reason) {
+    const why = files.length > 1 ? "One file per chat. Add only the one you want to ask about." : chatFileMessage(reason!);
+    // The chat has a file, or may have one: that stays, and the words say which one they're about.
+    if (holds || state === "checking") {
+      entry.offered = null;
+      show(entry, { notice: { text: files.length > 1 ? why : `${file.name} wasn't added. ${why}`, action: null }, offer: null });
+      return false;
+    }
     entry.run += 1;
     entry.busy = false;
     entry.file = null;
-    return show(entry, { ...NONE, state: "failed", name: files.length > 1 ? `${files.length} files` : file.name, notice });
+    const name = files.length > 1 ? `${files.length} files` : file.name;
+    show(entry, { ...NONE, state: "failed", name, notice: { text: why, action: null } });
+    return false;
   }
   if (holds) {
     entry.offered = file;
-    return show(entry, { offer: file.name, notice: null });
+    show(entry, { offer: file.name, notice: null });
+    return false;
   }
   start(entry, file);
+  return true;
 }
 
 /** Sends the file that failed once more. */
@@ -260,9 +287,12 @@ export function again(key: string): void {
   if (entry?.file) start(entry, entry.file, entry.requestId || undefined);
 }
 
-function clear(entry: Entry, notice: Notice | null = null): void {
+/** The chat's file is gone. The one that waited for its place goes in. */
+function makeWay(entry: Entry, notice: Notice | null = null): void {
+  const next = entry.offered;
   Object.assign(entry, { file: null, offered: null, busy: false, asked: false });
-  show(entry, { ...NONE, notice });
+  if (next) start(entry, next);
+  else show(entry, { ...NONE, notice });
 }
 
 /** Removes the chat's file. Resolves to whether it's gone, and with it what answers quoted from it. */
@@ -271,13 +301,20 @@ export async function remove(key: string): Promise<boolean> {
   return entry ? removeFrom(entry) : false;
 }
 
+/** Yes to the second file. Resolves to whether the first one is gone. */
+export async function replace(key: string): Promise<boolean> {
+  const entry = entries.get(key);
+  if (!entry?.offered || entry.view.removing) return false;
+  show(entry, { offer: null, replacing: true });
+  return removeFrom(entry);
+}
+
 async function removeFrom(entry: Entry): Promise<boolean> {
   if (entry.view.removing) return false;
   const { id, state } = entry.view;
   const run = ++entry.run;
-  entry.abort?.abort();
   if (!id) {
-    clear(entry);
+    makeWay(entry);
     return true;
   }
   entry.busy = true;
@@ -288,25 +325,14 @@ async function removeFrom(entry: Entry): Promise<boolean> {
   const reply = await erasing;
   if (entry.run !== run) return isErased(reply);
   if (isErased(reply)) {
-    clear(entry);
+    makeWay(entry);
     return true;
   }
   entry.busy = false;
   const notice = !reply.ok && reply.status === 401 ? SIGNED_OUT : { text: "This file couldn't be removed. Try again.", action: null };
-  show(entry, { removing: false, offer: null, notice });
+  show(entry, { removing: false, replacing: false, offer: entry.offered?.name ?? null, notice });
   if (state === "reading") void follow(entry, id);
   return false;
-}
-
-/** Yes to the second file. Resolves to whether the first one is gone. */
-export async function replace(key: string): Promise<boolean> {
-  const entry = entries.get(key);
-  const next = entry?.offered;
-  if (!entry || !next) return false;
-  show(entry, { offer: null });
-  const gone = await remove(key);
-  if (gone) start(entry, next);
-  return gone;
 }
 
 /** No to the second file. */
@@ -335,6 +361,8 @@ async function look(entry: Entry): Promise<void> {
     : await call<ChatFile>(byId(id!), { signal });
   clearTimeout(slow);
   if (entry.run !== run) return;
+  // Another file was refused while this ran.
+  const said = state === "checking" ? entry.view.notice : null;
   if (!reply.ok && reply.status !== 404) {
     if (state !== "checking") return;
     const failed: Notice = { text: "Couldn't check whether this chat has a file. Until that works, questions go without it.", action: "recheck" };
@@ -347,14 +375,17 @@ async function look(entry: Entry): Promise<void> {
     // Nothing new, and what was said here since the look began stays.
     if (file.id === id && file.state === entry.view.state) return;
     if (file.id !== id) entry.file = null;
-    return settle(entry, file);
+    settle(entry, file);
+    if (said && !entry.view.notice) show(entry, { notice: said });
+    return;
   }
-  const lost = state === "ready" ? { text: `${entry.view.name} can't be used any more. It was removed, or its 24 hours are over.`, action: null } : null;
+  const lost =
+    state === "ready"
+      ? { text: `${entry.view.name} can't be used any more. It was removed, its 24 hours are over or files were turned off. Ask without it, or add it again.`, action: null }
+      : null;
   // One that was never added, or a second one that waits, is only known here.
   if (id || state === "checking" || entry.view.notice?.action === "recheck") {
-    const next = entry.offered;
-    clear(entry, lost);
-    if (next) start(entry, next);
+    makeWay(entry, lost ?? said);
   }
 }
 
@@ -382,6 +413,14 @@ export function markAsked(key: string): void {
   if (entry) entry.asked = true;
 }
 
+/** The blank chat's first question runs, or ended. One that ended without a chat leaves the file to the blank chat. */
+export function asking(key: string, on: boolean): void {
+  const entry = entryOf(key, null);
+  if (entry.asking === on) return;
+  entry.asking = on;
+  if (!on && entry.file && entry.view.waiting && !entry.view.id) start(entry, entry.file);
+}
+
 /** The blank chat got its id: its file goes along. */
 export function move(from: string, chatId: string): void {
   const entry = entries.get(from);
@@ -391,14 +430,14 @@ export function move(from: string, chatId: string): void {
     return show(entryOf(chatId, chatId), {});
   }
   entry.chatId = chatId;
+  entry.asking = false;
   entries.set(chatId, entry);
   show(entry, {});
-  // Added while the first question was already on its way: Brain ties a file to a chat that exists only when it's added.
+  // It waited for this chat, or the first question went out without it: Brain ties a file to a chat only as it's added.
   const { file, asked, view } = entry;
   if (!asked && file && (view.state === "ready" || view.state === "reading")) {
     const { id } = view;
     entry.run += 1;
-    entry.abort?.abort();
     if (id) line = line.then(() => erase(id));
     start(entry, file);
   }
@@ -414,6 +453,7 @@ export function forget(key: string): void {
   const entry = entries.get(key);
   if (!entry) return;
   entries.delete(key);
+  entry.offered = null;
   // Left behind, it would still go within 24 hours.
   if (!entry.asked) void removeFrom(entry).then((gone) => gone || console.error("chat_file_left_behind"));
 }

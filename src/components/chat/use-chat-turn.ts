@@ -78,7 +78,8 @@ function mergeStoredTurn(local: ChatTurnState, stored: ChatTurnState): ChatTurnS
     documentRequested: local.documentRequested || stored.documentRequested || false,
     requestOutcome: stored.requestOutcome ?? local.requestOutcome,
     closestDocuments: stored.closestDocuments,
-    file: stored.file,
+    // Removed here since that copy was read.
+    file: local.file?.state === "deleted" ? local.file : stored.file,
     answer:
       local.answer && stored.answer
         ? {

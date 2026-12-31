@@ -46,7 +46,8 @@ What follows from that:
 
 - **The page learns from its shell data whether files are on.** Off, on the demo and in View as, it loads no code for them, asks nothing about them and looks as before.
 - **The chip is the chat's, not the question's.** It names the file and says "for this whole chat", in the dashed edge that marks "Your file" in an answer. The page sends the file's id with every question while it shows, except with a saved question asked again, which keeps its own.
-- **Send waits until the file is read,** and in a saved chat until the page knows whether it has one. Otherwise a question could go without the file while the person thinks it went along. If that check fails, the page says so and lets questions go.
+- **Send waits until the file is read,** and in a saved chat until the page knows whether it has one. Otherwise a question could go without the file while the person thinks it went along. If that check fails, or the code for files can't be loaded, the page says so and lets questions go.
+- **The page never cuts off a read.** Brain takes a person's next file only once the last read has ended, and one whose page went away can hold that up for 4 minutes. So a file that takes another's place waits in the page. So does one added while a new chat's first question runs: it's sent once, for the chat that question makes.
 - **A question whose file is gone is asked again as a new one,** with another file or none. As a retry it would keep the file that's gone.
 - **The composer says how long a file can be used, not when it's deleted,** and that pictures next to its text aren't read.
 - **The admin's switch is the connector state the routes already check** (`POST /admin/connectors/state`), so it's in Activity like the others. It can't be turned on where nothing can read a file.

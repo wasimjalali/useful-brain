@@ -7,7 +7,10 @@ import { CHAT_FILE_LIMITS } from "@/lib/ingest/chat-file-rules";
 
 const holdsFiles = (event: DragEvent) => event.dataTransfer?.types.includes("Files") ?? false;
 
-/** Takes a file dropped anywhere on the element it's put in, and says so while one is held over it. */
+/**
+ * Takes a file dropped anywhere on the element it's put in, and says so while one is held over it. One dropped beside it
+ * (the rail, the evidence panel) goes nowhere: the browser would open it in place of the app.
+ */
 export function DropArea({ onFiles }: { onFiles: (files: File[]) => void }) {
   const marker = useRef<HTMLSpanElement>(null);
   const [over, setOver] = useState(false);
@@ -34,11 +37,20 @@ export function DropArea({ onFiles }: { onFiles: (files: File[]) => void }) {
       setOver(false);
       take.current([...(event.dataTransfer?.files ?? [])]);
     };
+    const refuse = (event: DragEvent) => {
+      if (!holdsFiles(event) || event.defaultPrevented) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "none";
+    };
+    window.addEventListener("dragover", refuse);
+    window.addEventListener("drop", refuse);
     area.addEventListener("dragenter", hold);
     area.addEventListener("dragover", hold);
     area.addEventListener("dragleave", leave);
     area.addEventListener("drop", drop);
     return () => {
+      window.removeEventListener("dragover", refuse);
+      window.removeEventListener("drop", refuse);
       area.removeEventListener("dragenter", hold);
       area.removeEventListener("dragover", hold);
       area.removeEventListener("dragleave", leave);

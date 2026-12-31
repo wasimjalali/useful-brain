@@ -3,28 +3,53 @@
 // answers are the demo's own.
 import { expect, test, type Page } from "@playwright/test";
 
+import { chatFileMessage } from "../src/lib/ingest/chat-file-rules";
 import { checkAxe, settle, THEMES } from "./support";
 
 const QUESTION = "How much parental leave do I get, and when am I eligible?";
 const QUOTE = "Parents get 12 weeks of paid leave.";
 
-type File = { id: string; name: string; state: "waiting" | "ready"; conversationId: string | null };
+type File = {
+  id: string;
+  name: string;
+  state: "waiting" | "ready" | "failed";
+  conversationId: string | null;
+  failure: { reason: string; message: string } | null;
+};
+const UNREADABLE = { reason: "NO_TEXT", message: chatFileMessage("NO_TEXT") };
 type Stand = {
   /** The chat's file, as Brain has it. */
   file: File | null;
   /** Lets the file that's being read end, readable or not. */
   finish: (how: "ready" | "unreadable") => void;
   asked: Array<Record<string, unknown>>;
+  /** How often the page has read a stored chat whose answer quotes the file. */
+  reread: number;
 };
 
-const shown = (file: File) => ({ ...file, size: 5, failure: null, addedAt: 1, expiresAt: null });
+const shown = (file: File) => ({ ...file, size: 5, addedAt: 1, expiresAt: null });
 
 /** Files in chats on, with a stand-in for the reader. */
 async function filesOn(page: Page): Promise<Stand> {
-  const stand: Stand = { file: null, finish: () => {}, asked: [] };
+  const stand: Stand = { file: null, finish: () => {}, asked: [], reread: 0 };
   let made = 0;
+  /** The answers that quote a file, with that file's id. */
+  const quoting = new Map<string, string>();
+  const quotesOf = (fileId: string) =>
+    stand.file?.id === fileId ? { state: "quoted", name: stand.file.name, quotes: [QUOTE] } : { state: "deleted" };
   // The first page and what React reads beside it both say it. The plus button was drawn by the server.
   await page.route(/\/chat(\/[^/?]+)?(\?[^/]*)?$/, async (route) => {
+    // The page reads the stored chat behind an answer: Brain keeps what the file said with it, which the demo can't.
+    if (route.request().method() === "POST") {
+      const response = await route.fetch();
+      let body = await response.text();
+      for (const [answer, fileId] of quoting) {
+        const id = `"id":"${answer}"`;
+        if (body.includes(id)) stand.reread += 1;
+        body = body.replaceAll(id, `${id},"file":${JSON.stringify(quotesOf(fileId))}`);
+      }
+      return route.fulfill({ response, body });
+    }
     if (route.request().resourceType() !== "document") return route.fallback();
     const response = await route.fetch();
     const body = (await response.text())
@@ -37,7 +62,7 @@ async function filesOn(page: Page): Promise<Stand> {
     const method = request.method();
     if (method === "POST") {
       const { name, conversationId } = request.postDataJSON() as Pick<File, "name" | "conversationId">;
-      stand.file = { id: `cf-${++made}`, name, state: "waiting", conversationId };
+      stand.file = { id: `cf-${++made}`, name, state: "waiting", conversationId, failure: null };
       return route.fulfill({ json: shown(stand.file) });
     }
     if (method === "PUT") {
@@ -46,17 +71,15 @@ async function filesOn(page: Page): Promise<Stand> {
         stand.file = { ...stand.file!, state: "ready" };
         return route.fulfill({ json: shown(stand.file) });
       }
-      stand.file = null;
-      return route.fulfill({
-        status: 422,
-        json: { code: "FILE_REFUSED", reason: "NO_TEXT", message: "No readable text found in this file." },
-      });
+      stand.file = { ...stand.file!, state: "failed", failure: UNREADABLE };
+      return route.fulfill({ status: 422, json: { code: "FILE_REFUSED", ...UNREADABLE } });
     }
     if (method === "DELETE") {
       stand.file = null;
       return route.fulfill({ json: { ok: true } });
     }
-    if (request.url().includes("?")) return route.fulfill({ json: { file: stand.file && shown(stand.file) } });
+    const chat = new URL(request.url()).searchParams.get("conversationId");
+    if (chat) return route.fulfill({ json: { file: stand.file?.conversationId === chat ? shown(stand.file) : null } });
     return stand.file ? route.fulfill({ json: shown(stand.file) }) : route.fulfill({ status: 404, json: { code: "NOT_FOUND" } });
   });
   await page.route("**/api/turns", async (route) => {
@@ -64,7 +87,12 @@ async function filesOn(page: Page): Promise<Stand> {
     stand.asked.push({ ...question, chatFileId });
     const response = await route.fetch({ postData: question });
     const result = (await response.json()) as { ok: boolean; data?: Record<string, unknown> };
-    if (chatFileId && result.data) result.data.file = { state: "quoted", name: stand.file!.name, quotes: [QUOTE] };
+    if (chatFileId && result.data) {
+      // As in Brain, the file is that chat's from its first question on.
+      stand.file!.conversationId = String(result.data.conversationId);
+      quoting.set(String(result.data.assistantMessageId), stand.file!.id);
+      result.data.file = quotesOf(stand.file!.id);
+    }
     await route.fulfill({ response, json: result });
   });
   return stand;
@@ -102,6 +130,24 @@ for (const theme of THEMES) {
           // Nothing sticks out of the screen.
           expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
         };
+        // On the narrowest phones nothing over or in the field is cut off or sticks out.
+        const fitsAt320 = async () => {
+          await page.setViewportSize({ width: 320, height: 700 });
+          await settle(page, theme, { networkIdle: false });
+          const cut = await page.locator("form:has([data-chat-file])").evaluate((form) => {
+            const found = document.documentElement.scrollWidth > window.innerWidth ? ["the page scrolls sideways"] : [];
+            for (const el of form.querySelectorAll("*")) {
+              const { left, right, width, height } = el.getBoundingClientRect();
+              // Words for a screen reader alone are a pixel big.
+              if (width <= 1 || height <= 1) continue;
+              const isCut = getComputedStyle(el).overflowX !== "visible" && el.scrollWidth > el.clientWidth + 1;
+              if (isCut || left < 0 || right > window.innerWidth) found.push(`${el.tagName} "${el.textContent}" ${left}-${right}, ${el.scrollWidth} in ${el.clientWidth}`);
+            }
+            return found;
+          });
+          expect(cut).toEqual([]);
+          await page.setViewportSize(viewport);
+        };
         // Signs the visitor in.
         await page.goto("/chat");
         await expect(field(page)).toBeVisible();
@@ -112,6 +158,15 @@ for (const theme of THEMES) {
         await plus(page).click();
         await expect(page.getByRole("menuitem")).toHaveCount(2);
         await look("menu");
+        // By keyboard: down to the second, out with Escape, back in with Enter.
+        await expect(page.getByRole("menuitem", { name: /^Attach a file/ })).toBeFocused();
+        await page.keyboard.press("ArrowDown");
+        await expect(page.getByRole("menuitem", { name: /^Ask about a document/ })).toBeFocused();
+        await page.keyboard.press("Escape");
+        await expect(page.getByRole("menu")).toHaveCount(0);
+        await expect(plus(page)).toBeFocused();
+        await page.keyboard.press("Enter");
+        await expect(page.getByRole("menuitem", { name: /^Attach a file/ })).toBeFocused();
         const choosing = page.waitForEvent("filechooser");
         await page.getByRole("menuitem", { name: /^Attach a file/ }).click();
         await (await choosing).setFiles({ name: "contract.pdf", mimeType: "application/pdf", buffer: Buffer.from("hello") });
@@ -128,10 +183,15 @@ for (const theme of THEMES) {
         // Asked: the file's words and the company's stand apart, and the file stays.
         await page.getByRole("button", { name: "Send" }).click();
         await expect(page.getByRole("button", { name: "Copy" })).toBeVisible({ timeout: 30_000 });
-        await expect(page.getByRole("region", { name: "Your file" })).toContainText(QUOTE);
+        // It's still there once the page has read the stored chat behind the answer.
+        await expect.poll(() => stand.reread).toBeGreaterThan(0);
+        const quotes = page.getByRole("region", { name: "Your file" });
+        await expect(quotes).toContainText(QUOTE);
         expect(stand.asked).toEqual([expect.objectContaining({ question: QUESTION, chatFileId: "cf-1" })]);
         await expect(chip(page, "contract.pdf, for this whole chat")).toBeVisible();
+        await quotes.scrollIntoViewIfNeeded();
         await look("answered");
+        await expect(quotes).toContainText(QUOTE);
 
         // A document for the next question beside it.
         await plus(page).click();
@@ -140,9 +200,9 @@ for (const theme of THEMES) {
         await page.getByRole("option").first().click();
         await expect(page.getByRole("group", { name: /^Asking about Parental Leave Policy/ })).toBeVisible();
         await look("both-chips");
+        if (device === "phone") await fitsAt320();
 
         // A reload finds it again.
-        stand.file!.conversationId = page.url().split("/").at(-1)!;
         await page.reload();
         await expect(chip(page, "contract.pdf, for this whole chat")).toBeVisible();
 
@@ -153,6 +213,7 @@ for (const theme of THEMES) {
         await give(page, "drop", "offer.docx");
         await expect(page.getByText("Drop it to add it to this chat")).toHaveCount(0);
         await look("second");
+        if (device === "phone") await fitsAt320();
         await page.getByRole("button", { name: "Replace file" }).click();
         await expect(chip(page, "offer.docx, reading")).toBeVisible();
         await expect.poll(() => stand.file?.name).toBe("offer.docx");
@@ -169,8 +230,12 @@ for (const theme of THEMES) {
         await expect.poll(() => stand.file?.name).toBe("screenshot.png");
         stand.finish("unreadable");
         await expect(chip(page, "screenshot.png, couldn't be read")).toBeVisible();
-        await expect(page.getByText("No readable text found in this file.")).toBeVisible();
+        await expect(page.getByText(UNREADABLE.message)).toBeVisible();
         await look("failed");
+        // Brain keeps the reason, so a reload has it too.
+        await page.reload();
+        await expect(chip(page, "screenshot.png, couldn't be read")).toBeVisible();
+        await expect(page.getByText(UNREADABLE.message)).toBeVisible();
       });
     });
   }

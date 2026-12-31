@@ -16,10 +16,15 @@ const CHAT_FILE_MAX_MB = CHAT_FILE_MAX_BYTES / 1024 / 1024;
 /** What may be added, before anything is. */
 export const CHAT_FILE_LIMITS = `PDF, Word or a picture, up to ${CHAT_FILE_MAX_MB} MB.`;
 
-/** Where a chat's file differs from an upload to the library. Every other code says what it says there. */
+/** Where a chat's file differs from an upload to the library: here each one also says what to do next. Every other code says what it says there. */
 const MESSAGES: Partial<Record<ChatFileReason, string>> = {
   UNSUPPORTED_FORMAT: `This file type isn't supported. Use ${KINDS}.`,
-  FILE_TOO_LARGE: `This file is over the ${CHAT_FILE_MAX_MB} MB limit.`,
+  FILE_TOO_LARGE: `This file is over the ${CHAT_FILE_MAX_MB} MB limit. Add a smaller copy, or only the pages you need.`,
+  EMPTY_FILE: "This file is empty. Check it, or add another one.",
+  NO_TEXT: "No readable text found in this file. Add one with text in it, or a sharper picture.",
+  ARCHIVE_TOO_LARGE: "This file unpacks to far more than its size, so it wasn't read. Save it as a PDF and add that one.",
+  CORRUPT_FILE: "This file is damaged or isn't what its extension says. Open it, save it as a new file and add that one.",
+  TIMED_OUT: "Reading this file took too long. Try again, or add only the pages you need.",
   TOO_MANY_PAGES: `This PDF has more than ${CHAT_FILE_MAX_SCANNED_PAGES} scanned pages. Add only the pages you need.`,
   TEXT_TOO_LARGE: `This file has more text than can be read here (${CHAT_FILE_MAX_CHARS.toLocaleString("en-US")} characters). Add only the pages you need.`,
   PICTURE_TOO_FULL: "A picture or scanned page in this file holds more text than can be read at once. Cut it into smaller pictures, or add only the part you need.",

@@ -82,7 +82,8 @@ it("keeps the chat's file when the next one can't be added", async () => {
   store.add(KEY, KEY, [pick()]);
   await settled();
   store.add(KEY, KEY, [pick("payroll.xlsx")]);
-  expect(view()).toMatchObject({ state: "ready", id: "cf-1", offer: null, notice: { text: chatFileMessage("UNSUPPORTED_FORMAT") } });
+  const refusal = `payroll.xlsx wasn't added. ${chatFileMessage("UNSUPPORTED_FORMAT")}`;
+  expect(view()).toMatchObject({ state: "ready", id: "cf-1", offer: null, notice: { text: refusal } });
   store.add(KEY, KEY, [pick("a.pdf"), pick("b.pdf")]);
   expect(view()).toMatchObject({ state: "ready", notice: { text: expect.stringContaining("One file per chat") } });
 });
@@ -149,22 +150,94 @@ it("an ended session offers sign-in", async () => {
   expect(view()?.notice?.action).toBe("sign_in");
 });
 
-it("removes the file, also while it's being sent, and says when it couldn't", async () => {
+it("removes the file, and says when it couldn't", async () => {
   await emptyChat();
-  let stopped = false;
-  brain["PUT /id/content"] = (_, { signal }) =>
-    new Promise((_resolve, reject) => signal!.addEventListener("abort", () => ((stopped = true), reject(new Error("stopped")))));
-  store.add(KEY, KEY, [pick()]);
-  await vi.waitFor(() => expect(calls()).toContain("PUT /cf-1/content"));
-  expect(await store.remove(KEY)).toBe(true);
-  expect([stopped, view()?.state, calls().at(-1)]).toEqual([true, "none", "DELETE /cf-1"]);
-
-  brain["PUT /id/content"] = () => Response.json(file());
   store.add(KEY, KEY, [pick()]);
   await settled();
   brain["DELETE /id"] = () => new Response(null, { status: 503 });
   expect(await store.remove(KEY)).toBe(false);
   expect(view()).toMatchObject({ state: "ready", removing: false, notice: { text: "This file couldn't be removed. Try again." } });
+  brain["DELETE /id"] = () => Response.json({ ok: true });
+  expect(await store.remove(KEY)).toBe(true);
+  expect(view()?.state).toBe("none");
+});
+
+/** Brain while it reads one file: it refuses the next one until that read has ended, also when the file was removed. */
+function readsOneAtATime() {
+  let open = false;
+  let made = 0;
+  const finish: Array<() => void> = [];
+  brain["POST "] = ({ json }) => (open ? refused("STILL_READING", 409) : Response.json(file({ id: `cf-${++made}`, name: String(json!.name), state: "waiting" })));
+  brain["PUT /id/content"] = ({ path }, init) =>
+    new Promise((resolve) => {
+      open = true;
+      const end = () => ((open = false), resolve(Response.json(file({ id: path.split("/")[1], name: (init.body as File).name }))));
+      finish.push(end);
+      // A page that goes away leaves the read open in Brain.
+      init.signal?.addEventListener("abort", () => resolve(Response.error()));
+    });
+  return finish;
+}
+
+it.each([
+  ["replaced", async () => (store.add(KEY, KEY, [pick("right.pdf")]), await store.replace(KEY))],
+  ["removed", async () => (await store.remove(KEY), store.add(KEY, KEY, [pick("right.pdf")]))],
+])("a file %s while it's read: the next one waits until that read ends, and says so", async (_, change) => {
+  await emptyChat();
+  const finish = readsOneAtATime();
+  store.add(KEY, KEY, [pick("wrong.pdf")]);
+  await vi.waitFor(() => expect(finish).toHaveLength(1));
+  expect(view()?.waiting).toBe(false);
+  await change();
+  expect(view()).toMatchObject({ state: "reading", name: "right.pdf", waiting: true });
+  expect(calls()).toEqual(["POST ", "PUT /cf-1/content", "DELETE /cf-1"]);
+  finish[0]();
+  await vi.waitFor(() => expect(finish).toHaveLength(2));
+  expect(view()).toMatchObject({ state: "reading", waiting: false });
+  finish[1]();
+  await settled();
+  expect(view()).toMatchObject({ state: "ready", id: "cf-2", name: "right.pdf" });
+});
+
+it("while a file makes way for the next one it says so, and when it can't go the offer stands", async () => {
+  await emptyChat();
+  store.add(KEY, KEY, [pick()]);
+  await settled();
+  store.add(KEY, KEY, [pick("offer.docx")]);
+  let answer!: (response: Response) => void;
+  brain["DELETE /id"] = () => new Promise((resolve) => (answer = resolve));
+  const replacing = store.replace(KEY);
+  expect(view()).toMatchObject({ removing: true, replacing: true, offer: null });
+  answer(new Response(null, { status: 503 }));
+  expect(await replacing).toBe(false);
+  expect(view()).toMatchObject({ state: "ready", name: "contract.pdf", removing: false, replacing: false, offer: "offer.docx" });
+});
+
+it("a file added while the last one is being removed takes its place", async () => {
+  await emptyChat();
+  store.add(KEY, KEY, [pick()]);
+  await settled();
+  let answer!: (response: Response) => void;
+  brain["DELETE /id"] = () => new Promise((resolve) => (answer = resolve));
+  const removing = store.remove(KEY);
+  store.add(KEY, KEY, [pick("offer.docx")]);
+  answer(Response.json({ ok: true }));
+  await removing;
+  expect(view()).toMatchObject({ state: "reading", name: "offer.docx" });
+  await settled();
+});
+
+it("a wrong file while a saved chat is checked says so, and the chat's own file still shows", async () => {
+  let answer!: (response: Response) => void;
+  brain["GET ?"] = () => new Promise((resolve) => (answer = resolve));
+  store.open(KEY, KEY);
+  await vi.waitFor(() => expect(answer).toBeDefined());
+  store.add(KEY, KEY, [pick("payroll.xlsx")]);
+  const notice = { text: expect.stringMatching(/^payroll\.xlsx wasn't added/), action: null };
+  expect(view()).toMatchObject({ state: "checking", notice });
+  answer(Response.json({ file: file() }));
+  await settled();
+  expect(view()).toMatchObject({ state: "ready", name: "contract.pdf", notice });
 });
 
 it("removed before Brain had named it, it's deleted as soon as it's named", async () => {
@@ -251,7 +324,7 @@ it("a look that finds the same file keeps what was just said: closing the window
   store.add(KEY, KEY, [pick("payroll.xlsx")]);
   answer(Response.json({ file: file() }));
   await new Promise((resolve) => setTimeout(resolve));
-  expect(view()).toMatchObject({ state: "ready", notice: { text: chatFileMessage("UNSUPPORTED_FORMAT") } });
+  expect(view()).toMatchObject({ state: "ready", notice: { text: expect.stringMatching(/^payroll\.xlsx wasn't added/) } });
 });
 
 it("a file that's gone since says so on the next look, and a failed look changes nothing", async () => {
@@ -303,7 +376,31 @@ it("New chat deletes the blank chat's file, unless a question went out with it",
   }
 });
 
-it("a file added while a blank chat's first question ran is added again for the chat that made", async () => {
+it("a file added while a blank chat's first question runs is sent once: to the chat that question makes", async () => {
+  const blank = `blank-${KEY}`;
+  store.asking(blank, true);
+  store.add(blank, null, [pick()]);
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(view(blank)).toMatchObject({ state: "reading", waiting: true });
+  expect(sent).toEqual([]);
+  store.move(blank, KEY);
+  await settled();
+  expect(view()).toMatchObject({ state: "ready", id: "cf-1" });
+  expect(calls()).toEqual(["POST ", "PUT /cf-1/content"]);
+  expect(sent[0].json!.conversationId).toBe(KEY);
+});
+
+it("when that question ends without a chat, the file is the blank chat's", async () => {
+  const blank = `blank-${KEY}`;
+  store.asking(blank, true);
+  store.add(blank, null, [pick()]);
+  store.asking(blank, false);
+  await vi.waitFor(() => expect(view(blank)?.state).toBe("ready"));
+  expect(calls()).toEqual(["POST ", "PUT /cf-1/content"]);
+  expect(sent[0].json!.conversationId).toBeNull();
+});
+
+it("a file the first question went out without is added again for the chat it made", async () => {
   const blank = `blank-${KEY}`;
   store.add(blank, null, [pick()]);
   await vi.waitFor(() => expect(view(blank)?.state).toBe("ready"));

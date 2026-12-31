@@ -5,7 +5,7 @@ import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-import { appButton } from "./button";
+import { appButton, touchTall } from "./button";
 
 type Action = { label: string; onClick: () => void; disabled?: boolean };
 
@@ -41,12 +41,13 @@ export function InlineAlert({
       {quiet ? null : <CircleAlertIcon className="size-4 shrink-0" />}
       <AlertDescription className="flex-1 text-sm text-wrap md:text-wrap">{children}</AlertDescription>
       {action ? (
-        <AlertAction className={cn("static shrink-0", other && "flex flex-wrap gap-1.5")}>
+        <AlertAction className={cn("static shrink-0", other && "flex flex-wrap gap-1.5 max-md:gap-y-3")}>
           {[action, other].map((way) =>
             way ? (
               <Button
                 className={cn(
                   appButton({ variant: "secondary", size: 32, icon: false }),
+                  touchTall,
                   "bg-fill-picked shadow-picked hover:bg-fill-picked not-disabled:hover:opacity-86 focus-visible:shadow-picked-focus not-disabled:active:bg-fill-picked",
                 )}
                 disabled={way.disabled}

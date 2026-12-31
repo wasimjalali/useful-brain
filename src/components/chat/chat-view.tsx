@@ -8,6 +8,7 @@ import { PageSkeleton } from "@/components/shell/page-skeleton";
 import { ShellPanel, useAddressWrite, useShell } from "@/components/shell/shell-context";
 import { SESSION_ENDED, SIGN_IN } from "@/components/auth/sign-in-again";
 import { WorkspaceLoadError } from "@/components/shell/workspace-load-error";
+import { InputGroupAddon } from "@/components/ui/input-group";
 import { MessageScrollerItem } from "@/components/ui/message-scroller";
 import type { ApprovalBinding } from "@/lib/agent/policy";
 import { viewedPerson } from "@/lib/chat/viewed-person";
@@ -18,6 +19,7 @@ import { markPagesChanged } from "@/components/shell/page-freshness";
 import { knownTitles, loadTitles, readDocuments } from "@/lib/dictation/title-list";
 import { CHAT_UNAVAILABLE_MESSAGE, type ActionResult } from "@/lib/rag/app-errors";
 import { deriveConversationTitle } from "@/lib/rag/chat-history";
+import { Button } from "@/ui/button";
 
 import { UserBubble } from "./answer/user-bubble";
 import { ViewAsBanner } from "./answer/view-as-banner";
@@ -416,7 +418,7 @@ function ChatView({
   // --- the chat's own file ---------------------------------------------------
   // Only while an admin has files in chats on, and never in View as. Off, nothing here loads or asks for anything.
   const filesOn = shell.chatFiles && viewAsId === null;
-  const code = useChatFiles(filesOn);
+  const { code, load: loadFiles } = useChatFiles(filesOn);
   const files = code === "failed" ? null : code;
   const fileKey = filesOn ? draftKey : null;
   const file = useSyncExternalStore(
@@ -445,6 +447,10 @@ function ChatView({
       files.leave(NEW_CHAT);
     };
   }, [fileKey, files]);
+  // One added while a blank chat's first question runs waits for the chat that question makes.
+  useEffect(() => {
+    if (fileKey === NEW_CHAT) files?.asking(NEW_CHAT, waiting);
+  }, [fileKey, files, waiting]);
   // A question whose file is gone says the same of the file shown.
   const goneId = turns.findLast((turn) => turn.errorCode === "FILE_GONE")?.id;
   useEffect(() => {
@@ -461,8 +467,8 @@ function ChatView({
   const [sendWith, setSendWith] = useState<string | null>(null);
   useEffect(() => {
     if (!sendWith) return;
-    if (file?.state === "none" || file?.state === "failed") {
-      // The question keeps its own ways on.
+    if (file?.state === "none" || file?.state === "failed" || file?.offer) {
+      // Not the file picked for it, or not yet. The question keeps its own ways on.
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setSendWith(null);
     } else if (fileId && !waiting) {
@@ -471,15 +477,31 @@ function ChatView({
     }
     // askAnew is new on each render, and only its turn's end or its file's state may send it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sendWith, file?.state, fileId, waiting]);
+  }, [sendWith, file?.state, file?.offer, fileId, waiting]);
 
-  function addFiles(added: File[]) {
-    if (!files || !fileKey) {
-      showToast({ key: "chat-file", text: "Files couldn't be loaded. Reload the page and try again.", tone: "error" });
+  const filesUnavailable = () => showToast({ key: "chat-file", text: "Files couldn't be loaded. Reload the page and try again.", tone: "error" });
+
+  /** `forTurn`: the failed question that goes out again with this file. */
+  function addFiles(added: File[], forTurn?: string, code = files) {
+    if (!code) {
+      void loadFiles().then((loaded) => (loaded ? newestAdd.current(added, forTurn, loaded) : filesUnavailable()));
       return;
     }
-    files.add(fileKey, fileKey === NEW_CHAT ? null : fileKey, added);
+    if (!fileKey) return;
+    const taken = code.add(fileKey, fileKey === NEW_CHAT ? null : fileKey, added);
+    if (forTurn) setSendWith(taken ? forTurn : null);
     questionField.current?.focus();
+  }
+  // The blank chat can get its id while the window that picks a file is open: the file is for the chat on screen then.
+  const newestAdd = useRef(addFiles);
+  useEffect(() => {
+    newestAdd.current = addFiles;
+  });
+
+  function pickFile(forTurn?: string) {
+    const pick = (code: NonNullable<typeof files>) => code.chooseFile((added) => newestAdd.current(added, forTurn));
+    if (files) pick(files);
+    else void loadFiles().then((loaded) => (loaded ? pick(loaded) : filesUnavailable()));
   }
 
   /** Once a file is gone, so is what answers quoted from it: the page shows what a reload would. */
@@ -495,30 +517,40 @@ function ChatView({
   }
 
   const askedWithFile = turns.some((turn) => turn.chatFileId === fileId || (turn.file && turn.file.state !== "deleted")) || Boolean(running?.chatFileId);
+  // A saved chat may have a file this page can't show or ask about.
+  const fileUnreachable = code === "failed" && fileKey !== NEW_CHAT;
+  /** The button pressed goes with what it answers, and the caret would go with it. */
+  const fromSlot = (act: () => void) => () => {
+    act();
+    questionField.current?.focus();
+  };
   const composerFile: ComposerFile | undefined = filesOn
     ? {
         slot:
           files && fileKey && file ? (
             <files.FileSlot
               fresh={!fileId || !askedWithFile}
-              onAgain={() => files.again(fileKey)}
-              onDismiss={() => files.dismiss(fileKey)}
-              onKeep={() => files.keep(fileKey)}
-              onRecheck={() => files.recheck(fileKey)}
-              onRemove={() => {
-                void afterRemoval(files.remove(fileKey));
-                questionField.current?.focus();
-              }}
-              onReplace={() => {
-                void afterRemoval(files.replace(fileKey));
-                questionField.current?.focus();
-              }}
+              onAgain={fromSlot(() => files.again(fileKey))}
+              onDismiss={fromSlot(() => files.dismiss(fileKey))}
+              onKeep={fromSlot(() => files.keep(fileKey))}
+              onRecheck={fromSlot(() => files.recheck(fileKey))}
+              onRemove={fromSlot(() => void afterRemoval(files.remove(fileKey)))}
+              onReplace={fromSlot(() => void afterRemoval(files.replace(fileKey)))}
               view={file}
             />
+          ) : fileUnreachable ? (
+            <InputGroupAddon align="block-start" className="cursor-auto flex-wrap gap-x-3 gap-y-1.5 p-0 pr-2 pb-2.5 font-normal select-auto" data-dictation-moves="">
+              <p className="m-0 min-w-0 flex-1 basis-48 text-[13px] leading-5 wrap-anywhere text-foreground" role="alert">
+                Couldn&apos;t check whether this chat has a file. Until that works, questions go without it.
+              </p>
+              <Button onClick={() => void loadFiles().then((loaded) => (loaded ? questionField.current?.focus() : filesUnavailable()))} size={32} touch>
+                Check again
+              </Button>
+            </InputGroupAddon>
           ) : null,
-        open: Boolean(files && file && files.isOpen(file)),
-        waits: file?.state === "reading" ? "Send waits until your file is read." : fileUnknown ? "Send waits while this chat is checked for a file." : null,
-        onPaste: addFiles,
+        open: fileUnreachable || Boolean(files && file && files.isOpen(file)),
+        waits: file?.state === "reading" || file?.replacing ? "Send waits until your file is read." : fileUnknown ? "Send waits while this chat is checked for a file." : null,
+        onPaste: (added) => addFiles(added),
       }
     : undefined;
 
@@ -1102,10 +1134,10 @@ function ChatView({
                     text: filesOn ? "The menu couldn't be opened. Try again." : "The list of documents couldn't be opened. Try again.",
                     tone: "error",
                   }),
-                ...(filesOn && { onAttach: () => (files ? files.chooseFile(addFiles) : addFiles([])) }),
+                ...(filesOn && { onAttach: () => pickFile() }),
               }
         }
-        dropArea={files && fileKey && shell.retrievalReady ? <files.DropArea onFiles={addFiles} /> : undefined}
+        dropArea={files && fileKey && shell.retrievalReady ? <files.DropArea onFiles={(added) => addFiles(added)} /> : undefined}
         file={composerFile}
         hasTurns={visibleTurns.length > 0}
         onOpenKnowledge={() => shell.navigate("/admin/sources")}
@@ -1199,15 +1231,7 @@ function ChatView({
                   askAnew(turn.id, fileId, true);
                 }}
                 onAskWithFile={fileId ? () => askAnew(turn.id, fileId) : undefined}
-                onAddFile={
-                  files
-                    ? () =>
-                        files.chooseFile((added) => {
-                          setSendWith(turn.id);
-                          addFiles(added);
-                        })
-                    : undefined
-                }
+                onAddFile={files ? () => pickFile(turn.id) : undefined}
                 onAskWithoutFile={() => askAnew(turn.id, null)}
                 waitsForFile={sendWith === turn.id && file?.state === "reading"}
                 retryDisabled={chat.pendingQuestion !== null}
