@@ -3,17 +3,14 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import sharp from "sharp";
-
 import { brightwellSeedDocuments } from "../../src/lib/eval/brightwell-seed";
 import { assertBrightwellCorpus } from "../../src/lib/eval/live-brightwell-eval";
 import { ensureSeeded } from "../../src/lib/eval/live-northwind-eval";
 import { CHAT_MODEL_ID } from "../../src/lib/models/selection";
 import { ATTACH_CASES } from "./cases";
-import { docx } from "./docx";
-import { PICTURES } from "./pictures";
+import { bytesOf } from "./files";
 import { assertLedgerHolds, runAttach, type AttachRun, type EvalState } from "./runner";
-import { summarize } from "./score";
+import { ROUNDS, summarize } from "./score";
 
 const RUNS = path.join(process.cwd(), "eval-output", "attach", "runs");
 const PACE_MS = 15_000;
@@ -63,7 +60,7 @@ async function main(): Promise<void> {
   const saved = readdirSync(RUNS).map((other) => path.join(RUNS, other, "run.json")).filter((other) => existsSync(other));
   assertLedgerHolds(saved.map(load), usd);
 
-  const run: AttachRun = existsSync(file) ? load(file) : { code, model: CHAT_MODEL_ID, pipeline: null, rows: [] };
+  const run: AttachRun = existsSync(file) ? load(file) : { code, model: CHAT_MODEL_ID, pipeline: null, rows: [], failedTries: [] };
   if (run.code !== code) throw new Error(`${name} was started on ${run.code.slice(0, 8)}: go on there, or pick another --run`);
 
   const seed = brightwellSeedDocuments();
@@ -75,9 +72,11 @@ async function main(): Promise<void> {
   try {
     await runAttach({
       cases: ATTACH_CASES.filter(({ id }) => only === null || only.includes(id)),
+      // A few questions first are asked once. The full run keeps those answers.
+      rounds: only === null ? ROUNDS : 1,
       run,
       send,
-      fileBytes: async (one) => ("picture" in one ? new Uint8Array(await sharp(Buffer.from(PICTURES[one.picture])).png().toBuffer()) : docx(one.paragraphs)),
+      fileBytes: bytesOf,
       save: (next) => writeJson(file, next),
       log: (line) => console.log(line),
       sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -88,10 +87,11 @@ async function main(): Promise<void> {
     stopped = error;
   }
   const { usd: booked } = await state("/eval/state");
-  const summary = { code, model: run.model, pipeline: run.pipeline, bookedUsd: booked, ...summarize(ATTACH_CASES, run.rows.map(({ score }) => score)) };
+  const rounds = Array.from({ length: ROUNDS }, (_, index) => run.rows.filter(({ round }) => round === index + 1).map(({ score }) => score));
+  const summary = { code, model: run.model, pipeline: run.pipeline, bookedUsd: booked, ...summarize(ATTACH_CASES, rounds), failedTries: run.failedTries };
   writeJson(path.join(dir, "summary.json"), summary);
   console.log(JSON.stringify(summary, null, 2));
-  console.log(`${run.rows.length} of ${ATTACH_CASES.length} questions asked. ${summary.passed ? "Every gate is met." : "Not every gate is met."} Saved in ${path.relative(process.cwd(), dir)}`);
+  console.log(`${run.rows.length} of ${ATTACH_CASES.length * ROUNDS} answers. ${summary.passed ? "Every gate is met." : "Not every gate is met."} Saved in ${path.relative(process.cwd(), dir)}`);
   if (stopped) throw stopped;
   if (!summary.passed && only === null) process.exitCode = 1;
 }

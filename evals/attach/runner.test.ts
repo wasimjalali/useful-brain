@@ -39,9 +39,10 @@ async function send(path: string, init?: RequestInit): Promise<Response> {
   return Response.json(answer);
 }
 
-const newRun = (): AttachRun => ({ code: "abc", model: MODEL, pipeline: null, rows: [] });
+const newRun = (): AttachRun => ({ code: "abc", model: MODEL, pipeline: null, rows: [], failedTries: [] });
 const input = (run: AttachRun, more: Partial<RunnerInput> = {}): RunnerInput => ({
   cases: CASES,
+  rounds: 1,
   run,
   send,
   fileBytes: async () => new Uint8Array(3),
@@ -93,6 +94,7 @@ describe("runAttach", () => {
     next = [answered, failed(503), failed(503)];
     await expect(runAttach(input(newRun()))).rejects.toThrow(/^at02: asking: HTTP 503.*Run it again/);
     const [saved] = saves.slice(-1);
+    expect(saved.failedTries.map(({ round, id, why }) => [round, id, why.slice(0, 16)])).toEqual(Array(2).fill([1, "at02", "asking: HTTP 503"]));
     expect(saved.rows.map(({ score }) => score.id)).toEqual(["at01"]);
 
     asked = [];
@@ -104,12 +106,23 @@ describe("runAttach", () => {
     expect(asked).toEqual([]);
   });
 
-  it("tries a question that failed once more after a minute, and counts what both tries cost", async () => {
+  it("asks every question again in each round, and goes on in the round it stopped in", async () => {
+    const run = await runAttach(input(newRun(), { cases: CASES.slice(0, 2), rounds: 2 }));
+    const names = (rows: AttachRun["rows"]) => rows.map(({ round, score }) => `${round}:${score.id}`);
+    expect(names(run.rows)).toEqual(["1:at01", "1:at02", "2:at01", "2:at02"]);
+    asked = [];
+    run.rows.splice(1, 2);
+    expect(names((await runAttach(input(run, { cases: CASES.slice(0, 2), rounds: 2 }))).rows)).toEqual(["1:at01", "2:at02", "1:at02", "2:at01"]);
+    expect(asked).toHaveLength(2);
+  });
+
+  it("tries a question that failed once more after a minute, saves why, and counts what both tries cost", async () => {
     next = [failed(429)];
     const run = await runAttach(input(newRun(), { cases: CASES.slice(0, 1) }));
     expect(asked).toHaveLength(2);
     expect(slept[0]).toBe(60_000);
     expect(run.rows[0].usd).toBeCloseTo(0.05);
+    expect(run.failedTries).toEqual([{ round: 1, id: "at01", why: 'asking: HTTP 429 {"code":"UNAVAILABLE"}' }]);
   });
 
   it.each([
@@ -119,7 +132,7 @@ describe("runAttach", () => {
   ])("never scores an answer after %s", async (_what, fields) => {
     Object.assign(answer, fields);
     await expect(runAttach(input(newRun()))).rejects.toThrow(/failed inside the answer/);
-    expect([asked.length, saves.length]).toEqual([2, 0]);
+    expect([asked.length, saves.at(-1)!.rows.length, saves.at(-1)!.failedTries.length]).toEqual([2, 0, 2]);
   });
 
   it("stops at once when the money stop refuses a call, also when an answer came back", async () => {
@@ -130,12 +143,12 @@ describe("runAttach", () => {
       },
     ];
     await expect(runAttach(input(newRun()))).rejects.toThrow(/at01: the money stop refused a call/);
-    expect([asked.length, saves.length]).toEqual([1, 0]);
+    expect([asked.length, saves.at(-1)!.rows.length]).toEqual([1, 0]);
 
     asked = [];
     capReached = true;
     await expect(runAttach(input(newRun()))).rejects.toThrow(/the money stop refused a call/);
-    expect([asked.length, saves.length]).toEqual([1, 0]);
+    expect([asked.length, saves.at(-1)!.rows.length]).toEqual([1, 0]);
   });
 
   it.each<[string, () => void, RegExp]>([

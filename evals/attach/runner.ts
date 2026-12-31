@@ -5,6 +5,8 @@ import { ATTACH_CAP_USD, type MeteredCall } from "./meter";
 import { scoreAttach, type AttachReply, type AttachScore, type AttachTurn } from "./score";
 
 export type AttachRow = {
+  /** 1 for the first time the question was asked. */
+  round: number;
   score: AttachScore;
   question: string;
   turn: AttachTurn;
@@ -12,12 +14,16 @@ export type AttachRow = {
   usd: number;
   seconds: number;
 };
+/** A try that gave no answer to score. A person would have seen it fail, so a run says how often that was and why. */
+export type FailedTry = { round: number; id: string; why: string };
 /** What a run saves after every question. `code` and `pipeline` say what was measured. */
-export type AttachRun = { code: string; model: string; pipeline: string | null; rows: AttachRow[] };
+export type AttachRun = { code: string; model: string; pipeline: string | null; rows: AttachRow[]; failedTries: FailedTry[] };
 
 export type EvalState = { usd: number; lastCall: number; capReached: boolean; vectors: number };
 export type RunnerInput = {
   cases: AttachCase[];
+  /** How often each of them is asked. */
+  rounds: number;
   run: AttachRun;
   send(path: string, init?: RequestInit): Promise<Response>;
   fileBytes(file: EvalFile): Promise<Uint8Array>;
@@ -29,7 +35,7 @@ export type RunnerInput = {
   paceMs: number;
 };
 
-/** What one question may be tried. A try that failed was booked, and it isn't scored. */
+/** What one question may be tried. A try that failed was booked and saved, and it isn't scored. */
 const TRIES = 2;
 const WAIT_AFTER_FAILURE_MS = 60_000;
 
@@ -87,12 +93,13 @@ async function ask(input: RunnerInput, test: AttachCase): Promise<AttachTurn & {
 
 /** Asks what the run hasn't asked yet, one question at a time, and saves after each. Throws when it has to stop early. */
 export async function runAttach(input: RunnerInput): Promise<AttachRun> {
-  const { cases, run, send, save, log, sleep, now, paceMs } = input;
+  const { cases, rounds, run, send, save, log, sleep, now, paceMs } = input;
   const state = async () => read<EvalState>(await send("/eval/state"), "state");
   const booked = (usd: number) => `$${usd.toFixed(4)} of $${ATTACH_CAP_USD.toFixed(2)} booked`;
-  const done = new Set(run.rows.map(({ score }) => score.id));
+  const isDone = (round: number, id: string) => run.rows.some((row) => row.round === round && row.score.id === id);
   let startedAt: number | null = null;
-  for (const test of cases.filter(({ id }) => !done.has(id))) {
+  const all = Array.from({ length: rounds }, (_, index) => cases.map((test) => ({ round: index + 1, test }))).flat();
+  for (const { round, test } of all.filter((one) => !isDone(one.round, one.test.id))) {
     const { usd: usdBefore } = await state();
     for (let attempt = 1; ; attempt += 1) {
       if (startedAt !== null) await sleep(Math.max(0, startedAt + paceMs - now()));
@@ -103,13 +110,15 @@ export async function runAttach(input: RunnerInput): Promise<AttachRun> {
         if (after.capReached) throw new RunStopped("a call was refused");
         run.pipeline = pipeline;
         const score = scoreAttach(test, turn);
-        run.rows.push({ score, question: test.question, turn, usd: after.usd - usdBefore, seconds: (now() - startedAt) / 1000 });
+        run.rows.push({ round, score, question: test.question, turn, usd: after.usd - usdBefore, seconds: (now() - startedAt) / 1000 });
         save(run);
-        log(`${test.id} ${score.pass ? "pass" : "FAIL"} (${test.kind}), ${booked(after.usd)}`);
+        log(`${round}:${test.id} ${score.pass ? "pass" : "FAIL"} (${test.kind}), ${booked(after.usd)}`);
         break;
       } catch (error) {
         const { usd, capReached } = await state();
         const why = error instanceof Error ? error.message : String(error);
+        run.failedTries.push({ round, id: test.id, why });
+        save(run);
         if (capReached) throw new RunStopped(`${test.id}: the money stop refused a call, ${booked(usd)}. This eval can't spend more.`);
         if (error instanceof RunStopped || attempt >= TRIES) throw new RunStopped(`${test.id}: ${why}. ${booked(usd)}. Run it again to go on from here.`);
         log(`${test.id} failed (${why}), trying once more in a minute`);

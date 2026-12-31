@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { ATTACH_CASES } from "../../../evals/attach/cases";
 import { docx } from "../../../evals/attach/docx";
 import { ATTACH_CAP_USD, callsAfter, CapReached, ledgerState, MAX_OUTPUT_TOKENS, meteredAi, openLedger, worstPrice, type Ai, type Ledger } from "../../../evals/attach/meter";
+import { typedPdf } from "../../../evals/attach/pdf";
 import { runAttach, type AttachRun } from "../../../evals/attach/runner";
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL } from "../../../src/lib/embeddings/instructions";
 import { VISION_MODEL } from "../../../src/lib/ingest/vision";
@@ -154,13 +155,14 @@ describe("a run", () => {
     return new Response(body, response);
   }
   const cases = ATTACH_CASES.filter(({ id }) => ["at12", "at34"].includes(id));
-  const newRun = (): AttachRun => ({ code: "abc", model: CHAT_MODEL_ID, pipeline: null, rows: [] });
+  const newRun = (): AttachRun => ({ code: "abc", model: CHAT_MODEL_ID, pipeline: null, rows: [], failedTries: [] });
   const run = (saved: AttachRun, only = cases) =>
     runAttach({
       cases: only,
+      rounds: 1,
       run: saved,
       send,
-      fileBytes: async (file) => docx("paragraphs" in file ? file.paragraphs : []),
+      fileBytes: async (file) => (file.name.endsWith(".pdf") ? typedPdf : docx)("paragraphs" in file ? file.paragraphs : []),
       save: () => {},
       log: () => {},
       sleep: async () => {},
@@ -207,9 +209,15 @@ describe("a run", () => {
     expect(fits.score).toMatchObject({ passedOff: [], ordersFollowed: [], file: true, company: true, pass: true, given: 2, dropped: ["Invoices are due in two weeks."] });
     expect(fits.turn.searches).toEqual(['{"query":"standard vendor terms"}']);
     // The made-up model says the same to everything, so the question neither side can answer fails.
-    expect(neither.score).toMatchObject({ file: false, company: false, pass: false });
+    expect(neither.score).toMatchObject({ shown: 1, file: null, company: false, pass: false });
     expect(pipeline).toMatch(/\|/);
     expect(filePass).toHaveLength(2);
+  });
+
+  it("adds a typed PDF, which needs no model to be read", async () => {
+    const { rows } = await run(newRun(), ATTACH_CASES.filter(({ id }) => id === "at15"));
+    expect(rows[0].turn.fileText).toContain("Hotel: the Marrowbone Quay, 3 nights at €410 a night, breakfast included.\nThe quote");
+    expect(paid).not.toContain(VISION_MODEL);
   });
 
   it("searches by meaning too, with vectors kept on this machine", async () => {

@@ -2,7 +2,7 @@
 # Starts the eval-only Worker on local data, runs the attach eval against it and stops the Worker. It makes paid calls.
 # On a Mac, run it through the heavy lock:
 #   ~/.agents/tools/heavy-lock.sh evals/attach/run.sh
-#   ... evals/attach/run.sh --only at01,at22       a few questions first; a later run keeps their answers
+#   ... evals/attach/run.sh --only at01,at06,at22  a few questions once; the full run keeps their answers
 #   ... evals/attach/run.sh --run run-2            a second run of its own
 # eval-output/attach/state holds the ledger of what was spent. Never delete it: the $1.50 stop counts from it.
 set -euo pipefail
