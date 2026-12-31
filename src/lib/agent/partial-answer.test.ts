@@ -13,7 +13,7 @@ import type { SearchHit } from "../retrieve/types";
 import { TICKET_DETAILS, ticketDetailsText } from "../answer/contract";
 import { AGENT_BUDGETS } from "./budgets";
 import { BRAIN_KNOWLEDGE_UNAVAILABLE, BRAIN_NOT_ENOUGH_EVIDENCE } from "./host-grounding";
-import { askedFactCount, foundBeforeMissingPart } from "./partial-answer";
+import { askedFactCount, foundBeforeMissingPart, withoutEmptyLeadIns } from "./partial-answer";
 import { runKnowledgeAgent, type AgentRuntime, type AnswerCoverage } from "./run";
 
 const NDA = "An NDA must be signed before any confidential information is shared with an outside party.";
@@ -361,6 +361,18 @@ describe("a turn with searches left that found part of the question", () => {
     expect(result.missingPart).toBe(false);
   });
 
+  it("gives a found part beside a proposed ticket no second look after the search cap", async () => {
+    const createTicket = { name: "create_ticket", label: "Create ticket", description: "", parameters: {}, execute: vi.fn() } as unknown as AgentTool;
+    const { result, cover } = await ask(`${TERM} [2]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`, {
+      tools: [createTicket],
+      propose: true,
+      coverage: { additions: null, missing: true, unsure: false, unanswered: 2 },
+    });
+    expect(result.pendingApproval).toBe(true);
+    expect(result.finalResponse).toBe(BRAIN_NOT_ENOUGH_EVIDENCE);
+    expect(cover).not.toHaveBeenCalled();
+  });
+
   it("stays a refusal when nothing in the draft holds up, or the draft is only a refusal", async () => {
     for (const draft of [BRAIN_NOT_ENOUGH_EVIDENCE, "The documents do not mention press releases."]) {
       const { result } = await ask(draft, { question: TWO_PARTS, searches: 1 });
@@ -384,7 +396,7 @@ describe("a draft with a line of the model's own above what it cites", () => {
     ["a table", "Here is what the documents say about it:", `${TABLE}[1]`],
     ["a table with its label below", "**The documents say:**", `${TABLE}\n\n[1]`],
     ["a PDF table's own lines", "Das steht dazu in den Dokumenten:", `${FLAT} [2]`],
-    ["a short fact line", "According to the documents:", `${FACT} [3]`],
+    ["a short fact line", "Sure, here's what I found:", `${FACT} [3]`],
   ])("keeps %s under an empty lead-in, also after the search cap", async (_label, leadIn, cited) => {
     for (const searches of [1, CAPPED]) {
       const { result, hostPass } = await ask(`${leadIn}\n\n${cited}`, { searches, hits: found });
@@ -395,7 +407,38 @@ describe("a draft with a line of the model's own above what it cites", () => {
   });
 
   it.each([
+    "Here’s what the policy says:",
+    "Here's what I found in the documents about it:",
+    "Here is the answer:",
+    "Of course! Here are the details:",
+    "I found the following information.",
+    "I found this in the documents:",
+    "The documents say the following:",
+    "According to the documents:",
+    "Based on the retrieved documents:",
+    "From the policy:",
+    "**Answer:**",
+    "Die Antwort:",
+    "Hier ist, was ich gefunden habe:",
+    "Hier ist die Antwort:",
+    "Hier sind die Details:",
+    "Das habe ich dazu in den Dokumenten gefunden:",
+    "Folgendes steht in den Dokumenten:",
+    "Laut den Dokumenten:",
+    "Laut der Richtlinie:",
+  ])("counts %j as empty, as a paragraph of its own only", (leadIn) => {
+    expect(withoutEmptyLeadIns(`${leadIn}\n\n${NDA} [4]`)).toBe(`${NDA} [4]`);
+    expect(withoutEmptyLeadIns(`${NDA} [4]\n\n${leadIn}\n\n${TERM} [5]`)).toBe(`${NDA} [4]\n\n${TERM} [5]`);
+    for (const kept of [`Superseded caps. ${leadIn}\n\n${NDA} [4]`, `Superseded caps.\n${leadIn}\n\n${NDA} [4]`, `${leadIn} ${NDA} [4]`, `${NDA} [4]\n\n${leadIn}`]) {
+      expect(withoutEmptyLeadIns(kept)).toBe(kept);
+    }
+  });
+
+  it.each([
     "Superseded caps:",
+    "## NDA",
+    "**NDA signing**",
+    "The documents don't say anything about contractors.",
     "If you're a contractor:",
     "I found the cap but nothing on the NDA:",
     "These rules no longer apply:",
@@ -413,6 +456,11 @@ describe("a draft with a line of the model's own above what it cites", () => {
         for (const pass of [hostPass, cover]) expect(pass).not.toHaveBeenCalled();
       }
     }
+  });
+
+  it("keeps a document's own heading with what it leads in to", async () => {
+    const { result } = await ask(`## How Long an NDA Runs\n\n${TERM} [2]`, { searches: 1 });
+    expect(result.finalResponse).toBe(`## How Long an NDA Runs[1][2][3][4]\n\n${TERM} [2][4]`);
   });
 
   it("keeps what was shown early and nothing under such a line after it", async () => {
@@ -476,6 +524,15 @@ describe("a ticket that can't be proposed yet", () => {
     ["no ticket tool in this turn", "Ticket details missing: customer", { ...ASK, tools: [] }],
   ])("isn't asked for %s", async (_label, draft, options) => {
     expect((await ask(draft, options)).result.ticketDetails).toBeUndefined();
+  });
+
+  it("gets no second look at a found part after the search cap", async () => {
+    const coverage = { additions: null, missing: true, unsure: false, unanswered: 2 };
+    const draft = `${TERM} [2]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}\n\nTicket details missing: customer`;
+    const { result, cover } = await ask(draft, { tools: [createTicket], coverage });
+    expect(result.ticketDetails).toEqual(["customer"]);
+    expect(result.finalResponse).toBe(BRAIN_NOT_ENOUGH_EVIDENCE);
+    expect(cover).not.toHaveBeenCalled();
   });
 
   it("is unavailable when a search failed and the draft holds no cited fact", async () => {

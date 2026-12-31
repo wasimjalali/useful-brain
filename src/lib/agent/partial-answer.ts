@@ -157,12 +157,17 @@ const LEADS_IN_RE = /[:?][^\p{L}\p{N}]*$/u;
 
 /** The only lead-ins that go: they say where the answer comes from, and nothing about what it says, covers or lacks. */
 const EMPTY_LEAD_IN = [
-  String.raw`here(?:['\u2019]s| is) what (?:i found(?: in the documents)?|the documents say)(?: about (?:it|this|that))?`,
-  "i found (?:this|the following)(?: in the documents)?",
+  String.raw`(?:(?:sure|certainly|of course)[,.!] )?here(?:['\u2019]s| is) what (?:i found|the (?:documents say|policy says))(?: in the documents)?(?: about (?:it|this|that))?`,
+  String.raw`(?:(?:sure|certainly|of course)[,.!] )?here(?:['\u2019]s| is) the answer`,
+  "(?:(?:sure|certainly|of course)[,.!] )?here are the details",
+  "i found (?:this|the following)(?: information)?(?: in the documents)?",
   "the documents say(?: this| the following)?",
-  "(?:according to|from) the documents",
+  "(?:according to|based on|from) the (?:retrieved )?(?:documents|policy)",
+  "(?:the |die )?(?:answer|antwort)",
+  "hier ist,? was ich(?: dazu)?(?: in den dokumenten)? gefunden habe",
+  "hier (?:ist die antwort|sind die details)",
   "(?:das|folgendes) (?:habe ich(?: dazu)?(?: in den dokumenten)? gefunden|steht(?: dazu)? in den dokumenten)",
-  "laut den dokumenten",
+  "laut (?:den dokumenten|der richtlinie)",
 ].join("|");
 const EMPTY_LEAD_IN_RE = new RegExp(String.raw`(?<=^\s*|\n\s*\n)[*_]*(?:${EMPTY_LEAD_IN})[*_]*[:.]?[*_]*[^\S\n]*\n\s*\n`, "giu");
 

@@ -381,8 +381,8 @@ const NO_FACT = /^\s*(?:none|n\/a|nothing)?\s*\.?\s*$/iu;
  * "quote [n]" paragraphs for asked facts the draft did not answer. Quotes
  * must copy an evidence Text field exactly and carry that field's label;
  * a quote the draft already states under the same label is dropped, and so is
- * one from a passage about something else (`passageAboutQuestion`). A piece of
- * a list brings the line that leads in to it (`lineAboveList`). `unanswered`
+ * one from a passage about something else (`passageAboutQuestion`) or a piece that
+ * stands in two lists (`standsInTwoLists`). `unanswered`
  * counts the model's own list of what is still open, without filler such as
  * "none"; its wording never leaves this function. `unsure` is true when the
  * reply can't be read or one of its quotes was dropped as inexact, off topic
@@ -417,7 +417,7 @@ export function createWorkersAiCoveragePass(
     const usable = parseExactQuoteItems(raw, evidence).filter(
       (item) =>
         passageAboutQuestion(question, byLabel.get(item.citation)!) &&
-        listPlaces(item.quote, byLabel.get(item.citation)!.text).length <= 1,
+        !standsInTwoLists(item.quote, byLabel.get(item.citation)!.text),
     );
     const reply = parseQuotesObject(raw);
     // The model's list counts all its quotes as shown, so one that is dropped here may be the open part.
@@ -435,7 +435,6 @@ export function createWorkersAiCoveragePass(
       labels: new Set(paragraph.match(/\[\d{1,2}\]/g) ?? []),
     }));
     const seen = new Set<string>();
-    const shown = [draft, ...usable.map(({ quote }) => quote)].map(normalizeSupportText);
     const additions = usable
       .filter((item) => {
         // The model can return the same new quote twice; keep it once.
@@ -454,38 +453,21 @@ export function createWorkersAiCoveragePass(
               paragraph.text.includes(normalizeSupportText(item.quote)),
           ),
       )
-      .flatMap((item) => {
-        const above = lineAboveList(item.quote, byLabel.get(item.citation)!.text);
-        const isShown = !above || shown.some((text) => text.includes(normalizeSupportText(above)));
-        if (!isShown) shown.push(normalizeSupportText(above));
-        return [...(isShown ? [] : [`${above} ${item.citation}`]), `${item.quote} ${item.citation}`];
-      });
+      .map((item) => `${item.quote} ${item.citation}`);
     return { additions: additions.length > 0 ? additions.join("\n\n") : null, missing, unsure, unanswered };
   };
 }
 
 const LIST_ITEM = /^\s*(?:[-*+•]|\d{1,2}[.)])\s/u;
 
-/** The lines where a passage holds a piece of a list. In two places, nothing says which list it was quoted from. */
-function listPlaces(quote: string, passage: string): number[] {
-  if (/[.!?]["'”’*_]*$/u.test(quote)) return [];
-  const first = normalizeSupportText(quote.trim().split("\n")[0]);
-  return passage
-    .split("\n")
-    .flatMap((line, at) => (LIST_ITEM.test(line) && normalizeSupportText(line).includes(first) ? [at] : []));
-}
-
 /**
- * The sentence that leads in to the list a quote is an item of, when it ends in a colon. Alone, "up to 10%: account
- * executive" reads as a commission. Under "the discount approval rules:" it doesn't. A whole sentence needs no such line.
+ * Whether a passage holds a piece of a list in two places: "up to 10%: account executive" under the rules for new deals
+ * and under those for renewals. Nothing says which one it was quoted from. A whole sentence says so itself.
  */
-function lineAboveList(quote: string, passage: string): string | null {
-  const lines = passage.split("\n");
-  let at = listPlaces(quote, passage)[0] ?? -1;
-  while (at >= 0 && (LIST_ITEM.test(lines[at]) || lines[at].trim() === "")) at -= 1;
-  const sentence = lines[at]?.trim().split(/(?<=[.!?])\s+/u).at(-1) ?? "";
-  // One the citation check would refuse ("Rates:" is too short) would take every other addition down with it.
-  return sentence.endsWith(":") && textSupportedByPassages(sentence, [passage]) ? sentence : null;
+function standsInTwoLists(quote: string, passage: string): boolean {
+  if (/[.!?]["'”’*_]*$/u.test(quote)) return false;
+  const first = normalizeSupportText(quote.trim().split("\n")[0]);
+  return passage.split("\n").filter((line) => LIST_ITEM.test(line) && normalizeSupportText(line).includes(first)).length > 1;
 }
 
 const POINTER_HINTS: Record<PointerReason, (label: string, source: string) => string> = {

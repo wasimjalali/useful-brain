@@ -1,6 +1,8 @@
 # Answers that lost a part they had found
 
-**The bar isn't fully met: it asked for cq007 and cq008 to do better than `main`, and only cq008 did in the live runs.** cq007 tied, 2 of 2 on both sides, and is better only in the replay. The rest of the bar is met, without a new prompt. A question with three parts, one of them answerable, no longer gets a refusal. 281 of 290 tuning turns state the right facts against 280 on `main`, with 0 leaks and all 40 must-refuse turns refused. The published score stays 118 of 120: the locked questions weren't asked, read or replayed.
+**The bar isn't fully met: it asked for cq007 and cq008 to do better than `main`, and only cq008 did in the live runs.** cq007 tied, 2 of 2 on both sides, and is better only in the replay. The rest of the bar was met, without a new prompt: 281 of 290 tuning turns state the right facts against 280 on `main`, with 0 leaks and all 40 must-refuse turns refused. **Those live numbers are from the code before the reviews.** What ships is smaller and was only replayed: 11 of 2,777 stored answers change, five from a refusal to the part that was found.
+
+**It helps some of these questions, not all.** When a turn runs out of searches with one part found, that part shows if a second look says it answers something that was asked. Tried on 46 such parts, twice each, the second look kept 36 of 92. The published score stays 118 of 120: the locked questions weren't asked, read or replayed.
 
 This is #621 (four questions from the [combined eval](2026-12-31-combined-eval.md) that lose a part) and #623 (a right answer refused because of a lead-in without a citation).
 
@@ -18,18 +20,20 @@ Read for free from 1,885 stored tuning turns. The issue suspected too few search
 
 ## What changed
 
-This is the smaller version that came out of the review, see [below](#after-the-review).
+This is the smaller version that came out of two reviews, see [below](#after-the-reviews).
 
 1. After the search limit, the second look is asked which asked facts the found part leaves open. Fewer than were asked, and the part shows with the "part is missing" line. Nothing else it says is used. Only for a conversation's first question with at least three asked facts.
 2. A passage the second look adds no longer takes that line away.
-3. A piece of a list comes with the line above its list: "The new hire also learns the discount approval rules:". A piece that stands in two lists isn't added.
-4. An empty lead-in ("Here's what I found:") is dropped and what it cites stays. Under any other line of the model's own without a citation, nothing is shown.
+3. A piece that stands in two lists of a passage isn't added.
+4. An empty lead-in ("Here's what I found:", "Based on the documents:") is dropped and what it cites stays. Under any other line of the model's own without a citation, nothing is shown.
+
+**The price of the last one:** a right answer under a harmless line that isn't on the list is refused, like a heading the model made up ("## NDA") or "The documents don't say anything about contractors." With searches left, `main` drops such a line and shows the cited sentence. No stored draft with a citation has one, but another model may write them more often.
 
 ## Results
 
-These are the runs of the first version, before the review. DeepSeek V4.1 Flash 1214 at high effort, 31 December 2026, 17:27 to 20:33 UTC, a local Brain. 145 tuning questions, twice for each version.
+**Every number in this section is from the first version, before the reviews.** DeepSeek V4.1 Flash 1214 at high effort, 31 December 2026, 17:27 to 20:33 UTC, a local Brain. 145 tuning questions, twice for each version.
 
-| | `main` | The change | With a prompt line too |
+| | `main` | The change, before the reviews | With a prompt line too |
 | --- | --- | --- | --- |
 | Facts right, of 290 | 280 | **281** | 279 |
 | The same without cq008 | 280 | 279 | 277 |
@@ -56,23 +60,21 @@ These are the runs of the first version, before the review. DeepSeek V4.1 Flash 
 
 For bt039 one line of the prompt was changed: copy the rules a figure follows from, then say it's missing. It worked 7 of 7 times. But `main` did the same in 10 of 10, after 2 refusals in 2 the day before, and the other questions scored 277 with the line against 280. A line that can't show a gain stays out. The refusal is rare and not gone: it came once more in the 2 turns of the change.
 
-## After the review
+## After the reviews
 
-The first version did more than the results needed, so it was made smaller. No paid run was needed for that: the drafts and replies are stored.
+The first version did more than the results needed, so it was made smaller, twice. No paid run was needed for that: the drafts and replies are stored.
 
 - **Lead-ins:** only a short list of empty phrases is dropped. Under any other line without a citation, nothing shows.
 - **A worked-out total** takes the "part is missing" line away only when it's the one fact the second look called open.
 - **The second look after the search limit** is held to what was measured: three asked facts, no history.
-- **A piece that stands in two lists** isn't added.
+- **The line above a list** is no longer added to a piece of it. It mostly added text nobody asked for. A piece that stands in two lists isn't added.
 
-**All 2,777 stored turns were replayed against `main` again. 15 answers change, and no must-refuse answer does:**
+**All 2,777 stored turns were replayed against `main` again. 11 answers change, and no must-refuse answer does:**
 
 | Question | Turns | What changes |
 | --- | --- | --- |
 | cq008 | 5 | the hotel cap and the "part is missing" line instead of a refusal |
-| cq007 | 6 | the line no longer disappears, and the discount limit comes with the line above its list |
-| bh001 | 2 | the line above a list is added |
-| bt037 | 2 | the line above a list is added |
+| cq007 | 6 | the "part is missing" line stays. The discount limit nobody asked for still shows, as on `main` |
 
 No good answer is lost. None of these drafts has a line without a citation above a cited one, so the lead-in rule changes none of them, for better or worse: #623 is proven by tests only.
 
@@ -92,7 +94,7 @@ No good answer is lost. None of these drafts has a line without a citation above
 
 ## Cost
 
-About $1.53 of the $2 allowed: $1.50 for 912 answered turns and $0.03 for the judge.
+About $1.51 of the $2 allowed: $1.48 for 912 answered turns and $0.03 for the judge.
 
 ## Files
 

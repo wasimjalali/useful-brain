@@ -571,38 +571,23 @@ describe("Workers AI citation repair", () => {
       await expect(passes.coverage(first, "[4]")).resolves.toBeNull();
     });
 
-    it("brings the line above its list when it's a piece of one, so it can't pass for something else", async () => {
-      const text = "Quotes go through the desk. New hires learn the discount rules:\n\n- up to 10%: account executive\n- 10% to 20%: sales manager\n- A discount above 25% needs the CFO.\n\nRates:\n\n- $40 a day";
-      const cover = async (quotes: string[], draft = "") =>
-        (
-          await createWorkersAiCoveragePass({ run: vi.fn().mockResolvedValue(quotesResponse(quotes.map((quote) => ({ quote, citation: "[1]" })))) })({
-            question: "What discount can an account executive give?",
-            draft,
-            evidence: [{ ...items[0], text }],
-          })
-        ).additions;
-      const above = "New hires learn the discount rules: [1]";
-      await expect(cover(["up to 10%: account executive", "- 10% to 20%: sales manager"])).resolves.toBe(
-        `${above}\n\nup to 10%: account executive [1]\n\n- 10% to 20%: sales manager [1]`,
-      );
-      await expect(cover(["up to 10%: account executive"], above)).resolves.toBe("up to 10%: account executive [1]");
-      await expect(cover(["- A discount above 25% needs the CFO."])).resolves.toBe("- A discount above 25% needs the CFO. [1]");
-      // Too short to pass the citation check, so it would take every addition down with it.
-      await expect(cover(["- $40 a day"])).resolves.toBe("- $40 a day [1]");
-    });
-
     it("leaves out a piece that stands in two lists, since nothing says which one it's from", async () => {
-      const text = "Standard deals follow these discount rules:\n\n- up to 10%: account executive\n- above 25%: the CFO\n\nRenewals follow these other rules:\n\n- up to 10%: account executive\n- 10% to 20%: sales manager";
-      const cover = (quotes: string[]) =>
-        createWorkersAiCoveragePass({ run: vi.fn().mockResolvedValue(quotesResponse(quotes.map((quote) => ({ quote, citation: "[1]" })))) })({
+      const text = "Standard deals follow these discount rules:\n\n- up to 10%: account executive\n- A discount above 25% needs the CFO.\n\nRenewals follow these other rules:\n\n- up to 10%: account executive\n- 10% to 20%: sales manager\n- A discount above 25% needs the CFO.\n\nThe limit of 10% to 20%: sales manager is new this year.";
+      const cover = (quote: string) => {
+        const content = JSON.stringify({ quotes: [{ quote, citation: "[1]" }], unanswered: [] });
+        return createWorkersAiCoveragePass({ run: vi.fn().mockResolvedValue({ choices: [{ message: { role: "assistant", content } }] }) })({
           question: "What discount can an account executive give?",
           draft: "",
           evidence: [{ ...items[0], text }],
         });
-      await expect(cover(["up to 10%: account executive"])).resolves.toMatchObject({ additions: null, unsure: true });
-      await expect(cover(["10% to 20%: sales manager"])).resolves.toMatchObject({
-        additions: "Renewals follow these other rules: [1]\n\n10% to 20%: sales manager [1]",
+      };
+      await expect(cover("up to 10%: account executive")).resolves.toMatchObject({ additions: null, unsure: true });
+      await expect(cover("10% to 20%: sales manager")).resolves.toMatchObject({
+        additions: "10% to 20%: sales manager [1]",
+        unsure: false,
       });
+      const twice = "- A discount above 25% needs the CFO.";
+      await expect(cover(twice)).resolves.toMatchObject({ additions: `${twice} [1]`, unsure: false });
     });
 
     it("is refused when it makes a health claim", async () => {
