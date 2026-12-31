@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 
+import { ProblemAlert } from "@/components/auth/problem-alert";
 import { ConnectorLogo, type ConnectorId } from "@/components/connector-logo";
 import { ArrowLeftIcon, ExternalLinkIcon } from "@/components/icons";
 import { statusLine, type ConnectorSummary, type NextStep } from "@/components/settings/connector-summary";
@@ -11,7 +12,6 @@ import { SettingsRow, SettingsRowsSkeleton } from "@/components/settings/setting
 import { markPagesChanged } from "@/components/shell/page-freshness";
 import type { DriveChange, DriveDraftOutcome } from "@/lib/contracts/drive-connector";
 import { Button, ButtonLink, IconButton } from "@/ui/button";
-import { InlineAlert } from "@/ui/inline-alert";
 import { StatusDot, type StatusTone } from "@/ui/status";
 
 const SOURCES = "/admin/sources";
@@ -261,7 +261,7 @@ export function FormEnd({
 }) {
   return (
     <div className="flex flex-col gap-3">
-      {problem ? <InlineAlert>{problem}</InlineAlert> : null}
+      {problem ? <ProblemAlert>{problem}</ProblemAlert> : null}
       <div className="flex justify-end gap-2">
         {onCancel ? (
           <Button onClick={onCancel} size={32}>

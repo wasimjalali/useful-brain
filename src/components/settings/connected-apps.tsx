@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 
 import { disconnectAppAction, loadConnectedAppsAction } from "@/app/settings-actions";
-import { SESSION_ENDED, SIGN_IN } from "@/components/auth/sign-in-again";
+import { ProblemAlert } from "@/components/auth/problem-alert";
+import { problemText } from "@/components/auth/sign-in-again";
 import { AppLogo, LinkLogo } from "@/components/connector-logo";
 import { CheckIcon, CopyIcon } from "@/components/icons";
 import { StepLink } from "@/components/settings/connector-parts";
@@ -11,14 +12,13 @@ import { SettingsGroup, SettingsRow } from "@/components/settings/settings-rows"
 import type { ConnectedAppsResponse } from "@/lib/contracts/connected-apps";
 import { timeAgo } from "@/lib/format";
 import { Button } from "@/ui/button";
-import { InlineAlert } from "@/ui/inline-alert";
 
 const LOAD_FAILED = "Couldn't load your connected apps. Try again.";
 
 type State =
   | { status: "loading" }
   | { status: "ready"; access: ConnectedAppsResponse["access"]; now: number }
-  | { status: "error"; message: string; signedOut?: boolean };
+  | { status: "error"; message: string };
 
 /** What was read, and when: "Used 2 hours ago" counts from the read. */
 const read = ({ access }: ConnectedAppsResponse): State => ({ status: "ready", access, now: Date.now() });
@@ -40,7 +40,7 @@ export function ConnectedApps() {
       (result) => {
         if (cancelled) return;
         if (result.ok) setState(read(result.data));
-        else setState({ status: "error", message: result.error.message, signedOut: result.error.code === "AUTH_REQUIRED" });
+        else setState({ status: "error", message: problemText(result.error) });
       },
       (rejected: unknown) => {
         console.error("connected_apps_load_rejected", rejected);
@@ -54,8 +54,7 @@ export function ConnectedApps() {
 
   if (state.status === "loading") return null;
   if (state.status === "error") {
-    if (state.signedOut) return <InlineAlert action={SIGN_IN}>{SESSION_ENDED}</InlineAlert>;
-    return <InlineAlert action={{ label: "Retry", onClick: () => setAttempt((value) => value + 1) }}>{state.message}</InlineAlert>;
+    return <ProblemAlert action={{ label: "Retry", onClick: () => setAttempt((value) => value + 1) }}>{state.message}</ProblemAlert>;
   }
   const { access, now } = state;
   if (!access) return null;
@@ -70,7 +69,7 @@ export function ConnectedApps() {
         // Its row is gone, and the button that had focus with it.
         copyButton.current?.focus();
       } else {
-        setError(result.error.message);
+        setError(problemText(result.error));
       }
     } catch (rejected) {
       console.error("connected_app_disconnect_rejected", rejected);
@@ -83,7 +82,7 @@ export function ConnectedApps() {
   return (
     <>
       <ConnectedAppsView access={access} copyRef={copyButton} ending={ending} now={now} onDisconnect={(id) => void disconnect(id)} />
-      {error ? <InlineAlert>{error}</InlineAlert> : null}
+      {error ? <ProblemAlert>{error}</ProblemAlert> : null}
     </>
   );
 }

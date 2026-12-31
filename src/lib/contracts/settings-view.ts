@@ -1,6 +1,6 @@
 import type { BrainConfigConnector } from "@/lib/contracts/brain-config";
 
-export type SettingsSection = "general" | "account" | "model" | "connectors";
+export type SettingsSection = "general" | "account" | "workspace" | "connectors" | "model";
 
 export type SettingsAccount = {
   name: string;

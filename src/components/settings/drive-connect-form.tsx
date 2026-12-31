@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 
 import { checkDriveLinkAction, loadSharedDriveFoldersAction } from "@/app/settings-actions";
+import { problemText } from "@/components/auth/sign-in-again";
 import { FormEnd } from "@/components/settings/connector-parts";
 import { DriveConnectSteps, type DriveDraft } from "@/components/settings/drive-views";
 import { chosenReaders } from "@/components/settings/readers-picker";
@@ -79,7 +80,7 @@ export function DriveConnectForm({
       reading = false;
       if (!live) return;
       if (!result.ok) {
-        const failed = { status: "failed", message: result.error.message, retry: result.error.retryable } as const;
+        const failed = { status: "failed", message: problemText(result.error), retry: result.error.retryable } as const;
         // A list already on screen stays: this was only the read on coming back.
         setListing((current) => (current.status === "ready" ? current : failed));
         return;
@@ -109,7 +110,7 @@ export function DriveConnectForm({
         .then((result) => {
           if (!live) return;
           if (!result.ok) {
-            setAnswer({ link, option: null, error: result.error.message });
+            setAnswer({ link, option: null, error: problemText(result.error) });
             return;
           }
           const option = { ...toOption(result.data.folder), note: "From your link" };

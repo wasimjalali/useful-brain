@@ -794,20 +794,22 @@ test("Settings keeps one size for every section, and only its body scrolls on a 
   const nav = settings.getByRole("navigation", { name: "Settings sections" });
   await expect(settings).toBeVisible();
   // The demo visitor is an admin, so every section is there.
-  const sections = ["General", "Account", "Model and retrieval", "Connectors"];
+  const sections = ["General", "Account", "Workspace", "Connectors", "Model and retrieval"];
   const boxes = [];
   for (const name of sections) {
     await nav.getByRole("button", { name }).click();
     await expect(settings.getByRole("heading", { name, exact: true })).toBeVisible();
     // An admin section draws its rows once its data is in; until then there's nothing to measure.
+    await expect(settings.getByText("Loading settings")).toHaveCount(0);
+    await expect(settings.getByText(/^Useful Brain \d+\.\d+\.\d+$/)).toBeInViewport({ ratio: 1 });
+    // An admin's General is the theme alone, so it has no second row.
     const following = settings.locator('[data-slot="item"] + [data-slot="item"]');
-    await expect(following.first()).toBeVisible();
+    if (name !== "General") await expect(following.first()).toBeVisible();
     boxes.push(await settings.boundingBox());
     // Rows in one group touch: a stray gap above a divider makes the row before it look taller.
     const gaps = await following.evaluateAll((rows) =>
       rows.map((row) => Math.round(row.getBoundingClientRect().top - row.previousElementSibling!.getBoundingClientRect().bottom)),
     );
-    expect(gaps.length, `${name} has rows to compare`).toBeGreaterThan(0);
     for (const gap of gaps) expect(gap, name).toBe(0);
     // Every row note reads in full: a one-line note that needs two is cut off with "...".
     const clipped = await settings.locator('[data-slot="item-description"]').evaluateAll((notes) =>
