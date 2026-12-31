@@ -6,7 +6,7 @@ import worker from "../src";
 import { handleAdminDriveRoute, runDriveMaintenance, type DriveEnv } from "../src/routes/admin-drive";
 import type { DriveFolderCheck, OuterFoldersAnswer, SharedFoldersAnswer } from "../../../src/lib/connectors/drive-access";
 import { DRIVE_COPY, type DriveFolderStatus } from "../../../src/lib/contracts/drive-connector";
-import { REREAD_CHECKS_PER_DAY } from "../../../src/lib/ingest/draft-checks";
+import { rereadChecksPerDay } from "../../../src/lib/ingest/draft-checks";
 import { PDF_READER } from "../../../src/lib/ingest/pdf-reader";
 import { ensureOpenDraft, failDraft } from "../../../src/lib/store/drafts";
 import { DRIVE_CHECK_EVERY_MS } from "../../../src/lib/store/drive-folders";
@@ -389,7 +389,7 @@ describe("PDFs that wait for tomorrow's check runs", () => {
            VALUES (?, 'failed', 'v1', ?, 0, 1, 's')`,
         ).bind(id, PDF_READER),
       ]);
-      await checkRuns(REREAD_CHECKS_PER_DAY - 1);
+      await checkRuns(rereadChecksPerDay("staging") - 1);
       expect((await status()).rereadsWaiting).toBe(0);
       await checkRuns(1);
       expect((await status()).rereadsWaiting).toBe(2);

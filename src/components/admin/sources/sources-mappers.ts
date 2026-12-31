@@ -34,11 +34,17 @@ function readersLabel(readers: SourcesDocument["readers"]): string {
 const CHECK_FAILURES: Record<string, string> = {
   RECONCILIATION_FAILED: "The search index doesn't match the draft.",
   ACL_LEAK: "A document would be readable by someone who shouldn't see it.",
-  ACL_PARITY: "Reader rules don't match for an uploaded document.",
-  RETRIEVAL_UNAVAILABLE: "Search couldn't be tested. Try again in a few minutes.",
+  ACL_PARITY: "Reader rules don't match for a document in this draft.",
+  RETRIEVAL_UNAVAILABLE: "Search couldn't be tested.",
   RECALL_BELOW_FLOOR: "Search quality dropped below the accepted floor.",
   NOTHING_ADDED: "No file in this draft could be added.",
   INTERNAL: "Something went wrong while building this draft. Start it again.",
+};
+
+/** The failures an admin can run the checks again for, said with what to do. */
+const RERUN: Record<string, string> = {
+  RECONCILIATION_FAILED: "The search index hadn't caught up with the draft. Run the checks again.",
+  RETRIEVAL_UNAVAILABLE: "Search couldn't be tested. Run the checks again in a few minutes.",
 };
 
 const DOT = " · ";
@@ -47,6 +53,13 @@ const DOT = " · ";
 function recallLabel(recall: number): string {
   const shown = (Math.floor(recall * 100 + 1e-9) / 100).toFixed(2);
   return `${shown} (floor ${DRAFT_LIVE_RECALL_FLOOR.toFixed(2)})`;
+}
+
+/** A document its own title doesn't bring up may still be fine, so this only says where to look. */
+function missedTitles(search: { searched: number; missed: number } | null): string | null {
+  if (!search || search.missed === 0) return null;
+  const tried = search.searched === 1 ? "the 1 document" : `${search.missed} of the ${search.searched} documents`;
+  return `Searching by title didn't bring up ${tried} we tried. That's common for scans and near-copies, so you can still promote.`;
 }
 
 /** What the draft changes, in words: "2 documents, 14 chunks", "1 deleted", "1 with new readers or dates". */
@@ -86,7 +99,8 @@ function mapDraft(draft: SourcesDraft): DraftGenerationView {
       parts.push(`ACL leaks ${draft.checks.aclLeaks}`);
       if (draft.checks.liveRecall !== null) parts.push(`live recall ${recallLabel(draft.checks.liveRecall)}`);
     }
-    return { state: "checks_passed", id: draft.id, summary: parts.join(DOT) };
+    const missed = missedTitles(draft.checks?.titleSearch ?? null);
+    return { state: "checks_passed", id: draft.id, summary: parts.join(DOT), ...(missed ? { warning: missed } : {}) };
   }
   if (draft.state === "checks_paused") {
     return { state: "paused", id: draft.id, summary: "Checks are paused for today. They resume tomorrow." };
@@ -98,9 +112,7 @@ function mapDraft(draft: SourcesDraft): DraftGenerationView {
   return {
     state: "checks_failed",
     id: draft.id,
-    summary: draft.canRerunChecks
-      ? "The search index hadn't caught up with the draft. Run the checks again."
-      : (CHECK_FAILURES[code] ?? "The checks didn't pass."),
+    summary: (draft.canRerunChecks ? RERUN[code] : null) ?? CHECK_FAILURES[code] ?? "The checks didn't pass.",
     canRerun: draft.canRerunChecks,
   };
 }
