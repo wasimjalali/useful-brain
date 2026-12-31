@@ -14,8 +14,8 @@ type PersonData = {
 };
 
 export const OPERATIONS_TABLES: Record<string, PersonData | null> = {
-  principals: { who: ["id", "subject"], erase: "kept", note: "the email becomes a made-up one" },
-  auth_users: { who: ["id", "email", "name", "disabled_by"], erase: "kept", note: "name, email and password are overwritten" },
+  principals: { who: ["id", "subject"], erase: "kept", note: "the email becomes a made-up one. The operator script's own row is no person" },
+  auth_users: { who: ["id", "email", "name", "disabled_by"], erase: "kept", note: "name, email and password are overwritten, and updated_at moves, so an app approved before never connects" },
   roles: { who: ["principal_id"], erase: "gone" },
   departments: { who: ["principal_id"], erase: "gone" },
   auth_sessions: { who: ["user_id"], erase: "gone" },

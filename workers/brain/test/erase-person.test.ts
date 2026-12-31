@@ -7,6 +7,7 @@ import type { AdminChangesResponse } from "../../../src/lib/contracts/admin-chan
 import type { ActivityResponse } from "../../../src/lib/contracts/admin-metrics";
 import { adminChangeSentence } from "../../../src/lib/admin-change-sentence";
 import { CHAT_BATCHES_PER_RUN, CHATS_PER_BATCH } from "../../../src/lib/store/chat-retention";
+import { startConnection } from "../../../src/lib/store/connected-apps";
 import { erasePerson, withoutPerson } from "../../../src/lib/store/erase-person";
 import worker from "../src";
 import { CORPUS_TABLES, OPERATIONS_TABLES } from "./person-data";
@@ -199,6 +200,27 @@ describe("erasing a removed person", () => {
     expect((await send("POST", `/admin/people/${person.id}/reenable`, {})).status).toBe(404);
     expect((await send("GET", `/chat?viewAs=${person.id}`, undefined, person.cookie)).status).toBe(401);
     expect((await send("POST", "/admin/invites", { email: person.email, role: "standard", department: "sales" })).status).toBe(201);
+  });
+
+  it("never lets an app that was approved before the erase connect, during it or after", async () => {
+    const person = await newPerson();
+    await run(`UPDATE connector_states SET status = 'active', revoked_at = NULL, revoked_by = NULL, updated_at = 1 WHERE connector_id = 'connected-apps'`);
+    const approve = (connectionId: string, approvedAt: number) =>
+      startConnection(
+        db,
+        { connectionId, principalId: person.id, clientId: "c", clientName: "Claude", redirectHost: "claude.ai", approvedAt } as Parameters<typeof startConnection>[1],
+        Date.now(),
+      );
+    const stamp = async () => (await db.prepare(`SELECT updated_at AS at FROM auth_users WHERE id = ?`).bind(person.id).first<{ at: number }>())!.at;
+    expect(await approve("before-removal", (await stamp()) + 1)).toBe(true);
+    await remove(person.id);
+    const removedAt = await stamp();
+    await erase(person.id);
+    expect(await stamp()).toBeGreaterThanOrEqual(removedAt);
+    // Even an approval newer than the erase: the account stays disabled.
+    expect(await approve("old", removedAt - 1)).toBe(false);
+    expect(await approve("newer", Date.now() + 60_000)).toBe(false);
+    expect(await countOf(`SELECT COUNT(*) AS n FROM connected_app_events WHERE principal_id = ?`, person.id)).toBe(0);
   });
 
   it("refuses someone who isn't removed, yourself, a member and the demo, and changes nothing", async () => {
