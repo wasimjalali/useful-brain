@@ -563,6 +563,17 @@ describe("what the last sync changed", () => {
         ],
       });
 
+      // Its base was emptied since, but for a row a chat cites: what's left says nothing about what was removed.
+      await env.CORPUS_DB.batch([
+        env.CORPUS_DB.prepare("INSERT INTO corpus_generations (id, state, created_at, updated_at, emptying_since) VALUES ('g-base', 'archived', 1, 1, 2)"),
+        env.CORPUS_DB.prepare("UPDATE upload_files SET in_base = (document_id = 'gh-edited')"),
+        env.CORPUS_DB.prepare("DELETE FROM document_catalog WHERE generation_id = 'g-base' AND document_id <> 'gh-old'"),
+      ]);
+      expect((await changed()).changes).toEqual([
+        { kind: "changed", name: "edited.md" },
+        { kind: "added", name: "new.md" },
+      ]);
+
       // The draft keeps the settings it was made with, whatever is saved after it.
       const made = { repository: CONNECT.repository, branch: "main", pathPrefix: "docs", readers: CONNECT.readers };
       const save = async (target: object) => {

@@ -181,6 +181,40 @@ describe("documents this admin can't read", () => {
     }
   });
 
+  it("a deleted document whose versions were all emptied keeps its name, for whoever its last readers let in", async () => {
+    const removed = async (title: string | undefined, readers: Record<string, unknown>, id = `doc-gone-${serial}`) =>
+      audit(env.CORPUS_DB, {
+        action: "document.remove",
+        target: ["document", id],
+        before: { title, allowedRoles: [], allowedDepartments: [], ...readers },
+        after: { removed: true },
+      });
+    await removed("Parking Rules", { accessScope: "public" });
+    await removed("Vendor Terms", { accessScope: "department", allowedDepartments: ["finance", "operations"] });
+    await removed("Audit Plan", { accessScope: "department", allowedDepartments: ["finance"] });
+    await removed("Pay Bands", { accessScope: "role", allowedRoles: ["director"] });
+    await removed("Private Note", { accessScope: "private" });
+    // Logged before titles were stored, and one with no readers at all.
+    await removed(undefined, { accessScope: "public" });
+    await removed("No Readers", {});
+    // A whole version still has this one, and says Jordan can't read it.
+    await removed("Budget Approval Policy", { accessScope: "public" }, "doc-finance-policy");
+    const titles = async () => (await changes()).changes.map((change) => change.target).reverse();
+    expect(await titles()).toEqual(["Parking Rules", "Vendor Terms", null, null, null, null, null, null]);
+
+    // An emptied version that kept its catalog row for a chat doesn't count as one that has it.
+    await env.CORPUS_DB.prepare("DELETE FROM admin_audit").run();
+    await env.CORPUS_DB.batch([
+      env.CORPUS_DB.prepare("INSERT INTO corpus_generations (id, state, created_at, updated_at, emptying_since) VALUES ('g-emptied', 'archived', 1, 1, 1)"),
+      env.CORPUS_DB.prepare(
+        `INSERT INTO document_catalog (document_id, generation_id, title, access_scope, chunk_count, file_name, updated_at)
+         VALUES ('doc-cited-once', 'g-emptied', 'Travel Rules', 'public', 1, 'travel.md', 1)`,
+      ),
+    ]);
+    await removed("Travel Rules", { accessScope: "public" }, "doc-cited-once");
+    expect(await titles()).toEqual(["Travel Rules"]);
+  });
+
   it("document requests are only counted: the question isn't shown", async () => {
     await env.OPERATIONS_DB.prepare(
       `INSERT INTO document_requests (id, principal_id, question, question_normalized, status, created_at)
@@ -256,6 +290,14 @@ describe("what a draft held", () => {
     await audit(env.CORPUS_DB, { action: "generation.promote", target: ["generation", "g-upload"], after: { generationId: "g-upload" } });
     const [sentence] = await sentences();
     expect(sentence).toMatch(/^Jordan Ellis promoted a draft: 1 added, 1 changed, 1 removed \((Security Basics, Vendor List|Vendor List, Security Basics) and 1 more\)$/);
+
+    // The version it was built on was emptied since, and noted which files it had: the counts stay.
+    await env.CORPUS_DB.batch([
+      env.CORPUS_DB.prepare("UPDATE upload_files SET in_base = (document_id = 'doc-public-security') WHERE batch_id = 'ub-up'"),
+      env.CORPUS_DB.prepare("INSERT INTO corpus_generations (id, state, created_at, updated_at, emptying_since) VALUES ('g-gone', 'archived', 1, 1, 2)"),
+      env.CORPUS_DB.prepare("UPDATE drafts SET base_generation_id = 'g-gone' WHERE generation_id = 'g-upload'"),
+    ]);
+    expect(await sentences()).toEqual([sentence]);
   });
 });
 

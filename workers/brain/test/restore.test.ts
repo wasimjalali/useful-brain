@@ -137,7 +137,7 @@ describe("after the accounts database is restored", () => {
     // Dora doesn't count as an admin who can sign in, and the script gives them a way back.
     expect(await checkPeople()).toMatchObject({ admins: admins - 1, admins_need_link: 1 });
     const link = await createAdminResetLink(operations, { email: "dora@example.com", requestId: "r-1" });
-    await acceptResetLink(operations, { token: link!.url.replace("/reset/", ""), password: "a brand new password" });
+    await acceptResetLink(operations, { token: link!.url.replace("/reset/", ""), password: "a brand new password", requestId: "r-reset" });
     expect(await verifyPassword("a brand new password", await hash(changed))).toBe(true);
     expect(await checkPeople()).toMatchObject({ admins, admins_need_link: 0 });
     // Loading the list again doesn't take the new password away.

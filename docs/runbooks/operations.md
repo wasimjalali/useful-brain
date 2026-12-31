@@ -12,7 +12,7 @@ CI deploys every environment (decision 0005, `docs/ci.md`): it applies the D1 mi
 - There is no public signup. Every account comes from a single-use invite an admin issues from People (`/invite/<token>`).
 - An admin's invite never grants admin. Once someone has joined, an admin makes them one in People (More, Make admin).
 - The first admin, and an admin who is locked out: "The first admin" below.
-- Someone else forgot their password: an admin opens People, More, Make reset link, and passes the link on. The app sends no email. Whoever has the link can set the password and sign in as that person, so send it only to them. Each one is a line in Activity, and the person notices a reset they didn't ask for because their old password stops working.
+- Someone else forgot their password: an admin opens People, More, Make reset link, and passes the link on. The app sends no email. Whoever has the link can set the password and sign in as that person, so send it only to them. Making one and using one are each a line in Activity, and the person notices a reset they didn't ask for because their old password stops working.
 - Cloudflare Access JWT is optional demonstration code, not a launch gate.
 
 ## The first admin
@@ -123,7 +123,7 @@ To change the token, repeat steps 1 and 3. To stop, delete the variable `HEALTH_
 | `CHECK_FAILED` | The app answers, but its deep check gave no usable answer | Run the workflow again. If it stays, look at Brain's errors in the Cloudflare dashboard |
 | `NOT_SET_UP` | The address or the token isn't set on the repository, or `HEALTH_CHECKS` names something other than `staging` and `production` | Steps 1, 2 and 4 |
 | `CORPUS_DB_DOWN`, `OPERATIONS_DB_DOWN` | The documents database, or the one with accounts and chats, failed the check's query | Check Cloudflare's status page and the database in the dashboard. Right after a deploy: did its migrations run? |
-| `CORPUS_DB_NEARLY_FULL`, `OPERATIONS_DB_NEARLY_FULL` | The database is at 8 GB. D1 stops at 10 GB, and Cloudflare can't raise that | Plan now: find what grows with `wrangler d1 info` and the row counts. On Workers Free the limit is 500 MB, which this doesn't watch |
+| `CORPUS_DB_NEARLY_FULL`, `OPERATIONS_DB_NEARLY_FULL` | The database is at 8 GB. D1 stops at 10 GB, and Cloudflare can't raise that | Plan now: find what grows with `wrangler d1 info` and the row counts. For the documents database, about 12 copies of the library are normal (live, 10 to roll back to and a draft). More means the job that deletes old ones fails: `SELECT id, emptying_since FROM corpus_generations WHERE emptying_since IS NOT NULL AND emptied_at IS NULL` stays the same for hours, and Brain logs `old-generation-empty`. On Workers Free the limit is 500 MB, which this doesn't watch |
 | `NO_LIVE_DOCUMENTS` | Documents were published before, but none are live, so every question is refused | Admin, Sources: roll back to the version before, or publish the draft |
 | `UPLOAD_STUCK` | A file in the open draft hasn't moved for 3 hours | Admin, Sources: discard the draft and upload again |
 | `DRAFT_STUCK` | The draft hasn't moved for 3 hours, or stayed paused past the day its checks could run again. A draft that waits for you (ready, or failed its checks) isn't stuck | Admin, Sources: discard the draft and start again. If it comes back, look at the ingestion workflow's errors in the dashboard |

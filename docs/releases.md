@@ -20,7 +20,7 @@ The first version. It answers questions from a company's own documents, and a co
 
 - Browse and search the documents you may read.
 - Admins upload documents, or sync them from GitHub and Google Drive, and choose who may read each one.
-- Changes wait in a draft. Nothing goes live before it passes the checks on who may read it, and an admin can go back to an earlier version.
+- Changes wait in a draft. Nothing goes live before it passes the checks on who may read it, and an admin can go back to any of the last 10 versions.
 
 **People and sign-in**
 
@@ -35,7 +35,7 @@ The first version. It answers questions from a company's own documents, and a co
 **Privacy and security**
 
 - Erase what the app holds about someone who was removed.
-- Choose how long chats are kept: until deleted, or 12, 6 or 3 months.
+- Choose how long chats and document requests are kept: until deleted, or 12, 6 or 3 months.
 - Other sites can't show the app inside their own pages, and browsers are told never to guess a file's type.
 - What the app stores, where, and who can read it: [data-handling.md](data-handling.md).
 
@@ -54,6 +54,6 @@ The first version. It answers questions from a company's own documents, and a co
 
 - Departments and roles are a fixed list.
 - The app sends no email: you pass invites and reset links on yourself.
-- Deleting a document doesn't wipe its text from older versions, or its file from the bucket ([data-handling.md](data-handling.md#deleting)).
+- A deleted document's text and file stay with the 10 versions before, to roll back to, and go once 10 more were published. There's no button to wipe them sooner ([data-handling.md](data-handling.md#deleting)).
 - Answers were measured on our made-up company only. Try your own questions before you rely on it.
 - No two-factor sign-in, and no single sign-on.

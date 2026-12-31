@@ -343,15 +343,15 @@ async function loadDocuments(
 
 const HISTORY_LIMIT = 20;
 
-/** Archived generations: each was live once and keeps its rows and vectors, so it can be live again. */
+/** Archived generations, each live once. The last ones keep their rows and vectors, so they can be live again. */
 async function loadPastGenerations(db: SqlExecutor): Promise<PastGeneration[]> {
   // `p` is a document of the past generation, `a` the same document in the live one.
   const live = `a.generation_id = (SELECT active_generation_id FROM corpus_state WHERE singleton = 1)
                 AND a.document_id = p.document_id`;
   const rows = await db
     .prepare(
-      `SELECT g.id, g.promoted_at, g.promoted_by, g.updated_at,
-              (SELECT COUNT(*) FROM document_catalog WHERE generation_id = g.id) AS documents,
+      `SELECT g.id, g.promoted_at, g.promoted_by, g.updated_at, g.emptying_since IS NOT NULL AS emptied,
+              COALESCE(g.document_count, (SELECT COUNT(*) FROM document_catalog WHERE generation_id = g.id)) AS documents,
               (SELECT COUNT(*) FROM chunks WHERE generation_id = g.id) AS chunks,
               (SELECT COUNT(*) FROM document_catalog p WHERE p.generation_id = g.id
                  AND NOT EXISTS (SELECT 1 FROM document_catalog a WHERE ${live})) AS comes_back,
@@ -368,6 +368,7 @@ async function loadPastGenerations(db: SqlExecutor): Promise<PastGeneration[]> {
       promoted_at: number | null;
       promoted_by: string | null;
       updated_at: number;
+      emptied: number;
       documents: number;
       chunks: number;
       comes_back: number;
@@ -377,11 +378,13 @@ async function loadPastGenerations(db: SqlExecutor): Promise<PastGeneration[]> {
     id: row.id,
     promotedAt: row.promoted_at,
     replacedAt: row.updated_at,
+    emptied: row.emptied === 1,
     documents: row.documents,
-    chunks: row.chunks,
     promotedBy: row.promoted_by,
-    comesBack: row.comes_back,
-    readersChanged: row.readers_changed,
+    // What's left while it's being emptied, and the rows chats cite after that, say nothing about the whole.
+    chunks: row.emptied ? 0 : row.chunks,
+    comesBack: row.emptied ? 0 : row.comes_back,
+    readersChanged: row.emptied ? 0 : row.readers_changed,
   }));
 }
 
