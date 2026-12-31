@@ -34,7 +34,7 @@ People: remove and re-enable
 
 People: make a password reset link
   Selector: button "More for <name>", menu item "Make reset link", dialog "Reset link for <name>" with field "Reset link", buttons "Copy" and "Done"
-  Expected: for someone who forgot their password. The link shows once, for the admin to pass on: it works once, for 24 hours, and replaces an older one. Their password and sessions stay as they are until it's used ([sign-in](auth.md)). Not offered on your own row (change your own in Settings, Account) or a removed person's, and Brain refuses both. Any admin can make one for another admin. Each is a line in Activity ("made a password reset link for Priya Shah"), never with the link.
+  Expected: for someone who forgot their password. The link shows once, for the admin to pass on, and says it works once, for 24 hours. It replaces an older one. Whoever has the link can set the password and sign in as that person, so it goes only to them. Their password, sessions and connected apps stay as they are until it's used ([sign-in](auth.md)). Then the old password stops working, which is how the person notices a reset they didn't ask for. Not offered on your own row (change your own in Settings, Account) or a removed person's, and Brain refuses both. Any admin can make one for another admin. Each is a line in Activity ("made a password reset link for Priya Shah"), never with the link.
   Covered:  src/components/admin/people/people-workspace.test.tsx, src/components/admin/people/people.test.tsx,
             src/app/admin-people-actions.test.ts, workers/brain/test/passwords.test.ts, workers/brain/test/admin-people.test.ts
 

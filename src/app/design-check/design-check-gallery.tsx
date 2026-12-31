@@ -54,6 +54,7 @@ import type {
   SourceRowView,
   UploadFileView,
 } from "@/lib/contracts/admin-manage-view";
+import { INVITE_WORKS } from "@/lib/contracts/people";
 
 import { ConnectorSamples } from "./connector-samples";
 import { ActivitySamples, DraftCheckSamples, OverviewSamples, ToFixSamples } from "./insights-samples";
@@ -519,7 +520,7 @@ function ShellDialogs() {
           roles={INVITE_ROLES}
           onClose={() => setInvite(null)}
           onSubmit={noop}
-          state={invite === "form" ? { status: "form" } : { status: "done", link: "https://brain.brightwell.example/invite/7f3c", expiresLabel: "Expires in 7 days" }}
+          state={invite === "form" ? { status: "form" } : { status: "done", link: "https://brain.brightwell.example/invite/7f3c", note: INVITE_WORKS }}
         />
       ) : null}
       {settings ? (

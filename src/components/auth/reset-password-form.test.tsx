@@ -22,7 +22,7 @@ function save(password = "long-enough-1") {
 }
 
 const mount = (siteKey: string | null = null) =>
-  render(<ResetPasswordForm branding={DEFAULT_WORKSPACE_BRANDING} token="t0ken" turnstileSiteKey={siteKey} />);
+  render(<ResetPasswordForm branding={DEFAULT_WORKSPACE_BRANDING} email="ana@acme.test" token="t0ken" turnstileSiteKey={siteKey} />);
 
 describe("ResetPasswordForm", () => {
   it("saves the new password, then sends the person to sign in with it", async () => {
@@ -34,8 +34,22 @@ describe("ResetPasswordForm", () => {
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/auth/reset");
     expect(JSON.parse(init.body as string)).toEqual({ token: "t0ken", password: "long-enough-1" });
-    fireEvent.click(screen.getByRole("button", { name: "Go to sign-in" }));
+    const next = screen.getByRole("button", { name: "Go to sign-in" });
+    // What a screen reader says when focus lands there.
+    expect(next).toHaveFocus();
+    expect(next).toHaveAccessibleDescription(/^Your password is changed.*connected apps included/);
+    fireEvent.click(next);
     expect(fullLoad).toHaveBeenCalledWith("/login");
+  });
+
+  it("says whose password it is, to the person and their password manager, and starts at the password", () => {
+    mount();
+    const account = screen.getByLabelText("Email");
+    expect(account).toHaveValue("ana@acme.test");
+    expect(account).toHaveAttribute("readonly");
+    expect(account).toHaveAttribute("autocomplete", "username");
+    expect(screen.getByLabelText("New password")).toHaveFocus();
+    expect(screen.getByText("Saving it signs you out on every device and disconnects any apps you connected.")).toBeInTheDocument();
   });
 
   it("says the 12 character rule before typing, and refuses a short password without a request", () => {

@@ -12,7 +12,7 @@ CI deploys every environment (decision 0005, `docs/ci.md`): it applies the D1 mi
 - There is no public signup. Every account comes from a single-use invite an admin issues from People (`/invite/<token>`).
 - An admin's invite never grants admin. Once someone has joined, an admin makes them one in People (More, Make admin).
 - The first admin, and an admin who is locked out: "The first admin" below.
-- Someone else forgot their password: an admin opens People, More, Make reset link, and passes the link on. The app sends no email.
+- Someone else forgot their password: an admin opens People, More, Make reset link, and passes the link on. The app sends no email. Whoever has the link can set the password and sign in as that person, so send it only to them. Each one is a line in Activity, and the person notices a reset they didn't ask for because their old password stops working.
 - Cloudflare Access JWT is optional demonstration code, not a launch gate.
 
 ## The first admin
@@ -48,7 +48,7 @@ It refuses when an admin can already sign in. Running it again replaces the last
 npm run admin:link -- reset ana@example.com --url https://brain.example.com
 ```
 
-It takes the email of an existing admin who hasn't been removed, and prints a link that sets a new password. Using it signs them out everywhere. Nothing changes until then. When another admin can still sign in, they can make the same link in People.
+It takes the email of an existing admin who hasn't been removed, and prints a link that sets a new password. Whoever has it can sign in as that admin, so it goes only to them. Using it signs them out everywhere and disconnects their connected apps. Nothing changes until then. When another admin can still sign in, they can make the same link in People.
 
 Both runs are lines in Activity's admin changes, made by "Operator script". Anyone who can run Wrangler on the install's Cloudflare account can do this, so keep that account's access as tight as an admin's. Both commands run against `production`; `--env staging` is for our own staging.
 

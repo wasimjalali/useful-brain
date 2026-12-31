@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { SESSION_ENDED } from "@/components/auth/sign-in-again";
 
+import { touchTall } from "@/ui/button";
+
 import { ProfileGroup, type ChangePassword } from "./profile-group";
 
 const account = {
@@ -34,12 +36,20 @@ describe("changing your password in Settings", () => {
     const change = vi.fn<ChangePassword>().mockResolvedValue(null);
     mount(change);
     expect(screen.getByText("Changing it signs you out on your other devices.")).toBeInTheDocument();
+    // There before it has anything to say, so a screen reader hears it fill.
+    const spoken = screen.getByRole("status");
+    expect(spoken).toBeEmptyDOMElement();
     open();
     expect(screen.getByLabelText("Current password")).toHaveFocus();
+    expect(screen.getByText(/^Any apps you connected stay connected\. You can disconnect them under Your connected apps/)).toBeInTheDocument();
+    for (const name of ["Cancel", "Save password"]) {
+      expect(screen.getByRole("button", { name }), name).toHaveClass(...touchTall.split(" "));
+    }
     expect(screen.getByRole("button", { name: "Save password" })).toBeDisabled();
     await save();
     expect(change).toHaveBeenCalledWith({ currentPassword: CURRENT, newPassword: NEXT });
-    expect(screen.getByRole("status")).toHaveTextContent("Password changed. Your other devices are signed out.");
+    expect(spoken).toHaveTextContent("Password changed. Your other devices are signed out.");
+    expect(screen.getByRole("button", { name: "Change password" })).toHaveClass(...touchTall.split(" "));
     expect(screen.queryByLabelText("Current password")).toBeNull();
     expect(screen.getByRole("button", { name: "Change password" })).toHaveFocus();
   });

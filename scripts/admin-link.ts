@@ -33,7 +33,7 @@ function wranglerExecute(env: AdminLinkArgs["env"]): ExecuteSql {
         { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
       );
     } catch (error) {
-      throw new Error(`Wrangler couldn't reach the ${env} database, so no link was made. ${wranglerProblem(error)}`);
+      throw new Error(`Wrangler couldn't finish on the ${env} database, so there's no link to use. Run this again once it's sorted. ${wranglerProblem(error)}`);
     }
     return JSON.parse(output) as Awaited<ReturnType<ExecuteSql>>;
   };

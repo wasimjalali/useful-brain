@@ -15,7 +15,9 @@ import type {
 import {
   ACCESS_DEPARTMENTS,
   ACCESS_ROLES,
+  INVITE_WORKS,
   READ_ROLE_NAMES,
+  SHORT_LINK_WORKS,
   type CreateInviteRequest,
   type CreateInviteResult,
   type GroupsResponse,
@@ -37,7 +39,6 @@ import { InviteDialog } from "./invite-dialog";
 import { LinkDialog, type ShownLink } from "./link-dialog";
 import {
   absoluteInviteLink,
-  expiresLabel,
   filterGroups,
   filterInvites,
   filterPeople,
@@ -219,11 +220,7 @@ export function PeopleWorkspace({
   ) {
     const result = await change(id, run);
     if (result.ok) {
-      setShownLink({
-        ...words,
-        link: absoluteInviteLink(window.location.origin, result.data.url),
-        note: `${expiresLabel(result.data.expiresAt)}. ${words.note}`,
-      });
+      setShownLink({ ...words, link: absoluteInviteLink(window.location.origin, result.data.url) });
     } else {
       setNotice(result.error.message);
     }
@@ -255,13 +252,13 @@ export function PeopleWorkspace({
       void makeLink(row.id, () => actions.renewInvite(row.id), {
         title: "New invite link",
         label: "Invite link",
-        note: "The old link no longer works.",
+        note: `${INVITE_WORKS} The old link no longer works.`,
       }),
     onResetLink: (person) =>
       void makeLink(person.id, () => actions.createResetLink(person.id), {
         title: `Reset link for ${person.name}`,
         label: "Reset link",
-        note: `Send it to ${firstName(person.name)} yourself. It works once and replaces any older one. Their password stays the same until they use it.`,
+        note: `${SHORT_LINK_WORKS} Send it only to ${firstName(person.name)}: whoever has it can set the password and sign in as them. Their password stays the same until it's used.`,
       }),
   };
 
@@ -278,7 +275,7 @@ export function PeopleWorkspace({
       setInvite({
         status: "done",
         link: absoluteInviteLink(window.location.origin, result.data.url),
-        expiresLabel: expiresLabel(result.data.expiresAt),
+        note: INVITE_WORKS,
       });
       router.refresh();
     } else if (result.error.code === "FORBIDDEN") {

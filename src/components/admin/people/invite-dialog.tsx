@@ -54,7 +54,7 @@ export function InviteDialog({
       <LinkDialogHeader title="Invite people" />
 
       {state.status === "done" ? (
-        <LinkResult label="Invite link" link={state.link} note={state.expiresLabel} />
+        <LinkResult label="Invite link" link={state.link} note={state.note} />
       ) : (
         <form className="flex flex-col gap-4 px-6 pb-5" noValidate onSubmit={submit}>
           {state.status === "form" && state.error ? <InlineAlert>{state.error}</InlineAlert> : null}

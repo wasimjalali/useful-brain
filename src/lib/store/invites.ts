@@ -385,7 +385,7 @@ export async function revokeInvite(
 /**
  * Only a hash of each invite token is stored, so a link can't be shown twice. A new
  * link replaces the open invite with a fresh one (same email, role and department, a
- * new 7-day expiry); the old link stops working.
+ * new 7-day expiry); the old link stops working. The first admin's is only ever made by the operator script.
  */
 export async function renewInvite(
   db: OperationsDatabase,
@@ -394,7 +394,7 @@ export async function renewInvite(
 ): Promise<{ status: "changed"; invite: CreateInviteResponse } | InviteRefusal> {
   const now = context.now ?? Date.now();
   const open = await db
-    .prepare(`SELECT email, role, department FROM invites WHERE id = ? AND accepted_at IS NULL`)
+    .prepare(`SELECT email, role, department FROM invites WHERE id = ? AND accepted_at IS NULL AND role <> '${ADMIN_ROLE}'`)
     .bind(inviteId)
     .first<{ email: string; role: string; department: string }>();
   if (!open) {

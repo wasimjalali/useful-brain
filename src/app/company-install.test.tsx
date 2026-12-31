@@ -104,7 +104,7 @@ const answers = (isAdmin: boolean): Record<string, unknown> => ({
   },
   "/workspace": DEFAULT_WORKSPACE_BRANDING,
   "/auth/invite/check": { open: true },
-  "/auth/reset/check": { open: true },
+  "/auth/reset/check": { open: true, email: "kim@acme.test" },
   "/connected-apps": { access: null },
   "/connected-apps/consent": {
     accountId: "u1",

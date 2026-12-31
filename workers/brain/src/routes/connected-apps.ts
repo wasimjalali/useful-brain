@@ -80,7 +80,7 @@ export async function handleConnectedAppsRoute(input: {
     }
     return done(
       "connected-app-decision",
-      await decideConnectRequest(runtime, principal, { query: body.query, approve: body.approve }, requestId),
+      await decideConnectRequest(runtime, principal, { query: body.query, approve: body.approve, approvedAt: started }, requestId),
     );
   }
   throw new WorkerNotFoundError();
