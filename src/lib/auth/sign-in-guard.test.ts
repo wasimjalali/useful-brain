@@ -10,7 +10,7 @@ import {
   type SignInGuardEnv,
 } from "./sign-in-guard";
 
-const HOST = "brain-app.usefulbuild.com";
+const HOST = "brain-staging.usefulbuild.com";
 
 function limiter(success = true) {
   return { limit: vi.fn(async () => ({ success })) };

@@ -32,6 +32,8 @@ export type ToFixQuestion = {
   people: number;
   /** Of those, the ones who got no answer or sent a request. */
   noAnswer: number;
+  /** Of those, the ones who asked it about a file of their own. Nothing else is said of the file: no admin sees it. */
+  withFile: number;
   /** Open requests: exactly what closing the question resolves. */
   requestIds: string[];
   /** Down votes, one per person, by the reason they gave. */

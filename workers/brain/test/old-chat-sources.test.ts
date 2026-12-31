@@ -325,8 +325,8 @@ it("in one chat, a source, the documents questions were about and a refusal's cl
   const lost = await open([]);
   vi.spyOn(console, "error").mockImplementation(() => undefined);
   const unchecked = await open(ASKER.departments, down as never);
-  for (const reply of [lost, unchecked]) {
-    expect(reply).toMatchObject({ about: [undefined, true, true], source: ["[2]", "hidden"], scopeTitle: undefined, closest: undefined });
+  for (const [reply, why] of [[lost, "lost"], [unchecked, "unchecked"]] as const) {
+    expect(reply).toMatchObject({ about: [undefined, why, why], source: ["[2]", "hidden"], scopeTitle: undefined, closest: undefined });
     expectUnnamed(reply.text, [about]);
   }
 

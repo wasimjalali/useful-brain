@@ -24,8 +24,8 @@ describe("demo crawl rules", () => {
   });
 
   it("leaves the private app on the static block-everything robots.txt", () => {
-    expect(demoCrawlResponse(new Request("https://brain-app.usefulbuild.com/robots.txt"), app)).toBeNull();
-    expect(demoCrawlResponse(new Request("https://brain-app.usefulbuild.com/sitemap.xml"), {})).toBeNull();
+    expect(demoCrawlResponse(new Request("https://brain-staging.usefulbuild.com/robots.txt"), app)).toBeNull();
+    expect(demoCrawlResponse(new Request("https://brain-staging.usefulbuild.com/sitemap.xml"), {})).toBeNull();
   });
 
   it("answers nothing but robots.txt and the sitemap", () => {

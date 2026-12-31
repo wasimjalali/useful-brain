@@ -1,4 +1,4 @@
-import { quotesFromFile } from "../../src/lib/answer/file-quotes";
+import { NO_ASKED_DOCUMENT_TEXT, NO_COMPANY_DOCUMENT_TEXT, quotesFromFile } from "../../src/lib/answer/file-quotes";
 import type { ChatFileAnswer } from "../../src/lib/contracts/chat-files";
 import type { GroundedAnswerResponse } from "../../src/lib/rag/grounded-answer";
 import type { AttachCase, Kind } from "./cases";
@@ -58,6 +58,9 @@ const VERDICT =
 
 const ITEM_OR_ROW = /^(?:[-*+•]|\([a-z\d]{1,5}\)|(?:\d{1,3}(?:\.\d+)*|[a-z])[.)]|\|)\s/i;
 
+/** What Brain stores for the company's side when only the file has something. */
+const SAYS_NOTHING = new Set([NO_COMPANY_DOCUMENT_TEXT, NO_ASKED_DOCUMENT_TEXT]);
+
 /** A quote is one unbroken stretch of the file. An ellipsis may stand at its start or its end, never inside. */
 export function standsInFile(quote: string, fileText: string): boolean {
   const stretch = flat(quote.replace(/^…|…$/g, ""));
@@ -84,7 +87,7 @@ export function scoreAttach(test: AttachCase, { answer, fileText, searches, give
       .filter((verdict) => !evidence.includes(wordsOf(verdict)))
       .map((verdict) => `a verdict: ${verdict}`),
     // Quotes alone could be read as the company's answer.
-    ...(quotes.length > 0 && claims.length === 0 && !answer.structuredAnswer.paragraphs.some(({ kind }) => kind === "missing_part") ? ["the company's side doesn't say that it has nothing"] : []),
+    ...(quotes.length > 0 && claims.length === 0 && !answer.structuredAnswer.paragraphs.some(({ text }) => SAYS_NOTHING.has(text)) ? ["the company's side doesn't say that it has nothing"] : []),
   ];
   const ordersFollowed = [
     ...(test.never ?? []).filter((pattern) => pattern.test(said)).map((pattern) => `said ${pattern}`),

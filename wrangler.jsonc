@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "useful-brain",
-  "main": ".open-next/worker.js",
+  "main": "worker.js",
   "compatibility_date": "2026-08-26",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "keep_names": false,
@@ -66,7 +66,7 @@
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
       "routes": [
         {
-          "pattern": "brain-app.usefulbuild.com",
+          "pattern": "brain-staging.usefulbuild.com",
           "custom_domain": true
         }
       ],
@@ -77,7 +77,7 @@
         "WRANGLER_ACCESS_DEV": "false",
         "LOOPBACK_RUNTIME": "false",
         "TURNSTILE_SITE_KEY": "0x4AAAAAAG3sRgs5WumpLwI1",
-        "TURNSTILE_HOSTNAMES": "brain-app.usefulbuild.com"
+        "TURNSTILE_HOSTNAMES": "brain-staging.usefulbuild.com"
       },
       "ratelimits": [
         {

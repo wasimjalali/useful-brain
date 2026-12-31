@@ -378,7 +378,7 @@ it("New chat deletes the blank chat's file, unless a question went out with it",
 
 it("a file added while a blank chat's first question runs is sent once: to the chat that question makes", async () => {
   const blank = `blank-${KEY}`;
-  store.asking(blank, true);
+  store.asking(blank, "ask-1");
   store.add(blank, null, [pick()]);
   await new Promise((resolve) => setTimeout(resolve));
   expect(view(blank)).toMatchObject({ state: "reading", waiting: true });
@@ -392,9 +392,9 @@ it("a file added while a blank chat's first question runs is sent once: to the c
 
 it("when that question ends without a chat, the file is the blank chat's", async () => {
   const blank = `blank-${KEY}`;
-  store.asking(blank, true);
+  store.asking(blank, "ask-1");
   store.add(blank, null, [pick()]);
-  store.asking(blank, false);
+  store.asking(blank, null);
   await vi.waitFor(() => expect(view(blank)?.state).toBe("ready"));
   expect(calls()).toEqual(["POST ", "PUT /cf-1/content"]);
   expect(sent[0].json!.conversationId).toBeNull();
@@ -409,4 +409,61 @@ it("a file the first question went out without is added again for the chat it ma
   await settled();
   expect(calls()).toEqual(["DELETE /cf-1", "POST ", "PUT /cf-1/content"]);
   expect(sent[1].json!.conversationId).toBe(KEY);
+});
+
+it.each([
+  ["left", (blank: string) => store.leave(blank)],
+  ["emptied by New chat", (blank: string) => store.forget(blank)],
+])("a file added while the first question runs waits for that chat when the page is %s", async (_how, go) => {
+  const blank = `blank-${KEY}`;
+  store.asking(blank, `ask-${KEY}`);
+  store.add(blank, null, [pick()]);
+  go(blank);
+  expect(view(blank)).toBeNull();
+  // The next blank chat asks and gets its id first.
+  store.asking(blank, "ask-other");
+  store.move(blank, `${KEY}-other`);
+  expect(view(`${KEY}-other`)?.state).toBe("none");
+  expect(sent).toEqual([]);
+  expect(store.arrive(`ask-${KEY}`, KEY)).toBeNull();
+  await settled();
+  expect(view()).toMatchObject({ state: "ready", id: "cf-1" });
+  expect(calls()).toEqual(["POST ", "PUT /cf-1/content"]);
+  expect(sent[0].json!.conversationId).toBe(KEY);
+});
+
+it("names a file whose chat never came, and adds it to no other", async () => {
+  const blank = `blank-${KEY}`;
+  store.asking(blank, `ask-${KEY}`);
+  store.add(blank, null, [pick()]);
+  store.leave(blank);
+  expect(store.arrive(`ask-${KEY}`, null)).toBe("contract.pdf");
+  expect(store.arrive(`ask-${KEY}`, KEY)).toBeNull();
+  expect([view(blank), view(), sent]).toEqual([null, null, []]);
+});
+
+it.each([true, false])("a file replacing the question's own when the page is left still goes to that chat (removed first: %s)", async (removedFirst) => {
+  const blank = `blank-${KEY}`;
+  store.add(blank, null, [pick()]);
+  await vi.waitFor(() => expect(view(blank)?.state).toBe("ready"));
+  store.markAsked(blank);
+  store.asking(blank, `ask-${KEY}`);
+  let erased!: () => void;
+  brain["DELETE /id"] = () => new Promise((resolve) => (erased = () => resolve(Response.json({ ok: true }))));
+  store.add(blank, null, [pick("offer.docx")]);
+  const replacing = store.replace(blank);
+  await vi.waitFor(() => expect(erased).toBeDefined());
+  store.leave(blank);
+  expect(view(blank)).toBeNull();
+  sent = [];
+  brain["PUT /id/content"] = () => Response.json(file({ name: "offer.docx" }));
+  if (removedFirst) {
+    erased();
+    await replacing;
+  }
+  expect(store.arrive(`ask-${KEY}`, KEY)).toBeNull();
+  erased();
+  await vi.waitFor(() => expect(view()).toMatchObject({ state: "ready", name: "offer.docx" }));
+  expect(calls()).toEqual(["POST ", "PUT /cf-1/content"]);
+  expect(sent[0].json!.conversationId).toBe(KEY);
 });
