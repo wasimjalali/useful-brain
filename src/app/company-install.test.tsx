@@ -42,6 +42,7 @@ import InvitePage, { generateMetadata as inviteMetadata } from "@/app/invite/[to
 import LoginPage, { generateMetadata as loginMetadata } from "@/app/login/page";
 import ConnectAppPage from "@/app/oauth/authorize/page";
 import OpenPage from "@/app/open/page";
+import ResetPage, { generateMetadata as resetMetadata } from "@/app/reset/[token]/page";
 import { loadShellData } from "@/app/shell-data";
 import { AppShell } from "@/components/shell/app-shell";
 import { prefetchSearch, prefetchSettings } from "@/components/shell/lazy-overlays";
@@ -103,6 +104,7 @@ const answers = (isAdmin: boolean): Record<string, unknown> => ({
   },
   "/workspace": DEFAULT_WORKSPACE_BRANDING,
   "/auth/invite/check": { open: true },
+  "/auth/reset/check": { open: true },
   "/connected-apps": { access: null },
   "/connected-apps/consent": {
     accountId: "u1",
@@ -211,6 +213,7 @@ describe("a company's own install on its first day", () => {
   it.each<[string, string, () => Promise<ReactNode>, { isAdmin?: boolean; inApp?: boolean }, string]>([
     ["sign-in", "/login", () => LoginPage(search({})), { inApp: false }, "Sign in to Useful Brain"],
     ["an invite", "/invite/t", () => InvitePage({ params: Promise.resolve({ token: "t" }) }), { inApp: false }, "ask about your company's documents"],
+    ["a reset link", "/reset/t", () => ResetPage({ params: Promise.resolve({ token: "t" }) }), { inApp: false }, "Choose a new password"],
     ["connecting an app", "/oauth/authorize", () => ConnectAppPage(search({})), { inApp: false }, "read your company's documents as you"],
     ["a member's chat", "/chat", ChatPage, { isAdmin: false }, "There are no documents you can read yet. Your admin adds them and picks who can read them."],
     ["an admin's chat", "/chat", ChatPage, {}, "No documents are live yet"],
@@ -249,10 +252,20 @@ describe("a company's own install on its first day", () => {
     expect(wordsOfOurs(document.body.innerHTML)).toEqual([]);
   });
 
+  it("a used invite or reset link says nothing of Brightwell", async () => {
+    const used = { "/auth/invite/check": { open: false }, "/auth/reset/check": { open: false } };
+    for (const [kind, page] of [["invite", InvitePage], ["reset", ResetPage]] as const) {
+      const html = await open(`/${kind}/t`, () => page({ params: Promise.resolve({ token: "t" }) }), { inApp: false, brain: used });
+      expect(screen.getByRole("heading", { name: `This ${kind} link is no longer valid` })).toBeInTheDocument();
+      expect(wordsOfOurs(html)).toEqual([]);
+      cleanup();
+    }
+  });
+
   it("names no company in a tab's title", async () => {
     await open("/login", () => LoginPage(search({})), { inApp: false });
-    const titles: Metadata[] = await Promise.all([appMetadata(), loginMetadata(), inviteMetadata()]);
-    expect(titles.map(({ title }) => title)).toEqual(["Useful Brain", "Useful Brain", "Useful Brain"]);
+    const titles: Metadata[] = await Promise.all([appMetadata(), loginMetadata(), inviteMetadata(), resetMetadata()]);
+    expect(titles.map(({ title }) => title)).toEqual(["Useful Brain", "Useful Brain", "Useful Brain", "Useful Brain"]);
   });
 
   it("nudges an admin once to name the company, right where it's set, and a member never", async () => {
