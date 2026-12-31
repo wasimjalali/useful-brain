@@ -127,6 +127,7 @@ import { handleAdminWorkspaceRoute, handleWorkspaceRoute } from "./routes/worksp
 import { handleAdminMetricsRoute } from "./routes/admin-metrics";
 import { handleAdminFixesRoute } from "./routes/admin-fixes";
 import { handleAdminToFixRoute } from "./routes/admin-to-fix";
+import { handleDeepHealthRoute } from "./routes/health-deep";
 import { handleDictationModelRoute } from "./routes/dictation-model";
 import { handleLibraryRoute } from "./routes/documents";
 import { handleTicketRoute } from "./routes/tickets";
@@ -157,6 +158,8 @@ export type BrainEnv = ChatBackendEnv & Pick<ConnectedAppsEnv, "PUBLIC_ORIGIN" |
   DEMO_MODE?: string;
   /** The connector public key (a JWK). Brain can seal a token but never open one. */
   CONNECTOR_TOKEN_PUBLIC_KEY?: string;
+  /** The secret that opens GET /health/deep. Unset: the check answers 404. */
+  HEALTH_CHECK_TOKEN?: string;
   OPERATIONS_DB: {
     prepare(query: string): {
       bind(...values: unknown[]): {
@@ -375,6 +378,12 @@ const brainWorker = {
           durationMs: Date.now() - started,
         });
         return new Response("ok", { headers: withRequestId(new Headers(), requestId) });
+      }
+
+      // Before identity: the scheduled check carries its own token.
+      const deepHealthResponse = await handleDeepHealthRoute({ request, path, env, requestId });
+      if (deepHealthResponse) {
+        return deepHealthResponse;
       }
 
       const workspaceResponse = await handleWorkspaceRoute({ request, path, env, requestId, started });

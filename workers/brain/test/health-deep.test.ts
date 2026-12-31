@@ -1,0 +1,235 @@
+import { env } from "cloudflare:workers";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import worker from "../src";
+import { seedTurn } from "./admin-helpers";
+import { seedPersonas, seedPrincipals } from "./seed";
+
+const TOKEN = "test-health-token";
+const HOUR = 60 * 60 * 1000;
+const now = Date.now();
+const LONG_AGO = now - 4 * HOUR;
+
+const corpus = env.CORPUS_DB;
+const operations = env.OPERATIONS_DB;
+
+async function ask(
+  authorization: string | null = `Bearer ${TOKEN}`,
+  overrides: Record<string, unknown> = {},
+): Promise<{ status: number; body: unknown }> {
+  const response = await worker.fetch(
+    new Request("https://brain.internal/health/deep", { headers: authorization === null ? {} : { authorization } }),
+    { ...env, VECTORIZE: {}, HEALTH_CHECK_TOKEN: TOKEN, ...overrides } as never,
+  );
+  const text = await response.text();
+  return { status: response.status, body: response.headers.get("content-type")?.includes("json") ? JSON.parse(text) : text };
+}
+
+const healthy = { status: 200, body: { ok: true, codes: [] } };
+const failing = (...codes: string[]) => ({ status: 503, body: { ok: false, codes } });
+
+/** A database that fails every query, or answers with another size. */
+const brokenDb = {
+  prepare: () => {
+    throw new Error("D1_ERROR: brightwell-secret-table is overloaded");
+  },
+};
+const sizedDb = (db: D1Database, size: number) => ({
+  prepare: (sql: string) => ({
+    bind: (...values: unknown[]) => ({
+      all: async () => {
+        const result = await db.prepare(sql).bind(...values).all();
+        return { ...result, meta: { ...result.meta, size_after: size } };
+      },
+    }),
+  }),
+});
+
+async function generation(id: string, state: string, at: number): Promise<void> {
+  await corpus
+    .prepare(`INSERT INTO corpus_generations (id, state, created_at, updated_at) VALUES (?, ?, ?, ?)`)
+    .bind(id, state, at, at)
+    .run();
+}
+
+async function draft(state: string, at: number): Promise<void> {
+  await generation("gen-draft", state, at);
+  await corpus.prepare(`INSERT INTO drafts (generation_id, kind, created_by, created_at) VALUES ('gen-draft', 'upload', 'member-jordan', ?)`).bind(at).run();
+}
+
+async function upload(stage: string, at: number): Promise<void> {
+  await corpus
+    .prepare(`INSERT INTO upload_batches (id, generation_id, created_by, access_scope, idempotency_key, created_at) VALUES ('ub-1', 'gen-draft', 'member-jordan', 'public', 'k1', ?)`)
+    .bind(at)
+    .run();
+  await corpus
+    .prepare(`INSERT INTO upload_files (id, batch_id, file_name, byte_size, document_id, stage, created_at, updated_at) VALUES ('uf-1', 'ub-1', 'leave.md', 1, 'doc-1', ?, ?, ?)`)
+    .bind(stage, at, at)
+    .run();
+}
+
+async function check(status: string, at: number): Promise<void> {
+  await corpus.prepare(`INSERT INTO draft_checks (generation_id, status, started_at) VALUES ('gen-draft', ?, ?)`).bind(status, at).run();
+}
+
+async function aiCalls(service: string, statuses: string[], at = now - 60_000): Promise<void> {
+  for (const [index, status] of statuses.entries()) {
+    await operations
+      .prepare(`INSERT INTO service_health_events (service, status, code, at) VALUES (?, ?, 'x', ?)`)
+      .bind(service, status, at + index)
+      .run();
+  }
+}
+
+async function search(id: string, mode: string, at: number): Promise<void> {
+  await seedTurn({ id, question: "How long is leave?", at });
+  await operations
+    .prepare(`INSERT INTO turn_steps (message_id, seq, step, detail_json) VALUES (?, 1, 'retrieve', ?)`)
+    .bind(id, JSON.stringify({ mode }))
+    .run();
+}
+
+beforeEach(async () => {
+  await corpus.batch(
+    ["draft_checks", "draft_actions", "upload_files", "upload_batches", "drive_syncs", "drive_folders", "drafts", "chunks", "corpus_state", "corpus_generations", "sources"].map((table) =>
+      corpus.prepare(`DELETE FROM ${table}`),
+    ),
+  );
+  await operations.batch(
+    ["service_health_events", "turn_steps", "approvals", "agent_runs", "messages", "conversations"].map((table) =>
+      operations.prepare(`DELETE FROM ${table}`),
+    ),
+  );
+  await seedPrincipals();
+  await seedPersonas();
+});
+
+describe("GET /health/deep: who may ask", () => {
+  it.each([
+    ["no secret is set", `Bearer ${TOKEN}`, { HEALTH_CHECK_TOKEN: undefined }],
+    ["the secret is empty", "Bearer ", { HEALTH_CHECK_TOKEN: "" }],
+    ["no token is sent", null, {}],
+    ["the token is wrong", "Bearer nope", {}],
+    ["the token has no scheme", TOKEN, {}],
+  ])("answers 404 and reads no database when %s", async (_name, authorization, overrides) => {
+    const prepare = vi.fn();
+    const answer = await ask(authorization, { ...overrides, CORPUS_DB: { prepare }, OPERATIONS_DB: { prepare } });
+    expect(answer.status).toBe(404);
+    expect(prepare).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /health/deep: what it finds", () => {
+  it("is healthy on a new install where nothing was ever published", async () => {
+    expect(await ask()).toEqual(healthy);
+  });
+
+  it("names each database that fails, and nothing of the error", async () => {
+    expect(await ask(undefined, { CORPUS_DB: brokenDb })).toEqual(failing("CORPUS_DB_DOWN"));
+    expect(await ask(undefined, { OPERATIONS_DB: brokenDb })).toEqual(failing("OPERATIONS_DB_DOWN"));
+  });
+
+  it("flags a database from 80% of 10 GB", async () => {
+    expect(await ask(undefined, { CORPUS_DB: sizedDb(corpus, 7_999_999_999), OPERATIONS_DB: sizedDb(operations, 7_999_999_999) })).toEqual(healthy);
+    expect(await ask(undefined, { CORPUS_DB: sizedDb(corpus, 8_000_000_000), OPERATIONS_DB: sizedDb(operations, 8_000_000_000) })).toEqual(
+      failing("CORPUS_DB_NEARLY_FULL", "OPERATIONS_DB_NEARLY_FULL"),
+    );
+  });
+
+  it("flags a missing live generation only once something was published", async () => {
+    await generation("gen-old", "archived", LONG_AGO);
+    expect(await ask()).toEqual(failing("NO_LIVE_DOCUMENTS"));
+    await generation("gen-live", "active", LONG_AGO);
+    await corpus.prepare(`INSERT INTO corpus_state (singleton, active_generation_id) VALUES (1, 'gen-live')`).run();
+    expect(await ask()).toEqual(healthy);
+  });
+
+  it("flags an unfinished file nothing has touched for hours, and its draft", async () => {
+    await draft("indexing", LONG_AGO);
+    await upload("embedding", LONG_AGO);
+    expect(await ask()).toEqual(failing("UPLOAD_STUCK", "DRAFT_STUCK"));
+    await corpus.prepare(`UPDATE upload_files SET updated_at = ?`).bind(now).run();
+    expect(await ask()).toEqual(healthy);
+  });
+
+  it("doesn't call a draft stuck while it still writes passages", async () => {
+    await draft("indexing", LONG_AGO);
+    expect(await ask()).toEqual(failing("DRAFT_STUCK"));
+    await corpus
+      .prepare(
+        `INSERT INTO chunks (chunk_id, document_id, document_version_id, generation_id, heading, chunk_index, content, start_offset, end_offset, content_digest, vector_id, acl_group, access_scope, created_at)
+         VALUES ('c1', 'doc-1', 'v1', 'gen-draft', 'h', 0, 't', 0, 1, 'd', 'vec-1', ?, 'public', ?)`,
+      )
+      .bind("a".repeat(32), now)
+      .run();
+    expect(await ask()).toEqual(healthy);
+  });
+
+  it.each([
+    ["ready and waiting for a person", "ready", "passed", LONG_AGO, healthy],
+    ["with failed checks, waiting for a person", "reconciling", "failed", LONG_AGO, healthy],
+    ["paused until tomorrow's checks", "reconciling", "paused", now - 23 * HOUR, healthy],
+    ["paused, and never tried again", "reconciling", "paused", now - 28 * HOUR, failing("DRAFT_STUCK")],
+    ["whose checks never ended", "reconciling", "running", LONG_AGO, failing("DRAFT_STUCK")],
+  ])("reads a draft %s", async (_name, state, status, at, expected) => {
+    await draft(state, now - 48 * HOUR);
+    await check(status, at);
+    expect(await ask()).toEqual(expected);
+  });
+
+  it("flags a sync still open an hour after its deadline", async () => {
+    await corpus.prepare(`INSERT INTO sources (id, kind, display_name, config_json, created_at) VALUES ('src-d', 'http', 'Handbook', '{}', 1)`).run();
+    await corpus
+      .prepare(
+        `INSERT INTO drive_folders (id, source_id, folder_id, name, access_scope, state, next_sync_at, created_by, updated_by, created_at, updated_at)
+         VALUES ('df-1', 'src-d', 'folder', 'Handbook', 'public', 'connected', 1, 'member-jordan', 'member-jordan', 1, 1)`,
+      )
+      .run();
+    await corpus
+      .prepare(
+        `INSERT INTO drive_syncs (id, drive_folder_id, idempotency_key, trigger_kind, status, access_scope, requested_by, deadline_at, created_at, updated_at)
+         VALUES ('ds-1', 'df-1', 'k', 'schedule', 'queued', 'public', 'member-jordan', ?, 1, 1)`,
+      )
+      .bind(now - 30 * 60_000)
+      .run();
+    expect(await ask()).toEqual(healthy);
+    await corpus.prepare(`UPDATE drive_syncs SET deadline_at = ?`).bind(now - 2 * HOUR).run();
+    expect(await ask()).toEqual(failing("SYNC_STUCK"));
+  });
+
+  it("flags an approved action that never ran, not one nobody decided on", async () => {
+    await seedTurn({ id: "m-1", question: "Open a ticket", at: LONG_AGO - HOUR, approval: "pending" });
+    await operations.prepare(`UPDATE agent_runs SET status = 'pending_approval'`).run();
+    expect(await ask()).toEqual(healthy);
+    await operations.prepare(`UPDATE approvals SET status = 'approved'`).run();
+    expect(await ask()).toEqual(failing("APPROVAL_STUCK"));
+  });
+
+  it("flags a model service whose last three calls all failed", async () => {
+    await aiCalls("workers_ai", ["error", "error"]);
+    expect(await ask()).toEqual(healthy);
+    await aiCalls("workers_ai", ["error"], now - 30_000);
+    await aiCalls("ai_gateway", ["error", "error", "error"]);
+    expect(await ask()).toEqual(failing("WORKERS_AI_FAILING", "AI_GATEWAY_FAILING"));
+    await aiCalls("workers_ai", ["ok"], now);
+    await aiCalls("ai_gateway", ["ok"], now);
+    expect(await ask()).toEqual(healthy);
+  });
+
+  it("doesn't count model failures from hours ago", async () => {
+    await aiCalls("workers_ai", ["error", "error", "error"], LONG_AGO);
+    expect(await ask()).toEqual(healthy);
+  });
+
+  it("flags Vectorize when the last three searches fell back to keywords", async () => {
+    await search("m-1", "keyword_only", now - 3000);
+    await search("m-2", "keyword_only", now - 2000);
+    expect(await ask()).toEqual(healthy);
+    await search("m-3", "keyword_only", now - 1000);
+    expect(await ask()).toEqual(failing("VECTORIZE_FAILING"));
+    // An install with no index searches by keyword on purpose.
+    expect(await ask(undefined, { VECTORIZE: undefined })).toEqual(healthy);
+    await search("m-4", "hybrid", now);
+    expect(await ask()).toEqual(healthy);
+  });
+});

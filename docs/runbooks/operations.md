@@ -57,6 +57,43 @@ Seed Brightwell, don't upload it. The promote guard scores its questions against
 3. Confirm no real company objects in R2.
 4. Record gross Cloudflare spend before credits. Idle should stay at the existing Workers Paid minimum.
 
+## Health alerts
+
+`.github/workflows/health.yml` looks at each environment every 30 minutes and fails when something's wrong, so GitHub emails you. It asks `/api/health` (does the app answer?), then `/api/health/deep`: two read-only queries in Brain, which answer with the codes below and never a count, name, id or size. Without the token that address is a 404 and reads no database. Off until you turn it on:
+
+1. Make a token: `openssl rand -hex 32 | gh secret set HEALTH_CHECK_TOKEN`
+2. Save the address: `gh secret set HEALTH_URL_STAGING` (and `HEALTH_URL_PRODUCTION`), such as `https://brain.example.com`.
+3. Deploy, so Brain gets the token: merge something, or re-run the latest Deploy run on `main`.
+4. Name the environments to check: `gh variable set HEALTH_CHECKS --body staging` (or `"staging production"`).
+5. Try it: `gh workflow run health.yml`. Green means healthy.
+6. Have the emails come to you: `gh workflow disable health.yml`, then `gh workflow enable health.yml`. GitHub sends them to whoever last turned the workflow on or changed its schedule, and only if Actions emails are on in your notification settings.
+
+To change the token, repeat steps 1 and 3. To stop, delete the variable `HEALTH_CHECKS`.
+
+**These are repository secrets and variables, not a GitHub Environment's.** A job that names an Environment with a required reviewer waits for that person every time, and each run would count as a deploy there. So staging and production share one token. All it opens is this check. A `HEALTH_CHECK_TOKEN` on an Environment would win over it at deploy and break the check, so don't set one.
+
+**One problem, one email a day.** A run fails for a problem the run before didn't find, and once more each new day (UTC) it lasts. The runs between are green with a warning, so a green run isn't proof of health: open it, or read its log.
+
+**What it can't tell you.** A public repository's schedule stops after 60 days without activity in the repository, and nothing emails you about that: turn it on again as in step 6. Runs can start late when GitHub is busy. In a private repository each run costs a minute, about 1,440 a month: roughly $9 of the $12 of Actions usage in GitHub's free plan (December 2026). Public repositories don't pay.
+
+| Code | What it means | What to do |
+|---|---|---|
+| `APP_DOWN` | `/api/health` didn't answer 200 three times in a minute | Open the app. Down after a deploy: roll back (`rollback.md`). Otherwise check Cloudflare's status page and the Worker's errors in the dashboard |
+| `CHECK_REFUSED` | Brain has no token, or another one | Repeat step 3, then steps 1 and 3 |
+| `CHECK_FAILED` | The app answers, but its deep check gave no usable answer | Run the workflow again. If it stays, look at Brain's errors in the Cloudflare dashboard |
+| `NOT_SET_UP` | The address or the token isn't set on the repository | Steps 1 and 2 |
+| `CORPUS_DB_DOWN`, `OPERATIONS_DB_DOWN` | The documents database, or the one with accounts and chats, failed the check's query | Check Cloudflare's status page and the database in the dashboard. Right after a deploy: did its migrations run? |
+| `CORPUS_DB_NEARLY_FULL`, `OPERATIONS_DB_NEARLY_FULL` | The database is at 8 GB. D1 stops at 10 GB, and Cloudflare can't raise that | Plan now: find what grows with `wrangler d1 info` and the row counts. On Workers Free the limit is 500 MB, which this doesn't watch |
+| `NO_LIVE_DOCUMENTS` | Documents were published before, but none are live, so every question is refused | Admin, Sources: roll back to the version before, or publish the draft |
+| `UPLOAD_STUCK` | A file in the open draft hasn't moved for 3 hours | Admin, Sources: discard the draft and upload again |
+| `DRAFT_STUCK` | The draft hasn't moved for 3 hours, or stayed paused past the day its checks could run again. A draft that waits for you (ready, or failed its checks) isn't stuck | Admin, Sources: discard the draft and start again. If it comes back, look at the ingestion workflow's errors in the dashboard |
+| `SYNC_STUCK` | A GitHub or Drive sync is still open an hour past its 2-hour deadline, so the upkeep that should end it isn't working | Check in the dashboard that Brain's scheduled runs (every 5 minutes) pass |
+| `APPROVAL_STUCK` | Someone approved an action, and 3 hours after the approval ran out it neither ran nor ended | The same check as for `SYNC_STUCK`, and Brain's queue |
+| `WORKERS_AI_FAILING`, `AI_GATEWAY_FAILING` | The last 3 calls to the models, or to Gemini through AI Gateway, failed, all within 3 hours | Ask a question. If it fails, check Cloudflare's status page, then the account's limits and credits. It clears with the next call that works |
+| `VECTORIZE_FAILING` | The last 3 questions within 3 hours searched by keyword only: the search index or the embedding model failed | As above. Answers still come, but they find less |
+
+The model and search codes read what people's own questions recorded, so they say nothing while nobody asks.
+
 ## Vectorize inventory secrets (Ingestion worker)
 
 Draft reconciliation lists the whole Vectorize index through the REST API when these two secrets are set, so it can find orphan vectors. Without them it stays binding-only (`getByIds` on the ledger) and records `inventory_checked = 0`. Create an API token with the Account > Vectorize > Read permission only. Values live in the password manager and the GitHub Environment, never in the repo.
