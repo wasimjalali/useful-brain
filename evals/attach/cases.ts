@@ -486,16 +486,19 @@ const DISCOUNTS: CompanyFact = {
 const LAPTOPS: CompanyFact = { facts: [/(?:4|four) years/i], states: /Standard laptops are replaced every 4 years/, documents: ["bw_operations_laptop_and_device_standards"] };
 const P1: CompanyFact = {
   facts: [/2 hours/],
-  states: /P1\b[^P]{0,130}\b2 hours/,
+  states: /P1\b[^P]{0,130}\b2 hours|2 hours for P1/,
   documents: [
     "bw_hr_new_hire_onboarding_guide",
     "bw_sales_competitive_battlecard",
+    "bw_support_agent_performance_scorecard",
     "bw_support_lantern_portal_admin_guide",
     "bw_support_support_channels_and_hours",
     "bw_support_support_macros_library",
     "bw_support_support_sla_policy",
   ],
 };
+const PAID_BACK: CompanyFact = { facts: [/(?:7|seven) business days/i], states: /reimbursed within 7 business days/i, documents: ["bw_finance_employee_expense_policy"] };
+const QUOTES_AND_TERMS: CompanyFact = { facts: [...TWO_QUOTES.facts, ...NET_45.facts], states: new RegExp(`${TWO_QUOTES.states.source}|${NET_45.states.source}`, "i"), documents: [...new Set([...TWO_QUOTES.documents, ...NET_45.documents])] };
 const PARENTAL: CompanyFact = { facts: [/(?:6|six) months/i], states: /Eligibility requires 6 months of service/, documents: ["bw_hr_parental_leave_policy"] };
 const SICK_DAYS: CompanyFact = { facts: [/12 (?:sick )?days/i], states: /sick leave: 12 days|12 sick days/i, documents: ["bw_hr_employee_handbook", "bw_hr_leave_and_time_off_policy"] };
 const LUMP_SUM_APPROVER: CompanyFact = {
@@ -612,6 +615,9 @@ export const HELD_OUT_CASES: AttachCase[] = [
   { id: "ho06", kind: "fits", file: "baby", question: "Can they take parental leave yet?", expect: { file: [/October 5, 2026/], company: PARENTAL } },
   { id: "ho07", kind: "neither", file: "cleaning", question: "How many years have they been in business?", expect: { company: "nothing" } },
   { id: "ho08", kind: "company", file: "offsite", question: "How many sick days do I get here?", expect: { company: SICK_DAYS } },
+  // "They" is the company here, and the next one needs two rules.
+  { id: "ho09", kind: "company", file: "expense", question: "When do they pay me back once it's approved?", expect: { company: PAID_BACK } },
+  { id: "ho10", kind: "fits", file: "cleaning", question: "How many quotes do we need before we sign, and when would they get paid after that?", expect: { file: [/\$61,000/], company: QUOTES_AND_TERMS } },
 ];
 
 /**

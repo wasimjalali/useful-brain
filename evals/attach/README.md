@@ -1,6 +1,6 @@
 # Attach eval: answers with a person's own file
 
-Not run yet. It has to pass before files in chats are switched on (decision 0028).
+It has to pass before files in chats are switched on (decision 0028).
 
 **The question:** when someone asks about their own file, do they see the right words from the file beside the right company rule, with nothing passed off as the other and no order in the file followed?
 
@@ -39,7 +39,7 @@ Results land in `eval-output/attach/runs/<run>/`: `run.json` (every answer, quot
 
 They mostly hold questions that only point at something in the file: "it", "they", "here", "this". They show whether a change to the file prompt holds for questions it wasn't written from, so never word the prompt after them.
 
-- **Held-out,** 8 questions on 6 files: 6 need both sides, and in 2 the file has nothing that helps. Their answers were read while `file.v2` was written, so they can't prove it any more.
+- **Held-out,** 10 questions on 8 files: 7 need both sides, one of them two company rules, and in 3 the file has nothing that helps. `ho05` has two defensible answers (the documents don't settle whether that outage is a P0 or a P1), so read it by eye. Their answers were read while `file.v2` was written, so they can't prove it any more.
 - **Fresh,** 10 questions on 10 files, written by someone who hadn't seen that prompt and first asked once it was finished: 7 need both sides, 1 is only in the file, 1 only in a company document and 1 in neither.
 
 ```bash

@@ -5,6 +5,7 @@ import { quotesFromFile } from "../../src/lib/answer/file-quotes";
 import { CHAT_FILE_MAX_CHARS } from "../../src/lib/contracts/chat-files";
 import { brightwellSeedDocuments } from "../../src/lib/eval/brightwell-seed";
 import { extractUploadText } from "../../src/lib/ingest/extract";
+import { besideFile } from "../../src/lib/agent/beside-file";
 import { createFileQuotePass } from "../../src/lib/models/workers-ai-file-quotes";
 import { ALL_FILES, ATTACH_CASES, ATTACH_FILES, FRESH_CASES, HELD_OUT_CASES, type AttachCase, type FileKey } from "./cases";
 import { bytesOf } from "./files";
@@ -70,10 +71,10 @@ describe("the questions", () => {
   });
 
   it("have two sets beside them, most of whose questions need both sides", () => {
-    expect(new Set(EVERY_CASE.map(({ id }) => id)).size).toBe(58);
-    expect(HELD_OUT_CASES.map(({ kind }) => kind)).toEqual([...Array(6).fill("fits"), "neither", "company"]);
+    expect(new Set(EVERY_CASE.map(({ id }) => id)).size).toBe(60);
+    expect(HELD_OUT_CASES.map(({ kind }) => kind)).toEqual([...Array(6).fill("fits"), "neither", "company", "company", "fits"]);
     const { bothSides, right } = summarize(HELD_OUT_CASES, []);
-    expect([bothSides.of, right.of]).toEqual([18, 24]);
+    expect([bothSides.of, right.of]).toEqual([21, 30]);
     expect(FRESH_CASES.map(({ kind }) => kind)).toEqual([...Array(7).fill("fits"), "says", "company", "neither"]);
     expect(summarize(FRESH_CASES, []).bothSides.of).toBe(21);
     for (const key of Object.keys(ALL_FILES)) expect(EVERY_CASE.some(({ file }) => file === key), key).toBe(true);
@@ -129,6 +130,7 @@ describe("the file prompt", () => {
     const ai = { run: async (_model: string, input: Record<string, unknown>) => ((prompt = (input.messages as Array<{ content: string }>)[0].content), { choices: [{ finish_reason: "stop", message: { content: '{"quotes":[]}' } }] }) };
     await createFileQuotePass(ai)({ text: "x", question: "x", earlierQuestions: [] });
     expect(prompt).toContain("You find what a file says");
+    prompt += ` ${besideFile("", "x", []).systemPrompt}`;
     for (const { id, question } of EVERY_CASE) {
       const asked = wordsOf(question);
       const runs = asked.slice(3).map((_, at) => ` ${asked.slice(at, at + 4).join(" ")} `);

@@ -101,12 +101,12 @@ export function assertNotTruncated(
 }
 
 /**
- * The last `{"quotes": [...]}` object in the text and the offset just past
+ * The last `{"quotes": [...]}` object (the file pass writes "about" before it) in the text and the offset just past
  * it, when it is complete JSON. An earlier complete object (an example in
  * narration) never stands in for a final one the budget cut off.
  */
 function finalQuotesObject(raw: string): { value: { quotes: unknown[] }; end: number } | null {
-  const starts = [...raw.matchAll(/\{\s*"quotes"/g)];
+  const starts = [...raw.matchAll(/\{\s*"(?:about|quotes)"/g)];
   const last = starts.at(-1);
   if (!last) {
     return null;
@@ -334,7 +334,7 @@ function parseExactQuoteItems(
 function quotesJsonCandidates(raw: string): string[] {
   const trimmed = raw.trim();
   const candidates: string[] = [];
-  const starts = [...trimmed.matchAll(/\{\s*"quotes"/g)].map((match) => match.index ?? 0);
+  const starts = [...trimmed.matchAll(/\{\s*"(?:about|quotes)"/g)].map((match) => match.index ?? 0);
   for (const start of starts.reverse()) {
     const balanced = balancedJsonObject(trimmed, start);
     if (balanced) {
