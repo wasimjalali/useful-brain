@@ -147,7 +147,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await db.batch(
-    ["chat_file_quotes", "chat_files", "evidence_snapshots", "turn_completion_claims", "turn_steps", "request_id_claims", "messages", "conversations"].map(
+    ["chat_file_quotes", "chat_files", "evidence_snapshots", "turn_completion_claims", "turn_steps", "document_requests", "request_id_claims", "messages", "conversations"].map(
       (table) => db.prepare(`DELETE FROM ${table}`),
     ),
   );
@@ -262,10 +262,8 @@ describe("a question with a file", () => {
     const conversationId = onlyFile.answer.conversationId;
     expect(onlyFile.answer).toMatchObject({
       file: { state: "quoted" },
-      structuredAnswer: { answerType: "grounded", paragraphs: [{ text: NO_COMPANY_DOCUMENT_TEXT, citations: [], kind: "missing_part" }] },
-      retrieval: { results: [] },
+      structuredAnswer: { answerType: "insufficient_evidence", paragraphs: [{ text: NO_COMPANY_DOCUMENT_TEXT, citations: [] }] },
     });
-    expect(await count("evidence_snapshots")).toBe(0);
 
     quotes = ["The hamper costs nothing at all."];
     script = [{ search: "gift policy limit" }, `${GIFT_RULE} [1]`];
@@ -277,10 +275,38 @@ describe("a question with a file", () => {
     const neither = await ask({ chatFileId, conversationId });
     expect(neither.answer).toMatchObject({ file: { state: "nothing" }, structuredAnswer: { answerType: "insufficient_evidence" } });
     expect((await open(conversationId!)).turns.map((turn) => [turn.file?.state, turn.answerType])).toEqual([
-      ["quoted", "grounded"],
+      ["quoted", "insufficient_evidence"],
       ["nothing", "grounded"],
       ["nothing", "insufficient_evidence"],
     ]);
+  });
+
+  it("gives an ordinary refusal's help when only the file has it, and counts as one for admins", async () => {
+    script = [{ search: "gift policy limit" }, INSUFFICIENT_EVIDENCE_ANSWER];
+    const chatFileId = await addFile();
+    const { answer } = await ask({ chatFileId });
+    const closest = [{ documentId: "bw_legal_gifts", title: "Gift Policy", section: "Rules" }];
+    expect(answer).toMatchObject({ file: { state: "quoted" }, closestDocuments: closest });
+    const refused = async () => (await open(answer.conversationId!)).turns[0];
+    expect(await refused()).toMatchObject({ file: { state: "quoted" }, closestDocuments: closest, documentRequested: false, answer: { retrieval: { results: [] } } });
+
+    const admin = async (path: string) => (await send(path, undefined, "member-jordan")).json<Record<string, never>>();
+    expect(await admin("/admin/overview?range=7d")).toMatchObject({ current: { questions: 1, grounded: 0, groundedPercent: 0, noEvidence: 1 } });
+    expect(await admin("/admin/activity?range=7d")).toMatchObject({ rows: [{ question: QUESTION, outcome: "no_evidence", sources: 0 }] });
+    expect(await admin("/admin/to-fix")).toMatchObject({ items: [{ kind: "question", wordings: [QUESTION], noAnswer: 1, requestIds: [], document: null }] });
+
+    expect((await send(`/messages/${answer.assistantMessageId}/request-document`, {})).status).toBe(200);
+    expect(await refused()).toMatchObject({ documentRequested: true });
+    expect(await admin("/admin/to-fix")).toMatchObject({ items: [{ people: 1, requestIds: [expect.any(String)] }] });
+    for (const path of ["/admin/to-fix", "/admin/activity?range=7d", `/admin/activity/${answer.assistantMessageId}`]) {
+      expect((await send(path, undefined, "member-jordan")).body, path).not.toMatch(LEAKED);
+    }
+
+    // An answer with the same file settles it once the request is closed.
+    await db.prepare(`DELETE FROM document_requests`).run();
+    script = [{ search: "gift policy limit" }, `${GIFT_RULE} [1]`];
+    await ask({ chatFileId, conversationId: answer.conversationId });
+    expect(await admin("/admin/to-fix")).toMatchObject({ items: [] });
   });
 
   it("says that the one document asked about has nothing, not every document, also later", async () => {
@@ -288,7 +314,7 @@ describe("a question with a file", () => {
     script = [{ search: "hampers" }, INSUFFICIENT_EVIDENCE_ANSWER];
     const { answer } = await ask({ chatFileId, scopeDocumentId: "bw_legal_gifts" });
     const { conversationId, assistantMessageId } = answer;
-    const says = { answerType: "grounded", paragraphs: [{ text: NO_ASKED_DOCUMENT_TEXT, citations: [], kind: "missing_part" }] };
+    const says = { answerType: "insufficient_evidence", paragraphs: [{ text: NO_ASKED_DOCUMENT_TEXT, citations: [] }] };
     expect(answer).toMatchObject({ file: { state: "quoted" }, structuredAnswer: says });
     expect((await open(conversationId!)).turns[0]).toMatchObject({
       scopeDocumentId: "bw_legal_gifts",
@@ -312,7 +338,7 @@ describe("a question with a file", () => {
     try {
       await readers("private");
       const [lost] = (await open(conversationId!)).turns;
-      expect(lost).toMatchObject({ scopeHidden: true, answer: { structuredAnswer: says } });
+      expect(lost).toMatchObject({ scopeHidden: "lost", answer: { structuredAnswer: says } });
       expect(lost).not.toHaveProperty("scopeTitle");
     } finally {
       await readers("public");
@@ -518,8 +544,6 @@ describe("what's left of a file's words", () => {
     }
     const { results: steps } = await db.prepare(`SELECT detail_json FROM turn_steps WHERE message_id = ? AND step = 'generate'`).bind(answer.assistantMessageId).all<{ detail_json: string }>();
     expect(JSON.parse(steps[0].detail_json)).toMatchObject({ ownFile: true });
-    // An admin can't judge a question about a file they'll never see.
-    expect((await send("/admin/to-fix", undefined, "member-jordan")).json<{ items: Array<{ kind: string }> }>().items.filter(({ kind }) => kind === "question")).toEqual([]);
     // Nobody else opens the chat.
     expect((await send(`/conversations/${answer.conversationId}`, undefined, "member-jordan")).status).toBe(403);
   });

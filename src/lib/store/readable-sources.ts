@@ -25,34 +25,40 @@ export async function loadReadableSources(
 }
 
 /**
- * Today's titles of the documents that questions were asked about, by id: only ones the person can read now. None when
- * that can't be checked.
+ * Today's titles of the documents that questions were asked about, by id: only ones the person can read now. Null
+ * when that can't be checked.
  */
 export async function loadAskedDocuments(
   corpus: SqlExecutor | undefined,
   reader: Principal | undefined,
   documentIds: string[],
-): Promise<Map<string, string>> {
-  if (!corpus || !reader || documentIds.length === 0) {
+): Promise<Map<string, string> | null> {
+  if (documentIds.length === 0) {
     return new Map();
+  }
+  if (!corpus || !reader) {
+    return null;
   }
   try {
     return (await readableTitles(corpus, reader, [...new Set(documentIds)])).titles;
   } catch (error) {
     console.error("asked_documents_load_failed", error instanceof Error ? error.name : "unknown");
-    return new Map();
+    return null;
   }
 }
 
 /** What a page is told of the one document a question was about: its id while the person can read it, else only that there was one. */
 export function askedDocument(
   documentId: string | null | undefined,
-  readable: Map<string, string>,
+  readable: Map<string, string> | null,
 ): Pick<ChatTurnExtras, "scopeDocumentId" | "scopeHidden"> {
   if (!documentId) {
     return {};
   }
-  return readable.has(documentId) ? { scopeDocumentId: documentId } : { scopeHidden: true };
+  if (!readable) {
+    return { scopeHidden: "unchecked" };
+  }
+  return readable.has(documentId) ? { scopeDocumentId: documentId } : { scopeHidden: "lost" };
 }
 
 /**

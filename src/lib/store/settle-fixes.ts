@@ -139,10 +139,14 @@ async function announce(db: OperationsDatabase, fix: LiveFix, group: Group | und
   const grants = group ? await loadGrants(db, peopleOf(group)) : [];
   // Who asked again after the fix went live and still didn't get a whole answer has seen what it does. They aren't told
   // it's answered, and an open request of theirs stays open.
+  // Nor is who only asked it about a file of their own, unless they sent a request: a fix for the same words says nothing
+  // about their file.
+  const requested = new Set(group?.requests.map(({ principalId }) => principalId));
   const readers = grants
     .filter((person) => canAccessChunk(person, fix.document).allowed)
     .map(({ userId }) => userId)
-    .filter((person) => Math.max(group?.turns.get(person)?.lastAskedAt ?? 0, group?.partAt.get(person) ?? 0) < fix.liveAt);
+    .filter((person) => group?.turns.has(person) || requested.has(person))
+    .filter((person) => Math.max(group?.turns.get(person)?.lastAskedAt ?? 0, group?.fileTurns.get(person)?.lastAskedAt ?? 0, group?.partAt.get(person) ?? 0) < fix.liveAt);
   const asked = readers.flatMap((person) => {
     const turn = group?.turns.get(person);
     return turn ? [{ id: newBoundedId("dr"), person, ...turn, wording: turn.wording.trim() }] : [];

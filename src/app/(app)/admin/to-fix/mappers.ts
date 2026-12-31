@@ -83,6 +83,7 @@ function mapItem(item: ToFixItem, now: number): ToFixRowView {
     problem: item.answeredSince ? "Answered since" : problemOf(item),
     meta: [
       people(item.people),
+      ...(item.withFile > 0 ? [`${item.withFile < item.people ? `${item.withFile} ` : ""}asked about a file of their own`] : []),
       ...(requests > 0 ? [`${requests} ${requests === 1 ? "request" : "requests"}`] : []),
       ...(item.document ? [item.document.title] : []),
       daysAgo(item.lastAt, now),

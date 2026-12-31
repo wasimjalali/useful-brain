@@ -31,8 +31,8 @@ export type OwnRequest = {
    * person can't read it now.
    */
   scopeDocumentId: string | null;
-  /** It was asked about one document, which the person can't read any more or whose access couldn't be checked. */
-  scopeHidden?: true;
+  /** It was asked about one document. "lost": the person can't read it any more. "unchecked": that couldn't be checked. */
+  scopeHidden?: "lost" | "unchecked";
 };
 
 /** GET /document-requests: the caller's own requests only, the latest news first. */
