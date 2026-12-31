@@ -7,7 +7,7 @@ import type { PeopleResponse } from "@/lib/contracts/people";
 import { PeopleWorkspace, type PeopleActions } from "./people/people-workspace";
 import { SourcesWorkspace, type SourcesActions } from "./sources/sources-workspace";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/components/shell/shell-context", () => ({ useShell: () => ({ navigate: vi.fn() }) }));
 
 // Counts tooltip providers as the page renders them: they leave no trace in the HTML.

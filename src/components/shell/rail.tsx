@@ -3,20 +3,19 @@
 import { useSyncExternalStore } from "react";
 
 import type { WorkspaceIdentity } from "@/app/actions";
-import { Building2Icon, SettingsIcon } from "@/components/icons";
+import { Building2Icon } from "@/components/icons";
 import { Empty, EmptyDescription } from "@/components/ui/empty";
 import { MARK_VIEWBOX, UsefulBrainMarkPaths } from "@/components/useful-brain-logo";
-import { IconButton } from "@/ui/button";
 import { ScrollPane } from "@/ui/scroll-pane";
 import { StatusDot } from "@/ui/status";
 import { chatRetentionLine, type ChatRetention } from "@/lib/contracts/chat-retention";
-import { initials } from "@/lib/format";
 import { departmentLabel } from "@/lib/labels";
 import { groupConversations } from "@/lib/chat/groups";
 import { KeyCombo } from "@/ui/kbd";
 
 import { useAnsweringChats } from "../chat/answering-store";
 
+import { AccountRow } from "./account-row";
 import { ChatRow } from "./chat-row";
 import { prefetchSettings } from "./lazy-overlays";
 import { adminNav, PRIMARY_NAV, type NavItem } from "./nav";
@@ -29,6 +28,11 @@ import { useWorkspaceBranding } from "./workspace-branding";
 const noopSubscribe = () => () => {};
 
 export type RailProps = {
+  /** Finishes what still needs the session. */
+  beforeSignOut: () => Promise<void>;
+  canInvite: boolean;
+  /** The names of the person's own connected apps. Null while that's off here. */
+  connectedApps: string[] | null;
   conversations: ConversationSummary[];
   conversationError?: string | null;
   identity: WorkspaceIdentity | null;
@@ -38,9 +42,11 @@ export type RailProps = {
   newOutcome?: boolean;
   now: number;
   pathname: string;
+  /** Opens Settings at the person's own connected apps. */
+  onConnectedApps: () => void;
   onDeleteConversation: (id: string) => void;
   onNavigate: (href: string) => void;
-  /** A chat's menu couldn't be opened. */
+  /** A chat's menu or the account menu couldn't be opened. */
   onMenuFailed: () => void;
   /** Opens Settings where the company's name is set. */
   onNameCompany: () => void;
@@ -48,6 +54,7 @@ export type RailProps = {
   onRenameConversation: (id: string, title: string) => void;
   onSearch: () => void;
   onSettings: () => void;
+  onSignOutFailed: () => void;
 };
 
 function isActive(item: NavItem, pathname: string): boolean {
@@ -60,12 +67,16 @@ function isActive(item: NavItem, pathname: string): boolean {
 }
 
 export function Rail({
+  beforeSignOut,
+  canInvite,
+  connectedApps,
   conversationError = null,
   conversations,
   identity,
   keepChats = null,
   newOutcome = false,
   now,
+  onConnectedApps,
   onDeleteConversation,
   onNavigate,
   onMenuFailed,
@@ -74,6 +85,7 @@ export function Rail({
   onRenameConversation,
   onSearch,
   onSettings,
+  onSignOutFailed,
   pathname,
 }: RailProps) {
   const isMac = useIsMac();
@@ -237,21 +249,20 @@ export function Rail({
       </ScrollPane>
 
       <div className="ub-rail-profile">
-        <span aria-hidden="true" className="ub-avatar">
-          {initials(name)}
-        </span>
-        <div className="ub-profile-text">
-          <span className="ub-profile-name">{name}</span>
-          {role ? <span className="ub-profile-role">{role}</span> : null}
-        </div>
-        <IconButton
-          aria-label="Settings"
-          onClick={onSettings}
-          onFocus={prefetchSettings}
-          onPointerEnter={prefetchSettings}
-        >
-          <SettingsIcon className="size-4" />
-        </IconButton>
+        <AccountRow
+          beforeSignOut={beforeSignOut}
+          canInvite={canInvite}
+          connectedApps={connectedApps}
+          email={identity?.email ?? null}
+          name={name}
+          newOutcome={newOutcome}
+          onConnectedApps={onConnectedApps}
+          onMenuFailed={onMenuFailed}
+          onNavigate={onNavigate}
+          onSettings={onSettings}
+          onSignOutFailed={onSignOutFailed}
+          role={role}
+        />
       </div>
     </Sidebar>
   );

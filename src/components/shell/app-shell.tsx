@@ -47,6 +47,7 @@ import {
   ShellContext,
   type ConversationSummary,
   type PanelRegistration,
+  type SettingsPlace,
   type ShellContextValue,
   useAddressWrite,
   opensSettings,
@@ -99,9 +100,13 @@ function keepUnlessScrim(event: CustomEvent<{ originalEvent: PointerEvent }>) {
 }
 
 export type AppShellProps = {
+  /** The person can invite people. */
+  canInvite: boolean;
   /** The person can add a file to a chat. Left out, they can't. */
   chatFiles?: boolean;
   children: ReactNode;
+  /** The names of the person's own connected apps. Null while that's off here. */
+  connectedApps: string[] | null;
   /** Defaults to DELETE /api/conversations/<id>. */
   deleteConversation?: (id: string) => Promise<ActionResult<null>>;
   embeddingStorageStatus: EmbeddingStorageStatus;
@@ -119,8 +124,10 @@ export type AppShellProps = {
 };
 
 export function AppShell({
+  canInvite,
   chatFiles = false,
   children,
+  connectedApps,
   deleteConversation = deleteChat,
   embeddingStorageStatus,
   identity,
@@ -322,14 +329,14 @@ export function AppShell({
   // useSearchParams without navigating, so a mounted chat and its in-flight
   // answer survive opening Settings.
   const writeAddress = useAddressWrite(switching);
-  /** The section Settings was last opened on; General when left out. */
-  const [settingsAt, setSettingsAt] = useState<"workspace" | undefined>();
+  /** Where Settings was last opened; General when left out. */
+  const [settingsAt, setSettingsAt] = useState<SettingsPlace | undefined>();
   const openSettings = useCallback(
-    (section?: "workspace") =>
+    (place?: SettingsPlace) =>
       writeAddress(() => {
         const params = new URLSearchParams(window.location.search);
         if (opensSettings(params.get("settings"))) return;
-        setSettingsAt(section);
+        setSettingsAt(place);
         params.set("settings", "1");
         window.history.pushState(null, "", `${window.location.pathname}?${params}`);
       }),
@@ -614,13 +621,24 @@ export function AppShell({
     afterMenu.current = open;
     setMenuOpen(false);
   }
+  // A chat still offering Undo is deleted now: after the sign-out Brain wouldn't know who asked.
+  async function beforeSignOut() {
+    toastStack.endAll();
+    await Promise.all(deleting.current);
+  }
+  const signOutFailed = () =>
+    showToast({ key: "sign-out-failed", text: "Couldn't sign out. Try again.", tone: "error" });
   const rail = (
     <Rail
+      beforeSignOut={beforeSignOut}
+      canInvite={canInvite}
+      connectedApps={connectedApps}
       conversationError={conversationError}
       conversations={conversations}
       identity={identity}
       keepChats={keepChats}
       now={now}
+      onConnectedApps={() => fromRail(() => openSettings("connected-apps"))}
       onDeleteConversation={removeConversation}
       newOutcome={unseenOutcomeAt !== null && unseenOutcomeAt > outcomesSeenThrough}
       onNavigate={navigate}
@@ -632,6 +650,7 @@ export function AppShell({
       onRenameConversation={rename}
       onSearch={() => fromRail(openSearch)}
       onSettings={() => fromRail(() => openSettings())}
+      onSignOutFailed={signOutFailed}
       pathname={activePath}
     />
   );
@@ -754,19 +773,13 @@ export function AppShell({
             what="settings"
           >
             <SettingsHost
-              // A chat still offering Undo is deleted now: after the sign-out Brain wouldn't know who asked.
-              beforeSignOut={async () => {
-                toastStack.endAll();
-                await Promise.all(deleting.current);
-              }}
+              beforeSignOut={beforeSignOut}
               identity={identity}
               initialPanel={isConnectorPanel(settingsParam) ? settingsParam : undefined}
               initialSection={settingsAt}
               onClose={closeSettings}
               onSaveWorkspace={saveWorkspace}
-              onSignOutFailed={() =>
-                showToast({ key: "sign-out-failed", text: "Couldn't sign out. Try again.", tone: "error" })
-              }
+              onSignOutFailed={signOutFailed}
             />
           </OverlayBoundary>
         ) : null}

@@ -34,6 +34,18 @@ Shell: open the workspace
             src/components/shell/lazy-overlays.test.tsx, src/app/shell-data.test.ts, src/proxy.test.ts, src/app/error.test.tsx, src/components/chat/chat-view.test.tsx, src/components/chat/evidence/document-panel.test.tsx, src/components/library/library-client.test.tsx,
             e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
 
+Shell: the account menu
+  Path:     the row with the person's name at the foot of the rail
+  Selector: button "Account menu, <name> <Admin or department>", menu of the same name, menu items "Settings", "Your requests", "Connected apps", "Invite people" and "Sign out", group "Theme" with "Light", "Dark" and "System"
+  Expected: the whole row is one button. The menu opens above it, as wide as the row, with who they are and their email. Settings opens on General. Your requests opens that view of the Library, with a dot while an answer is new. Connected apps opens Settings, Account, at the person's own, and names the one app they connected or counts them ("2 apps"). It's there only while an admin has Claude and ChatGPT on.
+            Invite people opens People with the invite window up (`/admin/people?invite=1`), for admins only and not on the demo, which refuses invites. Theme is the same setting as in Settings, General, and picking one leaves the menu open. Sign out does what Settings' does: chats still offering Undo are deleted first, and a failure says so in a toast.
+            Brain's `/shell` says which apps and whether invites work, so opening the menu asks for nothing. An app connected in Claude or ChatGPT shows with the next page load or refresh.
+            Up and Down go through every item, Left and Right between the themes, Enter and Space pick. Closing it, or a window it opened, gives focus back to the row. Its code loads right after the page; if that fails, a toast says the menu couldn't be opened. Long names and emails end in an ellipsis. View as changes nothing in it.
+            On a phone each item is 44px high, and going anywhere closes the rail's sheet too.
+  Covered:  src/components/shell/account-row.test.tsx, src/components/shell/app-shell.test.tsx, src/components/shell/rail.test.tsx,
+            src/app/shell-data.test.ts, workers/brain/test/shell.test.ts, workers/brain/test/connected-apps.test.ts, workers/brain/test/demo-mode.test.ts,
+            e2e/workspace-member-flows.spec.ts, e2e/workspace-phone.spec.ts, e2e/visual.spec.ts
+
 Shell: the menu on a phone
   Path:     any workspace page under 768px wide (decision 0027)
   Selector: button "Open menu", dialog "Menu" (holds complementary "Workspace"), button "Close"

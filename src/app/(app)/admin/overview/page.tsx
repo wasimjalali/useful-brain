@@ -10,6 +10,7 @@ import type {
   OverviewResponse,
 } from "@/lib/contracts/admin-metrics";
 
+import { ReadAgain } from "@/components/admin/overview/read-again";
 import { PeriodControl } from "@/components/admin/overview/period-control";
 import { ADMIN_RANGE_DAYS, parseAdminRange, type AdminRange } from "@/lib/contracts/admin-metrics";
 import type { DriveConnectorResponse } from "@/lib/contracts/drive-connector";
@@ -17,7 +18,7 @@ import type { GithubConnectorResponse } from "@/lib/contracts/github-connector";
 import type { ToFixSummaryResponse } from "@/lib/contracts/to-fix";
 import { toPublicAppError } from "@/lib/rag/app-errors";
 
-import { connectorRows, type ConnectorRead } from "./connector-rows";
+import { connectorRows, datedDraft, type ConnectorRead } from "./connector-rows";
 import {
   mapEvalsSummary,
   mapHealth,
@@ -68,7 +69,7 @@ async function readSystem(): Promise<SystemRowView[]> {
     readConnector<GithubConnectorResponse>("/admin/connectors/github"),
   ]);
   const rows = mapHealth(health);
-  return [...rows, ...connectorRows({ drive, github }, rows, health.checkedAt)];
+  return [...datedDraft(rows, drive, health.checkedAt), ...connectorRows({ drive, github }, rows, health.checkedAt)];
 }
 
 export default async function OverviewPage({
@@ -102,6 +103,7 @@ export default async function OverviewPage({
         subtitle={subtitle.ok ? subtitle.data : `Last ${ADMIN_RANGE_DAYS[range]} days`}
         title="Overview"
       />
+      {system.ok && system.data.some((row) => row.moving) ? <ReadAgain /> : null}
       <div className="px-12 pt-6 pb-10">
         {signedOut ? (
           <PageProblem message="Couldn't load Overview." signedOut />

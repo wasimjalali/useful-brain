@@ -640,6 +640,11 @@ describe("a folder whose syncs fail", () => {
     await finishSync();
     for (const [first, second] of [["pause", "resume"], ["disconnect", null]] as const) {
       await env.CORPUS_DB.prepare("UPDATE drive_folders SET sync_failing_since = 5").run();
+      if (first === "pause") {
+        // Paused on purpose: it isn't failing meanwhile.
+        expect((await call(`${BASE}/${id}/pause`, {})).body.folder.failingSince).toBeNull();
+        expect(await since()).toBe(5);
+      }
       for (const action of [first, second]) if (action) expect((await call(`${BASE}/${id}/${action}`, {})).status).toBe(200);
       expect(await since()).toBeNull();
     }

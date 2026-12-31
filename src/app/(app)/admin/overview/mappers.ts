@@ -175,7 +175,7 @@ const DETAIL_COPY: Record<HealthDetailCode, string> = {
   drift: "Out of sync",
   stale_audit: `Last audit over ${Math.round(STALE_AUDIT_MS / DAY_MS)} days ago`,
   no_calls_yet: "No calls yet",
-  last_call_ok: "Healthy",
+  last_call_ok: "Worked",
   last_call_failed: "Last call failed",
   timeout: "Last call timed out",
   rate_limited: "Rate limited",
@@ -189,7 +189,7 @@ const DETAIL_COPY: Record<HealthDetailCode, string> = {
 };
 
 /** Codes whose copy ends with how long ago the row's evidence happened. */
-const AGED = new Set<HealthDetailCode>(["active", "draft_failed"]);
+const AGED = new Set<HealthDetailCode>(["active", "draft_failed", "last_call_ok"]);
 
 export function mapHealth(health: HealthResponse): SystemRowView[] {
   return health.services.map((r) => {

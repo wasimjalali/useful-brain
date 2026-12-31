@@ -3,7 +3,7 @@
 Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format and the open gaps.
 
 Settings: open the dialog
-  Path:     the rail's account menu, or /chat?settings=1 (?settings=github or ?settings=google-drive opens that connector)
+  Path:     your name at the foot of the rail, then Settings (the [account menu](shell.md)), or /chat?settings=1 (?settings=github or ?settings=google-drive opens that connector)
   Selector: navigation "Settings sections" (buttons "General", "Account", and for an admin "Workspace", "Connectors" and "Model and retrieval"), navigation "Breadcrumb", role "status" "Loading settings", button "Retry"
   Expected: the first two sections are personal. General holds Appearance (the theme: light, dark, system, as a radio group whose arrows pick, with a short note of what it follows, read in full like every row's note) and, for a member, the workspace names read-only. Account holds Profile (who they are, Sign out, their password), Access (role, department, readable count) and their connected apps.
             An admin also has Workspace (the names, and Features, what they turn on for everyone), Connectors (Documents, what brings documents in: Uploads, GitHub and Google Drive; then Actions, what acts: Support desk) and Model and retrieval, read-only; for an admin the Role row says admin doesn't grant read access to documents; Model and retrieval shows the models, the retrieval profile (its configuration version in full, on hover) and the active generation. Members never call the admin endpoints. The answer model is the one Brain's chat backend runs, by its real name with its id below (DeepSeek V4.1 Flash on Workers AI today, Gemini 3.8 Flash once `CHAT_BACKEND` is `vertex-gateway`); the demo shows its script.
@@ -51,10 +51,10 @@ Settings: turn Claude and ChatGPT on or off
             workers/brain/test/connected-apps.test.ts, src/lib/cf/wrangler-config.test.ts
 
 Settings: your connected apps
-  Path:     Settings, Account
+  Path:     Settings, Account, or Connected apps in the account menu, which scrolls to them
   Selector: button "Copy link" ("Copied"), links "Open Claude" and "Open ChatGPT", buttons "Disconnect <app>" ("Disconnecting" while it runs)
   Expected: while an admin has it on, everyone sees the link with Copy, rows for Claude and ChatGPT, each with its maker's logo and one line on where to paste it, and that text goes to that app's company. Apps they connected are listed with the host and when each was last used. An app gets Claude's or ChatGPT's logo only when it sent the person back to `claude.ai` or `chatgpt.com`, never because of its name; any other shows a plug. Disconnect ends one at once, and focus goes to Copy link. A password reset link ends them all; changing your own password ends none. Each person sees only their own. Nothing shows while it's off. A failed read says so with Retry.
-  Covered:  src/components/settings/connected-apps.test.tsx, workers/brain/test/connected-apps.test.ts
+  Covered:  src/components/settings/connected-apps.test.tsx, src/components/shell/settings-host.test.tsx, workers/brain/test/connected-apps.test.ts
 
 Connected apps: search and read
   Path:     /mcp, from Claude or ChatGPT

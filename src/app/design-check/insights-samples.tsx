@@ -87,7 +87,7 @@ const HEALTHY: HealthRow[] = [
   { service: "corpus_db", status: "ok", detail: "ok" },
   { service: "vector_index", status: "ok", detail: "synced", generationId: GENERATION },
   { service: "index", status: "ok", detail: "active", at: NOW - 3 * DAY },
-  { service: "workers_ai", status: "ok", detail: "last_call_ok" },
+  { service: "workers_ai", status: "ok", detail: "last_call_ok", at: NOW - 2 * 3_600_000 },
 ];
 const folder = (lastSync: DriveFolderStatus["lastSync"]): DriveFolderStatus => ({
   id: "hr", name: "HR policies", url: "https://drive.google.com/drive/folders/hr", state: "connected", readers: { kind: "everyone" },

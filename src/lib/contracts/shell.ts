@@ -42,4 +42,8 @@ export type ShellResponse = {
   keepChats: ChatRetention;
   /** When the person's newest unseen request outcome was set: the dot on Library. Null when there's none. */
   unseenOutcomeAt: number | null;
+  /** The names of the person's own connected apps, for the account menu. Null while an admin has it off, or where it can't run. */
+  connectedApps: string[] | null;
+  /** Whether this person can invite people: an admin, but not on the public demo. */
+  canInvite: boolean;
 };

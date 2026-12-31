@@ -833,6 +833,52 @@ test("Settings keeps one size for every section, and only its body scrolls on a 
   expect({ close: await close.boundingBox(), nav: await nav.boundingBox() }).toEqual(before);
 });
 
+test("the account menu opens over its row, keeps open while a theme is picked, and works from the keyboard", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/chat");
+  const row = page.getByRole("complementary", { name: "Workspace" }).getByRole("button", { name: /^Account menu/ });
+  const menu = page.getByRole("menu", { name: /^Account menu/ });
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await row.click();
+  await expect(menu).toBeVisible();
+  const at = (await row.boundingBox())!;
+  // Once it's done opening, it's as wide as the row and ends above it.
+  await expect.poll(async () => (await menu.boundingBox())!.width).toBeCloseTo(at.width, 0);
+  const box = (await menu.boundingBox())!;
+  expect(box.x).toBeCloseTo(at.x, 0);
+  expect(box.y + box.height).toBeLessThan(at.y);
+  // The demo refuses invites and has no connected apps, so it offers neither.
+  await expect(menu.getByRole("menuitem")).toHaveText(["Settings", "Your requests", "Sign out"]);
+
+  const dark = menu.getByRole("group", { name: "Theme" }).getByRole("menuitemradio", { name: "Dark" });
+  await dark.click();
+  await expect(dark).toHaveAttribute("aria-checked", "true");
+  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Space");
+  await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(row).toBeFocused();
+
+  // Settings gives focus back to the row it was opened from.
+  await page.keyboard.press("Enter");
+  await expect(menu.getByRole("menuitem", { name: "Settings" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(settings).toBeVisible();
+  await expect(menu).toHaveCount(0);
+  await expect(settings.getByRole("radio", { name: "Light" })).toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(settings).toHaveCount(0);
+  await expect(row).toBeFocused();
+
+  await page.keyboard.press("ArrowUp");
+  await menu.getByRole("menuitem", { name: "Your requests" }).click();
+  await expect(page).toHaveURL(/\/library\?view=requests$/);
+  await expect(page.getByRole("tab", { name: "Your requests" })).toHaveAttribute("aria-selected", "true");
+});
+
 test("the theme switch picks light, dark or the device's theme, and the choice survives a reload", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/chat?settings=1");

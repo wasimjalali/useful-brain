@@ -66,6 +66,7 @@ describe("GET /shell", () => {
     expect(shell.workspace).toEqual(await json("/workspace", cookie));
     expect(shell.conversations.map((conversation) => conversation.id)).toContain("conv-shell-turn");
     expect(shell.corpus).toBeNull();
+    expect(shell.canInvite).toBe(false);
   });
 
   it("gives an admin the same corpus status /knowledge reports, without the inventory", async () => {
@@ -74,6 +75,7 @@ describe("GET /shell", () => {
     const shell = await json<ShellResponse>("/shell", cookie);
     const knowledge = await json<CorpusStatus>("/knowledge", cookie);
     expect(shell.corpus).not.toBeNull();
+    expect(shell.canInvite).toBe(true);
     expect(withoutClock(shell.corpus!)).toEqual(
       withoutClock({ embeddingStorageStatus: knowledge.embeddingStorageStatus, retrievalMode: knowledge.retrievalMode }),
     );

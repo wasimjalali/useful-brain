@@ -1,15 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { signOutAction, type WorkspaceIdentity } from "@/app/actions";
+import type { WorkspaceIdentity } from "@/app/actions";
 import { changePasswordAction, loadAdminSettingsAction, setChatFilesAction, setChatRetentionAction, setConnectedAppsAction, setSupportDeskAction, type AdminSettingsData } from "@/app/settings-actions";
 import { problemText } from "@/components/auth/sign-in-again";
 import { ConnectedApps } from "@/components/settings/connected-apps";
 import { mapAccount } from "@/components/settings/settings-mapper";
 import { SETTINGS_WINDOW, SettingsDialog } from "@/components/settings/settings-dialog";
-import { fullLoad } from "@/lib/full-load";
 import { rejectedAction, type ActionResult } from "@/lib/rag/app-errors";
 import type { ChatRetention } from "@/lib/contracts/chat-retention";
 import type { ConnectorPanel, PasswordChange, SettingsConnector, SettingsSection } from "@/lib/contracts/settings-view";
@@ -18,6 +17,7 @@ import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 
 import { markPagesChanged } from "./page-freshness";
+import { signOut } from "./sign-out";
 
 type AdminState =
   | { status: "loading" }
@@ -42,8 +42,8 @@ export function SettingsHost({
   identity: WorkspaceIdentity | null;
   /** The connector it opens on, in Connectors. It comes before `initialSection`. */
   initialPanel?: ConnectorPanel;
-  /** The section it opens on, General when left out. */
-  initialSection?: SettingsSection;
+  /** The section it opens on, General when left out. `connected-apps` is Account, scrolled to the person's own. */
+  initialSection?: SettingsSection | "connected-apps";
   onClose: () => void;
   /** The sign-out call itself failed (offline, a deploy), so the session is still open. */
   onSignOutFailed: () => void;
@@ -54,6 +54,8 @@ export function SettingsHost({
   const [admin, setAdmin] = useState<AdminState>({ status: "loading" });
   // Bumped by Retry to read the admin data again.
   const [attempt, setAttempt] = useState(0);
+  // Only once: coming back to Account later keeps the place it was left at.
+  const appsShown = useRef(initialSection !== "connected-apps");
 
   useEffect(() => {
     if (!isAdmin) {
@@ -128,6 +130,13 @@ export function SettingsHost({
     return null;
   }
 
+  async function setConnectedApps(status: "active" | "revoked"): Promise<string | null> {
+    const problem = await setConnector("connected-apps", setConnectedAppsAction(status));
+    // The account menu has Connected apps, or loses it, at once.
+    if (!problem) router.refresh();
+    return problem;
+  }
+
   async function setChatFiles(status: "active" | "revoked"): Promise<string | null> {
     const problem = await setConnector("chat-files", setChatFilesAction(status));
     // The chat behind this window has the plus button's menu, or loses it, at once.
@@ -154,18 +163,6 @@ export function SettingsHost({
     return result.ok ? null : problemText(result.error);
   }
 
-  async function signOut() {
-    try {
-      await beforeSignOut();
-      await signOutAction();
-    } catch (error) {
-      console.error("sign_out_rejected", error);
-      onSignOutFailed();
-      return;
-    }
-    fullLoad("/login");
-  }
-
   return (
     <SettingsDialog
       account={mapAccount(identity, data?.totalDocuments)}
@@ -173,10 +170,19 @@ export function SettingsHost({
       adminLoading={isAdmin && admin.status === "loading"}
       chats={data?.chats}
       config={data?.config}
-      connectedApps={<ConnectedApps />}
+      connectedApps={
+        <ConnectedApps
+          onDisconnected={() => router.refresh()}
+          ref={(node) => {
+            if (!node || appsShown.current) return;
+            appsShown.current = true;
+            node.scrollIntoView({ block: "start" });
+          }}
+        />
+      }
       connectors={data?.connectors}
       initialPanel={initialPanel}
-      initialSection={initialSection}
+      initialSection={initialSection === "connected-apps" ? "account" : initialSection}
       isAdmin={isAdmin}
       // The local operator has no account, so no password.
       onChangePassword={identity.email ? changePassword : undefined}
@@ -192,9 +198,9 @@ export function SettingsHost({
       onSaveWorkspace={isAdmin ? onSaveWorkspace : undefined}
       onSetChatFiles={isAdmin ? setChatFiles : undefined}
       onSetChatRetention={isAdmin ? setChatRetention : undefined}
-      onSetConnectedApps={isAdmin ? (status) => setConnector("connected-apps", setConnectedAppsAction(status)) : undefined}
+      onSetConnectedApps={isAdmin ? setConnectedApps : undefined}
       onSetSupportDesk={isAdmin ? (status) => setConnector("support-desk", setSupportDeskAction(status)) : undefined}
-      onSignOut={() => void signOut()}
+      onSignOut={() => void signOut(beforeSignOut, onSignOutFailed)}
     />
   );
 }

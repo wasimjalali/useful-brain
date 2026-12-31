@@ -3,7 +3,7 @@ import { parseBoundedId } from "../../../../src/lib/cf/bounded-id";
 import { writeOperationalLog } from "../../../../src/lib/cf/operational-log";
 import { withRequestId } from "../../../../src/lib/cf/request-id";
 import { WorkerForbiddenError, WorkerNotFoundError, WorkerValidationError } from "../../../../src/lib/cf/worker-errors";
-import type { ConnectedAppsResponse } from "../../../../src/lib/contracts/connected-apps";
+import type { ConnectedApp, ConnectedAppsResponse } from "../../../../src/lib/contracts/connected-apps";
 import { connectedAppsOn, disconnectApp, listConnectedApps } from "../../../../src/lib/store/connected-apps";
 import type { OperationsDatabase } from "../../../../src/lib/store/conversations";
 import type { ConnectedAppsRuntime } from "../connected-apps/config";
@@ -20,6 +20,18 @@ async function readBody(request: Request): Promise<Record<string, unknown>> {
     throw new WorkerValidationError();
   }
   return body as Record<string, unknown>;
+}
+
+/** A person's own connected apps, or null while an admin has it off, for a service or where it can't run. */
+export async function ownConnectedApps(
+  db: OperationsDatabase,
+  runtime: ConnectedAppsRuntime | null,
+  principal: DirectoryRecord,
+): Promise<ConnectedApp[] | null> {
+  if (runtime === null || principal.kind !== "user") return null;
+  // Side by side: `/shell` reads this on every page load.
+  const [on, apps] = await Promise.all([connectedAppsOn(db), listConnectedApps(db, principal.id, Date.now())]);
+  return on ? apps : null;
 }
 
 /**
@@ -46,12 +58,13 @@ export async function handleConnectedAppsRoute(input: {
     response.headers.set("cache-control", "no-store");
     return response;
   };
-  const on = runtime !== null && principal.kind === "user" && (await connectedAppsOn(db));
 
   if (path === "/connected-apps" && request.method === "GET") {
-    const access = on ? { url: runtime.resource, apps: await listConnectedApps(db, principal.id, Date.now()) } : null;
+    const apps = await ownConnectedApps(db, runtime, principal);
+    const access = runtime && apps ? { url: runtime.resource, apps } : null;
     return done("connected-apps", { access } satisfies ConnectedAppsResponse);
   }
+  const on = runtime !== null && principal.kind === "user" && (await connectedAppsOn(db));
   if (request.method !== "POST" || !on) {
     throw new WorkerNotFoundError();
   }

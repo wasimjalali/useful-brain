@@ -29,6 +29,8 @@ it("closes only the panel, with a toast, when the reader's code can't be fetched
   const onClose = vi.fn();
   render(
     <AppShell
+      canInvite={false}
+      connectedApps={null}
       deleteConversation={async () => actionSuccess(null)}
       embeddingStorageStatus={emptyEmbeddingStorageStatus}
       identity={member}

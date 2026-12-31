@@ -27,6 +27,8 @@ const chats = [{ id: "c1", title: "Parental leave", createdAt: Date.now(), updat
 function shellOf(identity: typeof member | null = member) {
   const Shell = (children: ReactNode) => (
     <AppShell
+      canInvite={false}
+      connectedApps={null}
       deleteConversation={async () => actionSuccess(null)}
       embeddingStorageStatus={emptyEmbeddingStorageStatus}
       identity={identity}

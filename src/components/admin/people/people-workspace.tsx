@@ -1,7 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useMemo, useState } from "react";
 
 import { ProblemAlert } from "@/components/auth/problem-alert";
 import { problemText, SESSION_ENDED } from "@/components/auth/sign-in-again";
@@ -141,6 +141,31 @@ function PeopleFooter({ list, searched }: { list: PeopleList; searched: boolean 
   );
 }
 
+/** The invite window with what it's doing. It lives only while it's open, so every opening starts empty. */
+function InviteWindow({ createInvite, onClose }: Pick<PeopleActions, "createInvite"> & { onClose: () => void }) {
+  const router = useRouter();
+  const [state, setState] = useState<InviteState>({ status: "form" });
+
+  async function submit(input: InviteInput) {
+    setState({ status: "submitting" });
+    const result = await createInvite({ email: input.email, role: input.role, department: input.department }).catch(
+      (error: unknown): CreateInviteResult => rejectedAction("create_invite", error),
+    );
+    if (result.ok) {
+      setState({ status: "done", link: absoluteInviteLink(window.location.origin, result.data.url), note: INVITE_WORKS });
+      // Also when the window was closed meanwhile: the invite exists, so it's in the list.
+      router.refresh();
+    } else if (result.error.code === "FORBIDDEN" || result.error.code === "AUTH_REQUIRED") {
+      // A refusal says why (the demo: "Changes are turned off in this demo."), and so does an ended session; validation text stays generic.
+      setState({ status: "form", error: problemText(result.error) });
+    } else {
+      setState(inviteFailure(result.error.reason));
+    }
+  }
+
+  return <InviteDialog departments={DEPARTMENT_OPTIONS} onClose={onClose} onSubmit={submit} roles={ROLE_OPTIONS} state={state} />;
+}
+
 export function PeopleWorkspace({
   people,
   groups,
@@ -158,8 +183,8 @@ export function PeopleWorkspace({
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<PeopleFilter>("all");
   const [inviteOpen, setInviteOpen] = useState(false);
-  const [invite, setInvite] = useState<InviteState>({ status: "form" });
-  const inviteRequest = useRef(0);
+  // The account menu's Invite people asks for the window in the address, also from this page.
+  const inviteAsked = useSearchParams().get("invite") === "1";
   const [shownLink, setShownLink] = useState<ShownLink | null>(null);
   const [notice, setNotice] = useState<string | undefined>();
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
@@ -283,34 +308,9 @@ export function PeopleWorkspace({
       }),
   };
 
-  async function submit(input: InviteInput) {
-    const request = ++inviteRequest.current;
-    setInvite({ status: "submitting" });
-    const result = await actions
-      .createInvite({ email: input.email, role: input.role, department: input.department })
-      .catch((error: unknown): CreateInviteResult => rejectedAction("create_invite", error));
-    if (request !== inviteRequest.current) {
-      return;
-    }
-    if (result.ok) {
-      setInvite({
-        status: "done",
-        link: absoluteInviteLink(window.location.origin, result.data.url),
-        note: INVITE_WORKS,
-      });
-      router.refresh();
-    } else if (result.error.code === "FORBIDDEN" || result.error.code === "AUTH_REQUIRED") {
-      // A refusal says why (the demo: "Changes are turned off in this demo."), and so does an ended session; validation text stays generic.
-      setInvite({ status: "form", error: problemText(result.error) });
-    } else {
-      setInvite(inviteFailure(result.error.reason));
-    }
-  }
-
-  function close() {
-    inviteRequest.current += 1;
+  function closeInvite() {
     setInviteOpen(false);
-    setInvite({ status: "form" });
+    if (inviteAsked) window.history.replaceState(null, "", window.location.pathname);
   }
 
   const confirmBusy =
@@ -348,14 +348,8 @@ export function PeopleWorkspace({
         readableTotal={people.activeDocuments > 0 ? people.activeDocuments : undefined}
         tab={tab}
       />
-      {inviteOpen ? (
-        <InviteDialog
-          departments={DEPARTMENT_OPTIONS}
-          onClose={close}
-          onSubmit={submit}
-          roles={ROLE_OPTIONS}
-          state={invite}
-        />
+      {inviteOpen || inviteAsked ? (
+        <InviteWindow createInvite={actions.createInvite} onClose={closeInvite} />
       ) : null}
       {shownLink ? <LinkDialog onClose={() => setShownLink(null)} shown={shownLink} /> : null}
       {access ? (

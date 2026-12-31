@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { HealthResponse, OverviewResponse, OverviewTotals } from "@/lib/contracts/admin-metrics";
@@ -10,7 +10,10 @@ vi.mock("@/lib/cf/brain-client", () => brain);
 vi.mock("@/app/shell-data", () => ({ loadShellData: async () => ({ workspace: { sample: false } }) }));
 // It needs the whole shell around it.
 vi.mock("@/components/admin/overview/period-control", () => ({ PeriodControl: () => null }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+const router = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+
+import { READ_AGAIN_MS } from "@/components/admin/overview/read-again";
 
 import OverviewPage from "./page";
 
@@ -49,6 +52,25 @@ it("reads the connectors and names one that fails, with the way to it", async ()
   expect(screen.getByRole("heading", { name: "1 thing needs a look" })).toBeInTheDocument();
   const problems = within(screen.getByRole("list", { name: "Needs a look" }));
   expect(problems.getByRole("link", { name: /Google Drive, HR policies/ })).toHaveAttribute("href", "/admin/overview?settings=google-drive");
+});
+
+it.each([
+  ["while a sync runs", "running", 1],
+  ["not once it's done", "failed", 0],
+])("reads itself again %s", async (_, status, times) => {
+  const lastSync = { ...FOLDER.lastSync, status };
+  brain.brainFetch.mockImplementation(async (path: string) =>
+    Response.json(path === "/admin/connectors/drive" ? { shareAddress: null, folders: [{ ...FOLDER, lastSync }] } : { connector: null, keyReady: true }),
+  );
+  router.refresh.mockClear();
+  vi.useFakeTimers();
+  try {
+    await open();
+    act(() => vi.advanceTimersByTime(READ_AGAIN_MS));
+    expect(router.refresh).toHaveBeenCalledTimes(times);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("is healthy where there are no connectors to ask, and not where one couldn't be read", async () => {

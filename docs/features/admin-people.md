@@ -49,6 +49,7 @@ People: make a password reset link
             src/app/admin-people-actions.test.ts, workers/brain/test/passwords.test.ts, workers/brain/test/admin-people.test.ts
 
 People: invite someone
+  Path:     /admin/people, Invite people, or Invite people in the [account menu](shell.md) (`/admin/people?invite=1`, which opens the window; closing it takes that out of the address)
   Selector: button "Invite people", label "Email", comboboxes "Role" and "Department", button "Create invite", button "Copy"
   Expected: a single-use link that expires in 7 days, for any read role (never admin: make them an admin once they join) and any department. An email with an account or an open invite is refused. A refused invite shows why (the demo: "Changes are turned off in this demo.").
   Covered:  src/components/admin/people/people.test.tsx, src/components/admin/people/people-workspace.test.tsx,

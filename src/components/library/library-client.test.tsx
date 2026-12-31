@@ -56,6 +56,8 @@ const push = nav.push;
 function inShell(ui: ReactElement, identity = member, unseenOutcomeAt: number | null = null, keepChats: ChatRetention = null) {
   return (
     <AppShell
+      canInvite={false}
+      connectedApps={null}
       deleteConversation={async () => actionSuccess(null)}
       embeddingStorageStatus={emptyEmbeddingStorageStatus}
       identity={identity}

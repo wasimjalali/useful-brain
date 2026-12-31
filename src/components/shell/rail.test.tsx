@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import type { ReactNode } from "react";
 import { hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SidebarProvider } from "@/components/ui/sidebar";
 
@@ -12,9 +12,13 @@ import { prefetchSettings } from "./lazy-overlays";
 import { WorkspaceBrandingProvider } from "./workspace-branding";
 import { SAMPLE_WORKSPACE_BRANDING } from "@/lib/workspace-branding";
 import { Rail, type RailProps } from "./rail";
-import { admin, member, pickInChatMenu } from "./test-support";
+import { admin, clearViewport, member, pickInAccountMenu, pickInChatMenu, setViewport } from "./test-support";
 
 vi.mock("./lazy-overlays", () => ({ prefetchSettings: vi.fn() }));
+
+// The account menu reads the theme, which asks for the device's.
+beforeEach(() => setViewport(1400));
+afterEach(clearViewport);
 
 // Local-time constructor so grouping holds in any timezone.
 const NOW = new Date(2026, 9, 8, 15, 30).getTime();
@@ -38,6 +42,7 @@ function Provider({ children }: { children: ReactNode }) {
 
 function renderRail(props: Partial<RailProps> = {}) {
   const handlers = {
+    onConnectedApps: vi.fn(),
     onDeleteConversation: vi.fn(),
     onNavigate: vi.fn(),
     onMenuFailed: vi.fn(),
@@ -46,9 +51,13 @@ function renderRail(props: Partial<RailProps> = {}) {
     onRenameConversation: vi.fn(),
     onSearch: vi.fn(),
     onSettings: vi.fn(),
+    onSignOutFailed: vi.fn(),
   };
   render(
     <Rail
+      beforeSignOut={async () => {}}
+      canInvite={false}
+      connectedApps={null}
       conversations={[]}
       identity={member}
       now={NOW}
@@ -82,9 +91,13 @@ describe("Rail", () => {
     const tree = (
       <Provider>
         <Rail
+          beforeSignOut={async () => {}}
+          canInvite={false}
+          connectedApps={null}
           conversations={conversations}
           identity={member}
           now={now}
+          onConnectedApps={vi.fn()}
           onDeleteConversation={vi.fn()}
           onNavigate={vi.fn()}
           onMenuFailed={vi.fn()}
@@ -93,6 +106,7 @@ describe("Rail", () => {
           onRenameConversation={vi.fn()}
           onSearch={vi.fn()}
           onSettings={vi.fn()}
+          onSignOutFailed={vi.fn()}
           pathname="/chat"
         />
       </Provider>
@@ -238,9 +252,13 @@ describe("Rail", () => {
   it("marks New chat on /chat, Library on /library and Sources on /admin/sources", () => {
     const { unmount } = render(
       <Rail
+        beforeSignOut={async () => {}}
+        canInvite={false}
+        connectedApps={null}
         conversations={[]}
         identity={admin}
         now={NOW}
+        onConnectedApps={vi.fn()}
         onDeleteConversation={vi.fn()}
         onNavigate={vi.fn()}
         onMenuFailed={vi.fn()}
@@ -249,6 +267,7 @@ describe("Rail", () => {
         onRenameConversation={vi.fn()}
         onSearch={vi.fn()}
         onSettings={vi.fn()}
+        onSignOutFailed={vi.fn()}
         pathname="/chat"
       />,
       { wrapper: Provider },
@@ -263,9 +282,13 @@ describe("Rail", () => {
   it("shows the profile row with department, or Admin for an admin", () => {
     const { unmount } = render(
       <Rail
+        beforeSignOut={async () => {}}
+        canInvite={false}
+        connectedApps={null}
         conversations={[]}
         identity={member}
         now={NOW}
+        onConnectedApps={vi.fn()}
         onDeleteConversation={vi.fn()}
         onNavigate={vi.fn()}
         onMenuFailed={vi.fn()}
@@ -274,6 +297,7 @@ describe("Rail", () => {
         onRenameConversation={vi.fn()}
         onSearch={vi.fn()}
         onSettings={vi.fn()}
+        onSignOutFailed={vi.fn()}
         pathname="/chat"
       />,
       { wrapper: Provider },
@@ -290,7 +314,7 @@ describe("Rail", () => {
   it("wires Search, Settings, New chat and chat delete", () => {
     const handlers = renderRail({ conversations: [chat("a", "Parental leave", at(8))] });
     fireEvent.click(screen.getByRole("button", { name: /Search/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    pickInAccountMenu("Settings");
     fireEvent.click(screen.getByRole("link", { name: /New chat/ }));
     pickInChatMenu("Parental leave", "Delete");
     expect(handlers.onSearch).toHaveBeenCalledOnce();
@@ -336,15 +360,21 @@ describe("Rail", () => {
     });
   });
 
-  it("fetches the Settings code when the gear is hovered or focused, before it is clicked", () => {
-    const handlers = renderRail();
-    const gear = screen.getByRole("button", { name: "Settings" });
+  it("a new outcome marks Library and the menu's Your requests", () => {
+    renderRail({ newOutcome: true });
+    expect(screen.getByRole("link", { name: /Library/ })).toContainElement(screen.getByRole("img", { name: "New outcome in Your requests" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Account menu/ }));
+    expect(screen.getByRole("menuitem", { name: "Your requests New outcome" })).toBeInTheDocument();
+  });
+
+  it("fetches the Settings code when the account menu opens, not before", () => {
+    renderRail();
+    const row = screen.getByRole("button", { name: "Account menu, Maya Chen Support" });
     vi.mocked(prefetchSettings).mockClear();
-    fireEvent.pointerEnter(gear);
+    act(() => row.focus());
+    expect(prefetchSettings).not.toHaveBeenCalled();
+    fireEvent.click(row);
     expect(prefetchSettings).toHaveBeenCalledOnce();
-    act(() => gear.focus());
-    expect(prefetchSettings).toHaveBeenCalledTimes(2);
-    expect(handlers.onSettings).not.toHaveBeenCalled();
   });
 
   it("puts every control in the Tab order in reading order, as native links and buttons", () => {
@@ -353,7 +383,7 @@ describe("Rail", () => {
     const controls = Array.from(rail.querySelectorAll<HTMLElement>("a[href], button"));
     // Native elements: Enter and Space work without a script, and nothing is taken out of the Tab order.
     expect(controls.every((element) => element.tabIndex === 0 && !element.hasAttribute("disabled"))).toBe(true);
-    expect(controls.map((element) => element.querySelector(".ub-row-label")?.textContent ?? element.getAttribute("aria-label"))).toEqual([
+    expect(controls.map((element) => element.querySelector(".ub-row-label, .ub-profile-name")?.textContent ?? element.getAttribute("aria-label"))).toEqual([
       "New chat",
       "Search",
       "Library",
@@ -365,7 +395,7 @@ describe("Rail", () => {
       "Activity",
       "Parental leave",
       "More for Parental leave",
-      "Settings",
+      "Jordan Ellis",
     ]);
     expect(screen.getByRole("link", { name: /New chat/ })).toHaveAttribute("aria-keyshortcuts", "Control+N");
     expect(screen.getByRole("button", { name: /Search/ })).toHaveAttribute("aria-keyshortcuts", "Control+K");
