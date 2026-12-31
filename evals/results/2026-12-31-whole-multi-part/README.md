@@ -48,7 +48,7 @@ The memory guard of the Mac stopped step 3 after 560 of 580 questions, and it we
 
 "Right" is the key with the missing-part line taken off (`stated`), and the line is judged by itself, as in the combined eval: the key fails every answer that has it, also where it belongs.
 
-The locked 120 aren't asked, read or replayed. Whether they run is decided after this.
+The locked 120 aren't asked, read or replayed in these steps. Whether they run is decided after this.
 
 **After the reviews, no paid run:** the change was made smaller twice (see the write-up), and both replays were run again against `main`. `replay-stored-turns.txt` and `replay-these-turns.txt` are of the smaller version. The bar isn't fully met: cq007 tied live.
 
@@ -63,3 +63,5 @@ All 120 locked questions once, on `937ce3b6` exactly, with the settings and the 
 - **One run, whatever it says.** No second one, no code change after it, and nothing learned from the locked questions goes into the code. A technical stop (the memory guard, a dead connection) goes on from where it was.
 
 Three tuning questions go first, to see that the setup works. `locked.sh` runs it, `locked-plan.ts` says what it asks, `locked-report.py` counts.
+
+**Result:** 116 right, 0 leaks, 25 of 26 refused, $0.26. `main`'s code gives the same answer for all four misses (`LOCKED=bw069,bw077,bw081,bw101` with `replay.ts` and `locked-turns.jsonl.gz`), so by the rule it counts as 118 and passes. The numbers are in `locked-report.txt`.

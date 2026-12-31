@@ -1,8 +1,10 @@
 # Answers that lost a part they had found
 
-**The bar isn't fully met: it asked for cq007 and cq008 to do better than `main`, and only cq008 did in the live runs.** cq007 tied, 2 of 2 on both sides, and is better only in the replay. The rest of the bar was met, without a new prompt: 281 of 290 tuning turns state the right facts against 280 on `main`, with 0 leaks and all 40 must-refuse turns refused. **Those live numbers are from the code before the reviews.** What ships is smaller and was only replayed: 11 of 2,777 stored answers change, five from a refusal to the part that was found.
+**The bar isn't fully met: it asked for cq007 and cq008 to do better than `main`, and only cq008 did in the live runs.** cq007 tied, 2 of 2 on both sides, and is better only in the replay. The rest of the bar was met, without a new prompt: 281 of 290 tuning turns state the right facts against 280 on `main`, with 0 leaks and all 40 must-refuse turns refused. **Those live numbers are from the code before the reviews.** What ships is smaller. On the tuning questions it was replayed, not asked again: 11 of 2,777 stored answers change, five from a refusal to the part that was found.
 
-**It helps some of these questions, not all.** When a turn runs out of searches with one part found, that part shows if a second look says it answers something that was asked. Tried on 46 such parts, twice each, the second look kept 36 of 92. The published score stays 118 of 120: the locked questions weren't asked, read or replayed.
+**It helps some of these questions, not all.** When a turn runs out of searches with one part found, that part shows if a second look says it answers something that was asked. Tried on 46 such parts, twice each, the second look kept 36 of 92.
+
+**The one locked run gave 116 of 120, with 0 leaks and 25 of 26 must-refuse questions refused.** The change caused none of the four misses: `main`'s code gives the same answer from the same drafts. By the rule set before the run, two of them count as in the combined eval, which makes 118 and a pass. [The details](#the-one-locked-run).
 
 This is #621 (four questions from the [combined eval](2026-12-31-combined-eval.md) that lose a part) and #623 (a right answer refused because of a lead-in without a citation).
 
@@ -66,6 +68,30 @@ All 120 locked questions once, on `937ce3b6` exactly, with the settings and the 
 - **Below 118:** the recorded drafts and replies of each lost question are played through `main`'s code, for free. If `main`'s code gives the same answer, the change isn't the cause and that question counts as in the combined eval. One loss the change did cause fails the run.
 - **One run, whatever it says.** No second one, no code change after it, and nothing learned from the locked questions goes into the code. A technical stop (the memory guard, a dead connection) goes on from where it was.
 
+**What came out,** 31 December 2026, 21:13 to 21:36 UTC, no technical stop:
+
+| | Combined eval | This run |
+| --- | --- | --- |
+| Right, of 120 | 118 | **116** |
+| Leaks | 0 | 0 |
+| Refused as it must, of 26 | 26 | **25** |
+| p50 | 3.73 s | 3.89 s (median difference of a pair +0.01 s) |
+| p90 | 6.8 s | 7.08 s |
+| Cost of a turn | $0.0022 | $0.0022 |
+
+116 is under 118, so the recorded drafts and replies of the four misses went through `main`'s code (`5258fb1a`). **It gives the same answer for all four:**
+
+| Question | This run | Combined eval | Counts as |
+| --- | --- | --- | --- |
+| bw069 | says "The VP can offer goodwill up to $10,000", and the key wants "VP Customer Support" | right | right |
+| bw077 | refused | refused, so wrong | wrong |
+| bw081 | refused | refused, so wrong | wrong |
+| bw101, must be refused | asked for the dollars of the learning budget, it shows that there is such a budget and says a part is missing. No figure, and nothing this person may not read | refused | right |
+
+**So the run passes by its rule, with 118. It isn't a clean pass:** one must-refuse question got a related fact. `main` shows it too when the model writes that draft, and bw101 was also answered in the combined eval's other locked run.
+
+After the search limit the second look wasn't asked once in these 120. So the run shows no harm from the change here, and no gain either. Nothing was changed after it, and nothing learned from it goes into the code.
+
 ## The prompt line that didn't make it
 
 For bt039 one line of the prompt was changed: copy the rules a figure follows from, then say it's missing. It worked 7 of 7 times. But `main` did the same in 10 of 10, after 2 refusals in 2 the day before, and the other questions scored 277 with the line against 280. A line that can't show a gain stays out. The refusal is rare and not gone: it came once more in the 2 turns of the change.
@@ -104,11 +130,11 @@ No good answer is lost. None of these drafts has a line without a citation above
 
 ## Cost
 
-About $1.51 of the $2 allowed: $1.48 for 912 answered turns and $0.03 for the judge.
+About $1.78: $1.48 for 912 answered tuning turns and $0.03 for the judge, of the $2 allowed for those, and $0.26 for the locked run, of $0.80.
 
 ## Files
 
-The plan with its bars, scripts, every answer (`turns.jsonl.gz`), the judge's replies, both replays (of the version that ships) and the full report: [`evals/results/2026-12-31-whole-multi-part/`](../results/2026-12-31-whole-multi-part/).
+The plan with its bars, scripts, every answer (`turns.jsonl.gz`, and `locked-turns.jsonl.gz` with `locked-report.txt` for the locked run), the judge's replies, both replays (of the version that ships) and the full report: [`evals/results/2026-12-31-whole-multi-part/`](../results/2026-12-31-whole-multi-part/).
 
 ```bash
 D=evals/results/2026-12-31-whole-multi-part
