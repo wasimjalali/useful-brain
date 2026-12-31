@@ -66,6 +66,7 @@ function ClosestDocuments({
 }
 
 export function NoEvidence({
+  alsoInFile = false,
   closest = [],
   documentTitle,
   documentsSearched,
@@ -77,6 +78,8 @@ export function NoEvidence({
   onOpenClosest,
   onRequest,
 }: {
+  /** The person's own file was read too, and says nothing about it either. */
+  alsoInFile?: boolean;
   /** Readable documents the search came close to; without any, the card is only its next steps. */
   closest?: ClosestDocument[];
   /** The one document searched, while the person can read it. */
@@ -107,7 +110,7 @@ export function NoEvidence({
     <Alert className="flex flex-col gap-3 rounded-none border-0 bg-transparent p-0" role={undefined}>
       <div className="flex flex-col gap-1">
         <p className="m-0 text-[15px] leading-6 text-foreground">
-          I couldn&apos;t find this in {one ? "the document you asked about" : "the documents you can read"}, so I won&apos;t guess.
+          I couldn&apos;t find this in {alsoInFile ? "your file or " : ""}{one ? "the document you asked about" : "the documents you can read"}, so I won&apos;t guess.
         </p>
         <span className="font-mono text-[11px] wrap-anywhere text-muted-foreground">
           Searched {one ? (documentTitle ?? "this document") : plural(documentsSearched, "document", "documents")}

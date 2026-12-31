@@ -4,7 +4,9 @@ import {
   AnswerActions,
   AnswerText,
   ErrorAlert,
+  FileWords,
   RestrictedNote,
+  SideLabel,
   SourceChanged,
   SourcesRow,
 } from "./answer";
@@ -134,7 +136,9 @@ function AssistantBody({
     const diagnostic = turn.adminDiagnostic?.[0];
     return (
       <>
+        {turn.file?.state === "deleted" ? <FileWords file={turn.file} /> : null}
         <NoEvidence
+          alsoInFile={turn.file?.state === "nothing"}
           closest={turn.closestDocuments}
           documentTitle={turn.scopeTitle}
           documentsSearched={documentsSearched}
@@ -161,6 +165,12 @@ function AssistantBody({
   const card = turn.approval ? approvalCardView(turn.approval, now) : null;
   return (
     <>
+      {turn.file ? (
+        <>
+          <FileWords file={turn.file} />
+          <SideLabel>Company documents</SideLabel>
+        </>
+      ) : null}
       <RecordAnswerText
         alreadyShown={turn.shownEarly?.length}
         answer={answer}

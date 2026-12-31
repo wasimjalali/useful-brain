@@ -201,6 +201,26 @@ describe("questions to fix", () => {
     expect(await questions()).toMatchObject([{ answeredSince: true }]);
   });
 
+  it("leaves out a question asked with a person's own file, which settles no question and answers no request", async () => {
+    const withFile = (turn: string) => env.OPERATIONS_DB.prepare("UPDATE messages SET chat_file_id = 'cf-1' WHERE id = ?").bind(`${turn}-q`).run();
+    await withFile(await asked("member-maya", "Does this contract fit?"));
+    expect(await questions()).toEqual([]);
+
+    await asked("member-maya", "Is there a gym?", { at: Date.now() - 2 * DAY });
+    const beside = await answered("member-maya", "Is there a gym?");
+    expect(await questions()).toEqual([]);
+    await withFile(beside);
+    expect(await questions()).toMatchObject([{ wordings: ["Is there a gym?"] }]);
+
+    await request("member-maya", "Can I keep my laptop?");
+    await env.OPERATIONS_DB.prepare("UPDATE document_requests SET created_at = ?").bind(Date.now() - 2 * DAY).run();
+    const laptop = async () => (await questions()).find(({ wordings }) => wordings[0] === "Can I keep my laptop?");
+    const answer = await answered("member-maya", "Can I keep my laptop?");
+    expect(await laptop()).toMatchObject({ answeredSince: true });
+    await withFile(answer);
+    expect(await laptop()).toMatchObject({ answeredSince: false });
+  });
+
   it("keeps a refusal when a later answer or a retry only found a part", async () => {
     const part = JSON.stringify([{ text: "Found.", citations: ["[1]"] }, { text: "Missing.", citations: [], kind: "missing_part" }]);
     const makePartial = (id: string) =>

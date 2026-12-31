@@ -475,6 +475,28 @@ describe("Pi knowledge agent", () => {
     expect(calls[0]?.redactedResult).toContain("Bearer [REDACTED]");
   }, 20_000);
 
+  it("keeps a call of a tool the run doesn't have without its name, arguments or error", async () => {
+    const faux = fauxProvider({ provider: "unknown-tool-test", tokenSize: { min: 50, max: 50 } });
+    faux.setResponses([
+      fauxAssistantMessage([fauxText("Searching."), fauxToolCall("search_knowledge", { query: "leave" })], { stopReason: "toolUse" }),
+      fauxAssistantMessage([fauxToolCall("look_up_marigold", { query: "marigold" }), fauxToolCall("create_draft", { title: "marigold" })], { stopReason: "toolUse" }),
+      fauxAssistantMessage([fauxText("Employees accrue 1.5 days of leave per month.[1]")], { stopReason: "stop" }),
+    ]);
+    const result = await runKnowledgeAgent({
+      question: "how much leave per month",
+      pipeline: await tinyPipeline(),
+      principal,
+      policyPrincipal,
+      conversationId: "c-1",
+      runtime: {
+        model: { ...faux.getModel(), api: "openai-completions" },
+        stream: (model, context, options) => faux.provider.streamSimple(model, context, options),
+      },
+    });
+    expect(result.toolCalls.map(({ tool }) => tool)).toEqual(["search_knowledge", "unknown", "unknown"]);
+    expect(JSON.stringify(result.toolCalls)).not.toContain("marigold");
+  }, 20_000);
+
   it("cancels an in-flight run", async () => {
     const pipeline = await tinyPipeline();
     const abort = new AbortController();

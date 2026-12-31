@@ -11,13 +11,15 @@ import {
   type GroundedAnswerParagraph,
 } from "../answer/contract";
 import { IdempotentExecutor, MemoryIdempotencyStore } from "../agent/approvals";
+import { besideFile } from "../agent/beside-file";
 import { createCallOrder } from "../agent/call-order";
-import { awaitWithDeadline } from "../agent/deadlines";
+import { awaitWithDeadline, toolDeadlineSignal } from "../agent/deadlines";
 import { createCreateTicketTool } from "../connectors/tools";
 import type { ChatEvidenceRow, ClosestDocument } from "../contracts/chat";
 import type { TurnResponseExtras } from "../contracts/turn";
 import { withAiHealth } from "../models/ai-health-wrap";
 import { answerConfigVersion, answerModel, answerReasoningEffort, type AnswerModelChoice } from "../models/answer-model";
+import { loadChatFileText } from "../store/chat-files";
 import { loadApprovalViewForMessage, recordPendingApproval } from "../store/approval-view";
 import { loadClosestDocuments } from "../store/closest-documents";
 import { evidenceDatesKey, loadEvidenceDates, resolveScopedDocument } from "../store/library-queries";
@@ -42,6 +44,7 @@ import {
   markFailedTurn,
   WorkerBusyError,
   WorkerCancelledError,
+  WorkerFileGoneError,
   WorkerForbiddenError,
   WorkerNotFoundError,
   WorkerUnavailableError,
@@ -56,6 +59,7 @@ import {
   createWorkersAiCoveragePass,
 } from "../models/workers-ai-citation-repair";
 import { CHAT_MODEL_ID, type ReasoningEffort } from "../models/selection";
+import { createFileQuotePass, type FileQuotePass } from "../models/workers-ai-file-quotes";
 import type { EarlyParagraphsMode } from "../agent/early-paragraphs";
 import { firstSearchVersion, type FirstSearchMode } from "../agent/first-search";
 import type { ChatBackendConfig } from "../models/chat-backend";
@@ -94,6 +98,9 @@ type ConversationLockStub = {
    */
   setStage?(runId: string, stage: TurnStage, count?: number): Promise<unknown>;
 };
+
+/** The agent loop's model, and the pass that reads a person's own file. */
+export type TurnRuntime = AgentRuntime & { quoteFile?: FileQuotePass };
 
 export type ExecuteTurnInput = {
   operations: OperationsDatabase;
@@ -148,7 +155,12 @@ export type ExecuteTurnInput = {
    * Injection seam for tests: replaces the live Workers AI chat runtime. Never
    * set from a request.
    */
-  runtime?: AgentRuntime;
+  runtime?: TurnRuntime;
+  /**
+   * The asker's own file to read beside the company's documents (decision 0028). Checked and tied to the chat where the
+   * question is saved. Never for View as or an unsaved turn.
+   */
+  chatFileId?: string;
   /**
    * Restrict retrieval to one document. Resolved against the retrieval
    * principal before anything is stored; an unreadable id is NOT_FOUND.
@@ -216,6 +228,9 @@ async function executeTurnFull(
     departments: input.principal.departments,
   };
   const policyPrincipal = { id: input.principal.id };
+  if (input.chatFileId !== undefined && (!persist || input.assumedPrincipal)) {
+    throw new WorkerValidationError();
+  }
   // Resolved once per turn: the corpus state row does not move during a turn
   // (promotion is an explicit separate request), so both the pipeline and the
   // completion record read the same value without a second query. The
@@ -309,11 +324,12 @@ async function executeTurnFull(
   const tokenMeter = input.meter ?? new TokenMeter();
   const baseRuntime =
     input.runtime ??
-    liveRuntime(ai, input, tokenMeter, input.operations, input.earlyParagraphs === "on");
+    liveRuntime(ai, input, tokenMeter, input.operations, input.earlyParagraphs === "on" && input.chatFileId === undefined);
   /** What was shown early and when, for an eval's timing. */
   const shownEarly: NonNullable<GroundedAnswerResponse["earlyParagraphs"]> = [];
   const onParagraph =
-    input.earlyParagraphs === "on"
+    // With a file the answer opens with the file's words, so the company's part waits for the whole.
+    input.earlyParagraphs === "on" && input.chatFileId === undefined
       ? ({ text, citations }: GroundedAnswerParagraph, index: number) => {
           shownEarly.push({ text, citations, afterMs: Date.now() - turnStartedAt });
           events.emit({ kind: "paragraph", index, text, citations });
@@ -403,6 +419,7 @@ async function executeTurnFull(
       scopeDocumentId: input.scopeDocumentId,
       reuseUserMessageId: input.reuseUserMessageId,
       repeatOfUserMessageId: input.repeatOfUserMessageId,
+      chatFileId: input.chatFileId,
       now,
     });
   } catch (error) {
@@ -443,7 +460,7 @@ async function executeTurnFull(
           results,
         ),
       );
-      return { ...named(response, name), ...(approval ? { approval } : {}) };
+      return { ...named(response, name), ...(approval ? { approval } : {}), ...(completed.file ? { file: completed.file } : {}) };
     }
     throw new WorkerBusyError();
   }
@@ -490,8 +507,9 @@ async function executeTurnFull(
   // question can stand on. That is read from the stored conversation: the model
   // history above is also empty for an assumed principal's turn and for a
   // follow-up whose earlier turns all failed.
+  // With a file only the model can word it: "does this fit our policy?" names nothing to search for.
   const firstSearchRead: Promise<FirstSearchMode> =
-    input.firstSearch === "host"
+    input.firstSearch === "host" && input.chatFileId === undefined
       ? isFirstQuestion(input.operations, pending.conversationId, input.principal.id).then((first) =>
           first ? "host" : "model",
         )
@@ -557,7 +575,7 @@ async function executeTurnFull(
   };
   polled.reading = (passages) => markStage("reading", passages);
   let readingMarked = false;
-  const runtime: AgentRuntime | undefined = baseRuntime && withWritingSignal(
+  const runtime: TurnRuntime | undefined = baseRuntime && withWritingSignal(
     {
       ...baseRuntime,
       stream: (...args: Parameters<AgentRuntime["stream"]>) => {
@@ -584,29 +602,61 @@ async function executeTurnFull(
     }
     const history = await historyRead;
     const firstSearch = await firstSearchRead;
+    let file: { id: string; quotes: string[] } | undefined;
+    if (input.chatFileId !== undefined) {
+      const text = await loadChatFileText(input.operations, {
+        id: input.chatFileId,
+        ownerId: input.principal.id,
+        conversationId: pending.conversationId,
+        now: Date.now(),
+      });
+      if (text === null) {
+        failedBecause = "file_gone";
+        throw new WorkerFileGoneError();
+      }
+      try {
+        file = { id: input.chatFileId, quotes: await quotesOf(runtime, text, input.question, history, runAbort.signal) };
+      } catch {
+        if (runAbort.signal.aborted) throw cancellationWatchError ?? new WorkerCancelledError();
+        // The error's own words stay out of the log: they can hold the model's reply.
+        console.error("file_pass_failed");
+        failedBecause = "model_error";
+        throw new WorkerUnavailableError();
+      }
+    }
+    // The file's part of the prompt is added here and nowhere else, so a question without a file runs exactly as before.
+    const beside = file && besideFile(runtime?.systemPrompt, input.question, file.quotes);
     const result = await runKnowledgeAgent({
       question: input.question,
+      ...(beside ? { userMessage: beside.userMessage } : {}),
       pipeline,
       principal: retrievalPrincipal,
       policyPrincipal,
       conversationId: pending.conversationId,
       priorMessages: historyToAgentMessages(history, resultModelId(runtime)),
       abort: runAbort,
-      runtime,
+      // The follow-up passes read the bare question, which says too little without the file, so they stay off with one.
+      runtime:
+        beside && runtime
+          ? { ...runtime, systemPrompt: beside.systemPrompt, repairGroundedAnswer: undefined, coverAnswerParts: undefined }
+          : runtime,
       captureMessages: false,
       // The ticket tool can only propose: the policy gateway turns every call
       // into a pending approval before execute() runs, and the executor below
-      // refuses to create anything on its own.
-      extraTools: [
-        createCreateTicketTool({
-          principal: policyPrincipal,
-          conversationId: pending.conversationId,
-          executor: new IdempotentExecutor(new MemoryIdempotencyStore()),
-          createTicket: async () => {
-            throw new Error("create_ticket runs only after an approval");
-          },
-        }),
-      ],
+      // refuses to create anything on its own. With a file there's no tool that
+      // writes at all: a planted line can't even propose an action.
+      extraTools: file
+        ? []
+        : [
+            createCreateTicketTool({
+              principal: policyPrincipal,
+              conversationId: pending.conversationId,
+              executor: new IdempotentExecutor(new MemoryIdempotencyStore()),
+              createTicket: async () => {
+                throw new Error("create_ticket runs only after an approval");
+              },
+            }),
+          ],
       onFirstSearchComplete: () => {
         sendReading();
         readingMarked = true;
@@ -687,11 +737,12 @@ async function executeTurnFull(
             workedOut: result.workedOut,
             missingPart: result.missingPart,
             ticketDetails: result.ticketDetails,
+            file,
             evidence: storedEvidence,
             answerModel: result.model,
             embeddingModel: EMBEDDING_MODEL,
             embeddingDimensions: EMBEDDING_DIMENSIONS,
-            promptVersion: result.promptVersion || PROMPT_VERSION,
+            promptVersion: beside?.promptVersion ?? (result.promptVersion || PROMPT_VERSION),
             retrievalConfigVersion: answerConfigVersion(input) + firstSearchVersion(firstSearch),
             corpusGenerationId,
             latencyMs: Date.now() - turnStartedAt,
@@ -714,6 +765,7 @@ async function executeTurnFull(
           result,
           citationCount: new Set(stored.structuredAnswer.paragraphs.flatMap((p) => p.citations)).size,
           approvalRecorded,
+          usedFile: file !== undefined,
           answerType: stored.structuredAnswer.answerType,
           reason: answerReason(stored.structuredAnswer.answerType, result, approvalFailed),
           generateMs: Date.now() - generateStartedAt,
@@ -732,6 +784,7 @@ async function executeTurnFull(
         input.assumedPrincipal,
       ),
       ...(approval ? { approval } : {}),
+      ...(completed.file ? { file: completed.file } : {}),
     };
   } catch (error) {
     const cancelled = await lock.cancelled().catch(() => false);
@@ -778,6 +831,28 @@ async function executeTurnFull(
     cancellationWatchStop.abort();
     await cancellationWatch;
   }
+}
+
+/** How long the file pass may take. The run's own time starts after it. */
+const FILE_PASS_MS = 30_000;
+/** Enough to know what "and the second one?" is about. */
+const EARLIER_QUESTIONS = 3;
+
+/** What the file says about the question, in its own words. */
+function quotesOf(
+  runtime: TurnRuntime | undefined,
+  text: string,
+  question: string,
+  history: StoredHistoryTurn[],
+  signal: AbortSignal,
+): Promise<string[]> {
+  if (!runtime?.quoteFile) throw new Error("no model reads files here");
+  return runtime.quoteFile({
+    text,
+    question,
+    earlierQuestions: history.slice(-EARLIER_QUESTIONS).map((turn) => turn.question),
+    signal: toolDeadlineSignal(FILE_PASS_MS, signal),
+  });
 }
 
 /** Why a run with no answer to store failed. */
@@ -831,10 +906,10 @@ function unavailable(result: RunForSideData, meter: TokenMeter): WorkerUnavailab
  * on the turn's live channel (later calls repeat it, which the emitter drops).
  */
 function withWritingSignal(
-  runtime: AgentRuntime,
+  runtime: TurnRuntime,
   searched: () => boolean,
   events: TurnEmitter,
-): AgentRuntime {
+): TurnRuntime {
   return {
     ...runtime,
     stream: (...args: Parameters<AgentRuntime["stream"]>) => {
@@ -1021,7 +1096,7 @@ export function liveRuntime(
   operations?: OperationsDatabase,
   /** Stream the agent loop's text. `ai` must read `onText` (`withStreamedChat`). */
   streamText = false,
-): AgentRuntime | undefined {
+): TurnRuntime | undefined {
   if (!ai) {
     return undefined;
   }
@@ -1036,6 +1111,7 @@ export function liveRuntime(
     ),
     repairGroundedAnswer: createWorkersAiCitationRepair(runner, model.id),
     coverAnswerParts: createWorkersAiCoveragePass(runner, model.id),
+    quoteFile: createFileQuotePass(runner, model.id),
     systemPrompt: LIVE_KNOWLEDGE_SYSTEM_PROMPT,
   };
 }
@@ -1162,6 +1238,9 @@ function mapStoreError(error: unknown): unknown {
   if (error instanceof ConversationStoreError && error.message === "FORBIDDEN") {
     return new WorkerForbiddenError();
   }
+  if (error instanceof ConversationStoreError && error.message === "FILE_GONE") {
+    return new WorkerFileGoneError();
+  }
   if (error instanceof ConversationStoreError) {
     return new WorkerValidationError();
   }
@@ -1232,6 +1311,7 @@ async function recordTurnSideData(
     result: RunForSideData;
     citationCount: number;
     approvalRecorded: boolean;
+    usedFile: boolean;
     answerType: string;
     reason?: TurnReason;
     generateMs: number;
@@ -1252,6 +1332,7 @@ async function recordTurnSideData(
         model: turn.result.model,
         citationCount: turn.citationCount,
         toolProposals,
+        usedFile: turn.usedFile,
         question: input.question,
         approvalState: turn.approvalRecorded ? "pending" : null,
         answerType: turn.answerType,

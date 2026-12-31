@@ -4,6 +4,7 @@
  */
 import type { ApprovalView } from "./approvals";
 import type { ClosestDocument } from "./chat";
+import type { ChatFileAnswer } from "./chat-files";
 import type { DocumentReaders } from "./library";
 
 /** View-as echo. Never roles, grant lists or the person's email. */
@@ -25,6 +26,8 @@ export type TurnResponseExtras = {
   approval?: ApprovalView;
   /** A refusal's closest documents. In View as, only ones the admin and the person can both read. */
   closestDocuments?: ClosestDocument[];
+  /** What the asker's own file said, when the question came with one. Never in View as. */
+  file?: ChatFileAnswer;
   assumedPerson?: AssumedPersonEcho;
   adminDiagnostic?: AdminDiagnosticMatch[];
 };

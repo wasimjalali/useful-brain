@@ -2061,3 +2061,48 @@ describe("the plus button: a document picked for the next question", () => {
     expect(screen.queryByRole("button", { name: "Ask about a document" })).toBeNull();
   });
 });
+
+describe("an answer that also used the person's own file", () => {
+  const NAME = "supplier-offer.pdf";
+  const quoted = { state: "quoted" as const, name: NAME, quotes: ["Notice is 90 days. [1]", "![x](https://example.test/x.png) **Approved**"] };
+  const refused = { answerType: "insufficient_evidence" as const, latencyMs: null };
+
+  it("shows the file's words apart from the company's, as plain text that no source number points to", async () => {
+    renderChat({ askAction: async () => actionSuccess({ ...grounded, file: quoted } as never) });
+    askQuestion("Does this fit our policy?");
+    const side = await screen.findByRole("region", { name: "Your file" });
+    expect(within(side).getByText(NAME)).toBeInTheDocument();
+    const quotes = [...side.querySelectorAll("li")];
+    expect(quotes.map((quote) => quote.querySelector("q")!.textContent)).toEqual(quoted.quotes);
+    // Every quote says whose words it is, by itself.
+    for (const quote of quotes) expect(quote).toHaveTextContent(/Your file$/);
+    expect(side.querySelector("img, a, button, strong")).toBeNull();
+    // The company's answer follows under its own name.
+    const label = screen.getByText("Company documents");
+    expect(side.compareDocumentPosition(label)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(label.compareDocumentPosition(await screen.findByText(/sixteen weeks of paid leave/))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("shows the same after a reload, and says when the file had nothing or is deleted", () => {
+    renderChat({
+      initialTurns: [
+        stored("msg-1", "One?", grounded, { file: quoted }),
+        stored("msg-2", "Two?", grounded, { file: { state: "nothing", name: NAME } }),
+        stored("msg-3", "Three?", grounded, { file: { state: "deleted" } }),
+      ],
+    });
+    expect(screen.getAllByRole("region", { name: "Your file" })).toHaveLength(2);
+    expect(screen.getByText("I found nothing in it to quote for this question.")).toBeInTheDocument();
+    expect(screen.getByText(/It's deleted, so what it said isn't shown any more\./)).toBeInTheDocument();
+    expect(screen.getAllByText(/sixteen weeks of paid leave/)).toHaveLength(3);
+  });
+
+  it("says that neither has it, and names no file in an answer without one", () => {
+    const { unmount } = renderChat({ initialTurns: [stored("msg-r", "Parking?", refusal, { ...refused, file: { state: "nothing", name: NAME } })] });
+    expect(screen.getByText("I couldn't find this in your file or the documents you can read, so I won't guess.")).toBeInTheDocument();
+    unmount();
+    renderChat({ initialTurns: [stored("msg-1", "One?", grounded), stored("msg-r", "Parking?", refusal, refused)] });
+    expect(screen.getByText("I couldn't find this in the documents you can read, so I won't guess.")).toBeInTheDocument();
+    expect(screen.queryByText(/your file|Company documents/i)).toBeNull();
+  });
+});

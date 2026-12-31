@@ -656,29 +656,31 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
     throw new UploadFailure("TIMED_OUT");
   }
 
-  /** A stored original's text, and the hash of its bytes. A bad file throws UploadFailure. */
+  /** A stored original's text, and the hash of its bytes. A bad file throws UploadFailure. Never beside a chat's file. */
   private async readFile(r2Key: string, fileName: string): Promise<ExtractedUpload & { contentSha: string }> {
-    const object = await this.env.SOURCES.get(r2Key);
-    if (!object) {
-      throw new UploadFailure("INTERNAL", "the stored original is missing");
+    const release = await holdForUpload();
+    try {
+      const object = await this.env.SOURCES.get(r2Key);
+      if (!object) {
+        throw new UploadFailure("INTERNAL", "the stored original is missing");
+      }
+      if (object.size > MAX_UPLOAD_BYTES) {
+        throw new UploadFailure("FILE_TOO_LARGE");
+      }
+      const bytes = new Uint8Array(await object.arrayBuffer());
+      const contentSha = await sha256Hex(bytes);
+      return { ...(await extractUploadText(fileName, bytes, this.context().ai)), contentSha };
+    } finally {
+      release();
     }
-    if (object.size > MAX_UPLOAD_BYTES) {
-      throw new UploadFailure("FILE_TOO_LARGE");
-    }
-    const bytes = new Uint8Array(await object.arrayBuffer());
-    const contentSha = await sha256Hex(bytes);
-    return { ...(await extractUploadText(fileName, bytes, this.context().ai)), contentSha };
   }
 
-  /** Like `readFile`, but an error nobody planned for says that it was reading that failed. Never beside a chat's file. */
+  /** Like `readFile`, but an error nobody planned for says that it was reading that failed. */
   private async readUpload(r2Key: string, fileName: string) {
-    const release = await holdForUpload();
     try {
       return await this.readFile(r2Key, fileName);
     } catch (error) {
       throw error instanceof UploadFailure ? error : new ReadFailure(error);
-    } finally {
-      release();
     }
   }
 

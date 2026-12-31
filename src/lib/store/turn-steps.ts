@@ -1,3 +1,4 @@
+import { knownToolName } from "../agent/policy";
 import { redactJsonSecrets } from "../agent/redact-tool-result";
 import { parseBoundedId } from "../cf/bounded-id";
 import {
@@ -86,6 +87,7 @@ const WITHHELD_KEY = /^(chunk\d+|readable)$/;
 
 function shownDetail(json: string): TurnStepDetail {
   const detail = JSON.parse(json) as TurnStepDetail;
+  if (typeof detail.tool === "string") detail.tool = knownToolName(detail.tool);
   return Object.fromEntries(Object.entries(detail).filter(([key]) => !WITHHELD_KEY.test(key)));
 }
 

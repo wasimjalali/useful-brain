@@ -11,6 +11,7 @@ import {
 } from "../auth/session-errors";
 import { IngestQueueMessageError } from "../ingest/queue-message";
 import { BoundedIdError } from "./bounded-id";
+import { CHAT_FILE_GONE_MESSAGE } from "../contracts/chat-files";
 import { UnsignedPrincipalError } from "./service-binding-identity";
 import { StartupConfigError } from "./startup";
 
@@ -32,6 +33,14 @@ export class WorkerNotFoundError extends Error {
   constructor() {
     super("NOT_FOUND");
     this.name = "WorkerNotFoundError";
+  }
+}
+
+/** A question's own file can't be used. Says the same for one that never was theirs. */
+export class WorkerFileGoneError extends Error {
+  constructor() {
+    super("FILE_GONE");
+    this.name = "WorkerFileGoneError";
   }
 }
 
@@ -80,6 +89,7 @@ type WorkerErrorCode =
   | "AUTH_REQUIRED"
   | "FORBIDDEN"
   | "NOT_FOUND"
+  | "FILE_GONE"
   | "UNAVAILABLE"
   | "VALIDATION_FAILED"
   | "INTERNAL_ERROR"
@@ -112,6 +122,9 @@ export function toPublicWorkerError(error: unknown, requestId: string): PublicWo
       retryable: false,
       requestId,
     };
+  }
+  if (error instanceof WorkerFileGoneError) {
+    return { code: "FILE_GONE", message: CHAT_FILE_GONE_MESSAGE, retryable: false, requestId };
   }
   if (error instanceof SessionRequiredError) {
     return {
@@ -240,7 +253,7 @@ export function workerErrorResponse(error: unknown, requestId: string): Response
               ? 409
           : 500;
   return Response.json(body, {
-    status: body.code === "FORBIDDEN" ? 403 : body.code === "NOT_FOUND" ? 404 : status,
+    status: body.code === "FORBIDDEN" ? 403 : body.code === "NOT_FOUND" || body.code === "FILE_GONE" ? 404 : status,
     headers: { "x-request-id": requestId },
   });
 }

@@ -184,6 +184,17 @@ Chat: a figure worked out from cited ones
   Covered:  src/lib/answer/worked-out.test.ts, src/lib/agent/worked-out-run.test.ts, workers/brain/test/worked-out.test.ts,
             src/lib/answer/contract.test.ts, src/components/chat/answer-view.test.ts
 
+Chat: an answer beside the person's own file
+  Path:     not reachable yet: files in chats are switched off and the composer can't add one (decision 0028). A question sent with a file's id is answered like this.
+  Selector: region "Your file" (its quotes, each marked "Your file"), then "Company documents" over the answer
+  Expected: the file's own words first, under its name, each quote in a dashed box as plain text without a source number. A quote is one unbroken piece of the file, with "…" only at its start or end. A list item starts at the line that leads into it, with everything between them. When that's too long, the item stands alone after "…". A long text is cut around the quoted words. Then the company's side, with its citations as always. No sentence comes from both, and nothing says whether the two fit: the person compares.
+            With nothing in the file it says "I found nothing in it to quote for this question." With nothing in the documents, the company's side says that. With neither, the refusal reads "I couldn't find this in your file or the documents you can read, so I won't guess."
+            A reload, a follow-up, a retry and Copy keep both sides apart. A question with a file can't open a ticket. Search finds none of the file's words.
+            Once the file is removed or its 24 hours are over, its quotes are gone. The company's side stays, under "This question also used a file of yours. It's deleted, so what it said isn't shown any more." Deleting the chat deletes both.
+            A file that can't be used any more, isn't read yet or is someone else's stops the question before it's saved, always in the same words. View as and connected apps never use a file.
+  Covered:  workers/brain/test/chat-file-answers.test.ts, workers/brain/test/chat-files.test.ts, src/lib/answer/file-quotes.test.ts,
+            src/lib/models/workers-ai-file-quotes.test.ts, src/components/chat/chat-view.test.tsx, src/components/chat/answer-copy.test.tsx
+
 Chat: retry, cancel and unavailable
   Path:     a turn that fails or is stopped
   Selector: button "Retry", role "alert" (role "status" when the person stopped it)

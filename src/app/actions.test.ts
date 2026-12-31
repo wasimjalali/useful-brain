@@ -52,6 +52,13 @@ describe("askGroundedQuestion", () => {
     expect(brainJson.mock.calls[0][1].json).not.toHaveProperty("history");
   });
 
+  it("sends the file a question was asked with", async () => {
+    brainJson.mockResolvedValue({});
+    const askGroundedQuestion = await importAction();
+    await askGroundedQuestion({ question: "Does this fit?", conversationId: null, requestId: "r-1", chatFileId: "cf-1" });
+    expect(brainJson.mock.calls[0][1].json.chatFileId).toBe("cf-1");
+  });
+
   it("names the answered message a question asks again, but not in View as, which reads no earlier turns", async () => {
     brainJson.mockResolvedValue({});
     const askGroundedQuestion = await importAction();

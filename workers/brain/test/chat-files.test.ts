@@ -328,6 +328,28 @@ describe("two at once and retries", () => {
     expect((await attach({ conversationId })).id).not.toBe(old.id);
   });
 
+  it("finds a chat's file until its 24 hours are over, before any clean-up", async () => {
+    const conversationId = await newChat("conv-a");
+    const { id } = await attach({ conversationId });
+    const endsAt = (at: number) => db.prepare("UPDATE chat_files SET expires_at = ? WHERE id = ?").bind(at, id).run();
+    await endsAt(Date.now() + 60_000);
+    expect((await current(conversationId)).body).toContain(id);
+    await endsAt(Date.now());
+    expect((await current(conversationId)).body).not.toContain(id);
+    expect(await rows()).toHaveLength(1);
+  });
+
+  it("keeps a file that couldn't be read for 24 hours from when it was added, not from when it failed", async () => {
+    const { id } = (await add()).json();
+    const addedAt = Date.now() - CHAT_FILE_LIFETIME_MS / 2;
+    await db.prepare("UPDATE chat_files SET created_at = ? WHERE id = ?").bind(addedAt, id).run();
+    answer = async () => ({ ok: false, code: "NO_TEXT" });
+    await put(id);
+    expect((await rows())[0]).toMatchObject({ state: "failed", expires_at: addedAt + CHAT_FILE_LIFETIME_MS });
+    await sweep(addedAt + CHAT_FILE_LIFETIME_MS);
+    expect(await rows()).toEqual([]);
+  });
+
   it("answers a late retry of an add with its file, once that's tied to its chat", async () => {
     const requestId = crypto.randomUUID();
     const { id } = await (async () => {

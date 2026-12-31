@@ -4,6 +4,7 @@
  */
 import type { CitedRetrievalResult } from "../answer/contract";
 import type { ApprovalView } from "./approvals";
+import type { ChatFileAnswer } from "./chat-files";
 import type { RequestOutcome } from "./document-requests";
 import type { ConversationAnswerType } from "../store/conversations";
 import type { TurnStepName } from "./admin-metrics";
@@ -54,6 +55,13 @@ export type TurnRequestBody = {
   repeatOfMessageId?: string;
   /** A readable document id; retrieval is restricted to it. 404 when unreadable. */
   scopeDocumentId?: string;
+  /**
+   * The person's own file to ask about too, once it's ready (decision 0028). The page sends it with every question while
+   * the chat's file shows: one asked without it is answered from the company's documents alone. The first question of a
+   * new chat ties the file to that chat. A retry or a repeat keeps the file of its saved question, and any sent with it is
+   * ignored. A file that can't be used refuses the question with FILE_GONE, and nothing is stored. Never with View as.
+   */
+  chatFileId?: string;
   /** Admin View as: a principals.id. Brain resolves the grants server-side. */
   assumePrincipalId?: string;
   assumePrincipal?: AssumedPrincipalTuple;
@@ -99,6 +107,8 @@ export type ChatTurnExtras = {
    * The one document the question was asked about: only that one was searched. Sent only while the person can read it.
    */
   scopeDocumentId?: string;
+  /** What the person's own file said, when the question was asked with one. Absent when it wasn't. */
+  file?: ChatFileAnswer;
   /** The question was about one document, which the person can't read any more or whose access couldn't be checked. */
   scopeHidden?: true;
   /** That document's title today, on a refusal the person can still read the document of. */

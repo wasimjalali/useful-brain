@@ -45,7 +45,9 @@ Off by default (decision 0023). The web Worker forwards `/mcp`, `/oauth/token`, 
 
 ## A person's own file in a chat
 
-Off by default (decision 0028), and nothing uses the text yet. The browser asks for room (`POST /api/chat-files`), then sends the bytes (`PUT /api/chat-files/:id/content`). Brain (`workers/brain/src/routes/chat-files.ts`) streams them to Ingestion's `readFile` over `DRIVE_ACCESS`, which gives back text or a fixed error code, and keeps only the text in operations D1. It never enters the corpus.
+Off by default (decision 0028). The browser asks for room (`POST /api/chat-files`), then sends the bytes (`PUT /api/chat-files/:id/content`). Brain (`workers/brain/src/routes/chat-files.ts`) streams them to Ingestion's `readFile` over `DRIVE_ACCESS`, which gives back text or a fixed error code, and keeps only the text in operations D1. It never enters the corpus.
+
+A question sent with `chatFileId` gets two separate steps (`src/lib/brain/execute-turn.ts`): one model call without tools picks quotes that code finds back in the file (`src/lib/answer/file-quotes.ts`, stored in `chat_file_quotes`), and the ordinary run answers from company evidence alone, using the quotes only to word its searches (`src/lib/agent/beside-file.ts`). The page gets the file's side as `file` beside the answer.
 
 ## Corpus generations
 
