@@ -29,6 +29,7 @@ import {
   revokeInvite,
   type InviteChangeOutcome,
 } from "../../../../src/lib/store/invites";
+import { erasePerson } from "../../../../src/lib/store/erase-person";
 import { createResetLink } from "../../../../src/lib/store/password-resets";
 import {
   countPeople,
@@ -46,7 +47,7 @@ import { refreshAutoPublishers } from "./admin-drive";
 type PeopleEnv = { CORPUS_DB?: unknown; OPERATIONS_DB: unknown };
 
 const ID_PATTERN = "[A-Za-z0-9][A-Za-z0-9._-]{0,127}";
-const PERSON_CHANGE = new RegExp(`^/admin/people/(${ID_PATTERN})/(role|access|remove|reenable)$`);
+const PERSON_CHANGE = new RegExp(`^/admin/people/(${ID_PATTERN})/(role|access|remove|reenable|erase)$`);
 const PERSON_RESET_LINK = new RegExp(`^/admin/people/(${ID_PATTERN})/reset-link$`);
 const INVITE_ITEM = new RegExp(`^/admin/invites/(${ID_PATTERN})$`);
 const INVITE_RENEW = new RegExp(`^/admin/invites/(${ID_PATTERN})/renew$`);
@@ -185,6 +186,15 @@ export async function handleAdminPeopleRoute(input: {
       status: "ok",
       durationMs: Date.now() - started,
     });
+
+  if (personChange?.[2] === "erase") {
+    const { outcome, finished } = await erasePerson(operations, personChange[1], context);
+    if (outcome.status !== "changed" && outcome.status !== "unchanged") {
+      return changeResponse(outcome, requestId);
+    }
+    done("admin-person-erase");
+    return json({ changed: outcome.status === "changed", finished } satisfies PeopleChangeResponse, requestId);
+  }
 
   if (personChange) {
     const [, personId, change] = personChange;

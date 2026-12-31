@@ -30,6 +30,7 @@ const config: BrainConfig = {
     { id: "support-desk", kind: "action", approval: true, status: "connected" },
     { id: "github", kind: "github", status: "needs_token", connectable: true },
   ],
+  chats: null,
 };
 
 describe("mapAccount", () => {

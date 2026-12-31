@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import runbook from "../../../docs/runbooks/restore.md?raw";
 import documentsClose from "../../../scripts/restore/documents-close.sql?raw";
@@ -31,13 +31,6 @@ const command = (sql: string) => new RegExp(`--command="(${sql.replace(/[()*]/g,
 const admins = async () => (await operations.prepare(command("SELECT (SELECT COUNT(*) FROM auth_users u")).first<{ admins: number }>())!.admins;
 
 describe("after the accounts database is restored", () => {
-  // Migration 0033 adds the column. Goes once #648 is merged into this branch.
-  beforeAll(async () => {
-    if (!(await list(operations, `SELECT name FROM pragma_table_info('auth_users')`)).includes("erased_at")) {
-      await run(operations, `ALTER TABLE auth_users ADD COLUMN erased_at INTEGER`);
-    }
-  });
-
   it("closes who was removed, gives everyone today's access, and ends every other way in", async () => {
     const person = (id: string, roles: string[], departments: string[]) =>
       seedSessionUser({ id, email: `${id}@example.com`, name: `It's ${id}`, roles, departments });

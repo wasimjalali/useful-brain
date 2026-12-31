@@ -84,7 +84,8 @@ async function peopleChange(path: string, method: string, json: unknown, failure
     const response = await brainFetch(path, { method, json });
     const { payload, body } = await readBody(response);
     if (response.ok) {
-      return { ok: true, changed: (payload as PeopleChangeResponse).changed === true };
+      const { changed, finished } = payload as PeopleChangeResponse;
+      return { ok: true, changed: changed === true, ...(finished === undefined ? {} : { finished }) };
     }
     if (response.status === 409) {
       return { ok: false, error: refusal(body) };
@@ -117,6 +118,10 @@ export async function removePersonAction(personId: string): Promise<PeopleChange
 
 export async function reenablePersonAction(personId: string): Promise<PeopleChangeResult> {
   return peopleChange(person(personId, "reenable"), "POST", {}, "Couldn't re-enable them.");
+}
+
+export async function erasePersonAction(personId: string): Promise<PeopleChangeResult> {
+  return peopleChange(person(personId, "erase"), "POST", {}, "Couldn't erase their data. Try again.");
 }
 
 export async function revokeInviteAction(inviteId: string): Promise<PeopleChangeResult> {

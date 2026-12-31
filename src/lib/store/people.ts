@@ -21,6 +21,9 @@ function notDemoVisitor(column: string): string {
   return `${column} NOT LIKE '${DEMO_VISITOR_ID_PREFIX}%'`;
 }
 
+/** An erased account (`erased_at`) is only a nameless row that old records point at, not a person any more. */
+const NOT_ERASED = "erased_at IS NULL";
+
 type CorpusCounter = Parameters<typeof loadReadableCorpus>[0];
 
 type PersonRow = {
@@ -70,7 +73,7 @@ export async function listPeople(
                 ) AS last_active,
                 u.disabled_at AS disabled_at
          FROM principals p JOIN auth_users u ON u.id = p.id
-         WHERE p.kind = 'user' AND ${notDemoVisitor("p.id")} AND (${match.sql})
+         WHERE p.kind = 'user' AND u.${NOT_ERASED} AND ${notDemoVisitor("p.id")} AND (${match.sql})
          ORDER BY u.disabled_at IS NOT NULL, u.name COLLATE NOCASE, u.email, p.id
          ${needle ? "" : "LIMIT ? OFFSET ?"}`,
       )
@@ -119,7 +122,7 @@ export async function countPeople(
       `SELECT COUNT(*) AS n, COUNT(*) FILTER (WHERE u.disabled_at IS NULL) AS enabled,
               COUNT(*) FILTER (WHERE ${IS_ADMIN}) AS admins,
               COUNT(*) FILTER (WHERE ${match.sql}) AS matched
-       FROM principals p JOIN auth_users u ON u.id = p.id WHERE p.kind = 'user' AND ${notDemoVisitor("p.id")}`,
+       FROM principals p JOIN auth_users u ON u.id = p.id WHERE p.kind = 'user' AND u.${NOT_ERASED} AND ${notDemoVisitor("p.id")}`,
     )
     .bind(...match.params)
     .first<{ n: number; enabled: number; admins: number; matched: number }>();
@@ -241,7 +244,7 @@ function personEnabled(id: string): SqlCondition {
 }
 
 function personRemoved(id: string): SqlCondition {
-  return condition(`EXISTS (SELECT 1 FROM auth_users WHERE id = ? AND disabled_at IS NOT NULL)`, id);
+  return condition(`EXISTS (SELECT 1 FROM auth_users WHERE id = ? AND disabled_at IS NOT NULL AND ${NOT_ERASED})`, id);
 }
 
 function holdsAdmin(id: string): SqlCondition {
@@ -278,26 +281,28 @@ function stateJson(id: string): AuditSql {
   );
 }
 
-type PersonState = { found: boolean; removed: boolean; admin: boolean; actorAdmin: boolean; enabledAdmins: number };
+type PersonState = { found: boolean; removed: boolean; erased: boolean; admin: boolean; actorAdmin: boolean; enabledAdmins: number };
 
 /** Read only to say why a guarded batch wrote nothing; never to decide whether to write. */
-async function personState(db: OperationsDatabase, id: string, actorId: string): Promise<PersonState> {
+export async function personState(db: OperationsDatabase, id: string, actorId: string): Promise<PersonState> {
   const row = await db
     .prepare(
       `SELECT
-         (SELECT disabled_at IS NOT NULL FROM auth_users WHERE id = ? AND ${notDemoVisitor("id")}) AS removed,
+         (SELECT disabled_at IS NOT NULL FROM auth_users WHERE id = ? AND ${NOT_ERASED} AND ${notDemoVisitor("id")}) AS removed,
+         EXISTS (SELECT 1 FROM auth_users WHERE id = ? AND NOT ${NOT_ERASED}) AS erased,
          EXISTS (SELECT 1 FROM roles WHERE principal_id = ? AND role = '${ADMIN_ROLE}') AS admin,
          (${actorIsAdmin(actorId).sql}) AS actor_admin,
          ${ENABLED_ADMINS} AS enabled_admins`,
     )
-    .bind(id, id, ...actorIsAdmin(actorId).params)
-    .first<{ removed: number | null; admin: number; actor_admin: number; enabled_admins: number }>();
+    .bind(id, id, id, ...actorIsAdmin(actorId).params)
+    .first<{ removed: number | null; erased: number; admin: number; actor_admin: number; enabled_admins: number }>();
   if (!row) {
     throw new Error("person state query returned no row");
   }
   return {
     found: row.removed !== null,
     removed: row.removed === 1,
+    erased: row.erased === 1,
     admin: row.admin === 1,
     actorAdmin: row.actor_admin === 1,
     enabledAdmins: Number(row.enabled_admins),

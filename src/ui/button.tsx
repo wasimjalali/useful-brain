@@ -33,7 +33,7 @@ export const appButton = cva(
   },
 );
 
-/** 44px tall for a finger, without changing how a 32px button looks. */
+/** At least 44px tall for a finger, without changing how a 32px button, or a taller one, looks. */
 export const touchTall =
   "relative max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-1.5 pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-1.5";
 

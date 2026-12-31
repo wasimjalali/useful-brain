@@ -8,8 +8,9 @@ import { PeopleWorkspace, type PeopleActions } from "./people-workspace";
 
 const navigate = vi.fn();
 const refresh = vi.fn();
+const showToast = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
-vi.mock("@/components/shell/shell-context", () => ({ useShell: () => ({ navigate }) }));
+vi.mock("@/components/shell/shell-context", () => ({ useShell: () => ({ navigate, showToast }) }));
 
 const people: PeopleResponse = {
   matched: 3,
@@ -41,6 +42,7 @@ function actionsWith(over: Partial<PeopleActions> = {}): PeopleActions {
     setAccess: vi.fn().mockResolvedValue(ok),
     removePerson: vi.fn().mockResolvedValue(ok),
     reenablePerson: vi.fn().mockResolvedValue(ok),
+    erasePerson: vi.fn().mockResolvedValue({ ...ok, finished: true }),
     revokeInvite: vi.fn().mockResolvedValue(ok),
     renewInvite: vi.fn(),
     createResetLink: vi.fn(),
@@ -186,6 +188,31 @@ describe("PeopleWorkspace", () => {
       fireEvent.click(screen.getByRole("button", { name: "Re-enable Sam Ortiz" }));
     });
     expect(actions.reenablePerson).toHaveBeenCalledWith("p3");
+  });
+
+  it.each([
+    [true, "Data erased."],
+    [false, "Name and sign-in erased. Their last chats go in the next minutes."],
+  ])("Erase data asks first, says what goes and what stays, then erases (all at once: %s)", async (finished, says) => {
+    const actions = mountWith({ erasePerson: vi.fn().mockResolvedValue({ ...ok, finished }) });
+    openMore("Sam Ortiz");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Erase data" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Erase Sam Ortiz's data?" });
+    expect(dialog).toHaveTextContent("This can't be undone.");
+    expect(dialog).toHaveTextContent("Private documents they own stay closed to everyone.");
+    expect(dialog).toHaveTextContent("only their full name and email are cut from the text");
+    expect(dialog).toHaveTextContent("sam@brightwell.example");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(actions.erasePerson).not.toHaveBeenCalled();
+    openMore("Sam Ortiz");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Erase data" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Erase data" }));
+    });
+    expect(actions.erasePerson).toHaveBeenCalledWith("p3");
+    expect(showToast).toHaveBeenLastCalledWith(expect.objectContaining({ text: says }));
+    expect(refresh).toHaveBeenCalled();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
   it("Edit access starts from their departments and roles and saves the new lists", async () => {

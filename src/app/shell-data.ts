@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { LINKED_PAGE_HEADER, signInPathTo } from "@/lib/auth/return-path";
+import type { ChatRetention } from "@/lib/contracts/chat-retention";
 import type { RecentChat, ShellResponse, WorkspaceIdentity } from "@/lib/contracts/shell";
 import { brainJson } from "@/lib/cf/brain-client";
 import { AppError } from "@/lib/rag/app-errors";
@@ -23,6 +24,8 @@ export type ShellData = {
   workspace: WorkspaceBranding;
   /** Whether this person can add a file to a chat. */
   chatFiles: boolean;
+  /** How long this workspace keeps chats after their last message. Null: until they're deleted. */
+  keepChats: ChatRetention;
   /** When the newest outcome the person hasn't seen was set, for the dot on Library. */
   unseenOutcomeAt: number | null;
   error: string | null;
@@ -93,7 +96,7 @@ export async function loadHomeDestination(): Promise<"/chat" | "/admin/sources">
 /** Everything the shell layout needs, loaded once per full page load (the layout and its tab title share it). */
 export const loadShellData = cache(async (): Promise<ShellData> => {
   try {
-    const { identity, conversations, workspace, corpus, unseenOutcomeAt, chatFiles } = await loadShell();
+    const { identity, conversations, workspace, corpus, unseenOutcomeAt, chatFiles, keepChats } = await loadShell();
     return {
       identity,
       conversations,
@@ -103,6 +106,7 @@ export const loadShellData = cache(async (): Promise<ShellData> => {
       workspace,
       // A Brain from before files doesn't say.
       chatFiles: chatFiles === true,
+      keepChats: keepChats ?? null,
       unseenOutcomeAt,
       error: null,
     };
@@ -117,6 +121,7 @@ export const loadShellData = cache(async (): Promise<ShellData> => {
       // The shell around the load error keeps the product's own name.
       workspace: DEFAULT_WORKSPACE_BRANDING,
       chatFiles: false,
+      keepChats: null,
       unseenOutcomeAt: null,
       error: "Useful Brain could not load the workspace.",
     };

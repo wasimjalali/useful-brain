@@ -42,7 +42,7 @@ export async function loadAssumedPerson(
     .prepare(
       `SELECT p.id AS id, p.subject AS subject, p.kind AS kind, u.name AS name
        FROM principals p LEFT JOIN auth_users u ON u.id = p.id
-       WHERE p.id = ?`,
+       WHERE p.id = ? AND u.erased_at IS NULL`,
     )
     .bind(id)
     .first<{ id: string; subject: string; kind: string; name: string | null }>();
