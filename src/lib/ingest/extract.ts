@@ -25,13 +25,12 @@ export type ExtractedUpload = { text: string; title: string };
 
 /** A page with fewer visible characters than this has no usable text layer and is read from its image. */
 const MIN_PAGE_CHARS = 20;
-/**
- * A page with fewer than this that is mostly a picture is a scanned page: a stamp, a signature line or a page number on a
- * scan is less than this. A page with this much says something itself.
- */
+/** A page with fewer than this may be mostly a picture. A page with this much says something itself. */
 const MIN_OWN_TEXT_CHARS = 200;
 /** The part of its page a picture covers when the page is mostly that picture. A logo covers far less. */
 const MIN_PICTURE_SHARE = 0.25;
+/** On this many such pages, the same words but for digits and spaces are a stamp on a scan, not what a page says. */
+const STAMP_REPEATS = 3;
 /** Scanned pages read per PDF. About 5-15 s each keeps a file well inside the 10-minute step. */
 export const MAX_SCANNED_PAGES = 20;
 /** Pictures read per PDF, for each scanned page it may have: a scan and two photos. A scanned page is one, also when it's cut into strips or tiles. */
@@ -140,10 +139,12 @@ async function pageImageLimit(
 /**
  * The text layer of every page. Pages without one (under 20 visible characters) are read from
  * their largest picture, whole or in pieces, by the vision model and the transcription is added to whatever text the
- * page has. So is a page with under 200 that is mostly a picture (a stamped scan), which keeps its words if its picture
- * can't be read. It counts as a scanned page, like one with no text, when its words but for digits and spaces are those
- * of most such pages. More than `limits.scannedPages` scanned pages is refused before any model call, rather than half
- * indexed, and blank pages and logos don't count. Without the model nothing is read from images.
+ * page has. A stamp page is one with under 200 that is mostly a picture and whose words, digits and spaces aside, are on
+ * 3 or more such pages (or are none, like a bare page number): it's treated as a page with no text in everything below.
+ * Other such pages with 20 or more are read too while that stays within `limits.scannedPages`, and nothing about their
+ * pictures refuses the file. More than `limits.scannedPages` pages with no text that paint an image (a long scan) is
+ * refused before any model call, rather than half indexed, and blank pages don't count. Without the model nothing is read
+ * from images.
  * The file's size once unpacked, its page count and its images' sizes are checked before anything is decoded
  * (pdf-limits.ts). pdf.js decodes no image over MAX_IMAGE_PIXELS (it drops it without a word), and a page whose images
  * take more memory than there is isn't decoded. A page with no text that loses its image
@@ -227,24 +228,31 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null, lim
   // pdf.js leaves an oversize image out of its page without a word. One drawn inline, or whose size isn't in
   // the file's plain bytes, can't be placed, so a page with nothing on it may have lost it.
   const mayLoseImage = inline.hasOversize || hasUnsized;
-  /** Pages with a few words that are mostly a picture, or may have lost one. With `everyPicture` any picture counts, so none are told apart. */
-  const stamped = new Set<number>();
+  /** Pages with a few words that are mostly a picture. With `everyPicture` every short page is read anyway, so none are told apart. */
+  const pictured: number[] = [];
   const captioned = limits.everyPicture ? [] : short.filter((index) => visible(pages[index]!) > 0);
   if (captioned.length > 0) {
     const isMarked = ({ width, height }: Size) => width === MARK_WIDTH && height === markHeight;
     await onUndecodable(markHeight, async (undecodable) => {
       for (const index of captioned) {
-        const share = await pictureShare(undecodable, index + 1, OPS, isMarked);
-        if (share === null ? mayLoseImage : share >= MIN_PICTURE_SHARE) stamped.add(index);
+        if (((await pictureShare(undecodable, index + 1, OPS, isMarked)) ?? 0) >= MIN_PICTURE_SHARE) pictured.push(index);
       }
     });
   }
-  const blank = short.filter((index) => limits.everyPicture || stamped.has(index) || visible(pages[index]!) < MIN_PAGE_CHARS);
+  const words = (index: number) => pages[index]!.replace(/[\d\s]/g, "");
+  const times = new Map<string, number>();
+  for (const index of pictured) times.set(words(index), (times.get(words(index)) ?? 0) + 1);
+  const stamps = new Set(pictured.filter((index) => words(index) === "" || times.get(words(index))! >= STAMP_REPEATS));
+  /** Whether the file can't do without a page's pictures. */
+  const needsPictures = (index: number) => limits.everyPicture || visible(pages[index]!) === 0 || stamps.has(index);
+  const own = short.filter((index) => needsPictures(index) || visible(pages[index]!) < MIN_PAGE_CHARS);
+  /** Read only to add to their words, which stand whatever becomes of the reading. */
+  let extra = new Set(pictured.filter((index) => !own.includes(index)));
+  if (own.length + extra.size > limits.scannedPages) extra = new Set();
+  const blank = [...own, ...extra].sort((a, b) => a - b);
   if (blank.length === 0) {
     return pages.join("\n\n");
   }
-  /** Whether the file can't do without a page's pictures. */
-  const needsPictures = (index: number) => limits.everyPicture || visible(pages[index]!) === 0;
   let readable = blank;
   /** What each page's images take. The file's together, for a file that has room for all of them. */
   const needs = new Map<number, number>();
@@ -273,18 +281,13 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null, lim
   dropMasks(bytes, masks.filter(({ size }) => masked.has(size)));
   let toRead = readable;
   if (blank.length > limits.scannedPages) {
-    // Photo slides keep a title on each page; a scan carries no text, or the same stamp. Past the cap only scanned pages are read,
-    // and too many of them (a long scan, stamped or behind a typed cover sheet) is refused rather than half indexed.
-    // Blank filler pages carry nothing to read.
-    // A stamp repeats, but for its page number. Slides with their own titles are read from their text, as they stand.
-    const words = (index: number) => pages[index]!.replace(/[\d\s]/g, "");
-    const times = new Map<string, number>();
-    for (const index of stamped) times.set(words(index), (times.get(words(index)) ?? 0) + 1);
-    const isStamp = (index: number) => stamped.has(index) && times.get(words(index))! > stamped.size / 2;
+    // Photo slides keep a title on each page; scanned pages carry no text at all, or a stamp. Past the cap only
+    // those are read, and too many of those that paint an image (a long scan, even behind a typed cover sheet)
+    // is refused rather than half indexed. Blank filler pages carry nothing to read.
     const scans: number[] = [];
     await onUndecodable(undefined, async (undecodable) => {
-      for (const index of blank.filter((page) => isStamp(page) || needsPictures(page))) {
-        if (isStamp(index) || (await paintsImage(undecodable, index + 1, OPS, limits.everyPicture))) scans.push(index);
+      for (const index of blank.filter(needsPictures)) {
+        if (await paintsImage(undecodable, index + 1, OPS, limits.everyPicture)) scans.push(index);
         else if (mayLoseImage) throw new UploadFailure("IMAGE_TOO_LARGE");
         if (scans.length > limits.scannedPages) {
           throw new UploadFailure("TOO_MANY_PAGES");
@@ -348,6 +351,9 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null, lim
           // pdf.js keeps a picture that more than one page draws for as long as the file is open.
           await pdf!.cleanup();
         }
+      }).catch((error: unknown) => {
+        if (extra.has(index) && error instanceof UploadFailure) return "unreadable" as const;
+        throw error;
       });
       const isEmpty = needsPictures(index);
       if (isEmpty && scans.length === 0 && mayLoseImage) {
@@ -368,7 +374,10 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null, lim
         const sent = SENT_COPIES * png.byteLength;
         sending += sent;
         const call: Promise<void> = readImageText(ai, "image/png", png)
-          .then((text) => void (read[at] = text), (error: unknown) => void failures.push(error))
+          .then((text) => void (read[at] = text), (error: unknown) => {
+            // A reply that was cut off leaves such a page its words.
+            if (!(extra.has(index) && error instanceof UploadFailure)) failures.push(error);
+          })
           .finally(() => {
             sending -= sent;
             calls.delete(call);

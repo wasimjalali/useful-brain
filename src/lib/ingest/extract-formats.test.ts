@@ -1016,10 +1016,57 @@ describe("images and scanned pages go through the vision model", () => {
     expect(await failureOf(() => read([{ text: TYPED }, { side: PAST_CAP, referenced: true }]))).toBe("IMAGE_TOO_LARGE");
   });
 
-  it("counts a stamped page whose picture is over the pixel cap, so a long scan of them is refused", async () => {
+  it("fails a long stamped scan whose pictures are over the pixel cap with its reason", async () => {
     const { ai, calls } = fakeVision();
     const pages = Array.from({ length: MAX_SCANNED_PAGES + 1 }, () => ({ side: PAST_CAP, text: "Page 1" }));
+    expect(await failureOf(() => extractUploadText("scan.pdf", photoPdf(pages), ai))).toBe("IMAGE_TOO_LARGE");
+    expect(calls).toEqual([]);
+  });
+
+  const many = (count: number, page: (at: number) => PhotoPage) => Array.from({ length: count }, (_, at) => page(at));
+  const scanned = (text?: (at: number) => string) => (at: number): PhotoPage => ({ side: 220, text: text?.(at) });
+  const titled = (at: number): PhotoPage => ({ side: 220, text: slideTitle(at) });
+  /** A caption of 20 characters or more, which main never reads the photo of. */
+  const captioned = (at: number): PhotoPage => ({ side: 220, text: `${slideTitle(at)} and its plan` });
+
+  it("reads 12 numbered annex scans among 12 captioned photo pages", async () => {
+    const { ai, calls } = fakeVision();
+    const pdf = photoPdf([...many(12, scanned((at) => `Annex page ${at + 1}`)), ...many(12, captioned)]);
+    const { text } = await extractUploadText("annex.pdf", pdf, ai);
+    expect(text.match(/TRANSCRIBED/g)).toHaveLength(12);
+    expect(calls).toHaveLength(12);
+  });
+
+  it.each<[string, PhotoPage[]]>([
+    ["a 40-page scan with two footers in turn", many(40, scanned((at) => `${at % 2 ? "Brightwell Legal" : "Strictly private"}, page ${at}`))],
+    ["a 41-page scan with a cover and two footers", [{ side: 220, text: "Supply agreement" }, ...many(40, scanned((at) => `${at % 2 ? "Brightwell Legal" : "Strictly private"}, page ${at}`))]],
+    ["30 stamped scans among 31 titled slides", [...many(30, scanned((at) => `Confidential, page ${at}`)), ...many(31, titled)]],
+    ["a 30-page scan with its section's name on each page", many(30, scanned((at) => `Section ${"ABCDEF"[Math.floor(at / 5)]}`))],
+  ])("refuses %s", async (_, pages) => {
+    const { ai, calls } = fakeVision();
     expect(await failureOf(() => extractUploadText("scan.pdf", photoPdf(pages), ai))).toBe("TOO_MANY_PAGES");
+    expect(calls).toEqual([]);
+  });
+
+  it("never publishes a short stamped scan whose pictures are over the pixel cap as its stamps", async () => {
+    const { ai, calls } = fakeVision();
+    const pdf = photoPdf(many(10, (at) => ({ side: PAST_CAP, text: `Confidential, page ${at + 1}` })));
+    expect(await failureOf(() => extractUploadText("scan.pdf", pdf, ai))).toBe("IMAGE_TOO_LARGE");
+    expect(calls).toEqual([]);
+  });
+
+  it("keeps a captioned deck when the model's reply for a slide is cut off", async () => {
+    const { ai } = fakeVision({ response: "Half a", usage: { completion_tokens: 4096 } });
+    const { text } = await extractUploadText("deck.pdf", photoPdf(many(3, captioned)), ai);
+    expect(text).toBe([0, 1, 2].map((at) => captioned(at).text).join("\n\n"));
+  });
+
+  it("reads 25 identical notes pages that paint nothing, though one image's size can't be found", async () => {
+    const { ai, calls } = fakeVision();
+    const notes = "This page is for your own notes";
+    const pdf = photoPdf([...many(25, () => ({ text: notes })), { side: 220, text: TYPED.repeat(5), referenced: true }]);
+    const unsized = Uint8Array.from(Buffer.from(Buffer.from(pdf).toString("latin1").replace(/\/Width \d+ 0 R/, (found) => found.replace(/\d+/, "999")), "latin1"));
+    expect((await extractUploadText("notes.pdf", unsized, ai)).text).toContain(notes);
     expect(calls).toEqual([]);
   });
 
