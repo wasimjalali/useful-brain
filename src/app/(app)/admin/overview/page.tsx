@@ -50,8 +50,6 @@ export default async function OverviewPage({
   // An unknown range reads as the default rather than failing the page.
   const { range: rangeParam } = await searchParams;
   const range: AdminRange = parseAdminRange(typeof rangeParam === "string" ? rangeParam : null) ?? "7d";
-  // Evals ask about our made-up company's documents, so a company's own install has none.
-  const { sample } = (await loadShellData()).workspace;
   const overviewRead = brainJson<OverviewResponse>(`/admin/overview?range=${range}`);
   const [kpis, subtitle, answers, toFix, system, evals, tokens] = await Promise.all(
     [
@@ -60,7 +58,10 @@ export default async function OverviewPage({
       card(overviewRead, (o) => mapRecentAnswers(o.daily)),
       card(brainJson<ToFixSummaryResponse>("/admin/to-fix/summary"), mapToFixSummary),
       card(brainJson<HealthResponse>("/admin/health"), mapHealth),
-      sample ? card(brainJson<EvalRunsResponse>("/admin/evals/runs"), (r) => mapEvalsSummary(r.runs)) : null,
+      // Evals ask about our made-up company's documents, so a company's own install has none. Only they wait for that.
+      loadShellData().then(({ workspace }) =>
+        workspace.sample ? card(brainJson<EvalRunsResponse>("/admin/evals/runs"), (r) => mapEvalsSummary(r.runs)) : null,
+      ),
       card(overviewRead, (o) => mapTokenUsage(o.tokenUsage, o.questionsToday)),
     ],
   );

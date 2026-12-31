@@ -7,7 +7,7 @@ import { SESSION_ENDED, SIGN_IN } from "@/components/auth/sign-in-again";
 import { ArrowUpIcon, CheckIcon, FileTextIcon, SearchIcon } from "@/components/icons";
 import { SEARCH_SIGNED_OUT } from "@/components/search/search-client";
 import { cn } from "@/lib/utils";
-import { ADD_DOCUMENTS } from "@/lib/empty-library";
+import { ADD_DOCUMENTS, ADMIN_ADDS } from "@/lib/empty-library";
 import { Button, ButtonLink, iconButtonClass } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { FilterChips } from "@/ui/filter-chip";
@@ -99,6 +99,7 @@ export function LibraryBody({
   searchError = null,
   onRetrySearch,
   isAdmin = false,
+  documentsLive = false,
 }: {
   rows: LibraryRowView[];
   chips: LibraryChipView[];
@@ -128,6 +129,8 @@ export function LibraryBody({
   onRetrySearch?: () => void;
   /** With no documents, an admin gets the way to add them and a member who does that. */
   isAdmin?: boolean;
+  /** Documents are live, so an admin who reads none isn't among their readers. */
+  documentsLive?: boolean;
 }) {
   const whyId = useId();
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -183,7 +186,15 @@ export function LibraryBody({
         <p className="m-0 text-[12.5px] text-foreground-3">Searching inside documents…</p>
       ) : empty && hasQuery && searchError ? null : empty ? (
         <EmptyState
-          description={hasQuery ? "It may not exist yet, or it may be restricted to another team." : isAdmin ? ADD_DOCUMENTS : "Your admin adds them and picks who can read them."}
+          description={
+            hasQuery
+              ? "It may not exist yet, or it may be restricted to another team."
+              : !isAdmin
+                ? ADMIN_ADDS
+                : documentsLive
+                  ? "None of the live documents are shared with you. Change who can read them in Sources."
+                  : ADD_DOCUMENTS
+          }
           icon={hasQuery ? <SearchIcon /> : <FileTextIcon />}
           title={hasQuery ? `Nothing you can read matches “${query}”` : "No documents you can read yet"}
         >

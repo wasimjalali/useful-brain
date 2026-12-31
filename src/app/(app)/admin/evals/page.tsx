@@ -49,17 +49,18 @@ async function readRunIfAny(id: string): Promise<EvalRunDetailResponse | null> {
 }
 
 export default async function EvalsPage({ searchParams }: { searchParams: Promise<{ run?: string }> }) {
-  // The questions are about our made-up company's documents: a company's own install has no such page.
-  if (!(await loadShellData()).workspace.sample) {
-    notFound();
-  }
   const { run } = await searchParams;
   // The open run is asked for beside the list, not after it: each read in a row makes a first visit slower.
   const asked = run || LATEST_EVAL_RUN;
-  const [runs, opened] = await Promise.all([
+  const [{ workspace }, runs, opened] = await Promise.all([
+    loadShellData(),
     settle(() => brainJson<EvalRunsResponse>("/admin/evals/runs")),
     settle(() => readRunIfAny(asked)),
   ]);
+  // The questions are about our made-up company's documents: a company's own install has no such page.
+  if (!workspace.sample) {
+    notFound();
+  }
   const list = runs.ok ? runs.data.runs : [];
   const askable = runs.ok ? runs.data.askable : 0;
   const rows = mapRunRows(list);

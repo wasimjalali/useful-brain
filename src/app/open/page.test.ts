@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it, vi } from "vitest";
 
-import OpenPage, { generateMetadata } from "./page";
+import OpenPage, { dynamic, generateMetadata } from "./page";
 
 const request = vi.hoisted(() => ({ headers: new Headers(), env: { DEMO_MODE: "true" } as { DEMO_MODE?: string } }));
 vi.mock("next/navigation", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/navigation")>()) }));
@@ -29,6 +29,10 @@ describe("the preview a shared /open link shows", () => {
     const png = readFileSync("public/open/share.png");
     expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
   });
+});
+
+it("is never rendered by the build, which can't know whether this is the demo", () => {
+  expect(dynamic).toBe("force-dynamic");
 });
 
 it.each([{}, { DEMO_MODE: "false" }])("is a 404 anywhere but the demo (%o)", async (env) => {

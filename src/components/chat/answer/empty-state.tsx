@@ -4,6 +4,7 @@ import type { SuggestionView } from "@/lib/contracts/chat-view";
 import { NavLink } from "@/components/shell/nav-link";
 import { useShell } from "@/components/shell/shell-context";
 import { CompanyName } from "@/components/shell/workspace-branding";
+import { ADMIN_ADDS } from "@/lib/empty-library";
 
 import { plural } from "./format";
 import { StarterQuestions } from "./starter-questions";
@@ -22,19 +23,12 @@ function PageLink({ href, children }: { href: string; children: ReactNode }) {
 }
 
 function NothingToRead() {
-  const { identity } = useShell();
-  return (
-    <>
-      There are no documents you can read yet.{" "}
-      {identity?.isAdmin ? (
-        <>
-          Add some in <PageLink href="/admin/sources">Sources</PageLink>.
-        </>
-      ) : (
-        "Your admin adds them."
-      )}
-    </>
-  );
+  const { documentsLive, identity } = useShell();
+  const sources = <PageLink href="/admin/sources">Sources</PageLink>;
+  if (identity?.isAdmin && documentsLive) {
+    return <>None of the live documents are shared with you. Change who can read them in {sources}.</>;
+  }
+  return <>There are no documents you can read yet. {identity?.isAdmin ? <>Add some in {sources}.</> : ADMIN_ADDS}</>;
 }
 
 export function EmptyState({

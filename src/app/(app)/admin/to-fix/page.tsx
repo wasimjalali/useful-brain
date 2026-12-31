@@ -13,12 +13,14 @@ import { mapCheck, mapToFix } from "./mappers";
 export const dynamic = "force-dynamic";
 
 export default async function ToFixPage() {
-  const response = await brainJson<ToFixResponse>("/admin/to-fix").catch((error: unknown) => {
-    console.error("to_fix_failed", error instanceof Error ? error.name : "unknown");
-    return null;
-  });
   // An empty library has nothing to compare or fix.
-  const { retrievalReady } = await loadShellData();
+  const [response, { retrievalReady }] = await Promise.all([
+    brainJson<ToFixResponse>("/admin/to-fix").catch((error: unknown) => {
+      console.error("to_fix_failed", error instanceof Error ? error.name : "unknown");
+      return null;
+    }),
+    loadShellData(),
+  ]);
   return (
     <ScrollPane className="flex-1">
       <PageHeader

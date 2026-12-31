@@ -151,6 +151,15 @@ const answers = (isAdmin: boolean): Record<string, unknown> => ({
   "/admin/connectors/drive": { shareAddress: null, folders: [] },
 });
 
+/** Brain's shell for an admin who can read none of the documents that are live. */
+const liveShell = (storedDocuments: number) => ({
+  ...(answers(true)["/shell"] as object),
+  corpus: {
+    embeddingStorageStatus: { ...emptyEmbeddingStorageStatus, storedDocuments, activeVersionId: "g1", corpusStatus: "active" },
+    retrievalMode: "hybrid",
+  },
+});
+
 let asked: string[];
 
 beforeEach(() => {
@@ -162,11 +171,15 @@ afterEach(() => {
   clearViewport();
 });
 
+/** `brain`: what Brain answers instead of its day-one answers, by path. */
+type Visit = { isAdmin?: boolean; inApp?: boolean; brain?: Record<string, unknown> };
+
 /** Draws a page inside the shell its layout gives it, as the person would see it. */
-async function open(address: string, page: () => Promise<ReactNode>, { isAdmin = true, inApp = true } = {}): Promise<string> {
+async function open(address: string, page: () => Promise<ReactNode>, { isAdmin = true, inApp = true, brain = {} }: Visit = {}): Promise<string> {
   platform.url = new URL(address, "https://brain.acme.test");
   window.history.replaceState(null, "", address);
-  const known = answers(isAdmin);
+  const known = { ...answers(isAdmin), ...brain };
+  asked = [];
   platform.brain.mockImplementation(async (request) => {
     const { pathname } = new URL(request.url);
     asked.push(pathname);
@@ -199,7 +212,7 @@ describe("a company's own install on its first day", () => {
     ["sign-in", "/login", () => LoginPage(search({})), { inApp: false }, "Sign in to Useful Brain"],
     ["an invite", "/invite/t", () => InvitePage({ params: Promise.resolve({ token: "t" }) }), { inApp: false }, "ask about your company's documents"],
     ["connecting an app", "/oauth/authorize", () => ConnectAppPage(search({})), { inApp: false }, "read your company's documents as you"],
-    ["a member's chat", "/chat", ChatPage, { isAdmin: false }, "There are no documents you can read yet. Your admin adds them."],
+    ["a member's chat", "/chat", ChatPage, { isAdmin: false }, "There are no documents you can read yet. Your admin adds them and picks who can read them."],
     ["an admin's chat", "/chat", ChatPage, {}, "No documents are live yet"],
     ["a member's Library", "/library", LibraryPage, { isAdmin: false }, "Your admin adds them and picks who can read them."],
     ["an admin's Library", "/library", LibraryPage, {}, "Upload documents in Sources, then promote the draft they build."],
@@ -255,12 +268,34 @@ describe("a company's own install on its first day", () => {
   });
 
   it("has no evals, by address either, and no marketing page", async () => {
-    await expect(open("/admin/evals", () => EvalsPage(search({})))).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;404");
     await expect(OpenPage()).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;404");
     await open("/admin/overview", () => OverviewPage(search({})));
     expect(document.body).not.toHaveTextContent(/evals/i);
     expect(document.querySelector('a[href^="/open"]')).toBeNull();
     expect(asked.some((read) => read.startsWith("/admin/evals"))).toBe(false);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await expect(open("/admin/evals", () => EvalsPage(search({})))).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;404");
+  });
+
+  it("offers no work on documents before there are any", async () => {
+    await open("/admin/sources", () => SourcesPage(search({})));
+    expect(screen.queryByRole("button", { name: "Re-index" })).toBeNull();
+    cleanup();
+    await open("/admin/to-fix", ToFixPage);
+    expect(screen.queryByRole("button", { name: "Check documents" })).toBeNull();
+    cleanup();
+    await open("/admin/to-fix", ToFixPage, { brain: { "/shell": liveShell(3) } });
+    expect(screen.getByRole("button", { name: "Check documents" })).toBeInTheDocument();
+  });
+
+  it.each<[string, Record<string, unknown>, () => HTMLElement]>([
+    ["there is something to fix", { "/admin/to-fix/summary": { questions: 1, documents: 0, conflicts: 0 } }, () => screen.getByRole("link", { name: "1 thing to fix" })],
+    ["a question was asked", { "/admin/activity": { ...(answers(true)["/admin/activity"] as object), total: 1, counts: { ...zeros(ACTIVITY_OUTCOMES), error: 1 } } }, () => screen.getByRole("radiogroup", { name: /outcome/i })],
+  ])("Activity keeps the questions from before the library was emptied while %s", async (_why, brain, shown) => {
+    // With a filter that matches none of them.
+    await open("/admin/activity?outcome=no_evidence", () => ActivityPage(search({ outcome: "no_evidence" })), { brain });
+    expect(screen.queryByText("No documents are live yet")).toBeNull();
+    expect(shown()).toBeInTheDocument();
   });
 });
 
@@ -281,6 +316,23 @@ const OURS = [
 
 /** Code without its comments, which nobody using the app sees. */
 const withoutComments = (code: string) => code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+
+describe.each<[string, string, () => Promise<ReactNode>, string]>([
+  ["chat", "/chat", ChatPage, "There are no documents you can read yet. Add some in Sources."],
+  ["Library", "/library", LibraryPage, "Upload documents in Sources, then promote the draft they build."],
+])("%s, for an admin who can read nothing", (_name, address, page, addSome) => {
+  it("says none of the live documents are shared with them, and where that's changed", async () => {
+    await open(address, page, { brain: { "/shell": liveShell(3) } });
+    const text = screen.getByRole("main").textContent;
+    expect(text).toContain("None of the live documents are shared with you. Change who can read them in Sources.");
+    expect(text).not.toContain(addSome);
+  });
+
+  it("says how to add some once every document was deleted", async () => {
+    await open(address, page, { brain: { "/shell": liveShell(0) } });
+    expect(screen.getByRole("main").textContent).toContain(addSome);
+  });
+});
 
 it("names Brightwell in no other code: screens, prompts, tool descriptions and errors included", () => {
   const files = ["src", "workers/brain/src", "workers/ingestion/src"].flatMap((root) =>
