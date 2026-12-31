@@ -1817,8 +1817,11 @@ describe("re-running a draft's checks", () => {
   }
   const recheck = (id: string) => call(`/admin/drafts/${id}/recheck`, admin(), { method: "POST" });
 
-  it("sets the checks running again, queues only the re-run and audits it once", async () => {
-    const id = await laggedDraft();
+  it.each([
+    ["the index hadn't caught up", "RECONCILIATION_FAILED"],
+    ["search couldn't be tested", "RETRIEVAL_UNAVAILABLE"],
+  ])("when %s, sets the checks running again, queues only the re-run and audits it once", async (_, errorCode) => {
+    const id = await laggedDraft(errorCode);
     const before = (await (await call("/admin/sources", admin())).json()) as SourcesResponse;
     expect(before.draft).toMatchObject({ state: "checks_failed", canRerunChecks: true });
     const chunks = await count("SELECT COUNT(*) AS n FROM chunks WHERE generation_id = ?", id);
@@ -1833,6 +1836,8 @@ describe("re-running a draft's checks", () => {
     expect(await auditRows(response.headers.get("x-request-id")!)).toEqual([
       expect.objectContaining({ action: "draft.recheck", target_type: "draft", target_id: id }),
     ]);
+    const audit = await env.CORPUS_DB.prepare("SELECT before_json FROM admin_audit WHERE action = 'draft.recheck' AND target_id = ?").bind(id).first<{ before_json: string }>();
+    expect(JSON.parse(audit!.before_json)).toEqual({ errorCode });
     const after = (await (await call("/admin/sources", admin())).json()) as SourcesResponse;
     expect(after.draft?.canRerunChecks).toBe(false);
     // A second click while it runs answers with the same re-run.

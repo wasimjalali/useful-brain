@@ -12,6 +12,7 @@ import type {
 import { uploadErrorMessage } from "../ingest/error-codes";
 import { activeGenerationId, type SqlExecutor } from "./corpus-d1";
 import { datesOf, type DatesRow } from "./document-catalog";
+import { RERUNNABLE_FAILURES } from "./draft-state";
 import { draftRevisionSql } from "./drafts";
 import { readersOf } from "./library-queries";
 
@@ -207,7 +208,7 @@ async function loadDraftSummary(db: SqlExecutor, draft: DraftRow): Promise<Sourc
     canRerunChecks:
       draft.state === "reconciling" &&
       check?.status === "failed" &&
-      check.error_code === "RECONCILIATION_FAILED" &&
+      RERUNNABLE_FAILURES.includes(check.error_code ?? "") &&
       !actions?.rechecks,
     ...(finished
       ? {

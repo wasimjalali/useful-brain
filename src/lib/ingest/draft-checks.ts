@@ -674,7 +674,7 @@ export function decideChecks(input: {
   reconciled: boolean;
   aclLeaks: number;
   parityErrors: number;
-  /** "not_applicable" only where the Brightwell questions aren't asked. Null is a missing result, and fails. */
+  /** "not_applicable" only on a company's own install, where the Brightwell questions aren't asked. Null is a missing result, and fails. */
   liveRecall: number | null | "not_applicable";
   retrievalAvailable: boolean;
   /** Null for a draft that isn't an upload draft: it has nothing to add. */

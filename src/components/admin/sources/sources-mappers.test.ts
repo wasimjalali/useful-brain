@@ -282,6 +282,18 @@ describe("mapSources admin changes and history", () => {
       summary: "The search index hadn't caught up with the draft. Run the checks again.",
       canRerun: true,
     });
+    const untested = (canRerunChecks: boolean) =>
+      mapSources(
+        response({
+          draft: draft({
+            state: "checks_failed",
+            checks: { reconciled: true, aclLeaks: 0, liveRecall: null, titleSearch: null, errorCode: "RETRIEVAL_UNAVAILABLE" },
+            canRerunChecks,
+          }),
+        }),
+      ).draft;
+    expect(untested(true)).toMatchObject({ summary: "Search couldn't be tested. Run the checks again in a few minutes.", canRerun: true });
+    expect(untested(false)).toMatchObject({ summary: "Search couldn't be tested.", canRerun: false });
   });
 
   it("labels past generations by dates, and by replacement alone when the promotion predates the record", () => {

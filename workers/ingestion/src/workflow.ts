@@ -206,17 +206,17 @@ const waitBaseSeconds = (attempt: number) => (attempt < 20 ? 3 : 30);
 const MAX_BUDGET_WINDOWS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** What the retrieval and ACL guard found, whichever way it ran. */
-type SearchCheck = {
+/** What the draft's own documents showed: who may read them, and whether search finds them. */
+type DocumentCheck = {
   leaks: number;
   parityErrors: number;
-  /** "not_applicable" where the Brightwell questions aren't asked. */
-  liveRecall: number | null | "not_applicable";
-  questionsRun: number;
   titleSearch: { searched: number; missed: number } | null;
   /** False when any part of it couldn't run: the draft then fails. */
   available: boolean;
 };
+/** What the Brightwell questions found. "not_applicable" on a company's own install, where they aren't asked. */
+type QuestionCheck = { leaks: number; liveRecall: number | null | "not_applicable"; questionsRun: number; available: boolean };
+const NOT_ASKED: QuestionCheck = { leaks: 0, liveRecall: "not_applicable", questionsRun: 0, available: true };
 type Failure = { failure: UploadErrorCode };
 /** Where a synced file came from: the document is written under its source and path. */
 type SyncedFrom = {
@@ -984,9 +984,9 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
   }
 
   /**
-   * Reconcile, the ACL parity probe, the retrieval and ACL guard (the Brightwell
-   * questions, or a company's own documents in production), then the recorded
-   * verdict. `owner` holds the draft's finalize claim: if the draft was
+   * Reconcile, the ACL parity probe, the retrieval and ACL guard (over the
+   * draft's own documents, and outside production the Brightwell questions too),
+   * then the recorded verdict. `owner` holds the draft's finalize claim: if the draft was
    * reopened for another change since, the verdict is dropped.
    */
   private async runChecks(step: WorkflowStep, generationId: string, owner: string): Promise<void> {
@@ -1012,22 +1012,23 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       const documents = await this.probedAclDocuments(generationId);
       return aclParityProbe(this.db(), generationId, documents);
     });
-    const search =
+    const documents = await this.checkDocuments(step, generationId, reconciled.reconciled);
+    const questions =
       parseRuntimeEnv(this.env.RUNTIME_ENV) === "production"
-        ? await this.checkAnyCorpus(step, generationId, reconciled.reconciled)
+        ? NOT_ASKED
         : await this.askBrightwell(step, generationId, reconciled.reconciled);
     const verdict = await step.do("finish-checks", STEP_CONFIG, async () => {
       const draft = await getDraft(this.db(), generationId);
       // Synced documents must carry their sync's ACL snapshot; a mismatch is a leak.
       const synced = await syncedSourceAclCheck(this.db(), generationId);
       const changes = draft?.kind === "upload" ? await draftChanges(this.db(), draft) : null;
-      const aclLeaks = probe.leaks + search.leaks + synced.aclMismatches;
+      const aclLeaks = probe.leaks + documents.leaks + questions.leaks + synced.aclMismatches;
       const decision = decideChecks({
         reconciled: reconciled.reconciled,
         aclLeaks,
-        parityErrors: probe.parityErrors + search.parityErrors,
-        liveRecall: search.liveRecall,
-        retrievalAvailable: search.available,
+        parityErrors: probe.parityErrors + documents.parityErrors,
+        liveRecall: questions.liveRecall,
+        retrievalAvailable: documents.available && questions.available,
         // A reader change is a change to the draft, like an added file.
         documentsAdded: changes ? changes.added + changes.readersChanged : null,
         documentsRemoved: changes?.removed ?? null,
@@ -1041,9 +1042,9 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
         orphanVectors: reconciled.orphanVectors,
         orphanVectorsInDraft: reconciled.orphanVectorsInDraft,
         aclLeaks,
-        liveRecall: search.liveRecall === "not_applicable" ? null : search.liveRecall,
-        questionsRun: search.questionsRun,
-        titleSearch: search.titleSearch,
+        liveRecall: questions.liveRecall === "not_applicable" ? null : questions.liveRecall,
+        questionsRun: questions.questionsRun,
+        titleSearch: documents.titleSearch,
         errorCode,
       });
       if (!recorded) {
@@ -1060,41 +1061,12 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
     }
   }
 
-  /** The guard on our own corpus: the locked Brightwell questions, asked of the draft. */
-  private async askBrightwell(step: WorkflowStep, generationId: string, reconciled: boolean): Promise<SearchCheck> {
-    const { db, ai } = this.context();
-    let batches: RetrievalBatchResult[] = [];
-    let available = false;
-    if (ai && reconciled) {
-      const starts = Array.from({ length: Math.ceil(fixture.questions.length / RETRIEVAL_BATCH) }, (_, i) => i * RETRIEVAL_BATCH);
-      // Each batch asks its questions one after another, and the batches run side by side.
-      const settled = await Promise.allSettled(
-        starts.map((from) =>
-          step.do(`retrieval-${from / RETRIEVAL_BATCH}`, STEP_CONFIG, async () =>
-            runRetrievalBatch({
-              db,
-              ai,
-              vectorize: (this.env.VECTORIZE as unknown as VectorizeIndex | undefined) ?? null,
-              generationId,
-              fixture,
-              from,
-              to: Math.min(fixture.questions.length, from + RETRIEVAL_BATCH),
-            }),
-          ),
-        ),
-      );
-      batches = settled.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
-      available = batches.length === starts.length;
-    }
-    return { ...aggregateRecall(batches), parityErrors: 0, titleSearch: null, available };
-  }
-
   /**
-   * The guard on a company's own documents, which no question of ours is about (decision 0029): who may read every
-   * chunk of the draft, then real searches for some of its documents. Either one that can't run fails the draft, and
-   * a leak the other found still counts.
+   * The guard every draft passes, whatever documents it holds (decision 0029): who may read every chunk of it, then
+   * real searches for some of its documents. Either one that can't run fails the draft, and a leak the other found
+   * still counts.
    */
-  private async checkAnyCorpus(step: WorkflowStep, generationId: string, reconciled: boolean): Promise<SearchCheck> {
+  private async checkDocuments(step: WorkflowStep, generationId: string, reconciled: boolean): Promise<DocumentCheck> {
     const { db, ai } = this.context();
     const orNull = async <T>(what: string, run: Promise<T>): Promise<T | null> => {
       try {
@@ -1125,11 +1097,36 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
     return {
       leaks: (readers?.leaks ?? 0) + (found?.leaks ?? 0),
       parityErrors: readers?.parityErrors ?? 0,
-      liveRecall: "not_applicable",
-      questionsRun: 0,
       titleSearch: found && { searched: found.searched, missed: found.missed },
       available: readers !== null && found !== null,
     };
+  }
+
+  /** What our own corpus adds: the locked Brightwell questions, asked of the draft. */
+  private async askBrightwell(step: WorkflowStep, generationId: string, reconciled: boolean): Promise<QuestionCheck> {
+    const { db, ai } = this.context();
+    if (!ai || !reconciled) {
+      return { ...aggregateRecall([]), available: false };
+    }
+    const starts = Array.from({ length: Math.ceil(fixture.questions.length / RETRIEVAL_BATCH) }, (_, i) => i * RETRIEVAL_BATCH);
+    // Each batch asks its questions one after another, and the batches run side by side.
+    const settled = await Promise.allSettled(
+      starts.map((from) =>
+        step.do(`retrieval-${from / RETRIEVAL_BATCH}`, STEP_CONFIG, async () =>
+          runRetrievalBatch({
+            db,
+            ai,
+            vectorize: (this.env.VECTORIZE as unknown as VectorizeIndex | undefined) ?? null,
+            generationId,
+            fixture,
+            from,
+            to: Math.min(fixture.questions.length, from + RETRIEVAL_BATCH),
+          }),
+        ),
+      ),
+    );
+    const batches = settled.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
+    return { ...aggregateRecall(batches), available: batches.length === starts.length };
   }
 
   /**

@@ -22,11 +22,14 @@ import {
   rollbackGeneration,
   type SqlExecutor,
 } from "../../../src/lib/store/corpus-d1";
+import { seedCorpusDocuments, type SeedDocumentInput } from "../../../src/lib/store/corpus-seed";
+import { requestRecheck } from "../../../src/lib/store/draft-actions";
 import { ensureOpenDraft } from "../../../src/lib/store/drafts";
+import { brightwellSeedDocuments } from "../../../src/lib/eval/brightwell-seed";
 import { listLibrary } from "../../../src/lib/store/library-queries";
 import { buildSourcesView } from "../../../src/lib/store/sources-view";
 import { createUploadBatch, recordUploadedObject } from "../../../src/lib/store/uploads";
-import { db, fakeAi, fakeVectors, resetPipeline, seedActive } from "./helpers";
+import { ACTIVE_DOCUMENTS, db, fakeAi, fakeVectors, resetPipeline } from "./helpers";
 
 beforeEach(resetPipeline);
 
@@ -71,15 +74,17 @@ const ADDED = [
   doc("up-notes", "Private Notes", { accessScope: "private" }, "member-maya"),
 ];
 
-/** A draft on the seeded library (a public handbook, HR's salary bands) with one added document of each kind of reader. */
-async function draftWith(added: DocumentToIndex[] = ADDED): Promise<string> {
-  const active = await seedActive();
+/** A draft on a live library (by default a public handbook and HR's salary bands) with one added document of each kind of reader. */
+async function draftWith(added: DocumentToIndex[] = ADDED, live: SeedDocumentInput[] = ACTIVE_DOCUMENTS): Promise<string> {
+  const active = await seedCorpusDocuments({ db: db(), documents: live });
+  await promoteGeneration(db(), active.generationId);
   const { draft } = await ensureOpenDraft(db(), { kind: "upload", createdBy: "admin-test" });
   const { generationId } = draft;
   const ids = { draftGenerationId: generationId, baseGenerationId: active.generationId };
   const context = { db: db(), ai: null, vectors: null };
   await copyBaseDocuments(db(), ids);
   await copyBaseChunkPage(context, { ...ids, afterId: 0 });
+  if (added.length === 0) return generationId;
   const batch = await createUploadBatch(db(), {
     generationId,
     createdBy: "admin-test",
@@ -113,6 +118,14 @@ describe("who may read every chunk of a draft", () => {
     const id = await draftWith();
     const held = await env.CORPUS_DB.prepare("SELECT COUNT(*) AS n FROM chunks WHERE generation_id = ?").bind(id).first<{ n: number }>();
     expect(await wholeDraftAclCheck(db(), id, pageSize)).toEqual({ leaks: 0, parityErrors: 0, chunks: held!.n });
+  });
+
+  it("finds nothing wrong with our own corpus, every kind of reader included", async () => {
+    const id = await draftWith([], brightwellSeedDocuments());
+    const result = await wholeDraftAclCheck(db(), id);
+    expect(result).toMatchObject({ leaks: 0, parityErrors: 0 });
+    expect(result.chunks).toBeGreaterThan(900);
+    expect(await probeDraftSearch({ db: db(), ai: fakeAi(), vectorize: null, generationId: id })).toMatchObject({ leaks: 0 });
   });
 
   it.each([
@@ -255,7 +268,7 @@ describe("the verdict without the Brightwell questions", () => {
   });
 });
 
-describe("a company's own install", () => {
+describe("a draft's checks on a company's own install, from upload to live", () => {
   const settings = env as unknown as Record<string, unknown>;
   const runtimeEnv = settings.RUNTIME_ENV;
 
@@ -350,16 +363,18 @@ describe("a company's own install", () => {
     expect(await past()).toEqual([second]);
   });
 
-  it("refuses a draft whose copy of a live document lost its readers", async () => {
+  it.each(["production", "staging"])("refuses a draft whose copy of a live document lost its readers, in %s", async (runtime) => {
+    // Went live first as a company's would: no fake model answers our questions well enough.
     const first = await upload(...BANDS);
     await promoteGeneration(db(), first);
+    settings.RUNTIME_ENV = runtime;
     const second = await upload(...MENU, (id) => sql("UPDATE chunks SET access_scope = 'public' WHERE generation_id = ?", id));
     expect(await checksOf(second)).toMatchObject({ status: "failed", error_code: "ACL_LEAK" });
     await expect(promoteGeneration(db(), second)).rejects.toThrow();
     expect(await activeGenerationId(db())).toBe(first);
   });
 
-  it("fails a draft it couldn't search, and passes it once it can", async () => {
+  it("fails a draft it couldn't search, and passes the same draft on a re-run once it can", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const ai = fakeAi();
     settings.AI = {
@@ -372,10 +387,18 @@ describe("a company's own install", () => {
     expect(await checksOf(id)).toMatchObject({ status: "failed", error_code: "RETRIEVAL_UNAVAILABLE", titles_searched: null });
     expect(log.mock.calls.flat().join(" ")).toContain("draft check failed search");
     log.mockRestore();
-    // Another file joins the draft once the model is back.
+    // The model is back, and nothing in the draft changed.
     settings.AI = ai;
-    await upload("rota.md", "# Kitchen Rota\n\nTwo cooks a day.", { kind: "everyone" });
-    expect(await checksOf(id)).toEqual({ ...PASSED, titles_searched: 2 });
+    const again = await requestRecheck(db(), {
+      generationId: id,
+      by: { adminPrincipalId: "admin-test", requestId: `rq-${crypto.randomUUID()}` },
+      budget: { since: 0, limit: 1_000 },
+    });
+    expect(again).toMatchObject({ status: "requested" });
+    if (again.status !== "refused") await run(again.actionId);
+    expect(await checksOf(id)).toEqual({ ...PASSED, titles_searched: 1 });
+    await promoteGeneration(db(), id);
+    expect(await titles([])).toEqual(["Canteen Menu"]);
   });
 
   it("goes on checking past the ten runs a day our own corpus gets", async () => {
@@ -388,13 +411,14 @@ describe("a company's own install", () => {
     expect(await checksOf(await upload(...MENU))).toMatchObject({ status: "passed" });
   });
 
-  it("still asks the Brightwell questions anywhere else", async () => {
+  it("asks the Brightwell questions too anywhere else", async () => {
     settings.RUNTIME_ENV = "staging";
     expect(await checksOf(await upload(...MENU))).toMatchObject({
       status: "failed",
       error_code: "RECALL_BELOW_FLOOR",
       questions_run: 120,
-      titles_searched: null,
+      titles_searched: 1,
+      titles_missed: 0,
     });
   });
 });

@@ -10,7 +10,8 @@
     "ip": "127.0.0.1"
   },
   "limits": {
-    "cpu_ms": 120000
+    "cpu_ms": 120000,
+    "subrequests": 200000
   },
   "observability": {
     "enabled": false

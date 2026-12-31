@@ -35,10 +35,16 @@ const CHECK_FAILURES: Record<string, string> = {
   RECONCILIATION_FAILED: "The search index doesn't match the draft.",
   ACL_LEAK: "A document would be readable by someone who shouldn't see it.",
   ACL_PARITY: "Reader rules don't match for a document in this draft.",
-  RETRIEVAL_UNAVAILABLE: "Search couldn't be tested. Try again in a few minutes.",
+  RETRIEVAL_UNAVAILABLE: "Search couldn't be tested.",
   RECALL_BELOW_FLOOR: "Search quality dropped below the accepted floor.",
   NOTHING_ADDED: "No file in this draft could be added.",
   INTERNAL: "Something went wrong while building this draft. Start it again.",
+};
+
+/** The failures an admin can run the checks again for, said with what to do. */
+const RERUN: Record<string, string> = {
+  RECONCILIATION_FAILED: "The search index hadn't caught up with the draft. Run the checks again.",
+  RETRIEVAL_UNAVAILABLE: "Search couldn't be tested. Run the checks again in a few minutes.",
 };
 
 const DOT = " · ";
@@ -106,9 +112,7 @@ function mapDraft(draft: SourcesDraft): DraftGenerationView {
   return {
     state: "checks_failed",
     id: draft.id,
-    summary: draft.canRerunChecks
-      ? "The search index hadn't caught up with the draft. Run the checks again."
-      : (CHECK_FAILURES[code] ?? "The checks didn't pass."),
+    summary: (draft.canRerunChecks ? RERUN[code] : null) ?? CHECK_FAILURES[code] ?? "The checks didn't pass.",
     canRerun: draft.canRerunChecks,
   };
 }

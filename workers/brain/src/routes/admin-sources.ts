@@ -704,7 +704,7 @@ export async function handleAdminSourcesRoute(input: {
       return refuse(
         outcome.reason === "budget"
           ? "Today's checks are used up. Try again tomorrow."
-          : "Only checks that failed on the search index can run again.",
+          : "Only checks that failed because search wasn't ready can run again.",
         requestId,
       );
     }

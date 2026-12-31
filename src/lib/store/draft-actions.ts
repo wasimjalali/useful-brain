@@ -4,7 +4,7 @@ import { adminAuditStatement, audited, AuditSql, type SqlCondition } from "./adm
 import { newBoundedId } from "./conversations";
 import type { AdminChange, SqlExecutor } from "./corpus-d1";
 import { datesOf, type DatesRow } from "./document-catalog";
-import { CHECK_RUNS_SINCE, DRAFT_TAKES_CHANGES, reopenStatements } from "./draft-state";
+import { CHECK_RUNS_SINCE, DRAFT_TAKES_CHANGES, reopenStatements, RERUNNABLE_FAILURES } from "./draft-state";
 
 /**
  * Admin changes that go through the draft (migration corpus 0008): remove a
@@ -174,11 +174,10 @@ export type RecheckOutcome =
   | { status: "refused"; reason: "not_recheckable" | "budget" };
 
 /**
- * Re-runs the checks of a draft whose reconciliation failed (the index was
- * still catching up when the bounded wait ended). One batch: the audit row, the
- * action and the check row back to running, guarded on the draft being open,
- * still reconciling, failed on RECONCILIATION_FAILED and within today's check
- * budget, which every re-run counts toward. Nothing is re-embedded: the workflow only reconciles and checks again.
+ * Re-runs the checks of a draft that failed for a reason that may pass by itself
+ * (RERUNNABLE_FAILURES). One batch: the audit row, the action and the check row
+ * back to running, guarded on the draft being open, still reconciling, failed
+ * for such a reason and within today's check budget, which every re-run counts toward. Nothing is re-embedded: the workflow only reconciles and checks again.
  */
 export async function requestRecheck(
   db: SqlExecutor,
@@ -205,8 +204,9 @@ export async function requestRecheck(
       SELECT 1 FROM drafts d JOIN corpus_generations g ON g.id = d.generation_id
       JOIN draft_checks c ON c.generation_id = d.generation_id
       WHERE d.generation_id = ? AND d.closed_at IS NULL AND g.state = 'reconciling'
-        AND c.status = 'failed' AND c.error_code = 'RECONCILIATION_FAILED'
+        AND c.status = 'failed' AND c.error_code IN (${RERUNNABLE_FAILURES.map(() => "?").join(", ")})
     )`;
+  const recheckableParams = [generationId, ...RERUNNABLE_FAILURES];
   const actionId = newBoundedId("da");
   const audit = adminAuditStatement(
     db,
@@ -215,13 +215,13 @@ export async function requestRecheck(
       action: "draft.recheck",
       targetType: "draft",
       targetId: generationId,
-      before: { errorCode: "RECONCILIATION_FAILED" },
+      before: new AuditSql(`SELECT json_object('errorCode', error_code) FROM draft_checks WHERE generation_id = ?`, [generationId]),
       after: { status: "running" },
       requestId: input.by.requestId,
     },
     {
       sql: `${recheckable} AND ${CHECK_RUNS_SINCE} < ?`,
-      params: [generationId, input.budget.since, input.budget.since, input.budget.limit],
+      params: [...recheckableParams, input.budget.since, input.budget.since, input.budget.limit],
     },
     now,
   );
@@ -251,7 +251,7 @@ export async function requestRecheck(
   if (raced) {
     return { status: "already_requested", actionId: raced.id };
   }
-  const eligible = await db.prepare(`SELECT 1 AS ok WHERE ${recheckable}`).bind(generationId).first<{ ok: number }>();
+  const eligible = await db.prepare(`SELECT 1 AS ok WHERE ${recheckable}`).bind(...recheckableParams).first<{ ok: number }>();
   return { status: "refused", reason: eligible ? "budget" : "not_recheckable" };
 }
 
