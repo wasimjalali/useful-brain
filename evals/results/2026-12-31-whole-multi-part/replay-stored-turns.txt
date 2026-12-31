@@ -1,0 +1,22 @@
+1865 turns, 259 must be refused. 4 answers change. The new question to the coverage pass after a cap: 7 turns
+Model calls after the draft: 1311 before, 1318 after
+
+## cq007 (single_doc)  x1: tuning/main/2/cq007/
+BEFORE (line False):
+Referrals earn a flat payout of $2,500 for each new customer.[1]
+
+- up to 10%: account executive[7]
+AFTER (line True):
+Referrals earn a flat payout of $2,500 for each new customer.[1]
+
+- up to 10%: account executive[7]
+
+## cq007 (single_doc)  x3: tuning/a6/3/cq007/, tuning/main/3/cq007/, tuning/old/1/cq007/
+BEFORE (line False):
+Referrals earn a flat payout of $2,500 for each new customer.[1]
+
+up to 10%: account executive[7]
+AFTER (line True):
+Referrals earn a flat payout of $2,500 for each new customer.[1]
+
+up to 10%: account executive[7]

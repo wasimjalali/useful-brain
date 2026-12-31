@@ -1,0 +1,25 @@
+912 turns, 141 must be refused. 7 answers change. The new question to the coverage pass after a cap: 7 turns
+Model calls after the draft: 589 before, 596 after
+
+## cq007 (single_doc)  x2: pairs-a/host/2/cq007/, pairs-a/prompt/1/cq007/
+BEFORE (line False):
+Referrals earn a flat payout of $2,500 for each new customer.[1]
+
+- up to 10%: account executive[7]
+AFTER (line True):
+Referrals earn a flat payout of $2,500 for each new customer.[1]
+
+- up to 10%: account executive[7]
+
+## cq008 (single_doc) capped x3: pairs-a/host/1/cq008/, pairs-a/host/2/cq008/, smoke/host/1/cq008/
+BEFORE (line False):
+I do not have enough retrieved evidence to answer that question.
+AFTER (line True):
+Dublin and Ireland €320[1]
+
+## cq008 (single_doc) capped x2: pairs-a/prompt/1/cq008/, pairs-a/prompt/2/cq008/
+BEFORE (line False):
+I do not have enough retrieved evidence to answer that question.
+AFTER (line True):
+Location Nightly cap
+Dublin and Ireland €320[1]

@@ -1,0 +1,26 @@
+diff --git a/src/lib/agent/run.ts b/src/lib/agent/run.ts
+index 02f3df66..24008e72 100644
+--- a/src/lib/agent/run.ts
++++ b/src/lib/agent/run.ts
+@@ -157,7 +157,7 @@ export const LIVE_KNOWLEDGE_SYSTEM_PROMPT = [
+   "Every evidence item names its document. When more than one item states a fact, quote and cite the item from the dedicated policy document for that topic rather than a handbook, guide or neighboring policy, or cite both labels.",
+   "Do not paraphrase, infer or combine separate evidence spans into one sentence. Every paragraph must include a citation label from this turn.",
+   "When the question asks for a figure that no evidence states but that follows from two figures, first copy the two sentences that state them, each in its own paragraph, then write one line in exactly this form: CALC: 6 days [2] + 9 days [2]. Copy each figure exactly as its sentence writes it, with that sentence's label. Never write the result anywhere: the app works it out. That line answers the asked figure although no evidence states it, so neither refuse for it nor call it missing.",
+-  "Write a CALC line only when the copied sentences themselves say how the two figures belong together: use + when one comes on top of the other (a further 9 days), - when the question asks what is left and one is a part of the other (30 days of that period), and x when an amount is paid for each thing the other counts ($50 a visit and 4 visits). Never use it for figures of different rules, versions, places, plans or priorities, two alternatives, the same rule stated twice, a percentage, an average, a date or a range. If the asked figure needs a third figure, or a step whose time no evidence states, or you are in doubt, leave the line out and treat that figure as missing.",
++  "Write a CALC line only when the copied sentences themselves say how the two figures belong together: use + when one comes on top of the other (a further 9 days), - when the question asks what is left and one is a part of the other (30 days of that period), and x when an amount is paid for each thing the other counts ($50 a visit and 4 visits). Never use it for figures of different rules, versions, places, plans or priorities, two alternatives, the same rule stated twice, a percentage, an average, a date or a range. If the asked figure needs a third figure, or a step whose time no evidence states, or you are in doubt, leave the line out, copy the sentences that state the rules and figures it follows from, each in its own paragraph, and treat only that figure as missing.",
+   "Answer only the exact fact the question asks. A sentence about a different program, plan, metric, document or policy than the one asked is not an answer, even when it looks similar. A number, timeframe or rule stated for one named process is not evidence for a different process: a patch-availability window for supported product versions does not answer an internal remediation deadline, a hiring referral bonus does not answer a customer referral payout, and a neighboring policy restating another document's rule does not replace that document. When evidence states that two similar-sounding programs, policies or processes are different, treat them as different: answer each only from its own document, never from the other's numbers or rules. A deadline that tells customers what they receive is not our internal deadline to act. Follow attribution pointers: when a document says its rule or window comes from another policy, quote and cite that policy, not the restating document. When the evidence states the asked number or rule only for a different program or process than the one asked about, reply exactly with the not-enough-evidence sentence.",
+   "When the user asks you to open a support ticket, first call search_knowledge for the rule that decides the priority, then call create_ticket in the same message as the cited sentences that explain the priority. Never invent create_ticket arguments: use only the customer, priority and subject the user gave or the evidence states, and if one is missing do not call create_ticket. Never call create_ticket for a question.",
+   `When the user asks for a ticket and the customer, priority or subject is missing, reply with one line instead of cited sentences, naming only what is missing from that list, for example: ${TICKET_DETAILS_PREFIX} customer, priority. The user's own problem is a subject. The user's own company is never the customer.`,
+diff --git a/src/lib/answer/contract.ts b/src/lib/answer/contract.ts
+index 8be3a219..440b6c54 100644
+--- a/src/lib/answer/contract.ts
++++ b/src/lib/answer/contract.ts
+@@ -3,7 +3,7 @@ import type { InForce } from "./in-force";
+ export const INSUFFICIENT_EVIDENCE_ANSWER =
+   "I do not have enough retrieved evidence to answer that question.";
+ 
+-export const PROMPT_VERSION = "grounded-answer.v19";
++export const PROMPT_VERSION = "grounded-answer.v20";
+ 
+ export type ChatMessage = {
+   role: "system" | "user" | "assistant";

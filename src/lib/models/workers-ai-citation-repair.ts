@@ -381,11 +381,12 @@ const NO_FACT = /^\s*(?:none|n\/a|nothing)?\s*\.?\s*$/iu;
  * "quote [n]" paragraphs for asked facts the draft did not answer. Quotes
  * must copy an evidence Text field exactly and carry that field's label;
  * a quote the draft already states under the same label is dropped, and so is
- * one from a passage about something else (`passageAboutQuestion`). `unanswered`
+ * one from a passage about something else (`passageAboutQuestion`) or a piece that
+ * stands in two lists (`standsInTwoLists`). `unanswered`
  * counts the model's own list of what is still open, without filler such as
  * "none"; its wording never leaves this function. `unsure` is true when the
- * reply can't be read or one of its quotes was dropped as inexact or off
- * topic. `missing` is either.
+ * reply can't be read or one of its quotes was dropped as inexact, off topic
+ * or a piece that stands in two lists. `missing` is either.
  */
 export function createWorkersAiCoveragePass(
   ai: WorkersAiChatRunner,
@@ -413,8 +414,10 @@ export function createWorkersAiCoveragePass(
       .join("")
       .trim();
     const byLabel = new Map(evidence.map((item) => [item.citationLabel, item]));
-    const usable = parseExactQuoteItems(raw, evidence).filter((item) =>
-      passageAboutQuestion(question, byLabel.get(item.citation)!),
+    const usable = parseExactQuoteItems(raw, evidence).filter(
+      (item) =>
+        passageAboutQuestion(question, byLabel.get(item.citation)!) &&
+        !standsInTwoLists(item.quote, byLabel.get(item.citation)!.text),
     );
     const reply = parseQuotesObject(raw);
     // The model's list counts all its quotes as shown, so one that is dropped here may be the open part.
@@ -453,6 +456,18 @@ export function createWorkersAiCoveragePass(
       .map((item) => `${item.quote} ${item.citation}`);
     return { additions: additions.length > 0 ? additions.join("\n\n") : null, missing, unsure, unanswered };
   };
+}
+
+const LIST_ITEM = /^\s*(?:[-*+•]|\d{1,2}[.)])\s/u;
+
+/**
+ * Whether a passage holds a piece of a list in two places: "up to 10%: account executive" under the rules for new deals
+ * and under those for renewals. Nothing says which one it was quoted from. A whole sentence says so itself.
+ */
+function standsInTwoLists(quote: string, passage: string): boolean {
+  if (/[.!?]["'”’*_]*$/u.test(quote)) return false;
+  const first = normalizeSupportText(quote.trim().split("\n")[0]);
+  return passage.split("\n").filter((line) => LIST_ITEM.test(line) && normalizeSupportText(line).includes(first)).length > 1;
 }
 
 const POINTER_HINTS: Record<PointerReason, (label: string, source: string) => string> = {

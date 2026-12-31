@@ -32,7 +32,7 @@ const hits = [hit("on-call", `${PRIMARY} ${SECONDARY}`), hit("incidents", "An in
 
 async function ask(
   draft: string,
-  options: { searches?: number; failAt?: number; early?: string[]; coverage?: AnswerCoverage; history?: [string, string]; firstSearch?: "host" } = {},
+  options: { searches?: number; failAt?: number; early?: string[]; coverage?: AnswerCoverage | Error; history?: [string, string]; firstSearch?: "host"; hits?: SearchHit[] } = {},
 ) {
   const faux = fauxProvider({ provider: "worked-out-faux" });
   faux.setResponses([
@@ -41,7 +41,10 @@ async function ask(
     ),
     fauxAssistantMessage([fauxText(draft)], { stopReason: "stop" }),
   ]);
-  const cover = vi.fn().mockResolvedValue(options.coverage ?? { additions: null, missing: false, unsure: false, unanswered: 0 });
+  const cover = vi.fn<NonNullable<AgentRuntime["coverAnswerParts"]>>(async () => {
+    if (options.coverage instanceof Error) throw options.coverage;
+    return options.coverage ?? { additions: null, missing: false, unsure: false, unanswered: 0 };
+  });
   let searched = 0;
   const result = await runKnowledgeAgent({
     question: QUESTION,
@@ -50,7 +53,7 @@ async function ask(
         searched += 1;
         if (searched === options.failAt) throw new Error("search is down");
         return {
-          hits,
+          hits: options.hits ?? hits,
           trace: { query, finalChunkIds: [], vectorScores: {}, keywordScores: {}, fusedScores: {}, rerankScores: {}, fingerprint: "test" },
         };
       },
@@ -150,6 +153,18 @@ describe("a turn whose draft proposes a sum", () => {
     for (const end of ["", `\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`]) {
       expect((await ask(`${PRIMARY} [1]\n\n${CALC}${end}`, { coverage })).result).toMatchObject({ workedOut: WORKED_OUT, missingPart });
     }
+  });
+
+  it("keeps the draft's own word that a part is missing when no coverage pass called the total open", async () => {
+    const draft = `${BOTH}\n\n${CALC}\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`;
+    const oneDocument = await ask(draft, { hits: hits.slice(0, 1) });
+    expect(oneDocument.cover).not.toHaveBeenCalled();
+    const failed = await ask(draft, { coverage: new Error("the model is down") });
+    expect(failed.cover).toHaveBeenCalledTimes(1);
+    const added = { additions: `${SECONDARY} [1]`, missing: true };
+    const unlisted = await ask(`${PRIMARY} [1]\n\n${CALC}\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`, { coverage: { ...added, unsure: false, unanswered: 0 } });
+    const unsure = await ask(`${PRIMARY} [1]\n\n${CALC}\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`, { coverage: { ...added, unsure: true, unanswered: 1 } });
+    for (const { result } of [oneDocument, failed, unlisted, unsure]) expect(result).toMatchObject({ workedOut: WORKED_OUT, missingPart: true });
   });
 
   it("says a part is missing when the coverage pass read the sum and still listed one", async () => {
