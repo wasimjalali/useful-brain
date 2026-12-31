@@ -4,14 +4,14 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { signOutAction, type WorkspaceIdentity } from "@/app/actions";
-import { loadAdminSettingsAction, setChatFilesAction, setConnectedAppsAction, setSupportDeskAction, type AdminSettingsData } from "@/app/settings-actions";
+import { changePasswordAction, loadAdminSettingsAction, setChatFilesAction, setConnectedAppsAction, setSupportDeskAction, type AdminSettingsData } from "@/app/settings-actions";
 import { problemText } from "@/components/auth/sign-in-again";
 import { ConnectedApps } from "@/components/settings/connected-apps";
 import { mapAccount } from "@/components/settings/settings-mapper";
 import { SETTINGS_WINDOW, SettingsDialog } from "@/components/settings/settings-dialog";
 import { fullLoad } from "@/lib/full-load";
-import type { ActionResult } from "@/lib/rag/app-errors";
-import type { SettingsConnector } from "@/lib/contracts/settings-view";
+import { rejectedAction, type ActionResult } from "@/lib/rag/app-errors";
+import type { PasswordChange, SettingsConnector } from "@/lib/contracts/settings-view";
 import type { WorkspaceBranding } from "@/lib/workspace-branding";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
@@ -128,6 +128,11 @@ export function SettingsHost({
     return problem;
   }
 
+  async function changePassword(change: PasswordChange): Promise<string | null> {
+    const result = await changePasswordAction(change).catch((error: unknown) => rejectedAction("change_password", error));
+    return result.ok ? null : problemText(result.error);
+  }
+
   async function signOut() {
     try {
       await beforeSignOut();
@@ -149,6 +154,8 @@ export function SettingsHost({
       connectedApps={<ConnectedApps />}
       connectors={data?.connectors}
       isAdmin={isAdmin}
+      // The local operator has no account, so no password.
+      onChangePassword={identity.email ? changePassword : undefined}
       onClose={onClose}
       onRetryAdmin={
         admin.status === "error" && admin.retryable

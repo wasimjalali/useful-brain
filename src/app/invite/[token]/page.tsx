@@ -4,8 +4,8 @@ import { headers } from "next/headers";
 
 import { loadSignInBranding } from "@/app/auth-branding";
 import { InviteAcceptForm } from "@/components/auth/invite-accept-form";
-import { InviteLinkNotice } from "@/components/auth/invite-link-notice";
-import { checkInviteLink } from "@/lib/auth/invite-link";
+import { LinkNotice } from "@/components/auth/link-notice";
+import { checkLink } from "@/lib/auth/one-time-link-state";
 import { turnstileSiteKey, type SignInGuardEnv } from "@/lib/auth/sign-in-guard";
 
 export const dynamic = "force-dynamic";
@@ -18,10 +18,10 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
   const { token } = await params;
   const { env } = await getCloudflareContext({ async: true });
   const guardEnv = env as SignInGuardEnv;
-  const state = await checkInviteLink({ token, env: guardEnv, headers: await headers() });
+  const state = await checkLink({ kind: "invite", token, env: guardEnv, headers: await headers() });
   const branding = await loadSignInBranding();
   if (state !== "open") {
-    return <InviteLinkNotice branding={branding} state={state} />;
+    return <LinkNotice branding={branding} kind="invite" state={state} />;
   }
   return <InviteAcceptForm branding={branding} token={token} turnstileSiteKey={turnstileSiteKey(guardEnv)} />;
 }

@@ -124,6 +124,8 @@ describe("demo read-only guard", () => {
     ["POST", "/knowledge/promote"],
     ["POST", "/knowledge/reindex"],
     ["POST", "/admin/invites"],
+    ["POST", "/admin/people/demo-maya-chen/reset-link"],
+    ["POST", "/account/password"],
     ["POST", "/admin/evals/runs"],
     ["POST", "/admin/to-fix/close"],
     ["POST", "/admin/to-fix/draft"],
@@ -243,7 +245,7 @@ describe("demo answers", () => {
 });
 
 describe("demo auth routes", () => {
-  it.each(["/auth/login", "/auth/invite/accept", "/auth/invite/check"])("closes %s", async (path) => {
+  it.each(["/auth/login", "/auth/invite/accept", "/auth/invite/check", "/auth/reset/accept", "/auth/reset/check"])("closes %s", async (path) => {
     const response = await call(path, undefined, {
       json: { email: "jordan.ellis@brightwell.example", password: "whatever-password", name: "X", token: "t" },
     });

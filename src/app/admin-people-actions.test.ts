@@ -7,7 +7,7 @@ vi.mock("@opennextjs/cloudflare", () => ({
 }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 
-import { createInviteAction, removePersonAction, renewInviteAction, setRoleAction } from "./admin-people-actions";
+import { createInviteAction, createResetLinkAction, removePersonAction, renewInviteAction, setRoleAction } from "./admin-people-actions";
 
 const brainReplies = (body: unknown, status: number) =>
   brainFetch.mockResolvedValue(
@@ -91,6 +91,19 @@ describe("createInviteAction", () => {
     brainReplies(body, status);
     const result = await createInviteAction({ email: "a@example.com", role: "member", department: "support" });
     expect(result).toMatchObject({ ok: false, error: { message: "Couldn't create the invite." } });
+  });
+});
+
+describe("createResetLinkAction", () => {
+  it("returns the link Brain made for that person, and says why it was refused", async () => {
+    brainReplies({ url: "/reset/abc", expiresAt: 1 }, 201);
+    expect(await createResetLinkAction("p/1")).toEqual({ ok: true, data: { url: "/reset/abc", expiresAt: 1 } });
+    expect(new URL(brainFetch.mock.lastCall![0].url).pathname).toBe("/admin/people/p%2F1/reset-link");
+    brainReplies({ code: "CONFLICT", message: "Change your own password in Settings, Account.", reason: "own_password" }, 409);
+    expect(await createResetLinkAction("p_1")).toEqual({
+      ok: false,
+      error: { code: "CONFLICT", message: "Change your own password in Settings, Account.", reason: "own_password" },
+    });
   });
 });
 

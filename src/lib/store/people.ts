@@ -308,16 +308,19 @@ function refused(reason: PeopleChangeReason | "stale"): PeopleChangeOutcome {
   return { status: "refused", reason };
 }
 
-/** Closes the open invites a person sent, the way a revoke does: the row goes and the email is free again. Accepted ones stay. */
-function closeSentInvites(db: OperationsDatabase, personId: string, when: SqlCondition) {
-  return db
-    .prepare(`DELETE FROM invites WHERE created_by = ? AND accepted_at IS NULL AND ${when.sql}`)
-    .bind(personId, ...when.params);
+/** Closes the open invites and reset links a person made, the way a revoke does: the row goes. Accepted invites stay. */
+function closeSentLinks(db: OperationsDatabase, personId: string, when: SqlCondition) {
+  return [
+    db
+      .prepare(`DELETE FROM invites WHERE created_by = ? AND accepted_at IS NULL AND ${when.sql}`)
+      .bind(personId, ...when.params),
+    db.prepare(`DELETE FROM password_resets WHERE created_by = ? AND ${when.sql}`).bind(personId, ...when.params),
+  ];
 }
 
 /**
  * Makes someone an admin or a member. Never yourself, never the last enabled admin. Admin adds no read rights.
- * Making them a member also closes the open invites they sent.
+ * Making them a member also closes the open invites and reset links they made.
  */
 export async function setPersonRole(
   db: OperationsDatabase,
@@ -362,7 +365,7 @@ export async function setPersonRole(
           db
             .prepare(`DELETE FROM roles WHERE principal_id = ? AND role = '${ADMIN_ROLE}' AND ${audit.ifAudited.sql}`)
             .bind(personId, ...audit.ifAudited.params),
-          closeSentInvites(db, personId, audit.ifAudited),
+          ...closeSentLinks(db, personId, audit.ifAudited),
         ];
   if (audited(await db.batch([audit.statement, ...writes]))) {
     return { status: "changed" };
@@ -446,7 +449,7 @@ export async function setPersonAccess(
 }
 
 /**
- * Removes a person: they can't sign in, and their sessions, connected apps and open invites they sent end now.
+ * Removes a person: they can't sign in, and their sessions, connected apps and the open invites and reset links they made end now.
  * Their grants, chats and activity stay, so re-enabling restores them as they were. Never yourself, never
  * the last enabled admin.
  */
@@ -489,7 +492,9 @@ export async function removePerson(
       .prepare(`UPDATE auth_users SET disabled_at = ?, disabled_by = ?, updated_at = ? WHERE id = ? AND ${ok.sql}`)
       .bind(now, actorId, now, personId, ...ok.params),
     db.prepare(`DELETE FROM auth_sessions WHERE user_id = ? AND ${ok.sql}`).bind(personId, ...ok.params),
-    closeSentInvites(db, personId, ok),
+    ...closeSentLinks(db, personId, ok),
+    // Their own reset link too, so re-enabling them doesn't bring it back.
+    db.prepare(`DELETE FROM password_resets WHERE user_id = ? AND ${ok.sql}`).bind(personId, ...ok.params),
   ]);
   if (audited(results)) {
     return { status: "changed" };

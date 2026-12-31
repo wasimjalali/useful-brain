@@ -83,7 +83,7 @@ describe("page isolation, for dictation's threads", () => {
   );
 
   // Turnstile's frame on sign-in and invites, the page apps send people to, the public page and the API.
-  it.each(["/login", "/login?next=/chat", "/invite/t", "/open", "/oauth/authorize?client_id=c", "/api/health", "/mcp", "/chatter", "/"])(
+  it.each(["/login", "/login?next=/chat", "/invite/t", "/reset/t", "/open", "/oauth/authorize?client_id=c", "/api/health", "/mcp", "/chatter", "/"])(
     "leaves %s as it was",
     async (path) => {
       expect(await headersOf(path)).toEqual([null, null]);
@@ -135,7 +135,7 @@ describe("the page's own address", () => {
   it("comes only from the address, never from the caller's header", async () => {
     const spoofed = { "x-linked-page": "/library?doc=doc-2", cookie: "a=b" };
     expect((await forwarded("/chat?doc=doc-1", spoofed)).page).toBe("/chat?doc=doc-1");
-    for (const path of ["/", "/login?next=/chat", "/invite/t", "/open", "/oauth/authorize?client_id=c", "/api/health", "/chatter?doc=doc-1"]) {
+    for (const path of ["/", "/login?next=/chat", "/invite/t", "/reset/t", "/open", "/oauth/authorize?client_id=c", "/api/health", "/chatter?doc=doc-1"]) {
       const { listed, page } = await forwarded(path, spoofed);
       expect(page, path).toBeNull();
       expect(listed, path).toEqual(["cookie"]);

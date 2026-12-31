@@ -25,6 +25,7 @@ function rowActions() {
     onViewAs: vi.fn(),
     onRoleChange: vi.fn(),
     onEditAccess: vi.fn(),
+    onResetLink: vi.fn(),
     onRemove: vi.fn(),
     onReenable: vi.fn(),
     onRevokeInvite: vi.fn(),
@@ -91,12 +92,15 @@ describe("PeopleView", () => {
     expect(within(row).getByRole("cell", { name: "Member" })).toBeInTheDocument();
     expect(screen.queryByRole("combobox")).toBeNull();
     openMore("Priya Shah");
-    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Make admin", "Edit access", "Remove"]);
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Make admin", "Edit access", "Make reset link", "Remove"]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Make admin" }));
     expect(p.actions.onRoleChange).toHaveBeenCalledWith(people[0], "Admin");
     openMore("Priya Shah");
     fireEvent.click(screen.getByRole("menuitem", { name: "Edit access" }));
     expect(p.actions.onEditAccess).toHaveBeenCalledWith(people[0]);
+    openMore("Priya Shah");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Make reset link" }));
+    expect(p.actions.onResetLink).toHaveBeenCalledWith(people[0]);
     openMore("Priya Shah");
     fireEvent.click(screen.getByRole("menuitem", { name: "Remove" }));
     expect(p.actions.onRemove).toHaveBeenCalledWith(people[0]);
@@ -111,7 +115,7 @@ describe("PeopleView", () => {
     expect(p.actions.onRoleChange).toHaveBeenCalledWith(people[1], "Member");
   });
 
-  it("your own row has no role change and no Remove", () => {
+  it("your own row has no role change, reset link or Remove", () => {
     view({ people: [{ ...people[1]!, self: true }] });
     expect(screen.getByText("You")).toBeInTheDocument();
     openMore("Jordan Ellis");
@@ -216,11 +220,6 @@ describe("InviteDialog", () => {
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Enter" });
     fireEvent.click(screen.getByRole("button", { name: "Create invite" }));
     expect(p.onSubmit).toHaveBeenCalledWith({ email: "new.hire@brightwell.example", role: "manager", department: "support" });
-  });
-
-  it("a replaced link says the old one stopped working", () => {
-    invite({ status: "done", link: "https://x.example/invite/new", expiresLabel: "Expires 15 Oct 2026", replaced: true });
-    expect(screen.getByText("Expires 15 Oct 2026. The old link no longer works.")).toBeInTheDocument();
   });
 
   it("shows a server error and a field error", () => {

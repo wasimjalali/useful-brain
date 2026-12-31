@@ -11,6 +11,7 @@ import { AuthValidationError } from "../auth/session-errors";
 import {
   INVITE_TTL_MS,
   OPEN_INVITES_CAP,
+  SHORT_LINK_TTL_MS,
   isDepartment,
   isReadRole,
   type CreateInviteResponse,
@@ -18,19 +19,19 @@ import {
   type OpenInviteView,
 } from "../contracts/people";
 import { ADMIN_ROLE } from "../auth/admin";
-import { adminAuditStatement, audited, AuditSql, type SqlCondition } from "./admin-audit";
+import { adminAuditStatement, audited, AuditSql } from "./admin-audit";
 import { newBoundedId, type OperationsDatabase } from "./conversations";
+import {
+  actorIsAdmin,
+  AN_ADMIN_CAN_SIGN_IN,
+  changesOf,
+  LinkInvalidError,
+  OPERATOR_SCRIPT,
+  operatorScriptStatement,
+  randomToken,
+  sentTokenHash,
+} from "./one-time-link";
 import type { PeopleChangeContext } from "./people";
-
-const TOKEN_PATTERN = /^[0-9a-f]{64}$/;
-
-/** One generic failure for replayed, expired and unknown tokens. */
-export class InviteInvalidError extends Error {
-  constructor() {
-    super("This invite link is no longer valid.");
-    this.name = "InviteInvalidError";
-  }
-}
 
 /** A rejected invite request. Maps to VALIDATION_FAILED like any auth validation error. */
 export class InviteRequestError extends AuthValidationError {
@@ -41,25 +42,6 @@ export class InviteRequestError extends AuthValidationError {
     super(message);
     this.name = "InviteRequestError";
   }
-}
-
-function randomHex(bytes: number): string {
-  return [...crypto.getRandomValues(new Uint8Array(bytes))]
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
-}
-
-function changesOf(result: unknown): number {
-  return Number((result as { meta?: { changes?: number } } | undefined)?.meta?.changes ?? 0);
-}
-
-/** The acting admin still holds admin and hasn't been removed, checked inside the write's batch. */
-function actorIsAdmin(actorId: string): SqlCondition {
-  return {
-    sql: `EXISTS (SELECT 1 FROM roles WHERE principal_id = ? AND role = '${ADMIN_ROLE}')
-          AND NOT EXISTS (SELECT 1 FROM auth_users WHERE id = ? AND disabled_at IS NOT NULL)`,
-    params: [actorId, actorId],
-  };
 }
 
 /** Thrown when the acting admin lost admin (or was removed) before their write ran. */
@@ -111,7 +93,7 @@ export async function createInvite(
     .prepare(`DELETE FROM invites WHERE email = ? AND accepted_at IS NULL AND expires_at <= ?`)
     .bind(email, now)
     .run();
-  const token = randomHex(32);
+  const token = randomToken();
   const expiresAt = now + INVITE_TTL_MS;
   const inviteId = newBoundedId("i");
   const audit = adminAuditStatement(
@@ -151,20 +133,71 @@ export async function createInvite(
   return { url: `/invite/${token}`, expiresAt };
 }
 
+/**
+ * The invite behind the first admin's link, made by scripts/admin-link.ts on the company's own machine. It's the only
+ * invite that grants admin, and only while nobody who can sign in is one: that's checked here and again when the link is
+ * used. A newer one replaces it. Null when there is an admin already.
+ */
+export async function createFirstAdminInvite(
+  db: OperationsDatabase,
+  input: { email: unknown; requestId: string },
+  now = Date.now(),
+): Promise<CreateInviteResponse | null> {
+  const email = normalizeEmail(input.email);
+  const taken = await db
+    .prepare(`SELECT 1 AS found FROM principals WHERE kind = 'user' AND subject = ?`)
+    .bind(email)
+    .first<{ found: number }>();
+  if (taken) {
+    throw new InviteRequestError("account_exists", "That email already has an account.");
+  }
+  const token = randomToken();
+  const expiresAt = now + SHORT_LINK_TTL_MS;
+  const inviteId = newBoundedId("i");
+  const audit = adminAuditStatement(
+    db,
+    {
+      adminPrincipalId: OPERATOR_SCRIPT.id,
+      action: "invite.first_admin",
+      targetType: "invite",
+      targetId: inviteId,
+      before: null,
+      after: { email, role: ADMIN_ROLE, expiresAt },
+      requestId: input.requestId,
+    },
+    { sql: `NOT ${AN_ADMIN_CAN_SIGN_IN}`, params: [] },
+    now,
+  );
+  const ok = audit.ifAudited;
+  const results = (await db.batch([
+    operatorScriptStatement(db, now),
+    audit.statement,
+    db
+      .prepare(`DELETE FROM invites WHERE accepted_at IS NULL AND (role = '${ADMIN_ROLE}' OR email = ?) AND ${ok.sql}`)
+      .bind(email, ...ok.params),
+    db
+      .prepare(
+        `INSERT INTO invites (id, email, role, department, token_hash, expires_at, accepted_at, created_by, created_at)
+         SELECT ?, ?, '${ADMIN_ROLE}', '', ?, ?, NULL, ?, ? WHERE ${ok.sql}`,
+      )
+      .bind(inviteId, email, await sha256Hex(token), expiresAt, OPERATOR_SCRIPT.id, now, ...ok.params),
+  ])) as unknown[];
+  return audited(results, 1) ? { url: `/invite/${token}`, expiresAt } : null;
+}
+
 type InviteRow = { id: string; email: string; role: string; department: string };
 
-/** The one rule for a link that can still be accepted: well formed, unused and unexpired. */
+/** The one rule for a link that can still be accepted: unused, unexpired and, for the first admin's, still the first. */
+const OPEN = `accepted_at IS NULL AND expires_at > ? AND (role <> '${ADMIN_ROLE}' OR NOT ${AN_ADMIN_CAN_SIGN_IN})`;
+
 async function findOpenInvite(db: OperationsDatabase, token: unknown, now: number): Promise<InviteRow | null> {
-  if (typeof token !== "string" || !TOKEN_PATTERN.test(token)) {
-    return null;
-  }
-  return db
-    .prepare(
-      `SELECT id, email, role, department FROM invites
-       WHERE token_hash = ? AND accepted_at IS NULL AND expires_at > ?`,
-    )
-    .bind(await sha256Hex(token), now)
-    .first<InviteRow>();
+  const tokenHash = await sentTokenHash(token);
+  return tokenHash === null
+    ? null
+    : db
+        .prepare(`SELECT id, email, role, department FROM invites WHERE token_hash = ? AND ${OPEN}`)
+        .bind(tokenHash, now)
+        .first<InviteRow>();
 }
 
 /** Read only, so opening a link never uses it up. Every kind of bad token is just "not open". */
@@ -185,11 +218,13 @@ export async function acceptInvite(
   // per IP (decision 0012).
   const invite = await findOpenInvite(db, input.token, now);
   if (!invite) {
-    throw new InviteInvalidError();
+    throw new LinkInvalidError("invite");
   }
   const name = nameFromEmail(invite.email, input.name);
+  // Admin grants no read rights, so the first admin also gets the read role everyone starts with.
+  const roles = invite.role === ADMIN_ROLE ? [ADMIN_ROLE, "standard"] : [invite.role];
   const principalId = newBoundedId("p");
-  const sessionToken = randomHex(32);
+  const sessionToken = randomToken();
   const passwordHash = await hashPassword(password);
   const sessionHash = await sha256Hex(sessionToken);
   // The claim is the first statement. Every later insert is guarded by
@@ -199,10 +234,7 @@ export async function acceptInvite(
   try {
     results = (await db.batch([
       db
-        .prepare(
-          `UPDATE invites SET accepted_at = ?
-           WHERE id = ? AND accepted_at IS NULL AND expires_at > ?`,
-        )
+        .prepare(`UPDATE invites SET accepted_at = ? WHERE id = ? AND ${OPEN}`)
         .bind(now, invite.id, now),
       db
         .prepare(
@@ -216,12 +248,17 @@ export async function acceptInvite(
            SELECT ?, ?, ?, ?, ?, ? WHERE changes() > 0`,
         )
         .bind(principalId, invite.email, name, passwordHash, now, now),
-      db
-        .prepare(`INSERT INTO roles (principal_id, role) SELECT ?, ? WHERE changes() > 0`)
-        .bind(principalId, invite.role),
-      db
-        .prepare(`INSERT INTO departments (principal_id, department) SELECT ?, ? WHERE changes() > 0`)
-        .bind(principalId, invite.department),
+      ...roles.map((role) =>
+        db.prepare(`INSERT INTO roles (principal_id, role) SELECT ?, ? WHERE changes() > 0`).bind(principalId, role),
+      ),
+      // The first admin starts with no department and can give themselves one in People.
+      ...(invite.department
+        ? [
+            db
+              .prepare(`INSERT INTO departments (principal_id, department) SELECT ?, ? WHERE changes() > 0`)
+              .bind(principalId, invite.department),
+          ]
+        : []),
       db
         .prepare(
           `INSERT INTO auth_sessions (id, user_id, token_hash, expires_at, created_at)
@@ -237,12 +274,12 @@ export async function acceptInvite(
     ])) as unknown[];
   } catch (error) {
     if (/unique/i.test(error instanceof Error ? error.message : String(error))) {
-      throw new InviteInvalidError();
+      throw new LinkInvalidError("invite");
     }
     throw error;
   }
   if (changesOf(results[0]) !== 1 || changesOf(results[results.length - 1]) !== 1) {
-    throw new InviteInvalidError();
+    throw new LinkInvalidError("invite");
   }
   return { user: { id: principalId, email: invite.email, name }, sessionToken };
 }
@@ -267,7 +304,7 @@ export async function listOpenInvites(db: OperationsDatabase, now = Date.now()):
        FROM invites i
        LEFT JOIN auth_users u ON u.id = i.created_by
        LEFT JOIN principals p ON p.id = i.created_by
-       WHERE i.accepted_at IS NULL AND i.expires_at > ?
+       WHERE i.accepted_at IS NULL AND i.expires_at > ? AND i.role <> '${ADMIN_ROLE}'
        ORDER BY i.created_at DESC, i.id
        LIMIT ?`,
     )
@@ -363,7 +400,7 @@ export async function renewInvite(
   if (!open) {
     return inviteRefusal(db, inviteId, context.actorId);
   }
-  const token = randomHex(32);
+  const token = randomToken();
   const expiresAt = now + INVITE_TTL_MS;
   const nextId = newBoundedId("i");
   const admin = actorIsAdmin(context.actorId);

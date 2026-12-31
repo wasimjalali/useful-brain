@@ -28,6 +28,7 @@ describe("AuthForm", () => {
     expect(screen.queryByRole("link", { name: "Create account" })).toBeNull();
     expect(screen.queryByLabelText("Signup code")).toBeNull();
     expect(screen.getByText("No account yet? Ask your admin for an invite.")).toBeInTheDocument();
+    expect(screen.getByText("Forgot your password? Ask your admin for a reset link.")).toBeInTheDocument();
   });
 
   it("names the workspace's saved company and product", () => {

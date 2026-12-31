@@ -8,7 +8,6 @@ import {
   ChevronRightIcon,
   CpuIcon,
   LockIcon,
-  LogOutIcon,
   MonitorIcon,
   MoonIcon,
   PlugIcon,
@@ -19,6 +18,7 @@ import {
 } from "@/components/icons";
 import { ConnectorsSection, type PanelId } from "@/components/settings/connectors-section";
 import type { SetConnector } from "@/components/settings/connector-switch";
+import { ProfileGroup, type ChangePassword } from "@/components/settings/profile-group";
 import { SettingsGroup, SettingsRow, SettingsRowsSkeleton } from "@/components/settings/settings-rows";
 import { Features, WorkspaceForm, WorkspaceNames } from "@/components/settings/workspace-section";
 import { SETTINGS_WINDOW } from "@/components/shell/overlay-windows";
@@ -33,7 +33,7 @@ import {
   SidebarMenuItem,
   SidebarProvider,
 } from "@/components/ui/sidebar";
-import { Button, IconButton } from "@/ui/button";
+import { IconButton } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { Meter } from "@/ui/meter";
 import { Segmented } from "@/ui/segmented";
@@ -44,7 +44,6 @@ import type {
   SettingsModelConfig,
   SettingsSection,
 } from "@/lib/contracts/settings-view";
-import { initials } from "@/lib/format";
 import { modelDisplayName } from "@/lib/labels";
 import { useTheme, type ThemeChoice } from "@/lib/theme";
 import { SOFTWARE_VERSION } from "@/lib/version";
@@ -111,6 +110,8 @@ type SettingsProps = {
   onSetConnectedApps?: SetConnector;
   /** Admins only: turns files in chats on or off, the same way. */
   onSetChatFiles?: SetConnector;
+  /** Changes the person's own password. Left out when the account has none. */
+  onChangePassword?: ChangePassword;
   /** The person's own connected apps, at the end of Account. It reads its own data. */
   connectedApps?: ReactNode;
   initialSection?: SettingsSection;
@@ -145,6 +146,7 @@ function SettingsBody({
   onSetSupportDesk,
   onSetConnectedApps,
   onSetChatFiles,
+  onChangePassword,
   connectedApps,
   isAdmin,
   onSignOut,
@@ -179,28 +181,9 @@ function SettingsBody({
   }
 
   if (section === "account") {
-    const name = account.name || account.email;
     return (
       <>
-        {/* Who they are and how they sign in. */}
-        <SettingsGroup label="Profile">
-          <SettingsRow
-            description={account.name && account.name !== account.email ? account.email : undefined}
-            media={
-              <span
-                aria-hidden="true"
-                className="grid size-10 place-items-center rounded-full bg-fill text-sm leading-5 font-semibold text-foreground-3"
-              >
-                {initials(name)}
-              </span>
-            }
-            title={<span className="break-words text-base leading-5 font-semibold">{name}</span>}
-          >
-            <Button icon={<LogOutIcon className="size-4" />} onClick={onSignOut} size={32} variant="secondary">
-              Sign out
-            </Button>
-          </SettingsRow>
-        </SettingsGroup>
+        <ProfileGroup account={account} onChangePassword={onChangePassword} onSignOut={onSignOut} />
         <SettingsGroup label="Access">
           {account.role ? (
             <SettingsRow
@@ -265,10 +248,10 @@ function SettingsBody({
           <SettingsRow description="The most passages the model reads for one answer." title="Passages per answer">
             <Mono>{config.passagesPerAnswer}</Mono>
           </SettingsRow>
-          <SettingsRow description="Passages that score lower are left out." title="Rerank floor">
+          <SettingsRow description="Passages that match the question less than this are left out." title="Rerank floor">
             <Mono>{config.rerankFloor}</Mono>
           </SettingsRow>
-          <SettingsRow description="The corpus version answers come from." title="Active generation">
+          <SettingsRow description="The version of your documents that answers use now." title="Active generation">
             <Mono>{config.activeGeneration}</Mono>
           </SettingsRow>
           <SettingsRow description="Changes only through a measured eval." title="Configuration version">

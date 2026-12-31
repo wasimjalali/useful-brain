@@ -25,7 +25,7 @@ import { ConnectorsSection, type PanelId } from "./connectors-section";
 
 const HOUR = 3_600_000;
 const CONNECTORS: SettingsConnector[] = [
-  { id: "github", name: "GitHub", description: "Sync a repository folder into a draft", status: "connected", connectable: true },
+  { id: "github", name: "GitHub", description: "Bring in files from a repository. They go live once you promote them in Sources.", status: "connected", connectable: true },
   { id: "google-drive", name: "Google Drive", description: "Keep documents from shared folders up to date", status: "connected", connectable: true },
 ];
 const github = (over: Partial<GithubConnectorStatus> = {}): GithubConnectorStatus => ({

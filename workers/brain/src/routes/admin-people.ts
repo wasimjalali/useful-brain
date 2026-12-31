@@ -29,6 +29,7 @@ import {
   revokeInvite,
   type InviteChangeOutcome,
 } from "../../../../src/lib/store/invites";
+import { createResetLink } from "../../../../src/lib/store/password-resets";
 import {
   countPeople,
   listGroups,
@@ -46,6 +47,7 @@ type PeopleEnv = { CORPUS_DB?: unknown; OPERATIONS_DB: unknown };
 
 const ID_PATTERN = "[A-Za-z0-9][A-Za-z0-9._-]{0,127}";
 const PERSON_CHANGE = new RegExp(`^/admin/people/(${ID_PATTERN})/(role|access|remove|reenable)$`);
+const PERSON_RESET_LINK = new RegExp(`^/admin/people/(${ID_PATTERN})/reset-link$`);
 const INVITE_ITEM = new RegExp(`^/admin/invites/(${ID_PATTERN})$`);
 const INVITE_RENEW = new RegExp(`^/admin/invites/(${ID_PATTERN})/renew$`);
 
@@ -54,6 +56,7 @@ const REFUSALS: Record<PeopleChangeReason | "stale", string> = {
   self: "You can't change your own role or remove yourself.",
   removed: "This person was removed. Re-enable them first.",
   not_removed: "This person isn't removed.",
+  own_password: "Change your own password in Settings, Account.",
   invite_closed: "This invite was already accepted or revoked.",
   stale: "Something changed. Reload and try again.",
 };
@@ -152,6 +155,7 @@ export async function handleAdminPeopleRoute(input: {
   const { request, path, env, principal, requestId, started } = input;
   const method = request.method;
   const personChange = method !== "GET" ? PERSON_CHANGE.exec(path) : null;
+  const resetLink = method === "POST" ? PERSON_RESET_LINK.exec(path) : null;
   const inviteItem = method === "DELETE" ? INVITE_ITEM.exec(path) : null;
   const inviteRenew = method === "POST" ? INVITE_RENEW.exec(path) : null;
   const owned =
@@ -163,6 +167,7 @@ export async function handleAdminPeopleRoute(input: {
     (method === "POST" && path === "/admin/invites") ||
     (personChange !== null &&
       (method === (personChange[2] === "role" || personChange[2] === "access" ? "PUT" : "POST"))) ||
+    resetLink !== null ||
     inviteItem !== null ||
     inviteRenew !== null;
   if (!owned) {
@@ -226,6 +231,15 @@ export async function handleAdminPeopleRoute(input: {
     const response = changeResponse(outcome, requestId);
     done(`admin-person-${change}`);
     return response;
+  }
+
+  if (resetLink) {
+    const outcome = await createResetLink(operations, resetLink[1], context);
+    if (outcome.status !== "changed") {
+      return changeResponse(outcome, requestId);
+    }
+    done("admin-person-reset-link");
+    return json(outcome.link satisfies CreateInviteResponse, requestId, 201);
   }
 
   if (inviteItem) {

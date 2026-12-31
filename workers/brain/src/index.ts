@@ -49,7 +49,7 @@ import {
   parseEvalFirstSearch,
   parseEvalReasoningEffort,
 } from "../../../src/lib/models/eval-override";
-import { handlePublicAuthRoute, isPublicAuthPath } from "../../../src/lib/auth/session-routes";
+import { handleChangePassword, handlePublicAuthRoute, isPublicAuthPath } from "../../../src/lib/auth/session-routes";
 import {
   createDemoVisitor,
   resolveSessionPrincipal,
@@ -418,7 +418,7 @@ const brainWorker = {
       }
 
       // Demo visitors are signed in by /auth/demo only: password sign-in,
-      // and invite accept are closed. Sign out stays open.
+      // invite accept and reset links are closed. Sign out stays open.
       if (demo && isPublicAuthPath(request.method, path) && path !== "/auth/logout") {
         writeOperationalLog({
           requestId,
@@ -490,6 +490,24 @@ const brainWorker = {
           errorCode: "FORBIDDEN",
         });
         return json({ code: "FORBIDDEN", message: DEMO_READ_ONLY_MESSAGE }, requestId, 403);
+      }
+
+      if (path === "/account/password" && request.method === "POST") {
+        operation = "account-password";
+        const response = await handleChangePassword({
+          request,
+          userId: principal.id,
+          db: env.OPERATIONS_DB as OperationsDatabase,
+          requestId,
+        });
+        writeOperationalLog({
+          requestId,
+          principalKind: principal.kind,
+          operation,
+          status: "ok",
+          durationMs: Date.now() - started,
+        });
+        return response;
       }
 
       if (path === "/admin/catalog/backfill" && request.method === "POST") {

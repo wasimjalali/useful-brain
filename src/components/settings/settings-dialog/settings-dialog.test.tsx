@@ -106,7 +106,7 @@ describe("SettingsDialog", () => {
         {
           id: "github",
           name: "GitHub",
-          description: "Sync a repository folder into a draft",
+          description: "Bring in files from a repository. They go live once you promote them in Sources.",
           status: "not_connected",
           connectable: true,
         },

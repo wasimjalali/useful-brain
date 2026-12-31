@@ -10,14 +10,52 @@ CI deploys every environment (decision 0005, `docs/ci.md`): it applies the D1 mi
 - Staging: `IDENTITY_MODE=session` with the sign-in guard (below). Never enable loopback on a deployed URL.
 - Email/password accounts live in operations D1 (`auth_users`, `auth_sessions`). Cookie name is `usefulbrain.session`.
 - There is no public signup. Every account comes from a single-use invite an admin issues from People (`/invite/<token>`).
-- Invites never grant admin. To make someone an admin, grant the role once with `wrangler d1 execute useful-brain-operations-<env> --remote --env <env> -c workers/brain/wrangler.jsonc --command "INSERT INTO roles (principal_id, role) SELECT id, 'admin' FROM principals WHERE subject = '<email>'"`.
-- First admin in a new environment: `DEMO_PASSWORD=... npm run seed:demo -- --remote --env <env>` creates Jordan Ellis (`jordan.ellis@brightwell.example`) as an admin who can sign in with that password. Sign in as Jordan, invite yourself from People, accept the invite, then grant yourself admin as above. Staging already has its admins (checked 2026-12-19).
+- An admin's invite never grants admin. Once someone has joined, an admin makes them one in People (More, Make admin).
+- The first admin, and an admin who is locked out: "The first admin" below.
+- Someone else forgot their password: an admin opens People, More, Make reset link, and passes the link on. The app sends no email.
 - Cloudflare Access JWT is optional demonstration code, not a launch gate.
+
+## The first admin
+
+One script makes a one-time link: for the first admin of an install that has none, or for an admin who can't get in when no other admin can help. Run it from your own copy of the repo, on your own machine, in a terminal. It refuses to run in CI, or when its output goes anywhere but a terminal, because the link opens an admin's account. The database only ever gets the link's hash.
+
+**Before you start:** the install has been deployed once, so its database has its tables. Then, in the repo's folder:
+
+```sh
+npm ci
+npx wrangler login    # the Cloudflare account the install runs in
+```
+
+If your login reaches more than one Cloudflare account, put `CLOUDFLARE_ACCOUNT_ID=<the install's account id>` in front of the commands below.
+
+**The first admin of an empty install:**
+
+```sh
+npm run admin:link -- first ana@example.com --url https://brain.example.com
+```
+
+1. Use the person's own email and the app's own address.
+2. Open the link it prints, or give it only to that person. It works once, for 24 hours.
+3. They pick a name and a password and are signed in as an admin.
+4. They start with no department. They can give themselves one in People, on their own row: More, Edit access. Being an admin doesn't let them read any more documents.
+5. They invite everyone else from People.
+
+It refuses when an admin can already sign in. Running it again replaces the last link, so a typo in the email is fixed by running it again.
+
+**An admin who is locked out:**
+
+```sh
+npm run admin:link -- reset ana@example.com --url https://brain.example.com
+```
+
+It takes the email of an existing admin who hasn't been removed, and prints a link that sets a new password. Using it signs them out everywhere. Nothing changes until then. When another admin can still sign in, they can make the same link in People.
+
+Both runs are lines in Activity's admin changes, made by "Operator script". Anyone who can run Wrangler on the install's Cloudflare account can do this, so keep that account's access as tight as an admin's. Both commands run against `production`; `--env staging` is for our own staging.
 
 ## Staging surfaces
 
 - Web: `https://brain-app.usefulbuild.com`, the `useful-brain-staging` Worker's custom domain (`routes` in `wrangler.jsonc`, so every CI deploy keeps it). `workers.dev` is off, so the host is the only way in.
-- No Cloudflare Access (decision 0012): the app's own sign-in is the only wall. The web Worker's sign-in guard (`src/lib/auth/sign-in-guard.ts`) runs on sign-in and invite accept: a per-IP limit (`AUTH_IP_LIMIT`, configured at 10 attempts a minute; not yet seen tripping live) and then Cloudflare Turnstile, checked with Siteverify. Brain still locks an email after 5 wrong passwords in 15 minutes.
+- No Cloudflare Access (decision 0012): the app's own sign-in is the only wall. The web Worker's sign-in guard (`src/lib/auth/sign-in-guard.ts`) runs on sign-in, invite accept and reset links: a per-IP limit (`AUTH_IP_LIMIT`, configured at 10 attempts a minute; not yet seen tripping live) and then Cloudflare Turnstile, checked with Siteverify. Brain still locks an email after 5 wrong passwords in 15 minutes.
 - Turnstile: the widget `useful-brain-staging-auth` (managed, invisible unless Cloudflare needs a click). Its site key is a var in `wrangler.jsonc`; its secret is the `staging` Environment's `TURNSTILE_SECRET_KEY`, which the deploy hands to the web Worker and requires. To rotate it, rotate the widget's secret (`wrangler turnstile widget rotate-secret`), pipe the new one into `gh secret set TURNSTILE_SECRET_KEY --env staging` and let a deploy run; never paste it anywhere.
 - New passwords need at least 12 characters. Older, shorter passwords still sign in.
 - Health: `GET /api/health` (web) answers with the commit each Worker runs, `{"version": "<web>", "brain": "<Brain>"}`. After a rollback of one of them the two differ. Brain's own `/health` is private.

@@ -79,6 +79,8 @@ const ACTIONS: Record<string, (target: string | null, details: ChangeDetails) =>
     `changed ${person ? `${person}'s` : "someone's"} access${access ? ` to ${accessPhrase(access)}` : ""}`,
   "person.remove": (person) => `removed ${person ?? "someone"}`,
   "person.reenable": (person) => `let ${person ?? "someone"} sign in again`,
+  "person.reset_link": (person) => `made a password reset link for ${person ?? "someone"}`,
+  "invite.first_admin": (email) => `made the first admin's link for ${email ?? "someone"}`,
   "invite.create": (email, { access }) => `invited ${email ?? "someone"}${access ? ` as ${accessPhrase(access)}` : ""}`,
   "invite.revoke": (email) => `revoked the invite for ${email ?? "someone"}`,
   "invite.renew": (email) => `made a new invite link for ${email ?? "someone"}`,
