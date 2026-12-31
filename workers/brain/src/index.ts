@@ -14,6 +14,7 @@ import { FirstSearchConfigError, resolveFirstSearch } from "../../../src/lib/age
 import { parseBoundedId } from "../../../src/lib/cf/bounded-id";
 import { writeOperationalLog, errorCause } from "../../../src/lib/cf/operational-log";
 import { resolveRequestId, withRequestId } from "../../../src/lib/cf/request-id";
+import { VERSION_HEADER } from "../../../src/lib/cf/version-header";
 import { turnFailureCode, type TurnProgress, type TurnProgressReply } from "../../../src/lib/cf/turn-progress";
 import { turnChannelName } from "../../../src/lib/cf/turn-events";
 import { assertWorkerStartup } from "../../../src/lib/cf/startup";
@@ -147,6 +148,8 @@ export type BrainEnv = ChatBackendEnv & Pick<ConnectedAppsEnv, "PUBLIC_ORIGIN" |
   FIRST_SEARCH?: string;
   /** Whether the asker sees each paragraph once it is checked: off or on. */
   EARLY_PARAGRAPHS?: string;
+  /** This version's own details. Its tag is the commit CI deployed; unbound in development. */
+  CF_VERSION_METADATA?: { tag: string };
   RUNTIME_ENV?: string;
   IDENTITY_MODE?: string;
   RESOURCES_PROVISIONED?: string;
@@ -377,7 +380,8 @@ const brainWorker = {
           status: "ok",
           durationMs: Date.now() - started,
         });
-        return new Response("ok", { headers: withRequestId(new Headers(), requestId) });
+        const headers = new Headers({ [VERSION_HEADER]: env.CF_VERSION_METADATA?.tag ?? "" });
+        return new Response("ok", { headers: withRequestId(headers, requestId) });
       }
 
       // Before identity: the scheduled check carries its own token.

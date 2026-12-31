@@ -27,7 +27,7 @@ CI=true npx wrangler vectorize create useful-brain-preview-bge-m3 --dimensions=1
 CI=true npx wrangler vectorize create-metadata-index useful-brain-preview-bge-m3 --propertyName=acl_group --type=string
 ```
 
-Ingestion's `preview` block requires `CONNECTOR_TOKEN_PRIVATE_KEY`, so its first deploy fails until that secret is set. Generate a separate key pair for the preview and set it as in [operations.md](operations.md) (Connector token key pair), with `--env preview`. Brain's `CONNECTOR_TOKEN_PUBLIC_KEY` stays empty until then, which keeps the connector off.
+Ingestion's `preview` block requires `CONNECTOR_TOKEN_PRIVATE_KEY`, so its first deploy fails until that secret is set. Generate a separate key pair for the preview and put the private half in the `preview` GitHub Environment, as in [operations.md](operations.md) (Connector token key pair). Brain's `CONNECTOR_TOKEN_PUBLIC_KEY` stays empty until then, which keeps the connector off.
 
 ## Check
 

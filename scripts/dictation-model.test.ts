@@ -116,7 +116,7 @@ describe("the bucket", () => {
   it("is the target's own documents bucket in the EU, and the demo has none", () => {
     expect(modelBucket("staging")).toMatchObject({ name: "useful-brain-sources-staging", jurisdiction: "eu" });
     expect(() => modelBucket("demo")).toThrow("binds 0 R2 buckets");
-    expect(() => modelBucket("production")).toThrow("unknown target");
+    expect(modelBucket("production")).toMatchObject({ name: "useful-brain-sources-production", jurisdiction: "eu" });
   });
 
   it("is asked for in its jurisdiction, page by page, with the slashes of a key kept", async () => {
