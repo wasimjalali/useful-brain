@@ -70,7 +70,7 @@ describe("SettingsHost", () => {
   });
 
   it("shows the saved time chats are kept, and refreshes the line under the chats", async () => {
-    const wouldDelete = { 12: 0, 6: 0, 3: 0 };
+    const wouldDelete = { 12: { chats: 0, requests: 0 }, 6: { chats: 0, requests: 0 }, 3: { chats: 0, requests: 0 } };
     loadAdminSettingsAction.mockResolvedValue({ ok: true, data: { ...adminData, chats: { months: 6, wouldDelete } } });
     setChatRetentionAction.mockResolvedValue({ ok: true, data: { months: 12, wouldDelete } });
     render(<SettingsHost beforeSignOut={async () => {}} identity={admin} initialSection="workspace" onClose={vi.fn()} onSaveWorkspace={vi.fn()} onSignOutFailed={vi.fn()} />);

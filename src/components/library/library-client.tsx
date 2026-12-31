@@ -172,6 +172,7 @@ export function LibraryClient({
       {view === "requests" ? (
         <div className="px-12 pt-3 pb-8 max-md:px-5">
           <YourRequests
+            keptFor={shell.keepChats}
             onAskAgain={({ question, status, followUpIn, messageId, scopeDocumentId, scopeHidden }) => {
               // As in the chat: no wider question is asked unsaid. The next press has what this reads again.
               if (scopeHidden === "unchecked" && status !== "answered") {

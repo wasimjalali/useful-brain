@@ -19,7 +19,7 @@ import {
   type OpenInviteView,
 } from "../contracts/people";
 import { ADMIN_ROLE } from "../auth/admin";
-import { adminAuditStatement, audited, AuditSql } from "./admin-audit";
+import { adminAuditStatement, audited, AuditSql, INVITE_EMAIL } from "./admin-audit";
 import { newBoundedId, type OperationsDatabase } from "./conversations";
 import {
   actorIsAdmin,
@@ -437,4 +437,41 @@ export async function renewInvite(
     return { status: "changed", invite: { url: `/invite/${token}`, expiresAt } };
   }
   return inviteRefusal(db, inviteId, context.actorId);
+}
+
+/** How long an invite nobody used is kept after it ended, and its address in the audit trail. */
+const ENDED_INVITE_MS = 30 * 24 * 60 * 60 * 1000;
+/** Invites deleted, and addresses taken out of the audit trail, per run. */
+export const ENDED_INVITES_PER_RUN = 100;
+
+/**
+ * Forgets who was invited and never joined: an invite's row 30 days after it expired, then the address in the audit rows
+ * of every invite to it. Those rows stay. An address with an account, or with an invite that was accepted or isn't
+ * deleted yet, is left alone. Safe to repeat.
+ */
+export async function pruneEndedInvites(db: OperationsDatabase, now: number): Promise<void> {
+  const cutoff = now - ENDED_INVITE_MS;
+  await db.batch([
+    db
+      .prepare(
+        `DELETE FROM invites WHERE id IN (
+           SELECT id FROM invites WHERE accepted_at IS NULL AND expires_at <= ? ORDER BY expires_at LIMIT ?)`,
+      )
+      .bind(cutoff, ENDED_INVITES_PER_RUN),
+    // An address has one open invite at a time, so its newest row says when the last one ended: a revoke then and there,
+    // any other row by the expiry it gave the link.
+    db
+      .prepare(
+        `UPDATE admin_audit
+         SET before_json = json_remove(before_json, '$.email'), after_json = json_remove(after_json, '$.email')
+         WHERE target_type = 'invite' AND ${INVITE_EMAIL} IN (
+           SELECT email FROM (
+             SELECT ${INVITE_EMAIL} AS email, COALESCE(json_extract(after_json, '$.expiresAt'), created_at) AS ended_at,
+                    ROW_NUMBER() OVER (PARTITION BY ${INVITE_EMAIL} ORDER BY created_at DESC, id DESC) AS place
+             FROM admin_audit WHERE target_type = 'invite')
+           WHERE place = 1 AND ended_at <= ? AND email NOT IN (SELECT email FROM invites UNION ALL SELECT email FROM auth_users)
+           LIMIT ?)`,
+      )
+      .bind(cutoff, ENDED_INVITES_PER_RUN),
+  ]);
 }

@@ -571,6 +571,25 @@ describe("Workers AI citation repair", () => {
       await expect(passes.coverage(first, "[4]")).resolves.toBeNull();
     });
 
+    it("leaves out a piece that stands in two lists, since nothing says which one it's from", async () => {
+      const text = "Standard deals follow these discount rules:\n\n- up to 10%: account executive\n- A discount above 25% needs the CFO.\n\nRenewals follow these other rules:\n\n- up to 10%: account executive\n- 10% to 20%: sales manager\n- A discount above 25% needs the CFO.\n\nThe limit of 10% to 20%: sales manager is new this year.";
+      const cover = (quote: string) => {
+        const content = JSON.stringify({ quotes: [{ quote, citation: "[1]" }], unanswered: [] });
+        return createWorkersAiCoveragePass({ run: vi.fn().mockResolvedValue({ choices: [{ message: { role: "assistant", content } }] }) })({
+          question: "What discount can an account executive give?",
+          draft: "",
+          evidence: [{ ...items[0], text }],
+        });
+      };
+      await expect(cover("up to 10%: account executive")).resolves.toMatchObject({ additions: null, unsure: true });
+      await expect(cover("10% to 20%: sales manager")).resolves.toMatchObject({
+        additions: "10% to 20%: sales manager [1]",
+        unsure: false,
+      });
+      const twice = "- A discount above 25% needs the CFO.";
+      await expect(cover(twice)).resolves.toMatchObject({ additions: `${twice} [1]`, unsure: false });
+    });
+
     it("is refused when it makes a health claim", async () => {
       const claim = "- **Impact:** Cures headaches.";
       const run = vi.fn().mockResolvedValue(quotesResponse([{ quote: claim, citation: "[1]" }]));

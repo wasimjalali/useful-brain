@@ -70,7 +70,7 @@ function renderRail(props: Partial<RailProps> = {}) {
 describe("Rail", () => {
   it("says how long chats are kept under them, and nothing while they're kept until deleted", () => {
     renderRail({ keepChats: 6 });
-    expect(within(screen.getByRole("region", { name: "Chats" })).getByText("Chats are deleted 6 months after their last message.")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Chats" })).getByText("Chats are deleted 6 months after their last message, document requests after their last change.")).toBeInTheDocument();
     cleanup();
     renderRail();
     expect(screen.queryByText(/Chats are deleted/)).toBeNull();

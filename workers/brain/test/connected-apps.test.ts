@@ -407,7 +407,7 @@ describe("ending access", () => {
       if (made.status !== "changed") throw new Error(made.status);
       return made.link.url.split("/").pop()!;
     };
-    const reset = async (token: string) => acceptResetLink(db, { token, password: "a different long password" });
+    const reset = async (token: string) => acceptResetLink(db, { token, password: "a different long password", requestId: "r-reset" });
 
     // A reset ends the person's sessions too: sign them in again for the tests that follow.
     afterEach(async () => {
@@ -448,7 +448,7 @@ describe("ending access", () => {
           return db.batch(statements);
         },
       };
-      await expect(acceptResetLink(replaced, { token: older, password: "a different long password" })).rejects.toThrow("no longer valid");
+      await expect(acceptResetLink(replaced, { token: older, password: "a different long password", requestId: "r-reset" })).rejects.toThrow("no longer valid");
       expect((await callMcp(app.saved!.access_token)).status).toBe(200);
     });
 
@@ -497,7 +497,7 @@ describe("ending access", () => {
     it("lands later than the request that sent it, so an approval in between is older", async () => {
       const token = await linkToken("member-maya");
       const early = Date.now() - 60_000;
-      await acceptResetLink(db, { token, password: "a different long password" }, early);
+      await acceptResetLink(db, { token, password: "a different long password", requestId: "r-reset" }, early);
       const row = await env.OPERATIONS_DB.prepare("SELECT updated_at FROM auth_users WHERE id = 'member-maya'").first<{ updated_at: number }>();
       expect(row!.updated_at).toBeGreaterThan(early + 59_000);
     });
