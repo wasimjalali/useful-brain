@@ -385,8 +385,8 @@ const NO_FACT = /^\s*(?:none|n\/a|nothing)?\s*\.?\s*$/iu;
  * a list brings the line that leads in to it (`lineAboveList`). `unanswered`
  * counts the model's own list of what is still open, without filler such as
  * "none"; its wording never leaves this function. `unsure` is true when the
- * reply can't be read or one of its quotes was dropped as inexact or off
- * topic. `missing` is either.
+ * reply can't be read or one of its quotes was dropped as inexact, off topic
+ * or a piece that stands in two lists. `missing` is either.
  */
 export function createWorkersAiCoveragePass(
   ai: WorkersAiChatRunner,
@@ -414,8 +414,10 @@ export function createWorkersAiCoveragePass(
       .join("")
       .trim();
     const byLabel = new Map(evidence.map((item) => [item.citationLabel, item]));
-    const usable = parseExactQuoteItems(raw, evidence).filter((item) =>
-      passageAboutQuestion(question, byLabel.get(item.citation)!),
+    const usable = parseExactQuoteItems(raw, evidence).filter(
+      (item) =>
+        passageAboutQuestion(question, byLabel.get(item.citation)!) &&
+        listPlaces(item.quote, byLabel.get(item.citation)!.text).length <= 1,
     );
     const reply = parseQuotesObject(raw);
     // The model's list counts all its quotes as shown, so one that is dropped here may be the open part.
@@ -464,16 +466,22 @@ export function createWorkersAiCoveragePass(
 
 const LIST_ITEM = /^\s*(?:[-*+•]|\d{1,2}[.)])\s/u;
 
+/** The lines where a passage holds a piece of a list. In two places, nothing says which list it was quoted from. */
+function listPlaces(quote: string, passage: string): number[] {
+  if (/[.!?]["'”’*_]*$/u.test(quote)) return [];
+  const first = normalizeSupportText(quote.trim().split("\n")[0]);
+  return passage
+    .split("\n")
+    .flatMap((line, at) => (LIST_ITEM.test(line) && normalizeSupportText(line).includes(first) ? [at] : []));
+}
+
 /**
  * The sentence that leads in to the list a quote is an item of, when it ends in a colon. Alone, "up to 10%: account
  * executive" reads as a commission. Under "the discount approval rules:" it doesn't. A whole sentence needs no such line.
  */
 function lineAboveList(quote: string, passage: string): string | null {
-  if (/[.!?]["'”’*_]*$/u.test(quote)) return null;
   const lines = passage.split("\n");
-  const first = normalizeSupportText(quote.trim().split("\n")[0]);
-  let at = lines.findIndex((line) => LIST_ITEM.test(line) && normalizeSupportText(line).includes(first));
-  if (at < 0) return null;
+  let at = listPlaces(quote, passage)[0] ?? -1;
   while (at >= 0 && (LIST_ITEM.test(lines[at]) || lines[at].trim() === "")) at -= 1;
   const sentence = lines[at]?.trim().split(/(?<=[.!?])\s+/u).at(-1) ?? "";
   // One the citation check would refuse ("Rates:" is too short) would take every other addition down with it.

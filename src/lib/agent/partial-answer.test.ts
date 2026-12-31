@@ -119,30 +119,30 @@ describe("a capped turn that found part of the question", () => {
   });
 
   it.each([
-    ["only a refusal", BRAIN_NOT_ENOUGH_EVIDENCE],
-    ["one found paragraph, which may as well be off topic", `${NDA} [1]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`],
-    ["the same paragraph twice", `${NDA} [1]\n\n${NDA} [1]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`],
-    ["the same sentence under two citations", `${NDA} [1]\n\n${NDA} [3]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`],
-    ["the same sentence in other spacing and bold", `${NDA} [1]\n\n**${NDA.replace(" must", "  must")}** [1]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`],
-    ["a sentence and a piece of it", `${NDA} [1]\n\nAn NDA must be signed [1]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`],
-    ["one found paragraph and its section's heading", `How Long an NDA Runs [2]\n\n${TERM} [2]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`],
-    ["a quoted question and its answer", `**${FAQ}** [4]\n\n${TERM} [4]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`],
-    ["a lead-in and one bullet", `${LEAD_IN} [4]\n\n- ${BULLET} [4]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`],
-    ["one found paragraph and an empty one", `${NDA} [1]\n\n(empty)\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`],
-    ["a refusal that then quotes related text", `${BRAIN_NOT_ENOUGH_EVIDENCE}\n\n${NDA} [1]\n\n${TERM} [2]`],
-    ["a refusal in the same paragraph as a quote", `${NDA} [1]\n\n${TERM} [2] ${BRAIN_NOT_ENOUGH_EVIDENCE}`],
-    ["a refusal in the model's own words", `${NDA} [1]\n\n${TERM} [2]\n\nThe documents do not mention press releases.`],
-    ["a quote saying what a document leaves out", `${NDA} [1]\n\n${NOT_COVERED} [1]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`],
-    ["one exact paragraph and one paraphrase", `${NDA} [1]\n\nNDAs last about three years. [2]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`],
-    ["one exact paragraph and one without a citation", `${NDA} [1]\n\n${TERM}\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`],
-    ["one exact paragraph and one with the wrong citation", `${NDA} [1]\n\n${TERM} [1]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`],
-  ])("still refuses the whole answer for %s", async (_label, draft) => {
+    ["only a refusal", BRAIN_NOT_ENOUGH_EVIDENCE, 0],
+    ["one found paragraph, which may as well be off topic", `${NDA} [1]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`, 1],
+    ["the same paragraph twice", `${NDA} [1]\n\n${NDA} [1]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`, 1],
+    ["the same sentence under two citations", `${NDA} [1]\n\n${NDA} [3]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`, 1],
+    ["the same sentence in other spacing and bold", `${NDA} [1]\n\n**${NDA.replace(" must", "  must")}** [1]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`, 1],
+    ["a sentence and a piece of it", `${NDA} [1]\n\nAn NDA must be signed [1]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`, 1],
+    ["one found paragraph and its section's heading", `How Long an NDA Runs [2]\n\n${TERM} [2]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`, 1],
+    ["a quoted question and its answer", `**${FAQ}** [4]\n\n${TERM} [4]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`, 1],
+    ["a lead-in and one bullet", `${LEAD_IN} [4]\n\n- ${BULLET} [4]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`, 1],
+    ["one found paragraph and an empty one", `${NDA} [1]\n\n(empty)\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`, 1],
+    ["a refusal that then quotes related text", `${BRAIN_NOT_ENOUGH_EVIDENCE}\n\n${NDA} [1]\n\n${TERM} [2]`, 0],
+    ["a refusal in the same paragraph as a quote", `${NDA} [1]\n\n${TERM} [2] ${BRAIN_NOT_ENOUGH_EVIDENCE}`, 0],
+    ["a refusal in the model's own words", `${NDA} [1]\n\n${TERM} [2]\n\nThe documents do not mention press releases.`, 0],
+    ["a quote saying what a document leaves out", `${NDA} [1]\n\n${NOT_COVERED} [1]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`, 0],
+    ["one exact paragraph and one paraphrase", `${NDA} [1]\n\nNDAs last about three years. [2]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`, 0],
+    ["one exact paragraph and one without a citation", `${NDA} [1]\n\n${TERM}\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`, 0],
+    ["one exact paragraph and one with the wrong citation", `${NDA} [1]\n\n${TERM} [1]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`, 0],
+  ])("still refuses the whole answer for %s", async (_label, draft, looks) => {
     const { result, hostPass, cover } = await ask(draft);
     expect(result.finalResponse).toBe(BRAIN_NOT_ENOUGH_EVIDENCE);
     expect(result.missingPart).toBe(false);
     expect(hostPass).not.toHaveBeenCalled();
-    // Two found facts need no second look, and without one there is nothing to look at.
-    expect(cover.mock.calls.length).toBeLessThanOrEqual(1);
+    // One found fact gets the second look. Without one, or beside a paragraph that fails, there is nothing to ask.
+    expect(cover).toHaveBeenCalledTimes(looks);
   });
 
   const OPEN: AnswerCoverage = { additions: null, missing: true, unsure: false, unanswered: 2 };
@@ -165,13 +165,16 @@ describe("a capped turn that found part of the question", () => {
     expect(result).toMatchObject({ finalResponse: BRAIN_NOT_ENOUGH_EVIDENCE, missingPart: false, refusalReason: "search_cap_invalid_draft" });
   });
 
-  it("doesn't ask the coverage pass about one found paragraph after a failed search, or for one asked fact", async () => {
+  it("doesn't ask the coverage pass about one found paragraph after a failed search, for fewer than three asked facts or in a follow-up", async () => {
     const draft = `${TERM} [2]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`;
     const failed = await ask(draft, { coverage: OPEN, failAt: 2 });
     expect(failed.result.finalResponse).toBe(BRAIN_KNOWLEDGE_UNAVAILABLE);
-    const single = await ask(draft, { coverage: OPEN, question: "How quickly does Legal answer on the press release?" });
-    expect(single.result.finalResponse).toBe(BRAIN_NOT_ENOUGH_EVIDENCE);
-    for (const { cover } of [failed, single]) expect(cover).not.toHaveBeenCalled();
+    const coverage = { ...OPEN, unanswered: 1 };
+    const single = await ask(draft, { coverage, question: "How quickly does Legal answer on the press release?" });
+    const two = await ask(draft, { coverage, question: "How long does an NDA run, and who answers on the press release?" });
+    const followUp = await ask(draft, { coverage, history: ["Who signs an NDA?", BRAIN_NOT_ENOUGH_EVIDENCE] });
+    for (const { result } of [single, two, followUp]) expect(result.finalResponse).toBe(BRAIN_NOT_ENOUGH_EVIDENCE);
+    for (const { cover } of [failed, single, two, followUp]) expect(cover).not.toHaveBeenCalled();
   });
 
   it("still refuses when the question asks fewer than three facts", async () => {
@@ -293,7 +296,7 @@ describe("a turn with searches left that found part of the question", () => {
 
   it("says a part is missing when the draft does, though the citation passes drop that sentence", async () => {
     const { result, hostPass } = await ask(PARTIAL, { question: TWO_PARTS, searches: 1 });
-    expect(result.finalResponse).toBe(`${NDA} [1][3]`);
+    expect(result.finalResponse).toBe(`${NDA}[1][3]`);
     expect(result.missingPart).toBe(true);
     expect(result.refusalReason).toBeUndefined();
     expect(hostPass).not.toHaveBeenCalled();
@@ -367,39 +370,63 @@ describe("a turn with searches left that found part of the question", () => {
   });
 });
 
-describe("a draft with a lead-in of the model's own above what it cites", () => {
+describe("a draft with a line of the model's own above what it cites", () => {
   const TABLE = "| Office | Nightly cap |\n| --- | --- |\n| Dublin | €320 |\n| Denver | $260 |";
   const FLAT = "Location Nightly cap\nUnited States $260\nDublin and Ireland €320";
   const FACT = "Impact: Critical.";
   const passage = (content: string, index: number): SearchHit => ({ ...hits[0], chunkId: `lead__00${index}`, content, citation: { ...hits[0].citation, chunkId: `lead__00${index}`, documentId: `lead-${index}`, charEnd: content.length } });
-  const found = [TABLE, FLAT, `These apply to every case.\n\n- ${FACT}\n- Owner: Legal.`].map(passage);
+  const found = [...[TABLE, FLAT, `These apply to every case.\n\n- ${FACT}\n- Owner: Legal.`].map(passage), hits[0]];
   const CAPPED = AGENT_BUDGETS.maxSearchKnowledge + 1;
+  const spaced = (text: string) => text.replace(/\s*(\[\d\])/gu, "$1");
 
   it.each([
-    ["a table", TABLE, "[1]"],
-    ["a table with its label below", `${TABLE}\n\n`, "[1]"],
-    ["a PDF table's own lines", FLAT, "[2]"],
-    ["a short fact line", FACT, "[3]"],
-    ["a sentence and a table", `${NDA} [4]\n\n${TABLE}`, "[1]"],
-  ])("keeps %s and drops the lead-in, also after the search cap", async (_label, cited, label) => {
+    ["a sentence", "Here's what I found:", `${NDA} [4]`],
+    ["a table", "Here is what the documents say about it:", `${TABLE}[1]`],
+    ["a table with its label below", "**The documents say:**", `${TABLE}\n\n[1]`],
+    ["a PDF table's own lines", "Das steht dazu in den Dokumenten:", `${FLAT} [2]`],
+    ["a short fact line", "According to the documents:", `${FACT} [3]`],
+  ])("keeps %s under an empty lead-in, also after the search cap", async (_label, leadIn, cited) => {
     for (const searches of [1, CAPPED]) {
-      const { result, hostPass } = await ask(`Here's what the documents say about it:\n\n${cited}${label}`, { searches, hits: [...found, hits[0]] });
-      expect(result.finalResponse).not.toContain("Here's what");
-      expect(result.finalResponse.replace(/\s*(\[\d\])/gu, "$1")).toBe(`${cited.trim()}${label}`.replace(/\s*(\[\d\])/gu, "$1"));
+      const { result, hostPass } = await ask(`${leadIn}\n\n${cited}`, { searches, hits: found });
+      expect(spaced(result.finalResponse)).toBe(spaced(cited));
       expect(result.missingPart).toBe(false);
       expect(hostPass).not.toHaveBeenCalled();
     }
   });
 
   it.each([
-    ["a lead-in that turns the table around", `These caps no longer apply:\n\n${TABLE} [1]`, 1],
-    ["a lead-in that turns the table around, after the cap", `These caps no longer apply:\n\n${TABLE} [1]`, CAPPED],
-    ["a table with a changed figure", `The caps are:\n\n${TABLE.replace("€320", "€400")} [1]`, 1],
-    ["a table under the wrong label, after the cap", `The caps are:\n\n${TABLE} [2]`, CAPPED],
-    ["a statement of its own after the cap, where nothing looks for lost parts", `Nights in Rome cost up to €250.\n\n${TABLE} [1]`, CAPPED],
-  ])("doesn't show %s", async (_label, draft, searches) => {
-    const { result } = await ask(draft, { searches, hits: found });
-    expect(result.finalResponse).not.toContain("Nightly cap");
+    "Superseded caps:",
+    "If you're a contractor:",
+    "I found the cap but nothing on the NDA:",
+    "These rules no longer apply:",
+    "Here's what I found in the old handbook:",
+    "Superseded caps: [1]",
+    "Nights in Rome cost up to €250.",
+    "Veraltete Obergrenzen:",
+    "Falls du freiberuflich arbeitest:",
+    "Zur Obergrenze habe ich etwas gefunden, zur NDA nichts:",
+  ])("shows nothing under %j, which can change or limit it", async (leadIn) => {
+    for (const cited of [`${NDA} [4]`, `${TABLE} [1]`, `${NDA} [4]\n\n${TABLE} [1]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`]) {
+      for (const searches of [1, CAPPED]) {
+        const { result, hostPass, cover } = await ask(`${leadIn}\n\n${cited}`, { searches, hits: found });
+        expect(result.finalResponse).not.toMatch(/NDA must|Nightly cap/u);
+        for (const pass of [hostPass, cover]) expect(pass).not.toHaveBeenCalled();
+      }
+    }
+  });
+
+  it("keeps what was shown early and nothing under such a line after it", async () => {
+    const early: string[] = [];
+    const { result } = await ask(`${NDA} [4]\n\nIf you're a contractor:\n\n"${TERM}" [5]`, { searches: 1, early, hits: [...found, hits[1]] });
+    expect(early).toEqual([NDA]);
+    expect(result.finalResponse).toBe(`${NDA} [4]`);
+  });
+
+  it("refuses a table with a changed figure or the wrong label under an empty lead-in", async () => {
+    for (const cited of [`${TABLE.replace("€320", "€400")} [1]`, `${TABLE} [2]`]) {
+      const { result } = await ask(`Here's what I found:\n\n${cited}`, { searches: CAPPED, hits: found });
+      expect(result.finalResponse).toBe(BRAIN_NOT_ENOUGH_EVIDENCE);
+    }
   });
 });
 
@@ -477,7 +504,7 @@ describe("a turn with one failed search beside others that worked", () => {
   it.each([
     ["a finished draft", `${NDA} [1]\n\n${TERM} [2]`, `${NDA} [1]\n\n${TERM} [2]`],
     ["a draft that lost its citations", TERM, `${TERM}[2][4]`],
-    ["a found fact before a refusal", `${TERM} [2]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`, `${TERM} [2][4]`],
+    ["a found fact before a refusal", `${TERM} [2]\n\n${BRAIN_NOT_ENOUGH_EVIDENCE}`, `${TERM}[2][4]`],
   ])("keeps the cited facts of %s and says a part is missing, without a model pass", async (_label, draft, kept) => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const { result, hostPass, cover } = await ask(draft, failed);

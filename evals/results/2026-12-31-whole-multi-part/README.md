@@ -49,3 +49,5 @@ The memory guard of the Mac stopped step 3 after 560 of 580 questions, and it we
 "Right" is the key with the missing-part line taken off (`stated`), and the line is judged by itself, as in the combined eval: the key fails every answer that has it, also where it belongs.
 
 The locked 120 aren't asked, read or replayed. Whether they run is decided after this.
+
+**After the review, no paid run:** the change was made smaller (see the write-up), and both replays were run again against `main`. `replay-stored-turns.txt` and `replay-these-turns.txt` are of the smaller version. The bar isn't fully met: cq007 tied live.
