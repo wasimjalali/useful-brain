@@ -26,6 +26,7 @@ import {
   connectDriveFolder,
   dueDriveFolders,
   getDriveFolder,
+  letDriveDraftGiveWay,
   listDriveFolders,
   markAutoPublisher,
   requestDriveSync,
@@ -261,7 +262,7 @@ async function startSync(
  * The Drive part of the scheduled maintenance: ends syncs past their deadline,
  * republishes jobs that never reached the queue, checks who may still publish
  * without a click and starts the hourly checks that are due. With a draft open
- * none is due: they wait for it to close.
+ * none is due: they wait for it to close, or to give way when a sync made it.
  */
 export async function runDriveMaintenance(env: DriveEnv, now = Date.now()): Promise<void> {
   const corpus = env.CORPUS_DB as SqlExecutor;
@@ -282,6 +283,9 @@ export async function runDriveMaintenance(env: DriveEnv, now = Date.now()): Prom
       continue;
     }
     await markSyncPublished(corpus, syncId, now, DRIVE_LEDGER);
+  }
+  if (await letDriveDraftGiveWay(corpus, now)) {
+    writeOperationalLog({ requestId: crypto.randomUUID(), operation: "drive-draft-gave-way", status: "ok", durationMs: Date.now() - now });
   }
   for (const folder of await dueDriveFolders(corpus, now)) {
     await startSync(

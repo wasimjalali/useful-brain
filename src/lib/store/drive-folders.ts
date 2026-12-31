@@ -15,11 +15,16 @@ import { adminAuditStatement, audited, type SqlCondition } from "./admin-audit";
 import { DRIVE_LEDGER, failSync, SYNC_DEADLINE_MS, syncBatchId, type SyncStatus } from "./connector-syncs";
 import { newBoundedId } from "./conversations";
 import { promoteGeneration, type AdminChange, type SqlExecutor } from "./corpus-d1";
+import { claimDiscard, draftRevisionSql } from "./drafts";
 import { GenerationTransitionError } from "./generations";
 
 export const MAX_DRIVE_FOLDERS = 20;
 /** How often a folder is checked for changes. */
 export const DRIVE_CHECK_EVERY_MS = 60 * 60 * 1000;
+/** How long a Drive sync's draft waits for a person before it gives way, the first time. */
+export const DRIVE_DRAFT_WAITS_MS = 24 * 60 * 60 * 1000;
+/** Each further time it waits twice as long, at most this many times doubled. */
+const MAX_DOUBLINGS = 5;
 
 type Statement = ReturnType<SqlExecutor["prepare"]>;
 type AclColumns = { access_scope: UploadAcl["accessScope"]; allowed_roles: string; allowed_departments: string };
@@ -275,10 +280,10 @@ export async function setDriveFolderState(
   const now = input.now ?? Date.now();
   const change = {
     pause: { from: `state = 'connected'`, set: `state = 'paused'`, params: [] },
-    resume: { from: `state = 'paused'`, set: `state = 'connected', next_sync_at = ?`, params: [now] },
+    resume: { from: `state = 'paused'`, set: `state = 'connected', sync_failing_since = NULL, next_sync_at = ?`, params: [now] },
     disconnect: {
       from: `state <> 'disconnected'`,
-      set: `state = 'disconnected', auto_publish_by = NULL, auto_publish_stopped = 0`,
+      set: `state = 'disconnected', sync_failing_since = NULL, auto_publish_by = NULL, auto_publish_stopped = 0`,
       params: [],
     },
   }[input.action];
@@ -587,15 +592,110 @@ export async function failDriveSync(
   }
 }
 
-/** Hourly checks that found nothing or failed leave one row, the last, instead of 24 a day. */
+/**
+ * Hourly checks that found nothing or failed leave one row, the last, instead of 24 a day. The newest that found nothing
+ * stays too: it says that what an older sync found is settled (WAITING_DRIVE_SYNCS).
+ */
 export async function tidyDriveSyncs(db: SqlExecutor, sync: { id: string; folderId: string }): Promise<void> {
   await db
     .prepare(
       `DELETE FROM drive_syncs WHERE drive_folder_id = ? AND id <> ? AND trigger_kind = 'schedule'
-         AND generation_id IS NULL AND status IN ('no_changes', 'failed')`,
+         AND generation_id IS NULL AND status IN ('no_changes', 'failed')
+         AND id IS NOT (
+           SELECT id FROM drive_syncs WHERE drive_folder_id = ? AND status = 'no_changes' ORDER BY created_at DESC, rowid DESC LIMIT 1
+         )`,
     )
-    .bind(sync.folderId, sync.id)
+    .bind(sync.folderId, sync.id, sync.folderId)
     .run();
+}
+
+// ---- a draft nobody added to ----------------------------------------------
+
+/** Nothing in the draft but what this sync put there. The folder's readers on a document whose file can't be read are its own. */
+const holdsOnlySync = (generationId: string, syncId: string): SqlCondition => ({
+  sql: `NOT EXISTS (SELECT 1 FROM upload_batches WHERE generation_id = ? AND id <> ?)
+      AND NOT EXISTS (
+        SELECT 1 FROM draft_actions a JOIN drive_syncs s ON s.id = ?
+        WHERE a.generation_id = ? AND a.kind <> 'recheck' AND NOT (
+          a.kind = 'readers' AND a.status = 'done' AND a.sets_dates = 0 AND a.access_scope = s.access_scope
+          AND a.allowed_roles = s.allowed_roles AND a.allowed_departments = s.allowed_departments
+          AND EXISTS (SELECT 1 FROM json_each(s.changes_json) WHERE value ->> 'documentId' = a.document_id)
+        )
+      )`,
+  params: [generationId, syncBatchId(syncId), syncId, generationId],
+});
+
+const PUBLISHED = `(g.promoted_at IS NOT NULL OR g.state IN ('active', 'archived'))`;
+
+/**
+ * What connected folders' syncs found and nobody has published: every result since the folder was connected, last went
+ * live or last matched what's live. One that gave way and was made again keeps its first row here, so how long a change
+ * has waited never starts over. `takes_away`: it removes documents or gives them other readers than the folder's live
+ * ones, which the owner hears about sooner.
+ */
+export const WAITING_DRIVE_SYNCS = `
+  SELECT s.drive_folder_id, s.finished_at,
+    EXISTS (SELECT 1 FROM json_each(s.changes_json) WHERE value ->> 'kind' = 'removed') OR EXISTS (
+      SELECT 1 FROM (
+        SELECT p.access_scope, p.allowed_roles, p.allowed_departments
+        FROM drive_syncs p JOIN corpus_generations g ON g.id = p.generation_id
+        WHERE p.drive_folder_id = s.drive_folder_id AND p.status = 'succeeded' AND ${PUBLISHED}
+        ORDER BY p.created_at DESC LIMIT 1
+      ) live
+      WHERE live.access_scope <> s.access_scope OR live.allowed_roles <> s.allowed_roles
+        OR live.allowed_departments <> s.allowed_departments
+    ) AS takes_away
+  FROM drive_syncs s JOIN drive_folders f ON f.id = s.drive_folder_id AND f.state = 'connected'
+  WHERE s.status = 'succeeded'
+    AND NOT EXISTS (
+      SELECT 1 FROM drive_syncs p LEFT JOIN corpus_generations g ON g.id = p.generation_id
+      WHERE p.drive_folder_id = s.drive_folder_id AND p.created_at >= s.created_at
+        AND (p.status = 'no_changes' OR (p.status = 'succeeded' AND ${PUBLISHED}))
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM admin_audit a
+      WHERE a.action = 'drive.connect' AND a.target_id = s.drive_folder_id AND a.created_at > s.created_at
+    )`;
+
+/**
+ * Discards the open draft when a Drive sync made it, nobody added to it and it has waited a day for a person: its checks
+ * failed, or they passed and another folder waits behind it. Nothing is lost, since its folder syncs again by itself, an
+ * hour later so that the ones that waited go first. That reads and embeds the same files again, so each time it waits
+ * twice as long, until something of the folder goes live. A folder that isn't connected makes no other draft, so its one
+ * stays. So does an admin's draft and a GitHub sync's: an admin starts those, and nothing would start them again. True
+ * when it gave way.
+ */
+export async function letDriveDraftGiveWay(db: SqlExecutor, now = Date.now()): Promise<boolean> {
+  const draft = await db
+    .prepare(
+      `SELECT d.generation_id, s.id AS sync_id, s.drive_folder_id, ${draftRevisionSql("d.generation_id")} AS revision
+       FROM drafts d JOIN draft_checks c ON c.generation_id = d.generation_id
+       JOIN drive_syncs s ON s.generation_id = d.generation_id AND s.status = 'succeeded'
+       JOIN drive_folders own ON own.id = s.drive_folder_id AND own.state = 'connected'
+       WHERE d.closed_at IS NULL AND c.finished_at <= ? - ? * (1 << MIN(MAX((
+         SELECT COUNT(*) FROM (${WAITING_DRIVE_SYNCS}) w WHERE w.drive_folder_id = own.id
+       ) - 1, 0), ${MAX_DOUBLINGS})) AND (c.status = 'failed' OR (c.status = 'passed' AND EXISTS (
+         SELECT 1 FROM drive_folders f WHERE f.id <> s.drive_folder_id AND f.state = 'connected' AND f.next_sync_at <= ?
+       )))`,
+    )
+    .bind(now, DRIVE_DRAFT_WAITS_MS, now)
+    .first<{ generation_id: string; sync_id: string; drive_folder_id: string; revision: number }>();
+  if (!draft) {
+    return false;
+  }
+  const untouched = holdsOnlySync(draft.generation_id, draft.sync_id);
+  if (!(await db.prepare(`SELECT 1 AS ok WHERE ${untouched.sql}`).bind(...(untouched.params as string[])).first())) {
+    return false;
+  }
+  // The revision was read first: what someone adds from here on keeps the draft.
+  if (!(await claimDiscard(db, draft.generation_id, now, null, draft.revision))) {
+    return false;
+  }
+  await db
+    .prepare(`UPDATE drive_folders SET next_sync_at = ? WHERE id = ?`)
+    .bind(now + DRIVE_CHECK_EVERY_MS, draft.drive_folder_id)
+    .run();
+  return true;
 }
 
 // ---- publishing without a click -------------------------------------------
@@ -616,8 +716,7 @@ export async function heldByRollback(db: SqlExecutor): Promise<boolean> {
  * from. Everything is read in the promotion's own batch: the folder still
  * connected with publishing on, under an active admin, with the readers this
  * draft carries; the draft opened by that folder's sync and holding nothing
- * else (the folder's readers on a document whose file can't be read are the
- * sync's own); every check passed with 0 leaks; the live generation still the one the
+ * else (`holdsOnlySync`); every check passed with 0 leaks; the live generation still the one the
  * draft was built on. After a rollback nothing publishes by itself until an
  * admin promotes something, or the next sync would undo it. False when it
  * isn't allowed, which is the normal case for any other draft.
@@ -634,6 +733,7 @@ export async function autoPromoteDraft(db: SqlExecutor, generationId: string, no
   if (!sync) {
     return false;
   }
+  const holdsOnly = holdsOnlySync(generationId, sync.id);
   const guard: SqlCondition = {
     sql: `EXISTS (
         SELECT 1 FROM drive_syncs s JOIN drive_folders f ON f.id = s.drive_folder_id
@@ -648,25 +748,14 @@ export async function autoPromoteDraft(db: SqlExecutor, generationId: string, no
           AND d.base_generation_id IS (SELECT active_generation_id FROM corpus_state WHERE singleton = 1)
           AND c.status = 'passed' AND c.reconciled = 1 AND c.acl_leaks = 0
       )
-      AND NOT EXISTS (SELECT 1 FROM upload_batches WHERE generation_id = ? AND id <> ?)
-      AND NOT EXISTS (
-        SELECT 1 FROM draft_actions a JOIN drive_syncs s ON s.id = ?
-        WHERE a.generation_id = ? AND a.kind <> 'recheck' AND NOT (
-          a.kind = 'readers' AND a.status = 'done' AND a.sets_dates = 0 AND a.access_scope = s.access_scope
-          AND a.allowed_roles = s.allowed_roles AND a.allowed_departments = s.allowed_departments
-          AND EXISTS (SELECT 1 FROM json_each(s.changes_json) WHERE value ->> 'documentId' = a.document_id)
-        )
-      )
+      AND ${holdsOnly.sql}
       AND NOT (${ROLLED_BACK})`,
     params: [
       sync.id,
       generationId,
       sync.auto_publish_by,
       generationId,
-      generationId,
-      syncBatchId(sync.id),
-      sync.id,
-      generationId,
+      ...holdsOnly.params,
     ],
   };
   try {

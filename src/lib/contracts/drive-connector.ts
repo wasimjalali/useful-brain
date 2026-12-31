@@ -135,7 +135,7 @@ const SYNC_ERRORS: Record<string, string> = {
   DRAFT_BUSY: "Another draft was opened first. The sync starts again once that's promoted or discarded.",
   BASE_CHANGED: "The live documents changed while files were read. The next check tries again.",
   DISCARDED: "The draft was discarded.",
-  DRAFT_CLOSED: "The draft was discarded.",
+  DRAFT_CLOSED: "The draft couldn't be finished. The next check tries again.",
   PAUSED: "Stopped because the folder was paused.",
   DISCONNECTED: "Stopped because the folder was disconnected.",
 };

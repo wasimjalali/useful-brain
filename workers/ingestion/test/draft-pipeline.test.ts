@@ -1817,6 +1817,15 @@ describe("withIndexWait", () => {
     expect(fake.waitedMs.reduce((sum, ms) => sum + ms, 0)).toBeLessThanOrEqual(RECONCILE_MAX_WAIT_MS);
   });
 
+  it("looks once when it's given no waits, as in the checks' later rounds", async () => {
+    const fake = fakeStep();
+    const failure = await withIndexWait(fake.step, "search-probe", async () => {
+      throw new MutationPendingError();
+    }, []).catch((error: unknown) => error);
+    expect((failure as UploadFailure).code).toBe("INDEX_UNAVAILABLE");
+    expect(fake.names).toEqual(["search-probe-0"]);
+  });
+
   it("doesn't wait on any other error", async () => {
     const fake = fakeStep();
     await expect(withIndexWait(fake.step, "apply-change", async () => {

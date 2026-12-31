@@ -4,7 +4,7 @@
  * then a Cloudflare Turnstile token checked with Siteverify. Staging has no
  * outer Access gate, so this is what keeps bots off the sign-in page.
  *
- * Configuration is all or nothing. With none of the four values set (local
+ * Configuration is all or nothing. With none of the five values set (local
  * dev, tests, the e2e stack) the guard is off. With some but not all set it
  * throws, so a half-configured deployment fails closed instead of quietly
  * skipping the check.
@@ -23,6 +23,8 @@ export type SignInGuardEnv = {
   TURNSTILE_SECRET_KEY?: string;
   TURNSTILE_HOSTNAMES?: string;
   AUTH_IP_LIMIT?: RateLimiter;
+  /** Invite and reset links have their own, wider limit: a password can be guessed, a link's token can't. */
+  LINK_IP_LIMIT?: RateLimiter;
 };
 
 type GuardConfig = {
@@ -30,7 +32,11 @@ type GuardConfig = {
   secret: string;
   hostnames: Set<string>;
   limiter: RateLimiter;
+  linkLimiter: RateLimiter;
 };
+
+/** What a request counts against, each per IP. */
+type Budget = "auth" | "link" | "app-register";
 
 export class SignInGuardConfigError extends Error {
   constructor(missing: string[]) {
@@ -53,17 +59,18 @@ function guardConfig(env: SignInGuardEnv): GuardConfig | null {
     TURNSTILE_SECRET_KEY: secret !== "",
     TURNSTILE_HOSTNAMES: hostnames.size > 0,
     AUTH_IP_LIMIT: env.AUTH_IP_LIMIT !== undefined,
+    LINK_IP_LIMIT: env.LINK_IP_LIMIT !== undefined,
   };
   const missing = Object.entries(present)
     .filter(([, isSet]) => !isSet)
     .map(([name]) => name);
-  if (missing.length === 4) {
+  if (missing.length === Object.keys(present).length) {
     return null;
   }
   if (missing.length > 0) {
     throw new SignInGuardConfigError(missing);
   }
-  return { siteKey, secret, hostnames, limiter: env.AUTH_IP_LIMIT as RateLimiter };
+  return { siteKey, secret, hostnames, limiter: env.AUTH_IP_LIMIT as RateLimiter, linkLimiter: env.LINK_IP_LIMIT as RateLimiter };
 }
 
 /** The public site key for the sign-in pages, or null when the guard is off. */
@@ -75,9 +82,8 @@ function clientIpOf(headers: Headers): string {
   return headers.get("cf-connecting-ip") ?? "unknown";
 }
 
-/** One budget per IP, shared by every public sign-in surface. Apps registering themselves have their own. */
-async function underIpLimit(config: GuardConfig, headers: Headers, budget = "auth"): Promise<boolean> {
-  const { success } = await config.limiter.limit({ key: `${budget}:${clientIpOf(headers)}` });
+async function underIpLimit(config: GuardConfig, headers: Headers, budget: Budget): Promise<boolean> {
+  const { success } = await (budget === "link" ? config.linkLimiter : config.limiter).limit({ key: `${budget}:${clientIpOf(headers)}` });
   return success;
 }
 
@@ -85,7 +91,7 @@ async function underIpLimit(config: GuardConfig, headers: Headers, budget = "aut
  * The per-IP limit on its own, for a page load, which has no Turnstile token to check.
  * True when the guard is off. Throws on a partly configured guard.
  */
-export async function allowSignInByIp(env: SignInGuardEnv, headers: Headers, budget?: "app-register"): Promise<boolean> {
+export async function allowByIp(env: SignInGuardEnv, headers: Headers, budget: Exclude<Budget, "auth">): Promise<boolean> {
   const config = guardConfig(env);
   return config ? underIpLimit(config, headers, budget) : true;
 }
@@ -119,7 +125,7 @@ export async function guardSignIn(input: {
   if (!config) {
     return null;
   }
-  if (!(await underIpLimit(config, input.request.headers))) {
+  if (!(await underIpLimit(config, input.request.headers, input.action === "login" ? "auth" : "link"))) {
     return refuse(429, "RATE_LIMITED", RATE_LIMITED_MESSAGE);
   }
   const clientIp = clientIpOf(input.request.headers);
