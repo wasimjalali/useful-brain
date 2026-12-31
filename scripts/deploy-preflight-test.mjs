@@ -74,12 +74,12 @@ test('an unknown target is refused', () => {
   assert.throws(() => targetResources('nope'), /unknown target/)
 })
 
-test("production mirrors preview on its own names, and docs/ci.md creates each resource", () => {
+test("production mirrors preview on its own names, and docs/install.md creates each resource", () => {
   assert.deepEqual(names('production'), names('preview').map((name) => name.replace('-preview', '-production')))
-  const guide = readFileSync(join(ROOT, 'docs/ci.md'), 'utf8')
+  const guide = readFileSync(join(ROOT, 'docs/install.md'), 'utf8')
   const create = { d1: 'd1 create', r2: 'r2 bucket create', queue: 'queues create', vectorize: 'vectorize create' }
   for (const { kind, name } of targetResources('production')) {
-    assert.match(guide, new RegExp(`npx wrangler ${create[kind]} ${name}( |\\n)`), `docs/ci.md doesn't create ${kind} ${name}`)
+    assert.match(guide, new RegExp(`npx wrangler ${create[kind]} ${name}( |\\n)`), `docs/install.md doesn't create ${kind} ${name}`)
   }
 })
 

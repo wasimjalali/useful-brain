@@ -1,6 +1,6 @@
-# Rollback runbook (Phase 7A staging)
+# Rollback runbook
 
-Do not use D1 Time Travel. Roll back by corpus generation pointer.
+Going back to an earlier version of the documents or the app, on staging, the demo or a company's own install (its commands: [updating.md](../updating.md#go-back-to-the-version-before)). Nothing is lost this way. Never use D1 Time Travel for it: that takes back everything people did since, and is only for lost data ([restore.md](restore.md)).
 
 ## Corpus
 

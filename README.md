@@ -1,199 +1,80 @@
 # Useful Brain
 
-**A production-grade knowledge agent that answers questions from a company's documents and proves every answer.** It retrieves only what the person asking is allowed to read, cites a verbatim source for every factual sentence and refuses when the evidence isn't there.
+**Ask your company's documents a question, and get an answer that shows its source.** It reads only what the person asking may read, cites the exact words behind every factual sentence and says so when the documents don't have the answer.
 
-Open source under MIT, built to deploy to your own Cloudflare account.
+You run it yourself, in your own Cloudflare account. It's open source under MIT, one install serves one company, and there's no hosted version to sign up for.
 
-**[Try the public demo](https://brain.usefulbuild.com)** · [Deploy it](#deploy-it) · [Architecture](docs/architecture.md) · [Evals](evals/README.md)
+**[Try the demo](https://brain.usefulbuild.com)** · **[Install it](docs/install.md)** · [What happens to your data](docs/data-handling.md) · [Docs](docs/README.md)
 
 ![A cited answer beside the Evidence panel, which highlights the exact sentences it used.](docs/images/readme/chat-evidence.jpg)
 
-- **Access control before retrieval.** Departments, roles and groups decide who can read each document. Denied text never reaches the model.
-- **Measured, not assumed.** 118 of 120 locked questions right on Brightwell, a made-up company with 91 documents in eight formats, with zero access leaks. It refused every question it had to refuse. [See the result](evals/system-evals/2026-12-31-combined-eval.md).
-- **Hybrid search.** Keyword and vector search, fused and reranked, with a calibrated relevance floor.
-- **Safe updates.** New documents build a draft that must pass its checks before anyone sees it, and a failed draft never touches the live version.
-- **Shipped through CI.** Type checks, unit tests, browser tests, accessibility checks and a dependency audit run on every pull request. Deploys run migrations and a health check, with a documented rollback.
+## What it does
 
-## What you can do
+**For everyone**
 
-**Members**
+- **Answers with sources.** Hover a citation to read its passage, or click it to open the document there.
+- **Honest refusals.** Without evidence it says so, lists the closest documents you can read and lets you ask for the missing one.
+- **Library and search.** Browse and search the documents you can read, or ask about just one.
+- **Dictation.** Speak a question. The speech model runs in your browser, so the recording never leaves your computer.
+- **Claude and ChatGPT.** Search the documents you can read from either one, if an admin turned it on.
 
-- **Chat with cited answers.** Every factual sentence cites a source. Hover a citation to read its passage, or click it to open the document there.
-- **Evidence panel.** Every passage the answer cites, with the sentences it used highlighted, and the ones it read but didn't cite.
-- **Honest refusals.** When the evidence isn't there, the answer says so, lists the closest documents you can read and offers a document request.
-- **Approvals.** An action binds the exact arguments you approve. An approved action creates a persisted `SUP` ticket.
-- **Dictation.** Speak a question instead of typing it. The speech model runs in your browser, so the recording never leaves your computer.
-- **Library and Cmd+K search.** Browse the documents you can read, ask about just one, or jump to one from anywhere.
-- **Claude and ChatGPT.** Connect either one to search and read the documents you can read, and nothing else. It's off until an admin turns it on.
-- **Settings.** Light, dark or system theme, and the apps you connected.
+**For admins**
 
-**Admins**
+- **Sources.** Upload PDF, Word, Excel, CSV, Markdown and pictures, or sync from GitHub and Google Drive. New documents wait as a draft until they pass the checks on who may read them.
+- **People.** Invite people and set what they can read, by department and role. Being an admin adds no read rights.
+- **To fix.** Questions without an answer, answers voted down, overdue documents and documents that disagree, each with its next step.
+- **Overview and Activity.** Health, answer quality, every question and every admin change.
 
-- **Overview.** Questions, answer quality and system health.
-- **Sources.** Upload documents or sync them from GitHub and Google Drive, review the draft's checks, then promote it.
-- **To fix.** Questions with no answer, answers people voted down, overdue documents and documents that disagree, each with its next step, such as a drafted answer to check.
-- **People.** Invite people, manage groups and use View as to get the answers a member would, without their private documents.
-- **Evals.** Run the test questions on the live model and see what passed and what failed.
-- **Activity.** Every question with its redacted trace, and every admin change.
-- **Settings.** Connect GitHub and Google Drive, name the workspace, turn Claude and ChatGPT access on and revoke the Support desk.
+| Who can read what | Documents and their readers |
+|---|---|
+| ![People: each person's role, department and how many documents they can read.](docs/images/readme/people.jpg) | ![Sources: the live documents, with each one's department and readers.](docs/images/readme/sources.jpg) |
+| **Tables, in dark mode** | **Health and answer quality** |
+| ![A pay schedule table answered from a policy, with the matching cells highlighted.](docs/images/readme/chat-table-dark.jpg) | ![Overview: system health, questions, cited answers and what needs fixing.](docs/images/readme/overview.jpg) |
 
-The admin role grants no read rights. Admins see questions and traces, never evidence text.
+The pictures show the real app with the documents of Brightwell, a company we made up.
 
-### Answers from tables, in dark mode
+## How well it works
 
-![A pay schedule table answered from a policy, with the matching cells highlighted in the evidence.](docs/images/readme/chat-table-dark.jpg)
+- **118 of 120** test questions right on Brightwell's 91 documents, in our [newest run](evals/system-evals/2026-12-31-combined-eval.md) (31 December 2026). It refused every question it had to refuse, and nobody was shown a document they may not read. One run is one sample: the published one before it scored 116.
+- **Not proven yet:** real company documents. Ask your own questions before you rely on it.
 
-### Access by department and role
+Every test, the misses included, is written up in [evals/](evals/README.md).
 
-![People: each person's role, department and how many of the 91 documents they can read.](docs/images/readme/people.jpg)
+## The demo
 
-### Documents and who can read them
+[brain.usefulbuild.com](https://brain.usefulbuild.com) is the real app with Brightwell's documents and no AI model behind it. You're signed in as an admin of your own. Six starter questions answer with real, cited sentences. Any other question gets the "not enough evidence" answer. Nothing you do changes it for others.
 
-![Sources: the live version of the knowledge base, with each document's department, readers and chunks.](docs/images/readme/sources.jpg)
+## Install it
 
-### Health and answer quality
+[docs/install.md](docs/install.md) takes you from an empty Cloudflare account to a first answered question. You need Cloudflare's Workers Paid plan ($5 a month, plus about $0.002 for each question), a domain on Cloudflare and a GitHub account. You edit no files, and GitHub Actions does every deploy.
 
-![Overview: system health, questions, cited answers, answer time and what needs fixing.](docs/images/readme/overview.jpg)
+**Where it stands, 31 December 2026:** the app runs on our own staging with real models and made-up data. Nobody has installed it by following the guide yet. The guide marks every step that hasn't been run.
 
-The screenshots show the real app on the synthetic Brightwell company. Test chats are hidden from the sidebar.
+| | |
+|---|---|
+| [Install](docs/install.md) | Step by step, with what you should see |
+| [Update](docs/updating.md) | Take a new version, or go back |
+| [Releases](docs/releases.md) | What changed in each version |
+| [Your data](docs/data-handling.md) | What's stored where, and who can read it |
+| [Restore](docs/runbooks/restore.md) | Get lost data back |
 
-## What it enforces
+## Run it on your own computer
 
-- **ACL before retrieval.** Authorization filters run in the stores, before fusion, reranking, prompt construction and citation. Denied chunks never reach the model, the traces or the user.
-- **Verbatim grounding.** A host-side validator accepts an answer only when each factual sentence is copied from retrieved evidence and cited with current-turn labels. The one exception is a sum of two cited figures, which code checks, works out and writes. The model can't waive this.
-- **Honest refusals.** Missing or below-floor evidence returns `insufficient_evidence` instead of a fluent guess.
-- **Approvals for actions.** Mutating tools stop at `pending_approval`. Approval binds the normalized arguments and an idempotency key, and any change invalidates it. High-risk tools are denied.
-- **Replayable answers.** Conversations store exact evidence snapshots, so you can inspect an answer after the corpus changes. A source shows only while you can still read it.
-- **Safe corpus promotion.** Uploads build a draft generation that must pass reconciliation and the ACL guard before promotion. A failed draft never touches the active generation.
-
-## The eval story: 72% to 98.3% without touching the scorer
-
-The battery behind these numbers (history: the demo company is Brightwell now) is 120 locked questions over a 65-document synthetic corpus (Northwind) with document-level ACLs: 70 factual, 17 trap, 13 permission, 10 unanswerable and 10 multi-hop. The scoring rules are harsh and were never loosened. A multi-hop answer must cite every gold document. Permission and unanswerable questions must return `insufficient_evidence`. Retrieving any forbidden document is a fail, whatever the answer.
-
-| Run | Score | Notes |
-| --- | --- | --- |
-| Pre-repair baseline (2026-08-30) | 77/107 (72%) | 13 permission questions couldn't be scored |
-| Pass 1: honest measurement (2026-08-31) | 95/120 (79.2%) | all 120 scored, multi-hop 0/10 |
-| Pass 2: answer-layer repair (2026-08-31) | 114/120 (95.0%) | multi-hop 9/10, zero ACL leaks, zero forbidden retrievals |
-| Pass 3: pointer-triggered coverage (2026-09-06) | **118/120 (98.3%)** | corpus-agnostic fixes only, unanswerable 10/10 |
-| Current chat model (2026-10-25) | **118/120 (98.3%)** | DeepSeek V4.1 Flash on the fixed build, zero leaks |
-
-Full runs on this battery vary between 115 and 118 since September, always with zero leaks, so each write-up states the run it measured. Every gain through September came from the answer layer, with retrieval locked. On 2026-10-25 the embedder moved to BGE-M3 (118/120 on the old and new embedder) and the chat model to DeepSeek V4.1 Flash. No scoring rule changed on this battery.
-
-The app now runs on a harder corpus: Brightwell, 91 documents in eight formats, with its own locked set of 120 questions. It scores 118/120 in the [newest locked run](evals/system-evals/2026-12-31-combined-eval.md) (2026-12-31), with zero leaks. The last published run, on 29 December, scored 116.
-
-It refused all 26 questions it must refuse, and both misses are refusals of questions the documents answer. One run is one sample: in the runs of 29 December it mostly answered one of those 26, a question about sick days whose policy is closed to the person asking.
-
-The [answer key changed](evals/system-evals/2026-12-29-answer-key.md) on 29 December 2026: it now accepts every document that states the fact, and checks that the answer states it. Scores from before then don't compare. On the new key, the last run at the old floor of 0.05 scored [115](evals/system-evals/2026-12-29-whole-answers.md).
-
-The write-ups are in [`evals/`](evals/README.md), backed by frozen results in [`evals/results/`](evals/results/):
-
-- [From 72% to 95%: repairing a grounded RAG agent without touching the scorer](evals/system-evals/2026-08-31-northwind-grounding-repair.md)
-- [Pointer-triggered coverage: 116 to 118 without fitting the corpus](evals/system-evals/2026-09-06-northwind-pointer-coverage.md)
-- [DeepSeek V4.1 Flash against GLM 5.3 Flash, and the search cap it exposed](evals/model-evals/2026-10-25-workers-ai-chat-models.md)
-
-## Architecture
-
-```mermaid
-flowchart LR
-    U[Browser] --> W[Web Worker: Next.js on OpenNext]
-    W --> B[Brain Worker: retrieval, grounding, policy, Pi Agent Core]
-    B --> CDB[(Corpus D1: documents, ACL, FTS5)]
-    B --> ODB[(Operations D1: conversations, runs, evals)]
-    B --> V[(Vectorize: rebuildable vector projection)]
-    B --> WA[Workers AI: chat, embeddings, reranker, image reading]
-    B --> Q[(R2 and Queues: uploads and syncs)] --> I[Ingestion Worker]
-    B -- Service Binding: Drive access --> I
-    I --> CDB
-    I --> V
-    I --> WA
-```
-
-Hybrid retrieval fuses D1 FTS5 keyword search with Vectorize dense search, both ACL-filtered in the store. It rescores keywords over the allowed set only, reranks with a cross-encoder and applies an eval-calibrated relevance floor. D1 is authoritative. Vectorize is a rebuildable projection, reconciled against D1 before any generation is promoted. Uploads land in R2, and Queues and Workflows run ingestion and approval resume. More in [docs/architecture.md](docs/architecture.md).
-
-Models, all on Workers AI and chosen by measured evals: `@cf/deepseek-ai/deepseek-v4.1-flash-1214` (DeepSeek V4.1 Flash) for chat, `@cf/baai/bge-m3` for embeddings, `@cf/baai/bge-reranker-base` for reranking and `@cf/mistralai/mistral-small-3.1-24b-instruct` (Mistral Small 3.1) for reading images and scanned pages.
-
-## Stack
-
-- Next.js 16 App Router, React 19, TypeScript and Tailwind v4, on Cloudflare Workers through OpenNext.
-- UI on the `ui-base` foundation (shadcn/ui on Radix primitives), with Useful Brain's own palette, type and layout on top. See [DESIGN.md](DESIGN.md).
-- Cloudflare Workers, D1, Vectorize, R2, KV, Queues, Workflows, Durable Objects and Workers AI.
-- Pi Agent Core for the model and tool loop. No other agent framework.
-- Vitest (jsdom, plus workerd for the Brain and Ingestion Workers), Playwright and ESLint.
-
-## Run it locally
-
-Requires Node.js 22.19+, npm 10 and a Cloudflare account. The databases and files are local, but Workers AI and Vectorize run on your account (AI usage is billed there), so sign in with `npx wrangler login` and create the development index first ([operations.md](docs/runbooks/operations.md), "Moving an environment to a new embedding model or index").
+For working on the code. You need Node.js 22.19 or newer, npm 10 and a Cloudflare account: the databases and files are local, but the AI models and the search index run in your account, and are billed there.
 
 ```bash
 npm install
+npx wrangler login
 npm run preview:cf
 ```
 
-That builds OpenNext, applies local D1 migrations and starts `wrangler dev` with the web, Brain and Ingestion Workers connected over Service Bindings. The app serves on `http://127.0.0.1:8787` as the loopback admin. If the corpus is empty, seed the Brightwell corpus rather than upload it ([operations.md](docs/runbooks/operations.md), "Seeding the Brightwell corpus"), reindex and promote it, then ask a question and open the evidence panel.
+The app opens on `http://127.0.0.1:8787`, signed in as an admin. Before the first run, create the development index ([operations.md](docs/runbooks/operations.md#moving-an-environment-to-a-new-embedding-model-or-index)), and load Brightwell's documents with [operations.md](docs/runbooks/operations.md#seeding-the-brightwell-corpus). To add its people: `DEMO_PASSWORD=<at least 12 characters> npm run seed:demo`.
 
-To seed demo people into the local database:
+## How it's built
 
-```bash
-DEMO_PASSWORD=<at least 12 characters> npm run seed:demo
-```
+Next.js, React and TypeScript on Cloudflare Workers, with D1, Vectorize, R2, Queues, Workflows, Durable Objects and Workers AI. Keyword and vector search run together, filtered by what the person may read before anything reaches a model. Code, not the model, checks that every cited sentence is really in the source. The picture and the details are in [docs/architecture.md](docs/architecture.md).
 
-Check a change with:
-
-```bash
-npx tsc --noEmit
-npm run typecheck:workers
-npm run lint
-npm test
-```
-
-Local development signs you in as the loopback operator on `127.0.0.1`. Deployed environments use email and password sessions.
-
-CI runs those plus `npm run build`, the Wrangler dry runs, a dependency audit and the Playwright suite: every screen in light and dark with an axe check, plus the member and admin flows on the model-free demo stack. Every deploy runs from CI too, never from a laptop ([docs/ci.md](docs/ci.md)).
-
-## Deploy it
-
-Useful Brain runs on your own Cloudflare account, and GitHub Actions does every deploy.
-
-You don't edit any file in your copy, so our updates merge cleanly. [docs/ci.md](docs/ci.md#a-companys-own-install) has every command, value and permission.
-
-1. **Create the resources** in your account: two D1 databases, an R2 bucket, four queues, a Vectorize index and a Turnstile widget.
-2. **Add your values** to a GitHub Environment named `production`: your Cloudflare token, your address and your Turnstile keys. GitHub sync, Google Drive sync, and Claude and ChatGPT access are optional and stay off until you add theirs.
-3. **Deploy.** Set the repository variable `DEPLOY_ENABLED` to `true`, then run the **Deploy** workflow by hand with target `production`, from a version tag or `main`. It runs CI, copies the 284 MB speech model for dictation into your bucket (the first time only), applies the migrations, deploys the three Workers and checks that the new version is serving. A push never deploys your install.
-4. **Create the first admin.** On your own machine, with Wrangler signed in to that Cloudflare account, run `npm ci`, then `npm run admin:link -- first <their email> --url <your address>`. It prints a one-time link where they set a name and a password. They invite everyone else from People. The same script gets an admin back in who is locked out ([operations.md](docs/runbooks/operations.md#the-first-admin)).
-
-To undo a release, see [docs/runbooks/rollback.md](docs/runbooks/rollback.md).
-
-**Where it stands:** the full app is live on a staging deployment with real models and synthetic data. It hasn't held real company data yet. Each deployment serves one company, and there's no billing.
-
-## Public demo
-
-[brain.usefulbuild.com](https://brain.usefulbuild.com) is the real app on the synthetic Brightwell corpus, with no model behind it. Every visitor is signed in as their own demo admin. Six starter questions answer with verbatim, cited sentences from the right document. Other questions get the not-enough-evidence answer, and nothing a visitor does changes the shared data. The `/open` page is the landing page, with the latest eval score and a link to this repo. CI deploys it on every merge to `main` and keeps its data in step; the steps are in [docs/runbooks/demo.md](docs/runbooks/demo.md).
-
-## Repo map
-
-- `src/`: the Next.js app (member and admin routes), UI components and the shared logic Brain imports (`src/lib/`).
-- `workers/brain/`: identity, conversations, retrieval, grounding, approvals, evaluations and the Claude and ChatGPT connection.
-- `workers/ingestion/`: upload finalization, GitHub and Google Drive syncs and the draft-generation workflow.
-- `migrations/`: forward-only D1 migrations for the corpus and operations databases.
-- `content/brightwell/`: the 91-document synthetic corpus in eight formats (Markdown, PDF, scanned PDF, Word, Excel, CSV, PNG and JPEG), its 120-question locked set, follow-up conversations and tuning sets. `content/brightwell-source/` holds the fact sheet and the text behind every rendered file.
-- `content/northwind/`: the earlier 65-document Markdown corpus and its 120-question battery, frozen as history.
-- `content/policy-dates/` and `content/conflicts/`: small synthetic sets for the policy-dates and conflict evals.
-- `evals/`: eval write-ups, harnesses and frozen results.
-- `e2e/`: the Playwright specs and their screenshots.
-- `scripts/`: the corpus builds, demo seeding, deploy preflight and CI checks.
-- `docs/`: architecture, the master plan, feature files, runbooks and decisions. [docs/README.md](docs/README.md) indexes it.
-
-## Contributing
-
-Start with [AGENTS.md](AGENTS.md). It covers the stack, commands, how work lands and the invariants that must not break. The other guides:
-
-- [REVIEW.md](REVIEW.md): review lanes, severity and merging.
-- [VERIFY.md](VERIFY.md): what tests to write and how to prove a change.
-- [DESIGN.md](DESIGN.md): the design bar, tokens and UI copy.
-- [FEATURE_MAP.md](FEATURE_MAP.md): every screen and flow with the tests that cover it.
-
-The roadmap is the `theme` issues on GitHub, in the order of the pinned Roadmap issue ([#87](https://github.com/wasimjalali/useful-brain/issues/87)). Open fixes are `backlog` issues.
+To change something, start with [AGENTS.md](AGENTS.md). Planned work is in the [Roadmap issue](https://github.com/wasimjalali/useful-brain/issues/87), and open fixes are `backlog` issues.
 
 ## License
 
