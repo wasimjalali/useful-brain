@@ -31,6 +31,8 @@ const folder = (over: Partial<DriveFolderStatus> = {}): DriveFolderStatus => ({
   documents: 12,
   waiting: false,
   unsynced: false,
+  failingSince: null,
+  unpublishedSince: null,
   rereadsWaiting: 0,
   nextCheckAt: null,
   lastSync: sync("succeeded"),
@@ -54,7 +56,9 @@ describe("folderSummary", () => {
     ["The draft was discarded", { lastChange: change("discarded") }, "sync"],
     ["Up to date", {}, "sync"],
     ["Up to date", { lastSync: sync("no_changes"), lastChange: change("discarded") }, "sync"],
-    ["Sync failed", { lastSync: sync("failed", "Google Drive didn't answer.") }, "sync"],
+    ["Sync failed", { lastSync: sync("failed", "Google Drive didn't answer."), failingSince: AT }, "sync"],
+    // Discarding its draft ends a running sync: the folder is fine.
+    ["Sync stopped", { lastSync: sync("failed", "The draft was discarded.") }, "sync"],
     ["Waiting for another draft", { waiting: true }, "sources"],
     ["Waiting for another draft", { waiting: true, lastSync: sync("failed", "Google Drive didn't answer.") }, "sources"],
     // Pausing ends a running sync as failed: that's not a failure to act on.
@@ -93,6 +97,16 @@ describe("folderSummary", () => {
     );
   });
 
+  it("isn't up to date while files in the folder didn't sync", () => {
+    const issue = { name: "Recording.mp4", url: "https://drive.google.com/a", reason: "r" };
+    const synced = { ...sync("succeeded"), finishedAt: AT };
+    const summary = folderSummary(folder({ issues: [issue, issue], lastSync: synced }));
+    expect(summary).toMatchObject({ label: "2 files didn't sync", tone: "muted", detail: "Everything else in the folder is up to date.", next: "sync" });
+    // Beside a folder with nothing left out, it's the one named.
+    const fine = folder({ id: "fine", name: "Fine", lastSync: synced });
+    expect(driveOverview([fine, folder({ id: "left", name: "Left", issues: [issue], lastSync: synced })])).toMatchObject({ subject: "Left" });
+  });
+
   it("gives a failed sync's reason", () => {
     expect(folderSummary(folder({ lastSync: sync("failed", "Google Drive didn't answer.") })).detail).toBe("Google Drive didn't answer.");
   });
@@ -111,7 +125,8 @@ it("counts changes and files in plain words", () => {
   expect(changeCounts([file("removed")])).toBe("1 removed");
   const issue = { name: "a", url: "https://drive.google.com/a", reason: "r" };
   const synced = { ...sync("succeeded"), finishedAt: AT };
-  expect(folderLine(folder({ issues: [issue], lastSync: synced }), AT + 2 * 3_600_000)).toBe("Up to date, 2 hours ago · 1 file didn't sync");
+  expect(folderLine(folder({ issues: [issue], lastSync: synced }), AT + 2 * 3_600_000)).toBe("1 file didn't sync, 2 hours ago");
+  expect(folderLine(folder({ issues: [issue], state: "paused" }), AT)).toBe("Paused · 1 file didn't sync");
   expect(folderLine(folder({ state: "paused" }), AT)).toBe("Paused");
 });
 
@@ -153,7 +168,7 @@ describe("driveOverview", () => {
   });
 
   it("names the folder that needs an admin most", () => {
-    const failed = folder({ id: "failed", name: "Failed", lastSync: sync("failed", "No.") });
+    const failed = folder({ id: "failed", name: "Failed", lastSync: sync("failed", "No."), failingSince: AT });
     const waiting = folder({ id: "waiting", name: "Waiting", waiting: true });
     const ready = folder({ id: "ready", name: "Ready", lastChange: change("ready") });
     expect(driveOverview([fresh, waiting, failed])).toMatchObject({ subject: "Failed", summary: { next: "sync" } });

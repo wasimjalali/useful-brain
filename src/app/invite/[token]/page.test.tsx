@@ -30,7 +30,9 @@ beforeEach(() => {
     TURNSTILE_SITE_KEY: "site-key",
     TURNSTILE_SECRET_KEY: "secret-key",
     TURNSTILE_HOSTNAMES: "brain-staging.usefulbuild.com",
-    AUTH_IP_LIMIT: { limit },
+    // Used up by wrong passwords from the same office.
+    AUTH_IP_LIMIT: { limit: async () => ({ success: false }) },
+    LINK_IP_LIMIT: { limit },
   };
 });
 
@@ -42,11 +44,11 @@ const form = () => screen.queryByRole("button", { name: "Create account" });
 const DEAD = "This invite link is no longer valid";
 
 describe("InvitePage", () => {
-  it("shows the form for an open invite, after counting the open against the sign-in limit", async () => {
+  it("shows the form for an open invite, after counting the open against the links' own limit", async () => {
     brainFetch.mockResolvedValue(Response.json({ open: true }));
     await open();
     expect(form()).toBeInTheDocument();
-    expect(limit).toHaveBeenCalledWith({ key: "auth:203.0.113.7" });
+    expect(limit).toHaveBeenCalledWith({ key: "link:203.0.113.7" });
     expect(brainFetch).toHaveBeenCalledWith("/auth/invite/check", { method: "POST", json: { token: "t0ken" } });
   });
 

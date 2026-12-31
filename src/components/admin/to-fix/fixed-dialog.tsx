@@ -2,6 +2,8 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 
+import { ProblemAlert } from "@/components/auth/problem-alert";
+import { problemText } from "@/components/auth/sign-in-again";
 import { DialogClose, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import type { MarkFixedBody, MarkFixedResponse, RecentChange, RecentChangesResponse } from "@/lib/contracts/to-fix";
 import type { QuestionRowView } from "@/lib/contracts/to-fix-view";
@@ -10,7 +12,6 @@ import { rejectedAction, type ActionResult } from "@/lib/rag/app-errors";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { SearchField } from "@/ui/field";
-import { InlineAlert } from "@/ui/inline-alert";
 import { Skeleton } from "@/ui/skeleton";
 
 import { reachLabel } from "./writing-parts";
@@ -80,10 +81,10 @@ export function FixedDialog({
         </div>
       ) : !result.ok ? (
         <div className="px-6 pb-6">
-          <InlineAlert action={{ label: "Try again", onClick: () => {
+          <ProblemAlert action={{ label: "Try again", onClick: () => {
             setResult(null);
             void read();
-          } }}>{result.error.message}</InlineAlert>
+          } }}>{problemText(result.error)}</ProblemAlert>
         </div>
       ) : (
         <FixedForm busy={busy} documentId={row.document?.id ?? null} error={error} found={result.data} onSave={(change) => void save(change)} />
@@ -174,7 +175,7 @@ export function FixedForm({
           </div>
         </>
       )}
-      {error ? <InlineAlert>{error}</InlineAlert> : null}
+      {error ? <ProblemAlert>{error}</ProblemAlert> : null}
       <DialogFooter className="pt-1">
         <DialogClose asChild>
           <Button disabled={busy} size={36} variant="secondary">

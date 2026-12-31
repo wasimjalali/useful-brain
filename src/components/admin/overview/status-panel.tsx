@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import type { StatusView } from "@/app/(app)/admin/overview/status-mapper";
+import { CONNECTOR_ROW } from "@/app/(app)/admin/overview/connector-rows";
 import { ArrowRightIcon } from "@/components/icons";
 import type { CardState, SystemRowView } from "@/lib/contracts/admin-insights-view";
 import { ArrowLink, HEADLINE, Panel } from "@/ui/panel";
@@ -11,9 +12,9 @@ import { SystemHealth } from "./system-health";
 
 const PROBLEM = "flex items-baseline gap-2.5 border-t border-border py-2.5 text-sm leading-5 text-foreground";
 
-/** A failed sync is already a problem row, so the status line leaves it out. */
+/** A connector's problem already has its row, so the status line leaves it out. */
 const saidAbove = (row: SystemRowView, { problems }: StatusView) =>
-  row.id.startsWith("connector_sync-") && problems.some((problem) => problem.id === row.id);
+  row.id.startsWith(CONNECTOR_ROW) && problems.some((problem) => problem.id === row.id);
 
 /**
  * "Is everything all right, and what needs me now?" in one line, then each problem by name with the way to its

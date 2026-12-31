@@ -22,6 +22,7 @@ function configured(overrides: Partial<SignInGuardEnv> = {}): SignInGuardEnv {
     TURNSTILE_SECRET_KEY: "secret-key",
     TURNSTILE_HOSTNAMES: HOST,
     AUTH_IP_LIMIT: limiter(),
+    LINK_IP_LIMIT: limiter(),
     ...overrides,
   };
 }
@@ -57,6 +58,7 @@ describe("sign-in guard configuration", () => {
     ["TURNSTILE_SECRET_KEY", { TURNSTILE_SECRET_KEY: undefined }],
     ["TURNSTILE_HOSTNAMES", { TURNSTILE_HOSTNAMES: " , " }],
     ["AUTH_IP_LIMIT", { AUTH_IP_LIMIT: undefined }],
+    ["LINK_IP_LIMIT", { LINK_IP_LIMIT: undefined }],
   ])("fails closed when only %s is missing", async (name, override) => {
     const env = configured(override as Partial<SignInGuardEnv>);
     expect(() => turnstileSiteKey(env)).toThrow(name);
@@ -97,6 +99,16 @@ describe("guardSignIn", () => {
     });
     expect(limit.limit).toHaveBeenCalledWith({ key: "auth:198.51.100.9" });
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it.each(["invite", "reset"] as const)("counts using an %s link apart from passwords, so neither uses up the other", async (action) => {
+    const env = configured({ AUTH_IP_LIMIT: limiter(false) });
+    const fetchImpl = siteverify({ ...passing, action });
+    expect(await guardSignIn({ request: request("198.51.100.9"), env, action, token: "tok", fetchImpl })).toBeNull();
+    expect(env.LINK_IP_LIMIT!.limit).toHaveBeenCalledWith({ key: "link:198.51.100.9" });
+    const full = configured({ LINK_IP_LIMIT: limiter(false) });
+    expect((await refusal(await guardSignIn({ request: request(), env: full, action, token: "tok", fetchImpl })))?.status).toBe(429);
+    expect(await guardSignIn({ request: request(), env: full, action: "login", token: "tok", fetchImpl: siteverify(passing) })).toBeNull();
   });
 
   it.each([

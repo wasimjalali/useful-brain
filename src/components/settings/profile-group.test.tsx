@@ -41,7 +41,7 @@ describe("changing your password in Settings", () => {
     expect(spoken).toBeEmptyDOMElement();
     open();
     expect(screen.getByLabelText("Current password")).toHaveFocus();
-    expect(screen.getByText(/^Any apps you connected stay connected\. You can disconnect them under Your connected apps/)).toBeInTheDocument();
+    expect(screen.getByText("Any apps you connected stay connected until you disconnect them.")).toBeInTheDocument();
     for (const name of ["Cancel", "Save password"]) {
       expect(screen.getByRole("button", { name }), name).toHaveClass(...touchTall.split(" "));
     }

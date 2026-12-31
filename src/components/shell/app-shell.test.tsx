@@ -426,6 +426,19 @@ describe("settings and chats", () => {
     replaceState.mockRestore();
   });
 
+  it("opens straight on a connector from ?settings=google-drive, and closes by dropping it", async () => {
+    setViewport(1400);
+    nav.search = "settings=google-drive";
+    window.history.replaceState(null, "", "/admin/overview?settings=google-drive");
+    renderShell({ identity: admin });
+    expect(await screen.findByRole("button", { name: "Connectors", current: "page" })).toBeInTheDocument();
+    const replaceState = vi.spyOn(window.history, "replaceState");
+    fireEvent.click(await screen.findByRole("button", { name: "Close settings" }));
+    expect(replaceState).toHaveBeenCalledWith(null, "", "/admin/overview");
+    replaceState.mockRestore();
+    window.history.replaceState(null, "", "/chat");
+  });
+
   it("says a sign-out failed, readable while the settings window is still open", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     signOutAction.mockRejectedValueOnce(new Error("network down"));

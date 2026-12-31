@@ -29,7 +29,7 @@ const screenFor = (people: PeopleResponse) => (
 );
 
 /** Each request the list made, answered by hand so the tests decide the order. */
-let requests: { url: URL; signal: AbortSignal; answer: (body: PeopleResponse) => void; fail: () => void }[];
+let requests: { url: URL; signal: AbortSignal; answer: (body: PeopleResponse) => void; fail: (status?: number) => void }[];
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -40,7 +40,7 @@ beforeEach(() => {
         url: new URL(url, "http://app.test"),
         signal: init.signal,
         answer: (body) => resolve(Response.json(body)),
-        fail: () => resolve(new Response("no", { status: 503 })),
+        fail: (status = 503) => resolve(new Response("no", { status })),
       });
     }),
   );
@@ -132,6 +132,25 @@ describe("People search and paging", () => {
     expect(screen.getByText("Renamed Person")).toBeInTheDocument();
     expect(screen.queryByText("Person 2")).toBeNull();
     expect(requests).toHaveLength(0);
+  });
+
+  it("offers Sign in when the session ended, for a search and for the next page", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    render(screenFor(first));
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+    await act(async () => {
+      requests[0]!.fail(401);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    await type("nobody");
+    await act(async () => {
+      requests[1]!.fail(401);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("Your session has ended. Sign in to continue.");
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry search" })).toBeNull();
   });
 
   it("says when no one matches, and offers a retry when the search fails", async () => {

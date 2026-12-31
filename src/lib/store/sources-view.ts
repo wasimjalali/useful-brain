@@ -431,12 +431,18 @@ async function loadSyncHistory(db: SqlExecutor): Promise<SyncHistoryEntry[]> {
     .prepare(
       `SELECT * FROM (
          SELECT id, 'github' AS provider, owner || '/' || repo AS name, status, error_code, NULL AS error_item,
-                created_at, finished_at
+                0 AS skipped, created_at, finished_at
          FROM connector_syncs ORDER BY created_at DESC, rowid DESC LIMIT ?
        )
        UNION ALL
        SELECT * FROM (
-         SELECT s.id, 'drive' AS provider, f.name, s.status, s.error_code, s.error_item, s.created_at, s.finished_at
+         SELECT s.id, 'drive' AS provider, f.name, s.status, s.error_code, s.error_item,
+                CASE WHEN s.id = (
+                  SELECT n.id FROM drive_syncs n
+                  WHERE n.drive_folder_id = s.drive_folder_id AND n.status IN ('succeeded', 'no_changes')
+                  ORDER BY n.created_at DESC, n.rowid DESC LIMIT 1
+                ) THEN (SELECT COUNT(*) FROM drive_file_issues i WHERE i.drive_folder_id = s.drive_folder_id) ELSE 0 END AS skipped,
+                s.created_at, s.finished_at
          FROM drive_syncs s JOIN drive_folders f ON f.id = s.drive_folder_id
          ORDER BY s.created_at DESC, s.rowid DESC LIMIT ?
        )
@@ -450,6 +456,7 @@ async function loadSyncHistory(db: SqlExecutor): Promise<SyncHistoryEntry[]> {
       status: SyncHistoryEntry["status"];
       error_code: string | null;
       error_item: string | null;
+      skipped: number;
       created_at: number;
       finished_at: number | null;
     }>();
@@ -460,6 +467,7 @@ async function loadSyncHistory(db: SqlExecutor): Promise<SyncHistoryEntry[]> {
     status: row.status,
     errorCode: row.error_code,
     errorItem: row.error_item,
+    skipped: row.skipped,
     createdAt: row.created_at,
     finishedAt: row.finished_at,
   }));

@@ -103,9 +103,45 @@ describe("mapStatus", () => {
   });
 });
 
+describe("mapStatus with the company's questions today", () => {
+  const today = (count: number) => mapStatus(ok(healthy), answers({ today: count }), evals(0), toFix());
+
+  it("isn't healthy once they're used up, or nearly", () => {
+    expect(today(1799).headline).toBe("Everything is healthy");
+    expect(today(1800)).toMatchObject({
+      headline: "1 thing needs a look",
+      problems: [{ name: "Today's questions are nearly used up", detail: "1,800 of the company's 2,000 asked, and the count starts again at midnight UTC", tone: "warning", href: null }],
+    });
+    expect(today(2000).problems).toMatchObject([
+      { name: "Today's questions are used up", detail: "all 2,000 are asked, so nobody can ask another before midnight UTC", tone: "danger" },
+    ]);
+  });
+});
+
+describe("mapStatus with something idle", () => {
+  const paused: SystemRowView = { id: "connector-drive-hr-0", name: "Google Drive, HR policies", status: "idle", detail: "Paused", href: "/admin/overview?settings=google-drive" };
+
+  it("lists it, linked and last, without calling it urgent or everything healthy", () => {
+    expect(mapStatus(ok([...healthy, paused]), answers(), evals(0), toFix())).toMatchObject({
+      headline: "Nothing urgent",
+      problems: [{ name: "Google Drive, HR policies", detail: "paused", tone: "faint", href: paused.href }],
+    });
+    const status = mapStatus(ok([paused]), answers({ failed: 1 }), evals(-1), toFix());
+    expect(status.headline).toBe("2 things need a look");
+    expect(status.problems.map((problem) => problem.tone)).toEqual(["danger", "warning", "faint"]);
+    expect(mapStatus(ok([paused]), failed, evals(0), toFix())).toMatchObject({ headline: "Some checks couldn't load", note: null });
+  });
+
+  it("stays healthy while something is only on its way", () => {
+    const syncing: SystemRowView = { id: "connector-drive", name: "Google Drive", status: "idle", detail: "Syncing" };
+    expect(mapStatus(ok([...healthy, syncing]), answers(), evals(0), toFix())).toMatchObject({ headline: "Everything is healthy", problems: [] });
+  });
+});
+
 describe("mapRecentAnswers", () => {
   it("counts the last 7 days whatever the period", () => {
     const daily = Array.from({ length: 30 }, () => ({ questions: 10, errors: 1 }) as OverviewDay);
-    expect(mapRecentAnswers(daily)).toEqual({ questions: 70, failed: 7 });
+    expect(mapRecentAnswers({ daily })).toEqual({ questions: 70, failed: 7 });
+    expect(mapRecentAnswers({ daily, questionsToday: 12 }).today).toBe(12);
   });
 });

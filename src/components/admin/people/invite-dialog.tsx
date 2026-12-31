@@ -2,12 +2,12 @@
 
 import { useState, type FormEvent } from "react";
 
+import { ProblemAlert } from "@/components/auth/problem-alert";
 import { DialogClose, DialogFooter } from "@/components/ui/dialog";
 import { Field as BaseField, FieldLabel } from "@/components/ui/field";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { Field } from "@/ui/field";
-import { InlineAlert } from "@/ui/inline-alert";
 import { Select } from "@/ui/select";
 import type { InviteInput, InviteState } from "@/lib/contracts/admin-manage-view";
 import type { SelectOption } from "@/ui/select";
@@ -57,7 +57,7 @@ export function InviteDialog({
         <LinkResult label="Invite link" link={state.link} note={state.note} />
       ) : (
         <form className="flex flex-col gap-4 px-6 pb-5" noValidate onSubmit={submit}>
-          {state.status === "form" && state.error ? <InlineAlert>{state.error}</InlineAlert> : null}
+          {state.status === "form" && state.error ? <ProblemAlert>{state.error}</ProblemAlert> : null}
           <Field
             autoComplete="off"
             error={localError ?? (state.status === "form" ? state.fieldErrors?.email : undefined)}

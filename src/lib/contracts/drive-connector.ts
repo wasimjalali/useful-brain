@@ -44,6 +44,10 @@ export type DriveFolderStatus = {
   waiting: boolean;
   /** Live files still have other readers than the ones above. */
   unsynced: boolean;
+  /** When its syncs started failing. Null while they work, and for one that isn't connected. */
+  failingSince: number | null;
+  /** When Drive's oldest change that isn't live yet was found, whatever became of its draft. */
+  unpublishedSince: number | null;
   /** Files that can't be read again until the day's check runs are back, at midnight UTC. */
   rereadsWaiting: number;
   nextCheckAt: number | null;

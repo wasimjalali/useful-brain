@@ -154,7 +154,6 @@ const SERVICE_NAME: Record<HealthService, string> = {
   corpus_db: "Document storage",
   vector_index: "Search index",
   index: "Live documents",
-  connector_sync: "Connector sync",
   workers_ai: "Workers AI",
   ai_gateway: "AI Gateway (Gemini)",
 };
@@ -163,7 +162,6 @@ const SERVICE_NAME: Record<HealthService, string> = {
 const SERVICE_HREF: Partial<Record<HealthService, string>> = {
   vector_index: "/admin/sources",
   index: "/admin/sources",
-  connector_sync: "/admin/sources",
 };
 
 const DETAIL_COPY: Record<HealthDetailCode, string> = {
@@ -184,13 +182,14 @@ const DETAIL_COPY: Record<HealthDetailCode, string> = {
   active: "Updated",
   draft_failed: "A newer draft failed",
   draft_in_progress: "Building a draft",
-  sync_ok: "Synced",
-  sync_running: "Syncing",
-  sync_failed: "Last sync failed",
+  draft_checks_failed: "The draft failed its checks",
+  draft_checks_paused: "The draft's checks are paused for today",
+  draft_ready: "A draft is ready to promote",
+  draft_stuck: "The draft hasn't moved for hours",
 };
 
 /** Codes whose copy ends with how long ago the row's evidence happened. */
-const AGED = new Set<HealthDetailCode>(["active", "sync_ok", "draft_failed", "sync_failed"]);
+const AGED = new Set<HealthDetailCode>(["active", "draft_failed"]);
 
 export function mapHealth(health: HealthResponse): SystemRowView[] {
   return health.services.map((r) => {

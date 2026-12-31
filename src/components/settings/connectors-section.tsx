@@ -16,7 +16,7 @@ import type { ConnectorProblem } from "@/components/settings/use-connector";
 import { DRIVE_COPY } from "@/lib/contracts/drive-connector";
 import { GITHUB_COPY } from "@/lib/contracts/github-connector";
 import { CONNECTOR_SETUP_HREF } from "@/lib/open-site";
-import type { SettingsConnector } from "@/lib/contracts/settings-view";
+import { CONNECTOR_PANELS, type ConnectorPanel, type SettingsConnector } from "@/lib/contracts/settings-view";
 import { Button } from "@/ui/button";
 import type { StatusTone } from "@/ui/status";
 
@@ -44,10 +44,6 @@ const PLACE: Record<SettingsConnector["id"], "documents" | "actions" | "features
   "chat-files": "features",
   "connected-apps": "features",
 };
-
-/** The connectors with a panel of their own. */
-const PANELS = ["github", "google-drive"] as const;
-export type PanelId = (typeof PANELS)[number];
 
 /** What a connector with a panel shows in its row, from its own live state. */
 export type ConnectorRow = {
@@ -82,13 +78,13 @@ export function ConnectorList({
 }: {
   connectors: SettingsConnector[];
   /** The live rows read so far. */
-  rows: Partial<Record<PanelId, ConnectorRow>>;
+  rows: Partial<Record<ConnectorPanel, ConnectorRow>>;
   /** What went wrong last on a live row. */
   problem?: ConnectorProblem | null;
   onRetry?: () => void;
   /** The connector whose panel just closed: its button takes focus back. */
-  returnTo: PanelId | null;
-  onOpen: (id: PanelId) => void;
+  returnTo: ConnectorPanel | null;
+  onOpen: (id: ConnectorPanel) => void;
   onSetSupportDesk?: SetConnector;
 }) {
   const [deskProblem, setDeskProblem] = useState<string | null>(null);
@@ -96,13 +92,13 @@ export function ConnectorList({
   const actions = connectors.filter((connector) => PLACE[connector.id] === "actions");
   const deskRevoked = actions.some((connector) => connector.status === "revoked");
 
-  const openers = useRef(new Map<PanelId, HTMLElement>());
+  const openers = useRef(new Map<ConnectorPanel, HTMLElement>());
   useEffect(() => {
     if (returnTo) openers.current.get(returnTo)?.focus();
   }, [returnTo]);
 
   // A next step that starts something is disabled meanwhile, which drops keyboard focus: the row's Manage takes it.
-  const ran = useRef<PanelId | null>(null);
+  const ran = useRef<ConnectorPanel | null>(null);
   useEffect(() => {
     const id = ran.current;
     if (!id || rows[id]?.busy) return;
@@ -110,13 +106,13 @@ export function ConnectorList({
     if (document.activeElement === document.body) openers.current.get(id)?.focus();
   });
 
-  const opener = (id: PanelId) => (node: HTMLElement | null) => {
+  const opener = (id: ConnectorPanel) => (node: HTMLElement | null) => {
     if (node) openers.current.set(id, node);
     else openers.current.delete(id);
   };
 
   function renderRow(connector: SettingsConnector) {
-    const panel = connector.connectable ? PANELS.find((id) => id === connector.id) : undefined;
+    const panel = connector.connectable ? CONNECTOR_PANELS.find((id) => id === connector.id) : undefined;
     const row = panel && rows[panel];
     const connection = row?.connection;
     const connected = row ? connection !== null : connector.status !== "not_connected";
@@ -223,16 +219,16 @@ export function ConnectorsSection({
   onSetSupportDesk,
 }: {
   connectors: SettingsConnector[];
-  panel: PanelId | null;
-  onPanel: (panel: PanelId | null) => void;
+  panel: ConnectorPanel | null;
+  onPanel: (panel: ConnectorPanel | null) => void;
   onSetSupportDesk?: SetConnector;
 }) {
-  const wired = (id: PanelId) => connectors.some((connector) => connector.id === id && connector.connectable === true);
+  const wired = (id: ConnectorPanel) => connectors.some((connector) => connector.id === id && connector.connectable === true);
   const github = useGithub(wired("github"));
   const drive = useDrive(wired("google-drive"));
-  const [closed, setClosed] = useState<PanelId | null>(null);
+  const [closed, setClosed] = useState<ConnectorPanel | null>(null);
 
-  function open(id: PanelId) {
+  function open(id: ConnectorPanel) {
     github.clear();
     drive.clear();
     // What's known shows at once; anything that changed since shows when this answers.
@@ -252,7 +248,7 @@ export function ConnectorsSection({
 
   const connector = github.data?.connector;
   const overview = drive.data ? driveOverview(drive.data.folders) : null;
-  const rows: Partial<Record<PanelId, ConnectorRow>> = {
+  const rows: Partial<Record<ConnectorPanel, ConnectorRow>> = {
     ...(github.data
       ? {
           github: {

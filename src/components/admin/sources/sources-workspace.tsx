@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { InlineAlert } from "@/ui/inline-alert";
+import { ProblemAlert } from "@/components/auth/problem-alert";
+import { problemText } from "@/components/auth/sign-in-again";
 import type { PastGenerationView, SourceFilter, SourceRowView } from "@/lib/contracts/admin-manage-view";
 import type {
   DocumentChangeResponse,
@@ -173,7 +174,7 @@ export function SourcesWorkspace({
         }
         polls += 1;
         if (!result.ok) {
-          setReadError(result.error.message);
+          setReadError(problemText(result.error));
           return;
         }
         apply(result.data);
@@ -197,7 +198,7 @@ export function SourcesWorkspace({
   async function reload(): Promise<void> {
     const result = await load(actionsRef.current);
     if (!result.ok) {
-      setReadError(result.error.message);
+      setReadError(problemText(result.error));
       return;
     }
     apply(result.data);
@@ -226,7 +227,7 @@ export function SourcesWorkspace({
     try {
       const result = await work().catch((error: unknown) => rejectedAction("sources_change", error));
       if (!result.ok) {
-        setStepError(result.error.message);
+        setStepError(problemText(result.error));
         return false;
       }
       await reloadChanged();
@@ -314,9 +315,10 @@ export function SourcesWorkspace({
         notice={
           stepError || readError ? (
             <div className="flex flex-col gap-2">
-              {stepError ? <InlineAlert>{stepError}</InlineAlert> : null}
+              {/* Said once when both failed for the same reason, such as an ended session. */}
+              {stepError && stepError !== readError ? <ProblemAlert>{stepError}</ProblemAlert> : null}
               {readError ? (
-                <InlineAlert
+                <ProblemAlert
                   action={{
                     label: "Retry",
                     onClick: () => {
@@ -328,7 +330,7 @@ export function SourcesWorkspace({
                   }}
                 >
                   {readError}
-                </InlineAlert>
+                </ProblemAlert>
               ) : null}
             </div>
           ) : undefined

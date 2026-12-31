@@ -20,6 +20,8 @@ export type GithubConnectorStatus = {
   draftOpen: boolean;
   /** The settings above aren't what's live: the newest sync read another place, or live files still have other readers. */
   unsynced: boolean;
+  /** When its syncs started failing. Null while they work. */
+  failingSince: number | null;
 };
 
 /** Brain `GET /admin/connectors/github`. */

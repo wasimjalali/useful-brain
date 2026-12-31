@@ -34,6 +34,8 @@ const HR: DriveFolderStatus = {
   documents: 12,
   waiting: false,
   unsynced: false,
+  failingSince: null,
+  unpublishedSince: null,
   rereadsWaiting: 0,
   nextCheckAt: null,
   lastSync: { status: "succeeded", startedAt: AT, finishedAt: AT, error: null },
@@ -276,7 +278,7 @@ describe("one folder", () => {
 
   it("shows the address again when a sync failed, since the reason can ask to share it", async () => {
     const error = "Useful Brain can't open this folder any more. Share it with the share address again. Nothing was removed.";
-    await openFolder({ ...HR, lastSync: { status: "failed", startedAt: AT, finishedAt: AT, error } });
+    await openFolder({ ...HR, failingSince: AT, lastSync: { status: "failed", startedAt: AT, finishedAt: AT, error } });
     expect(screen.getAllByText(error)).toHaveLength(1);
     expect(screen.getByText(ADDRESS)).toBeInTheDocument();
   });
@@ -291,6 +293,25 @@ describe("one folder", () => {
     const [first, second] = actions.syncDriveAction.mock.calls;
     expect(first).toEqual(["hr", { idempotencyKey: expect.stringMatching(/^[0-9a-f-]{36}$/) }]);
     expect(second).toEqual(first);
+  });
+
+  it("reads the page behind Settings again after a change, and once a sync has settled", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      actions.syncDriveAction.mockResolvedValueOnce(updated(RUNNING));
+      await openFolder(HR);
+      expect(nav.refresh).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Sync now" }));
+      await screen.findByRole("button", { name: "Syncing" });
+      expect(nav.refresh).toHaveBeenCalledTimes(1);
+      actions.loadDriveConnectorAction.mockResolvedValueOnce(loaded([RUNNING])).mockResolvedValueOnce(loaded([HR]));
+      await act(() => vi.advanceTimersByTimeAsync(CONNECTOR_POLL_MS));
+      expect(nav.refresh).toHaveBeenCalledTimes(1);
+      await act(() => vi.advanceTimersByTimeAsync(CONNECTOR_POLL_MS));
+      expect(nav.refresh).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("pauses, then has Resume as the next step, with focus on the folder each time", async () => {

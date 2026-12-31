@@ -22,6 +22,7 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { cleanChatTitle } from "@/lib/chat/chat-title";
 import type { ConversationTitle } from "@/lib/contracts/chat";
+import { isConnectorPanel } from "@/lib/contracts/settings-view";
 import type { ActionResult } from "@/lib/rag/app-errors";
 import type { EmbeddingStorageStatus } from "@/lib/rag/storage-records";
 import type { KnowledgeInventory } from "@/lib/store/knowledge-inventory";
@@ -49,6 +50,7 @@ import {
   type SettingsPlace,
   type ShellContextValue,
   useAddressWrite,
+  opensSettings,
 } from "./shell-context";
 import { GlobalShortcuts, modalLayerOpen } from "./shortcuts";
 import { signOut } from "./sign-out";
@@ -322,7 +324,8 @@ export function AppShell({
     void prefetchSearch();
   }, []);
 
-  const settingsOpen = searchParams?.get("settings") === "1";
+  const settingsParam = searchParams?.get("settings");
+  const settingsOpen = opensSettings(settingsParam);
   // history.pushState/replaceState, not the router: Next folds them into
   // useSearchParams without navigating, so a mounted chat and its in-flight
   // answer survive opening Settings.
@@ -333,7 +336,7 @@ export function AppShell({
     (place?: SettingsPlace) =>
       writeAddress(() => {
         const params = new URLSearchParams(window.location.search);
-        if (params.get("settings") === "1") return;
+        if (opensSettings(params.get("settings"))) return;
         setSettingsAt(place);
         params.set("settings", "1");
         window.history.pushState(null, "", `${window.location.pathname}?${params}`);
@@ -772,6 +775,7 @@ export function AppShell({
             <SettingsHost
               beforeSignOut={beforeSignOut}
               identity={identity}
+              initialPanel={isConnectorPanel(settingsParam) ? settingsParam : undefined}
               initialSection={settingsAt}
               onClose={closeSettings}
               onSaveWorkspace={saveWorkspace}

@@ -245,14 +245,17 @@ function syncDetail({ provider, errorCode, errorItem }: SyncHistoryEntry): strin
   return provider === "drive" ? driveSyncErrorMessage(errorCode, errorItem) : syncFailureMessage(errorCode);
 }
 
+const skippedDetail = (files: number) =>
+  `${files} ${files === 1 ? "file" : "files"} didn't sync. Settings, Connectors lists ${files === 1 ? "it" : "them"} with why.`;
+
 function mapSyncHistory(entry: SyncHistoryEntry): HistoryEntryView {
   return {
     id: entry.id,
     title: entry.name,
     dateLabel: utcDayLabel(entry.finishedAt ?? entry.createdAt),
     outcome: SYNC_OUTCOME[entry.status].label,
-    tone: SYNC_OUTCOME[entry.status].tone,
-    detail: syncDetail(entry),
+    tone: entry.skipped > 0 ? "neutral" : SYNC_OUTCOME[entry.status].tone,
+    detail: entry.skipped > 0 ? skippedDetail(entry.skipped) : syncDetail(entry),
     code: entry.errorCode,
   };
 }
