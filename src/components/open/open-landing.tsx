@@ -167,8 +167,8 @@ export function OpenLanding() {
             <div className={`mt-2 self-start bg-dialog ${FRAME}`}>
               <OpenShot
                 alt="Where the documents come from. GitHub is up to date. Google Drive's Engineering runbooks folder has a draft ready to promote."
-                phone={{ name: "sources-phone", width: 440, height: 395 }}
-                wide={{ name: "sources", width: 552, height: 307 }}
+                phone={{ name: "sources-phone", width: 440, height: 224 }}
+                wide={{ name: "sources", width: 552, height: 224 }}
               />
             </div>
           </div>
