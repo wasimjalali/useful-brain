@@ -1,6 +1,6 @@
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { LibraryResponse } from "../../../src/lib/contracts/library";
 import { aclFilterFor, canAccessChunk } from "../../../src/lib/acl/access";
@@ -19,11 +19,11 @@ import {
 const IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
 const sessionEnv = { ...env, IDENTITY_MODE: "session", LOOPBACK_RUNTIME: "false", LOOPBACK_SUBJECT: "" };
 
-async function call(path: string, cookie?: string): Promise<Response> {
+async function call(path: string, cookie?: string, workerEnv: typeof sessionEnv = sessionEnv): Promise<Response> {
   const ctx = createExecutionContext();
   const response = await worker.fetch(
     new IncomingRequest(`https://brain.internal${path}`, { headers: cookie ? { cookie } : {} }),
-    sessionEnv,
+    workerEnv,
     ctx,
   );
   await waitOnExecutionContext(ctx);
@@ -54,6 +54,22 @@ beforeAll(async () => {
 describe("GET /library", () => {
   it("needs a session", async () => {
     expect((await call("/library")).status).toBe(401);
+  });
+
+  it("logs a failed read with what was read and what D1 said", async () => {
+    const log = vi.spyOn(console, "log");
+    const lost = {
+      prepare: () => {
+        throw new Error("D1_ERROR: Network connection lost.");
+      },
+    } as unknown as typeof env.CORPUS_DB;
+    const response = await call("/library", cookies["member-maya"], { ...sessionEnv, CORPUS_DB: lost });
+    expect(response.status).toBe(500);
+    expect(log.mock.calls.map(([line]) => String(line)).join("\n")).toContain(
+      '"operation":"library","status":"error"',
+    );
+    expect(log.mock.calls.map(([line]) => String(line)).join("\n")).toContain('"cause":"D1_NETWORK_LOST"');
+    log.mockRestore();
   });
 
   it("lists exactly what the ACL oracle allows, for every persona (admin gets nothing extra)", async () => {

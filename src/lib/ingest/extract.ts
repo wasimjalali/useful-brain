@@ -17,7 +17,7 @@ import {
   MAX_PDF_PAGES,
   WIDTHS,
 } from "./pdf-limits";
-import { decodedImages, pageScans, paintsImage, pictureCount, type GridJoin, type PageOps, type PdfDocument } from "./pdf-pages";
+import { decodedImages, pageScans, paintsImage, pictureCount, pictureShare, type GridJoin, type PageOps, type PdfDocument } from "./pdf-pages";
 import { fileExtension, MAX_UPLOAD_BYTES } from "./upload-validation";
 import { encodePng, readImageText, sniffImage } from "./vision";
 
@@ -25,6 +25,13 @@ export type ExtractedUpload = { text: string; title: string };
 
 /** A page with fewer visible characters than this has no usable text layer and is read from its image. */
 const MIN_PAGE_CHARS = 20;
+/**
+ * A page with fewer than this that is mostly a picture is a scanned page: a stamp, a signature line or a page number on a
+ * scan is less than this. A page with this much says something itself.
+ */
+const MIN_OWN_TEXT_CHARS = 200;
+/** The part of its page a picture covers when the page is mostly that picture. A logo covers far less. */
+const MIN_PICTURE_SHARE = 0.25;
 /** Scanned pages read per PDF. About 5-15 s each keeps a file well inside the 10-minute step. */
 export const MAX_SCANNED_PAGES = 20;
 /** Pictures read per PDF, for each scanned page it may have: a scan and two photos. A scanned page is one, also when it's cut into strips or tiles. */
@@ -44,16 +51,13 @@ export type ReadLimits = {
   pictureBytes: number;
   /** Characters of text, when that's less than MAX_EXTRACTED_TEXT_BYTES. */
   textChars: number;
-  /** A page with fewer visible characters than this is read from its pictures too. */
-  sparsePageChars: number;
-  /** Refuse the file when such a page's pictures can't all be read, also when it has a few words to go by. */
+  /** Refuse the file when a scanned page's pictures can't all be read, also when it has a few words to go by. */
   everyPicture: boolean;
 };
 const UPLOAD_LIMITS: ReadLimits = {
   scannedPages: MAX_SCANNED_PAGES,
   pictureBytes: Infinity,
   textChars: Infinity,
-  sparsePageChars: MIN_PAGE_CHARS,
   everyPicture: false,
 };
 
@@ -136,9 +140,9 @@ async function pageImageLimit(
 /**
  * The text layer of every page. Pages without one (under 20 visible characters) are read from
  * their largest picture, whole or in pieces, by the vision model and the transcription is added to whatever text the
- * page has. More than 20 such pages: a PDF with text elsewhere (a slide deck of photos) keeps its
- * text layer alone; more than 20 (`limits.scannedPages`) pages that paint an image with no text at all (a long scan) is refused
- * before any model call, and blank pages don't count. Without the model nothing is read from images.
+ * page has. So is a page with under 200 that is mostly a picture (a stamped scan): it counts as a scanned page, like one
+ * with no text, but keeps its words if its picture can't be read. More than `limits.scannedPages` scanned pages is refused before any model call, rather than half
+ * indexed, and blank pages and logos don't count. Without the model nothing is read from images.
  * The file's size once unpacked, its page count and its images' sizes are checked before anything is decoded
  * (pdf-limits.ts). pdf.js decodes no image over MAX_IMAGE_PIXELS (it drops it without a word), and a page whose images
  * take more memory than there is isn't decoded. A page with no text that loses its image
@@ -181,10 +185,8 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null, lim
     await typed.destroy();
   }
   const visible = (text: string) => text.replace(/\s/g, "").length;
-  const blank = pages.flatMap((text, index) => (visible(text) < limits.sparsePageChars ? [index] : []));
-  /** Whether the file can't do without a page's pictures. */
-  const needsPictures = (index: number) => limits.everyPicture || visible(pages[index]!) === 0;
-  if (!ai || blank.length === 0) {
+  const short = pages.flatMap((text, index) => (visible(text) < MIN_OWN_TEXT_CHARS ? [index] : []));
+  if (!ai || short.length === 0) {
     return pages.join("\n\n");
   }
   const { OPS } = await getResolvedPDFJS();
@@ -224,6 +226,24 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null, lim
   // pdf.js leaves an oversize image out of its page without a word. One drawn inline, or whose size isn't in
   // the file's plain bytes, can't be placed, so a page with nothing on it may have lost it.
   const mayLoseImage = inline.hasOversize || hasUnsized;
+  /** Pages with a few words that are mostly a picture, or may have lost one. With `everyPicture` any picture counts, so none are told apart. */
+  const stamped = new Set<number>();
+  const captioned = limits.everyPicture ? [] : short.filter((index) => visible(pages[index]!) > 0);
+  if (captioned.length > 0) {
+    const isMarked = ({ width, height }: Size) => width === MARK_WIDTH && height === markHeight;
+    await onUndecodable(markHeight, async (undecodable) => {
+      for (const index of captioned) {
+        const share = await pictureShare(undecodable, index + 1, OPS, isMarked);
+        if (share === null ? mayLoseImage : share >= MIN_PICTURE_SHARE) stamped.add(index);
+      }
+    });
+  }
+  const blank = short.filter((index) => limits.everyPicture || stamped.has(index) || visible(pages[index]!) < MIN_PAGE_CHARS);
+  if (blank.length === 0) {
+    return pages.join("\n\n");
+  }
+  /** Whether the file can't do without a page's pictures. */
+  const needsPictures = (index: number) => limits.everyPicture || visible(pages[index]!) === 0;
   let readable = blank;
   /** What each page's images take. The file's together, for a file that has room for all of them. */
   const needs = new Map<number, number>();
@@ -252,13 +272,13 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null, lim
   dropMasks(bytes, masks.filter(({ size }) => masked.has(size)));
   let toRead = readable;
   if (blank.length > limits.scannedPages) {
-    // Photo slides keep a title on each page; scanned pages carry no text at all. Past the cap only
-    // pages with no text are read, and too many of those that paint an image (a long scan, even behind
-    // a typed cover sheet) is refused rather than half indexed. Blank filler pages carry nothing to read.
+    // Photo slides keep a title beside a small photo; a scan is all picture. Past the cap only scanned pages are read,
+    // and too many of them (a long scan, stamped or behind a typed cover sheet) is refused rather than half indexed.
+    // Blank filler pages carry nothing to read.
     const scans: number[] = [];
     await onUndecodable(undefined, async (undecodable) => {
-      for (const index of blank.filter(needsPictures)) {
-        if (await paintsImage(undecodable, index + 1, OPS, limits.everyPicture)) scans.push(index);
+      for (const index of blank.filter((page) => stamped.has(page) || needsPictures(page))) {
+        if (stamped.has(index) || (await paintsImage(undecodable, index + 1, OPS, limits.everyPicture))) scans.push(index);
         else if (mayLoseImage) throw new UploadFailure("IMAGE_TOO_LARGE");
         if (scans.length > limits.scannedPages) {
           throw new UploadFailure("TOO_MANY_PAGES");
@@ -473,5 +493,7 @@ export async function extractUploadText(
   if (text.length > limits.textChars || new TextEncoder().encode(text).byteLength > MAX_EXTRACTED_TEXT_BYTES) {
     throw new UploadFailure("TEXT_TOO_LARGE");
   }
-  return { text, title: titleFor(fileName, text) };
+  // A heading in a PDF's or a picture's text is mostly the model's, which writes one on one reading and not the next.
+  const isTitledByName = extension === "pdf" || extension === "png" || extension === "jpg" || extension === "jpeg" || extension === "webp";
+  return { text, title: titleFor(fileName, isTitledByName ? "" : text) };
 }

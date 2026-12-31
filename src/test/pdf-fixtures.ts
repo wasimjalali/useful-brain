@@ -11,10 +11,12 @@ export type ImagePdfOptions = {
   captionPages?: number;
   /** How many trailing pages paint nothing at all (print-layout fillers). */
   blankPages?: number;
+  /** The page's side in points. A picture covers its page unless the page is larger, as a logo's does. */
+  page?: number;
 };
 
 /** A PDF whose pages each paint one grey image, like a scanner makes. Grey pixels are 0x80; 1-bit pages are all black. */
-export function imagePdf(pageCount: number, { side = 220, bits = 8, caption, captionPages = pageCount, blankPages = 0 }: ImagePdfOptions = {}): Uint8Array {
+export function imagePdf(pageCount: number, { side = 220, bits = 8, caption, captionPages = pageCount, blankPages = 0, page: sheet = side }: ImagePdfOptions = {}): Uint8Array {
   const objects: string[] = ["<</Type/Catalog/Pages 2 0 R>>", "", "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"];
   const kids: string[] = [];
   const pixels = bits === 8 ? "\x80".repeat(side * side) : "\x00".repeat(Math.ceil(side / 8) * side);
@@ -24,7 +26,7 @@ export function imagePdf(pageCount: number, { side = 220, bits = 8, caption, cap
     const text = caption && page < captionPages ? ` BT /F1 10 Tf 4 4 Td (${caption}) Tj ET` : "";
     const content = page < pageCount - blankPages ? `q ${side} 0 0 ${side} 0 0 cm /Im0 Do Q${text}` : " ";
     objects.push(
-      `<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${side} ${side}]/Contents ${pageId + 1} 0 R/Resources<</Font<</F1 3 0 R>>/XObject<</Im0 ${pageId + 2} 0 R>>>>>>`,
+      `<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${sheet} ${sheet}]/Contents ${pageId + 1} 0 R/Resources<</Font<</F1 3 0 R>>/XObject<</Im0 ${pageId + 2} 0 R>>>>>>`,
     );
     objects.push(`<</Length ${content.length}>>stream\n${content}\nendstream`);
     objects.push(

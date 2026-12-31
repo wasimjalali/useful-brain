@@ -416,11 +416,12 @@ describe("images and scanned pages go through the vision model", () => {
       "Q1 plan\n\nTRANSCRIBED\n\nQ1 plan\n\nTRANSCRIBED",
     );
     calls.length = 0;
-    const long = await extractUploadText("deck.pdf", imagePdf(MAX_SCANNED_PAGES + 2, { caption: "A slide title that is long enough" }), ai);
+    // A slide's photo covers less than a quarter of it, so its title is what it says.
+    const long = await extractUploadText("deck.pdf", imagePdf(MAX_SCANNED_PAGES + 2, { caption: "A slide title that is long enough", page: 500 }), ai);
     expect(long.text.split("\n\n")).toHaveLength(MAX_SCANNED_PAGES + 2);
     expect(calls).toEqual([]);
     // Past the cap, pages with no text at all (scans among titled photo slides) are still read.
-    const mixed = imagePdf(MAX_SCANNED_PAGES + 5, { caption: "A slide title", captionPages: 10 });
+    const mixed = imagePdf(MAX_SCANNED_PAGES + 5, { caption: "A slide title", captionPages: 10, page: 500 });
     expect((await extractUploadText("mixed.pdf", mixed, ai)).text.match(/TRANSCRIBED/g)).toHaveLength(15);
     expect(calls).toHaveLength(15);
     calls.length = 0;
@@ -430,10 +431,35 @@ describe("images and scanned pages go through the vision model", () => {
     expect(calls).toEqual([]);
   });
 
+  it.each([
+    ["a page number", "Page 1"],
+    ["a longer stamp", "Confidential - Brightwell Ltd, page 1"],
+  ])("never publishes a long scan with only %s from each page", async (_what, caption) => {
+    const { ai, calls } = fakeVision();
+    expect(await failureOf(() => extractUploadText("scan.pdf", imagePdf(MAX_SCANNED_PAGES + 1, { caption }), ai))).toBe("TOO_MANY_PAGES");
+    expect(calls).toHaveLength(0);
+    const read = await extractUploadText("scan.pdf", imagePdf(2, { caption }), ai);
+    expect(read.text).toBe(`${caption}\n\nTRANSCRIBED\n\n${caption}\n\nTRANSCRIBED`);
+  });
+
+  it("reads a long file whose short pages carry only a logo, however many pixels it has", async () => {
+    const { ai, calls } = fakeVision();
+    const pdf = imagePdf(MAX_SCANNED_PAGES + 2, { caption: "Brightwell intake form", side: 300, page: 900 });
+    const { text } = await extractUploadText("forms.pdf", pdf, ai);
+    expect(text.split("\n\n")).toHaveLength(MAX_SCANNED_PAGES + 2);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("keeps the file name as a scan's title, whatever the model wrote as a heading", async () => {
+    const { ai } = fakeVision({ response: "# Lease Summary\n\nRent is due monthly.", usage: { completion_tokens: 9 } });
+    expect((await extractUploadText("lease-scan.pdf", imagePdf(1), ai)).title).toBe("lease-scan");
+    expect((await extractUploadText("notes.md", enc("# Lease Summary\n\nRent."), ai)).title).toBe("Lease Summary");
+  });
+
   it("doesn't count blank filler pages as scanned pages", async () => {
     const { ai, calls } = fakeVision();
     const caption = "A typed page with enough text on it";
-    const pdf = imagePdf(5 + MAX_SCANNED_PAGES + 1, { caption, captionPages: 5, blankPages: MAX_SCANNED_PAGES + 1 });
+    const pdf = imagePdf(5 + MAX_SCANNED_PAGES + 1, { caption, captionPages: 5, blankPages: MAX_SCANNED_PAGES + 1, page: 500 });
     expect((await extractUploadText("report.pdf", pdf, ai)).text).toContain(caption);
     expect(calls).toEqual([]);
   });
@@ -562,8 +588,8 @@ describe("images and scanned pages go through the vision model", () => {
   it("budgets pixels per page, not per file", async () => {
     const { ai, calls } = fakeVision();
     const pages = [...Array.from({ length: 3 }, () => ({ side: 3_400, text: TYPED })), { side: 220 }];
-    expect((await extractUploadText("report.pdf", photoPdf(pages), ai)).text).toBe([TYPED, TYPED, TYPED, "TRANSCRIBED"].join("\n\n"));
-    expect(calls).toHaveLength(1);
+    expect((await extractUploadText("report.pdf", photoPdf(pages), ai)).text).toBe([...Array(3).fill(`${TYPED}\n\nTRANSCRIBED`), "TRANSCRIBED"].join("\n\n"));
+    expect(calls).toHaveLength(4);
   });
 
   /** The grey samples of the PNG a model call was sent, without each row's filter byte. */
@@ -969,9 +995,17 @@ describe("images and scanned pages go through the vision model", () => {
   it("finds an image's size when the file gives it by reference", async () => {
     const { ai } = fakeVision();
     const read = async (pages: PhotoPage[]) => (await extractUploadText("report.pdf", photoPdf(pages), ai)).text.trim();
-    expect(await read([{ side: 220, text: TYPED, referenced: true }, {}])).toBe(TYPED);
+    // A page with this little text that is all picture is read too.
+    expect(await read([{ side: 220, text: TYPED, referenced: true }, {}])).toBe(`${TYPED}\n\nTRANSCRIBED`);
     expect(await read([{ side: PAST_CAP, text: TYPED, referenced: true }, {}])).toBe(TYPED);
     expect(await failureOf(() => read([{ text: TYPED }, { side: PAST_CAP, referenced: true }]))).toBe("IMAGE_TOO_LARGE");
+  });
+
+  it("counts a stamped page whose picture is over the pixel cap, so a long scan of them is refused", async () => {
+    const { ai, calls } = fakeVision();
+    const pages = Array.from({ length: MAX_SCANNED_PAGES + 1 }, () => ({ side: PAST_CAP, text: "Page 1" }));
+    expect(await failureOf(() => extractUploadText("scan.pdf", photoPdf(pages), ai))).toBe("TOO_MANY_PAGES");
+    expect(calls).toEqual([]);
   });
 
   it("refuses a page whose strips add up to more than a page may decode, before any model call", async () => {

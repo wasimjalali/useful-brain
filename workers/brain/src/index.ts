@@ -521,6 +521,11 @@ const brainWorker = {
         return dictationModelResponse;
       }
 
+      // So a failed read's log line says what was being read.
+      const read = /^\/(library|search|documents)(\/|$)/.exec(path)?.[1];
+      if (read) {
+        operation = read;
+      }
       const libraryResponse = await handleLibraryRoute({
         request,
         path,

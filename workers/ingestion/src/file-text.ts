@@ -11,8 +11,6 @@ const LIMITS: ReadLimits = {
   scannedPages: CHAT_FILE_MAX_SCANNED_PAGES,
   pictureBytes: 53 * 1024 * 1024,
   textChars: CHAT_FILE_MAX_CHARS,
-  // A stamp or a page number on every page of a scan is less than this. A page with this much says something itself.
-  sparsePageChars: 200,
   everyPicture: true,
 };
 /** How long a file may take to arrive, and then to be read: someone is waiting for it. */
