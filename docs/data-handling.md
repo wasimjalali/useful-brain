@@ -13,7 +13,8 @@ Everything lives in **your** Cloudflare account. The app sends nothing to us: no
 | Names, emails, passwords (hashed), sessions (hashed), chats with the passages each answer used, tickets, settings, the log of admin changes | D1 `useful-brain-operations-production` | If you made it with `--jurisdiction eu` |
 | The search index: each passage as a list of numbers, with who may read it. No text | Vectorize | No region is set |
 | A running answer's live steps, with document titles and checked paragraphs, for about 20 minutes | Durable Objects | No region is set |
-| Job ids | Queues and Workflows | No region is set |
+| Job ids | Queues | No region is set |
+| **What a background job is working on, some of it word for word:** the sentences the check for documents that disagree compares, the words of a ticket someone approved, and the file names of a sync | Workflows | **No region is set.** The check's sentences and the ticket's words go 1 day after the job ends, the rest [after 7 days](https://developers.cloudflare.com/workflows/reference/limits/) |
 | Connected apps' sign-ins, encrypted or hashed, only if you turn them on | KV | No region is set |
 
 Queries, answers and AI calls are processed wherever Cloudflare runs them. "Kept in the EU" is about [storage](https://developers.cloudflare.com/d1/configuration/data-location/) only.
@@ -41,7 +42,7 @@ Cloudflare's docs for Workers AI ([Data usage](https://developers.cloudflare.com
 
 ## Who else gets text
 
-Nobody, until an admin turns it on:
+Nobody, until an admin turns on one of the first two. Turnstile is always on:
 
 - **Claude and ChatGPT.** Off by default. When someone connects one, the search results and documents it opens go to Anthropic or OpenAI, under that person's own account there. The app can't take them back. What those companies say (read 31 December 2026):
   - **Claude** for Work and the API: [not used for training by default](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training). Free, Pro and Max: chats are used if the person allows it, [without the raw content from connectors](https://privacy.claude.com/en/articles/10023580-is-my-data-used-for-model-training). Kept in the chat until deleted, then [gone within 30 days](https://privacy.claude.com/en/articles/10023548-how-long-do-you-store-my-data), with exceptions.
@@ -57,7 +58,7 @@ Nobody, until an admin turns it on:
 | A member | Documents shared with everyone, their department or their role. Their own chats |
 | An admin, in the app | Everyone's questions, votes and requests, and which documents an answer used, without the passages. Documents only like any member |
 | An admin who wants more | Can give themselves a department or role, use **View as** to get answers as someone else, or make a reset link and sign in as that person. Each is recorded. So choose admins as if they could read everything |
-| Whoever manages the Cloudflare account | **Everything**: all documents, all chats, the files. The app's logs don't show it |
+| Whoever manages the Cloudflare account | **Everything**: all documents, all chats, the files. The app keeps no record of what they read |
 | Whoever can change the GitHub repo's workflows or holds the Cloudflare token | The same, in effect: they can deploy code that reads anything |
 
 Passwords can't be read by anyone. Cloudflare as a company has the access its agreement with you gives it.
@@ -76,7 +77,7 @@ Passwords can't be read by anyone. Cloudflare as a company has the access its ag
 | **Keep chats for** 12, 6 or 3 months | The same, for every chat with no message for that long. Without it, chats stay until deleted |
 | A person is removed | They can't sign in from then on. Their chats and name stay |
 | **Erase data**, on a removed person | Their chats, name, email and sign-in are deleted. Tickets and the log of changes stay, without their name. A private document of theirs stays stored, closed to everyone. What documents or other people's chats say about them stays too |
-| **A document is deleted in Sources** | Once that draft is promoted, nobody finds, opens or gets answers from it. **But its text stays in the versions that were live before, so an admin can roll back, and its original file stays in the bucket.** Old answers keep the passages they used, hidden from people who may not read them |
+| **A document is deleted in Sources** | Once that draft is promoted, nobody finds, opens or gets answers from it. **But its text stays in the versions that were live before, so an admin can roll back, and its original file stays in the bucket.** Old answers keep the passages they used, hidden from people who may not read them. Sentences from a check for documents that disagree go within a day of that check |
 | A file added to a chat | Its text goes after 24 hours at most. The file itself is never stored. The words an answer quoted go with it |
 | A connector is disconnected | Its documents stay until you delete them. GitHub's stored token is cleared, but works until you delete it on GitHub |
 

@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -156,4 +156,141 @@ test('with deploys off, a push still runs CI and deploys nothing', () => {
   for (const repository of ['wasimjalali/useful-brain', 'someone/useful-brain']) {
     assert.deepEqual(gate({ repository, enabled: '' }).outputs, ['ci=true'])
   }
+})
+
+// ops.yml's rollback, run step by step against a made-up account: each Worker's versions, oldest first, and which is live.
+const OLD = 'aaaaaaaaaaaa'
+const BAD = 'bbbbbbbbbbbb'
+const versionId = (n) => `${String(n).padStart(8, '0')}-0000-4000-8000-000000000000`
+const upload = (n, tag) => ({ id: versionId(n), metadata: { created_on: `2026-12-${10 + n}` }, annotations: { 'workers/tag': tag } })
+
+const FAKE_NPX = `#!${process.execPath}
+const { readFileSync, writeFileSync } = require('node:fs')
+const args = process.argv.slice(3)
+const file = process.env.ACCOUNT
+const account = JSON.parse(readFileSync(file, 'utf8'))
+const config = args[args.indexOf('-c') + 1]
+const worker = config === 'wrangler.jsonc' ? 'web' : config.split('/')[1]
+if (args[0] === 'rollback') {
+  account.calls.push(worker)
+  if (account.fails !== worker) account[worker].live = args[1]
+  writeFileSync(file, JSON.stringify(account))
+  process.exit(account.fails === worker ? 1 : 0)
+}
+console.log(JSON.stringify(args[0] === 'versions' ? account[worker].versions : [{ versions: [{ version_id: account[worker].live }] }]))
+`
+const FAKE_CURL = `#!${process.execPath}
+const account = JSON.parse(require('node:fs').readFileSync(process.env.ACCOUNT, 'utf8'))
+const tag = ({ live, versions }) => versions.find(({ id }) => id === live).annotations['workers/tag']
+console.log(JSON.stringify({ version: account.serves ?? tag(account.web), brain: tag(account.brain) }))
+`
+const FAKE_GH = `#!/bin/bash
+case "$2" in
+  */commits/v1.0.0 | */commits/${OLD}) echo ${OLD} ;;
+  *) exit 1 ;;
+esac
+`
+
+function rollback(account, { worker = 'all', version = 'v1.0.0', target = 'production' } = {}) {
+  const workflow = readFileSync(join(ROOT, '.github/workflows/ops.yml'), 'utf8')
+  const job = workflow.slice(workflow.indexOf('\n  rollback:\n'), workflow.indexOf('\n  demo-data:\n'))
+  const scripts = [...job.matchAll(/- name: .*\n[\s\S]*?\n {8}run: \|\n((?: {10}.*\n|\n)+)/g)].map(([, script]) => script.replace(/^ {10}/gm, ''))
+  assert.equal(scripts.length, 3)
+  const dir = mkdtempSync(join(tmpdir(), 'rollback-'))
+  try {
+    const file = join(dir, 'account.json')
+    const output = join(dir, 'output')
+    writeFileSync(file, JSON.stringify({ calls: [], ...account }))
+    writeFileSync(output, '')
+    for (const [name, text] of Object.entries({ npx: FAKE_NPX, curl: FAKE_CURL, gh: FAKE_GH, sleep: '#!/bin/bash\n' })) {
+      writeFileSync(join(dir, name), text)
+      chmodSync(join(dir, name), 0o755)
+    }
+    const env = {
+      PATH: `${dir}:${process.env.PATH}`, ACCOUNT: file, RUNNER_TEMP: dir, GITHUB_OUTPUT: output, GITHUB_REPOSITORY: 'someone/useful-brain',
+      TARGET: target, WORKER: worker, VERSION: version, REASON: 'why', APP_URL: 'https://brain.example.com',
+    }
+    let status = 0
+    let log = ''
+    for (const script of scripts) {
+      env.COMMIT = /^commit=(.*)$/m.exec(readFileSync(output, 'utf8'))?.[1] ?? ''
+      const run = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', script], { encoding: 'utf8', env })
+      status = run.status
+      log += run.stdout + run.stderr
+      if (status !== 0) break
+    }
+    const { calls, web, brain, ingestion } = JSON.parse(readFileSync(file, 'utf8'))
+    return { status, log, calls, live: [web?.live, brain?.live, ingestion?.live] }
+  } finally {
+    rmSync(dir, { recursive: true })
+  }
+}
+const at = (live, ...versions) => ({ live: versionId(live), versions })
+
+test('a rollback finds each Worker by its commit, also after a deploy that stopped partway and ran again', () => {
+  const run = rollback({
+    web: at(2, upload(1, OLD), upload(2, BAD)),
+    brain: at(3, upload(1, OLD), upload(2, BAD), upload(3, BAD)),
+    ingestion: at(3, upload(1, OLD), upload(2, BAD), upload(3, BAD)),
+  })
+  assert.equal(run.status, 0, run.log)
+  assert.deepEqual(run.live, [versionId(1), versionId(1), versionId(1)])
+  assert.deepEqual(run.calls, ['web', 'brain', 'ingestion'])
+})
+
+test('a rollback leaves a Worker the bad deploy never reached, and a second run changes nothing', () => {
+  const account = { web: at(1, upload(0, 'cccccccccccc'), upload(1, OLD)), brain: at(2, upload(1, OLD), upload(2, BAD)), ingestion: at(2, upload(1, OLD), upload(2, BAD)) }
+  const run = rollback(account)
+  assert.equal(run.status, 0, run.log)
+  assert.deepEqual(run.calls, ['brain', 'ingestion'])
+  const [web, brain, ingestion] = run.live
+  const again = rollback({ web: { ...account.web, live: web }, brain: { ...account.brain, live: brain }, ingestion: { ...account.ingestion, live: ingestion } })
+  assert.equal(again.status, 0, again.log)
+  assert.deepEqual(again.calls, [])
+})
+
+test('a rollback changes nothing when one Worker has no version of that commit, or the repository has no such tag', () => {
+  const account = { web: at(2, upload(1, OLD), upload(2, BAD)), brain: at(2, upload(1, OLD), upload(2, BAD)), ingestion: at(2, upload(2, BAD)) }
+  for (const [version, message] of [['v1.0.0', /ingestion has no version of aaaaaaaaaaaa/], ['v9.9.9', /no commit or tag v9\.9\.9/]]) {
+    const run = rollback(account, { version })
+    assert.equal(run.status, 1)
+    assert.match(run.log, message)
+    assert.deepEqual(run.calls, [])
+  }
+})
+
+test('a rollback that fails partway is red, and so is one after which the app serves another commit', () => {
+  const both = () => at(2, upload(1, OLD), upload(2, BAD))
+  const partway = rollback({ web: both(), brain: both(), ingestion: both(), fails: 'brain' })
+  assert.equal(partway.status, 1)
+  assert.deepEqual(partway.calls, ['web', 'brain'])
+  const wrong = rollback({ web: both(), brain: both(), ingestion: both(), serves: BAD })
+  assert.equal(wrong.status, 1)
+  assert.match(wrong.log, /isn't serving aaaaaaaaaaaa/)
+})
+
+test('one Worker goes back alone, by commit or by version ID', () => {
+  const both = () => at(2, upload(1, OLD), upload(2, BAD))
+  for (const version of ['v1.0.0', versionId(1)]) {
+    const run = rollback({ web: both(), brain: both(), ingestion: both() }, { worker: 'brain', version })
+    assert.equal(run.status, 0, run.log)
+    assert.deepEqual(run.calls, ['brain'])
+  }
+})
+
+test('the demo rolls back with no Ingestion Worker', () => {
+  const run = rollback({ web: at(2, upload(1, OLD), upload(2, BAD)), brain: at(2, upload(1, OLD), upload(2, BAD)) }, { target: 'demo' })
+  assert.equal(run.status, 0, run.log)
+  assert.deepEqual(run.calls, ['web', 'brain'])
+})
+
+test("ops.yml's gate wants a tag or commit, and a version ID only for one Worker", () => {
+  const workflow = readFileSync(join(ROOT, '.github/workflows/ops.yml'), 'utf8')
+  const script = /- id: gate\n[\s\S]*?\n {8}run: \|\n((?: {10}.*\n|\n)+)/.exec(workflow)[1].replace(/^ {10}/gm, '')
+  const allowed = (WORKER, VERSION) =>
+    spawnSync('bash', ['-eo', 'pipefail', '-c', script], {
+      env: { PATH: process.env.PATH, GITHUB_OUTPUT: '/dev/null', ENABLED: 'true', REF: 'refs/heads/main', JOB: 'rollback', TARGET: 'production', REASON: 'why', WORKER, VERSION },
+    }).status === 0
+  assert.deepEqual(['v1.0.0', OLD, versionId(1), '', 'main', 'v1 x'].map((version) => allowed('all', version)), [true, true, false, false, false, false])
+  assert.equal(allowed('web', versionId(1)), true)
 })

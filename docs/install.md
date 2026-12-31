@@ -106,6 +106,8 @@ npx wrangler whoami
 
 `whoami` must show the right account. If it shows more than one, put `CLOUDFLARE_ACCOUNT_ID=<your account ID>` in front of every `npx wrangler` command here, and in front of `npm run admin:link` in step 9.
 
+**First decide where the data is stored. You can't change it later.** `--jurisdiction eu` [keeps the databases](https://developers.cloudflare.com/d1/configuration/data-location/) and the bucket in the European Union. If your people are far from Europe and no rule keeps your data there, take it off the two `d1` lines below: each database then lands near the computer you run this on. Leave it on the `r2` line: the bucket always needs it. What isn't kept in the EU either way: [data-handling.md](data-handling.md#where-it-is).
+
 Now create two databases, a file bucket, four queues and a search index. Keep the names exactly: the app finds everything by name, so you copy no ids.
 
 ```bash
@@ -119,8 +121,6 @@ CI=true npx wrangler queues create useful-brain-approval-resume-dlq-production
 CI=true npx wrangler vectorize create useful-brain-production-bge-m3 --dimensions=1024 --metric=cosine
 CI=true npx wrangler vectorize create-metadata-index useful-brain-production-bge-m3 --propertyName=acl_group --type=string
 ```
-
-**Where the data is stored.** `--jurisdiction eu` [keeps the databases](https://developers.cloudflare.com/d1/configuration/data-location/) and the bucket in the European Union, and can't be changed later. The bucket always needs it. If your people are far from Europe and no rule keeps your data there, leave it off the two `d1` lines: each database then lands near the computer you run this on. What isn't kept in the EU: [data-handling.md](data-handling.md#where-it-is).
 
 **It worked when** every command ends without an error. The deploy checks all of them again before it changes anything.
 
@@ -234,7 +234,7 @@ Follow it in the **Actions** tab, or with `gh run watch`. It tests the code agai
 
 **It worked when** the run is green, its last step says `production is healthy at https://brain.example.com`, and that address shows **Sign in to Useful Brain**.
 
-**If not,** open the failed step, fix the cause and run the same command again. That's safe at any step. Up to "Worker secrets from the Environment", nothing in the app has changed yet.
+**If not,** open the failed step, fix the cause and run the same command again, with the same version. That's safe at any step. Up to "Worker secrets from the Environment", nothing in the app has changed yet.
 
 | Where it stopped | What to do |
 |---|---|
@@ -248,6 +248,17 @@ Follow it in the **Actions** tab, or with `gh run watch`. It tests the code agai
 | "Deploy web", at the domain | The domain isn't active in this account, the token lacks the two domain permissions, or [a CNAME record already has the name](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/). If nothing uses that record any more, delete it in **DNS**; otherwise pick another address |
 | Health check | The address may need longer for its first certificate. Open `https://brain.example.com/api/health`. Once it answers, run the deploy again |
 
+### Deploy again
+
+For a new value (step 14), a changed token or a restore. **Name the version you run**, the one at the bottom of Settings. An older one would put the app back to it:
+
+```bash
+VERSION='<the version Settings shows, such as v1.2.0>'
+gh workflow run deploy.yml --ref "$VERSION" -f target=production
+```
+
+If you deploy from `main` because it has changes of your own, that's `VERSION=main`.
+
 ## 9. The first admin
 
 **Not run yet** against a real database.
@@ -256,7 +267,7 @@ Follow it in the **Actions** tab, or with `gh run watch`. It tests the code agai
 npm run admin:link -- first ana@example.com --url https://brain.example.com
 ```
 
-It prints a link that works once, for 24 hours. Open it yourself, or give it only to that person: whoever has it becomes an admin. Pick a name and a password of at least 12 characters.
+It prints a link that works once, for 24 hours. Open it yourself, or give it only to that person: whoever has it becomes an admin. Sent it to the wrong person? Run the command again, and the old link stops working. Pick a name and a password of at least 12 characters.
 
 **It worked when** you're signed in, and the sidebar has an **Admin** part.
 
@@ -266,7 +277,7 @@ It prints a link that works once, for 24 hours. Open it yourself, or give it onl
 
 1. **Settings**, **Workspace**, **Names:** fill in **Company name** and choose **Save names**.
 2. **People**, your own row, **More**, **Edit access:** pick your department. Being an admin doesn't let you read a single extra document.
-3. **People**, **Invite people:** one link for each person, with their role and department. The app sends no email, so you pass the link on yourself. It works once, for 7 days.
+3. **People**, **Invite people:** one link for each person, with their role and department. The app sends no email, so you pass the link on yourself. It works once, for 7 days. Sent it to the wrong person? **Revoke** it in the list of open invites.
 4. Make a second person an admin once they've joined: **More**, **Make admin**. Then you can help each other back in.
 
 **It worked when** the sign-in page says **Sign in to** your company.
@@ -314,6 +325,13 @@ GitHub sends the emails to whoever turned the workflow on last, which is now you
 
 **It worked when** the run named **Health** is green and its log says `production: healthy`. That proves the check, not the email. How to prove the email, and what each code means: [operations.md](runbooks/operations.md#health-alerts).
 
+**In a public copy the alerts stop after 60 days without activity in the repo, and nothing tells you.** GitHub [turns the schedule off](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule). Put a reminder in your calendar for every 50 days, and run these two again:
+
+```bash
+gh workflow disable health.yml
+gh workflow enable health.yml
+```
+
 ## 13. Limits, and how long things are kept
 
 - **Questions:** 200 a person and 2,000 for the company each day, counted in UTC, so a script or a mistake can't run up a bill. It's fixed in the code. **Overview** shows today's count.
@@ -323,7 +341,7 @@ GitHub sends the emails to whoever turned the workflow on last, which is now you
 
 ## 14. Optional: GitHub, Google Drive, Claude and ChatGPT
 
-The first three are off until you add their values. Each needs a deploy (step 8) afterwards. **Not run yet** for `production`.
+The first three are off until you add their values. Each needs you to [deploy again](#deploy-again) afterwards. **Not run yet** for `production`.
 
 - **GitHub sync** (documents from a GitHub repo): make a key pair and set both halves as in [operations.md](runbooks/operations.md#connector-token-key-pair-ingestion-and-brain), with `production` for `<env>`. After the deploy: **Settings**, **Connectors**, **GitHub**, **Connect**.
 - **Google Drive sync:** make a Google service account as in [operations.md](runbooks/operations.md#google-drive-service-account-ingestion), with `production` for `<env>`. After the deploy: **Settings**, **Connectors**, **Google Drive**, **Connect**.
@@ -337,7 +355,7 @@ The first three are off until you add their values. Each needs a deploy (step 8)
   After the deploy, turn on **Settings**, **Workspace**, **Claude and ChatGPT**.
 - **Files in chats** needs no value and no deploy: turn it on in **Settings**, **Workspace**.
 
-**To turn one off for good,** remove its values from the Environment and deploy. Disconnect GitHub in Settings before you remove its key pair. A deploy only adds secrets, so delete the ones the Worker still holds:
+**To turn one off for good,** remove its values from the Environment and [deploy again](#deploy-again). Disconnect GitHub in Settings before you remove its key pair. A deploy only adds secrets, so delete the ones the Worker still holds:
 
 ```bash
 npx wrangler secret delete CONNECTOR_TOKEN_PRIVATE_KEY --env production -c workers/ingestion/wrangler.jsonc

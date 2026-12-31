@@ -26,7 +26,7 @@ const RUNBOOK = {
   preview: "docs/runbooks/preview.md",
   staging: "docs/runbooks/operations.md",
   demo: "docs/runbooks/demo.md",
-  production: "docs/ci.md",
+  production: "docs/install.md",
 };
 const METADATA_INDEX = "acl_group";
 
