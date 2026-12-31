@@ -81,9 +81,10 @@ describe("SettingsHost", () => {
     await act(async () => {
       render(<SettingsHost beforeSignOut={async () => {}} identity={admin} onClose={vi.fn()} onSaveWorkspace={vi.fn()} onSignOutFailed={vi.fn()} />);
     });
-    fireEvent.click(screen.getByRole("button", { name: "Connectors" }));
+    fireEvent.click(screen.getByRole("button", { name: "Workspace" }));
     const press = async () => {
-      fireEvent.click(await screen.findByRole("button", { name: "Turn on" }));
+      await waitFor(() => expect(screen.getByRole("switch", { name: "Files in chats" })).toBeEnabled());
+      fireEvent.click(screen.getByRole("switch", { name: "Files in chats" }));
     };
     await press();
     await waitFor(() => expect(setChatFilesAction).toHaveBeenCalledTimes(1));
@@ -91,6 +92,27 @@ describe("SettingsHost", () => {
     await press();
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
     expect(setChatFilesAction).toHaveBeenLastCalledWith("active");
+  });
+
+  it("offers Sign in when the session ended before a feature or Support desk was changed", async () => {
+    const ended = { ok: false, error: { code: "AUTH_REQUIRED", message: "Sign in to continue.", retryable: false } };
+    const connectors = [
+      { id: "support-desk", name: "Support desk", description: "Creates tickets", status: "revoked" },
+      { id: "chat-files", name: "Files in chats", description: "People can add a file of their own", status: "off" },
+    ];
+    loadAdminSettingsAction.mockResolvedValue({ ok: true, data: { ...adminData, connectors } });
+    setChatFilesAction.mockResolvedValue(ended);
+    setSupportDeskAction.mockResolvedValue(ended);
+    await act(async () => {
+      render(<SettingsHost beforeSignOut={async () => {}} identity={admin} onClose={vi.fn()} onSaveWorkspace={vi.fn()} onSignOutFailed={vi.fn()} />);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Workspace" }));
+    await act(async () => void fireEvent.click(screen.getByRole("switch", { name: "Files in chats" })));
+    expect(screen.getByRole("alert")).toHaveTextContent("Your session has ended. Sign in to continue.");
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Connectors" }));
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Restore" })));
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
   });
 
   it("shows an admin the total and the live config", async () => {
