@@ -20,6 +20,8 @@ const UNREADABLE = { reason: "NO_TEXT", message: chatFileMessage("NO_TEXT") };
 type Stand = {
   /** The chat's file, as Brain has it. */
   file: File | null;
+  /** The file whose bytes have arrived. Only then is there a read to end: the page sends them just after its name. */
+  reading: string | null;
   /** Lets the file that's being read end, readable or not. */
   finish: (how: "ready" | "unreadable") => void;
   asked: Array<Record<string, unknown>>;
@@ -31,7 +33,7 @@ const shown = (file: File) => ({ ...file, size: 5, addedAt: 1, expiresAt: null }
 
 /** Files in chats on, with a stand-in for the reader. */
 async function filesOn(page: Page): Promise<Stand> {
-  const stand: Stand = { file: null, finish: () => {}, asked: [], reread: 0 };
+  const stand: Stand = { file: null, reading: null, finish: () => {}, asked: [], reread: 0 };
   let made = 0;
   /** The answers that quote a file, with that file's id. */
   const quoting = new Map<string, string>();
@@ -66,7 +68,11 @@ async function filesOn(page: Page): Promise<Stand> {
       return route.fulfill({ json: shown(stand.file) });
     }
     if (method === "PUT") {
-      const how = await new Promise<"ready" | "unreadable">((resolve) => (stand.finish = resolve));
+      const how = await new Promise<"ready" | "unreadable">((resolve) => {
+        stand.finish = resolve;
+        stand.reading = stand.file!.name;
+      });
+      stand.reading = null;
       if (how === "ready") {
         stand.file = { ...stand.file!, state: "ready" };
         return route.fulfill({ json: shown(stand.file) });
@@ -175,7 +181,7 @@ for (const theme of THEMES) {
         await expect(page.getByRole("button", { name: "Send" })).toBeDisabled();
         await expect(page.getByText("Send waits until your file is read.").first()).toBeVisible();
         await look("reading");
-        await expect.poll(() => stand.file?.state).toBe("waiting");
+        await expect.poll(() => stand.reading).toBe("contract.pdf");
         stand.finish("ready");
         await expect(chip(page, "contract.pdf, for this whole chat")).toBeVisible();
         await look("ready");
@@ -216,7 +222,7 @@ for (const theme of THEMES) {
         if (device === "phone") await fitsAt320();
         await page.getByRole("button", { name: "Replace file" }).click();
         await expect(chip(page, "offer.docx, reading")).toBeVisible();
-        await expect.poll(() => stand.file?.name).toBe("offer.docx");
+        await expect.poll(() => stand.reading).toBe("offer.docx");
         stand.finish("ready");
         await expect(chip(page, "offer.docx, for this whole chat")).toBeVisible();
 
@@ -227,7 +233,7 @@ for (const theme of THEMES) {
         // A pasted screenshot that can't be read says why.
         await give(page, "paste", "screenshot.png");
         await expect(chip(page, "screenshot.png, reading")).toBeVisible();
-        await expect.poll(() => stand.file?.name).toBe("screenshot.png");
+        await expect.poll(() => stand.reading).toBe("screenshot.png");
         stand.finish("unreadable");
         await expect(chip(page, "screenshot.png, couldn't be read")).toBeVisible();
         await expect(page.getByText(UNREADABLE.message)).toBeVisible();
