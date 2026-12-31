@@ -10,6 +10,7 @@ import {
 import { driveFileUrl, driveFolderUrl } from "../connectors/drive-client";
 import { planDriveSync, type DriveIssue, type DriveIssueCode } from "../connectors/drive-listing";
 import { sameAcl } from "../connectors/github-tree";
+import type { RuntimeEnv } from "../auth/identity-mode";
 import { hasRereadBudget } from "../ingest/draft-checks";
 import { uploadErrorMessage } from "../ingest/error-codes";
 import { aclToReaders, type UploadAcl } from "../ingest/upload-validation";
@@ -92,8 +93,14 @@ export async function liveReadersDiffer(db: SqlExecutor, sourceId: string, acl: 
  * after midnight UTC. It's the sync's own plan over the live documents and what's recorded about them; Drive isn't
  * asked. A file with no document yet isn't counted: Sync now reads it whatever the budget.
  */
-async function waitingRereads(db: SqlExecutor, folder: DriveFolderRow, issues: DriveIssue[], now: number): Promise<number> {
-  if (await hasRereadBudget(db, now)) return 0;
+async function waitingRereads(
+  db: SqlExecutor,
+  folder: DriveFolderRow,
+  issues: DriveIssue[],
+  runtimeEnv: RuntimeEnv,
+  now: number,
+): Promise<number> {
+  if (await hasRereadBudget(db, runtimeEnv, now)) return 0;
   const base = await activeGenerationId(db);
   if (!base) return 0;
   const documents = await driveDocuments(db, base, folder.sourceId);
@@ -127,6 +134,7 @@ export async function driveFolderStatus(
   db: SqlExecutor,
   folder: DriveFolderRow,
   names: ReadonlyMap<string, string>,
+  runtimeEnv: RuntimeEnv,
   now = Date.now(),
 ): Promise<DriveFolderStatus> {
   const [documents, last, change, issues, draftOpen, held, unsynced] = await Promise.all([
@@ -166,7 +174,7 @@ export async function driveFolderStatus(
   ]);
   const syncing = last?.status === "queued" || last?.status === "running";
   const connected = folder.state === "connected";
-  const rereadsWaiting = connected && !syncing && !draftOpen ? await waitingRereads(db, folder, issues, now) : 0;
+  const rereadsWaiting = connected && !syncing && !draftOpen ? await waitingRereads(db, folder, issues, runtimeEnv, now) : 0;
   return {
     id: folder.id,
     name: folder.name,

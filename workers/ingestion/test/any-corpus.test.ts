@@ -23,7 +23,7 @@ import {
   type SqlExecutor,
 } from "../../../src/lib/store/corpus-d1";
 import { seedCorpusDocuments, type SeedDocumentInput } from "../../../src/lib/store/corpus-seed";
-import { requestRecheck } from "../../../src/lib/store/draft-actions";
+import { requestDocumentChange, requestRecheck } from "../../../src/lib/store/draft-actions";
 import { ensureOpenDraft } from "../../../src/lib/store/drafts";
 import { brightwellSeedDocuments } from "../../../src/lib/eval/brightwell-seed";
 import { listLibrary } from "../../../src/lib/store/library-queries";
@@ -285,7 +285,10 @@ describe("a draft's checks on a company's own install, from upload to live", () 
 
   async function run(id: string) {
     await using instance = await introspectWorkflowInstance(env.INGESTION_WORKFLOW, id);
-    await instance.modify((m) => m.disableRetryDelays());
+    await instance.modify(async (m) => {
+      await m.disableRetryDelays();
+      await m.disableSleeps();
+    });
     await env.INGESTION_WORKFLOW.create({ id, params: { jobId: id, idempotencyKey: id } });
     await instance.waitForStatus("complete");
   }
@@ -368,7 +371,11 @@ describe("a draft's checks on a company's own install, from upload to live", () 
     const first = await upload(...BANDS);
     await promoteGeneration(db(), first);
     settings.RUNTIME_ENV = runtime;
-    const second = await upload(...MENU, (id) => sql("UPDATE chunks SET access_scope = 'public' WHERE generation_id = ?", id));
+    const second = await upload(...MENU, async (id) => {
+      await sql("UPDATE chunks SET access_scope = 'public' WHERE generation_id = ?", id);
+      // The catalog too, so the searches, which go by it, see nothing wrong: only the reader check does.
+      await sql("UPDATE document_catalog SET access_scope = 'public' WHERE generation_id = ?", id);
+    });
     expect(await checksOf(second)).toMatchObject({ status: "failed", error_code: "ACL_LEAK" });
     await expect(promoteGeneration(db(), second)).rejects.toThrow();
     expect(await activeGenerationId(db())).toBe(first);
@@ -399,6 +406,49 @@ describe("a draft's checks on a company's own install, from upload to live", () 
     expect(await checksOf(id)).toEqual({ ...PASSED, titles_searched: 1 });
     await promoteGeneration(db(), id);
     expect(await titles([])).toEqual(["Canteen Menu"]);
+  });
+
+  it("waits for the index to forget a document deleted from a draft that was already checked", async () => {
+    const vectors = fakeVectors();
+    const index = searchable(vectors);
+    let looks = 0;
+    settings.VECTORIZE = index;
+    await promoteGeneration(db(), await upload(...MENU));
+    // Everyone's too, so the search still asks the index for the deleted one's readers.
+    const id = await upload("rota.md", "# Kitchen Rota\n\nTwo cooks a day.", { kind: "everyone" });
+    expect(await checksOf(id)).toMatchObject({ status: "passed" });
+
+    vectors.hold();
+    settings.VECTORIZE = {
+      ...index,
+      query: async (...asked: Parameters<typeof index.query>) => {
+        looks += 1;
+        // More looks than one step's own retries.
+        if (looks === 6) vectors.catchUp();
+        return index.query(...asked);
+      },
+    };
+    const menu = await env.CORPUS_DB.prepare("SELECT document_id AS id FROM document_catalog WHERE generation_id = ? AND title = 'Canteen Menu'")
+      .bind(id)
+      .first<{ id: string }>();
+    const removal = await requestDocumentChange(db(), {
+      generationId: id,
+      documentId: menu!.id,
+      change: { kind: "remove" },
+      by: { adminPrincipalId: "admin-test", requestId: `rq-${crypto.randomUUID()}` },
+    });
+    if (removal.status === "refused") throw new Error("the removal was refused");
+    await run(removal.actionId);
+    expect(looks).toBeGreaterThan(6);
+    expect(await checksOf(id)).toEqual({ ...PASSED, titles_searched: 1 });
+  });
+
+  it.each(["chunks", "document_catalog"])("says the readers are wrong, not that search was down, when %s holds ones it can't parse", async (table) => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await promoteGeneration(db(), await upload(...BANDS));
+    const id = await upload(...MENU, (id) => sql(`UPDATE ${table} SET allowed_departments = 'hr' WHERE generation_id = ?`, id));
+    log.mockRestore();
+    expect(await checksOf(id)).toMatchObject({ status: "failed", error_code: "ACL_PARITY" });
   });
 
   it("goes on checking past the ten runs a day our own corpus gets", async () => {

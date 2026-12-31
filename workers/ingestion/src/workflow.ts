@@ -28,7 +28,7 @@ import {
   type EvalFixture,
   type RetrievalBatchResult,
 } from "../../../src/lib/ingest/draft-checks";
-import { wholeDraftAclCheck } from "../../../src/lib/ingest/draft-acl-check";
+import { isMalformedReaders, wholeDraftAclCheck } from "../../../src/lib/ingest/draft-acl-check";
 import { probeDraftSearch } from "../../../src/lib/ingest/draft-search-probe";
 import {
   copyBaseChunkPage,
@@ -56,7 +56,7 @@ import { isPdf, PDF_READER } from "../../../src/lib/ingest/pdf-reader";
 import { MAX_UPLOAD_BYTES, uploadSourcePath, type UploadAcl } from "../../../src/lib/ingest/upload-validation";
 import { acknowledgeIngestJob } from "../../../src/lib/ingest/queue-message";
 import { inventoryFromSettings, type InventorySettings } from "../../../src/lib/ingest/vector-inventory";
-import type { VectorizeIndex } from "../../../src/lib/retrieve/cloudflare-pipeline";
+import { UnknownVectorError, type VectorizeIndex } from "../../../src/lib/retrieve/cloudflare-pipeline";
 import type { SqlExecutor } from "../../../src/lib/store/corpus-d1";
 import { blobShaOfSyncedObject, getConnectorSync } from "../../../src/lib/store/connector-syncs";
 import { changedReaders, datesOfAction, finishDraftAction, getDraftAction } from "../../../src/lib/store/draft-actions";
@@ -115,34 +115,35 @@ export const RECONCILE_MAX_WAIT_MS = 20 * 60 * 1000;
 type ReconcileRunner = (missingIsPending: boolean) => Promise<ReconcileOutcome>;
 
 /**
- * Applies an admin's change, waiting with the reconcile backoff while the index
- * hasn't shown the vectors it needs (MutationPendingError). Each attempt and
- * wait is its own durable step; the change itself is idempotent. Any other
- * error, or the wait running out (INDEX_UNAVAILABLE), is thrown to the caller.
+ * Runs idempotent work, waiting with the reconcile backoff while the index is
+ * behind D1: it hasn't shown the vectors the work needs (MutationPendingError)
+ * or still returns a deleted one (UnknownVectorError). Each attempt and wait is
+ * its own durable step, named after `name`. Any other error, or the wait
+ * running out (INDEX_UNAVAILABLE), is thrown to the caller.
  */
-export async function applyChangeWithWait(
+export async function withIndexWait<T extends Record<string, number>>(
   step: Pick<WorkflowStep, "do" | "sleep">,
-  apply: () => Promise<void>,
-): Promise<void> {
+  name: string,
+  run: () => Promise<T>,
+): Promise<T> {
   for (let attempt = 0; ; attempt += 1) {
-    const result = await step.do(`apply-change-${attempt}`, STEP_CONFIG, async () => {
+    const result = await step.do(`${name}-${attempt}`, STEP_CONFIG, async (): Promise<{ found: Record<string, number> | null }> => {
       try {
-        await apply();
-        return { applied: true };
+        return { found: await run() };
       } catch (error) {
-        if (error instanceof MutationPendingError) {
-          return { applied: false };
+        if (error instanceof MutationPendingError || error instanceof UnknownVectorError) {
+          return { found: null };
         }
         throw error;
       }
     });
-    if (result.applied) {
-      return;
+    if (result.found) {
+      return result.found as T;
     }
     if (attempt >= RECONCILE_WAITS_S.length) {
       throw new UploadFailure("INDEX_UNAVAILABLE");
     }
-    await step.sleep(`apply-change-wait-${attempt}`, `${RECONCILE_WAITS_S[attempt]} seconds`);
+    await step.sleep(`${name}-wait-${attempt}`, `${RECONCILE_WAITS_S[attempt]} seconds`);
   }
 }
 type ReconcileAttempt = { outcome: ReconcileOutcome } | { pending: string };
@@ -344,6 +345,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       workflow: this.env.INGESTION_WORKFLOW,
       privateKey: this.env.CONNECTOR_TOKEN_PRIVATE_KEY,
       serviceAccountKey: this.env.GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY,
+      runtimeEnv: parseRuntimeEnv(this.env.RUNTIME_ENV),
       removeDocument: (generationId, documentId) => removeDocumentFromDraft(this.context(), { generationId, documentId }),
       finalizeDraft: (step, generationId, owner) => this.finalizeDraft(step, generationId, owner),
     };
@@ -467,7 +469,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
   private async runChangeJob(step: WorkflowStep, job: ChangeJob, owner: string): Promise<void> {
     try {
       await this.waitForBase(step, job.generationId);
-      await applyChangeWithWait(step, async () => {
+      await withIndexWait(step, "apply-change", async () => {
         await this.assertOpen(job.generationId);
         const input = { generationId: job.generationId, documentId: job.documentId };
         if (job.readers) {
@@ -476,6 +478,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
           await removeDocumentFromDraft(this.context(), input);
         }
         await finishDraftAction(this.db(), job.actionId, null);
+        return {};
       });
     } catch (error) {
       const code = this.failureCode(error, `change ${job.actionId}`);
@@ -1064,7 +1067,8 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
   /**
    * The guard every draft passes, whatever documents it holds (decision 0029): who may read every chunk of it, then
    * real searches for some of its documents. Either one that can't run fails the draft, and a leak the other found
-   * still counts.
+   * still counts. The search waits while the index still returns a document the draft no longer has: reconciliation
+   * only sees those where it can list the whole index.
    */
   private async checkDocuments(step: WorkflowStep, generationId: string, reconciled: boolean): Promise<DocumentCheck> {
     const { db, ai } = this.context();
@@ -1078,13 +1082,24 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
     };
     const readers = await orNull(
       "readers",
-      step.do("acl-whole-draft", STEP_CONFIG, async () => wholeDraftAclCheck(db, generationId)),
+      step.do("acl-whole-draft", STEP_CONFIG, async () => {
+        try {
+          return await wholeDraftAclCheck(db, generationId);
+        } catch (error) {
+          if (!isMalformedReaders(error)) {
+            throw error;
+          }
+          // Running it again can't help, so it isn't told as an outage: the stored readers match no rule.
+          console.error("draft readers can't be parsed", generationId, errorSummary(error));
+          return { leaks: 0, parityErrors: 1, chunks: 0 };
+        }
+      }),
     );
     const found =
       ai && reconciled
         ? await orNull(
             "search",
-            step.do("search-probe", STEP_CONFIG, async () =>
+            withIndexWait(step, "search-probe", async () =>
               probeDraftSearch({
                 db,
                 ai,

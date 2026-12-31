@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { applyChangeWithWait, RECONCILE_MAX_WAIT_MS, RECONCILE_WAITS_S, reconcileWithFinalRecord } from "../src/workflow";
+import { RECONCILE_MAX_WAIT_MS, RECONCILE_WAITS_S, reconcileWithFinalRecord, withIndexWait } from "../src/workflow";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -1775,7 +1775,7 @@ describe("reader changes in the draft", () => {
   });
 });
 
-describe("applyChangeWithWait", () => {
+describe("withIndexWait", () => {
   function fakeStep() {
     const names: string[] = [];
     const waitedMs: number[] = [];
@@ -1798,9 +1798,10 @@ describe("applyChangeWithWait", () => {
   it("waits with backoff while the index is behind, then applies once", async () => {
     const fake = fakeStep();
     let calls = 0;
-    await applyChangeWithWait(fake.step, async () => {
+    await withIndexWait(fake.step, "apply-change", async () => {
       calls += 1;
       if (calls < 3) throw new MutationPendingError();
+      return {};
     });
     expect(calls).toBe(3);
     expect(fake.waitedMs).toEqual([5_000, 10_000]);
@@ -1808,7 +1809,7 @@ describe("applyChangeWithWait", () => {
 
   it("gives up inside the bound with a readable index error", async () => {
     const fake = fakeStep();
-    const failure = await applyChangeWithWait(fake.step, async () => {
+    const failure = await withIndexWait(fake.step, "apply-change", async () => {
       throw new MutationPendingError();
     }).catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(UploadFailure);
@@ -1818,7 +1819,7 @@ describe("applyChangeWithWait", () => {
 
   it("doesn't wait on any other error", async () => {
     const fake = fakeStep();
-    await expect(applyChangeWithWait(fake.step, async () => {
+    await expect(withIndexWait(fake.step, "apply-change", async () => {
       throw new Error("DRAFT_CLOSED");
     })).rejects.toThrow("DRAFT_CLOSED");
     expect(fake.waitedMs).toEqual([]);

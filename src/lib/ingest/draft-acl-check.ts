@@ -26,6 +26,11 @@ export function ruleOf(row: RuleRow): AclShape {
   };
 }
 
+/** Whether the check threw on stored readers that aren't JSON, read here or by SQLite. */
+export function isMalformedReaders(error: unknown): boolean {
+  return error instanceof SyntaxError || (error instanceof Error && error.message.includes("malformed JSON"));
+}
+
 /** People who should read nothing but public documents, then one for each department, role and owner a rule names. */
 function principalsFor(rules: AclShape[]): Principal[] {
   const of = (scope: AclShape["accessScope"], values: (rule: AclShape) => string[]) => [
@@ -108,7 +113,7 @@ async function unchosenReaders(db: SqlExecutor, generationId: string): Promise<n
  * 3. a document nobody chose readers for in this draft has the ones it has live.
  *
  * A chunk someone gets and shouldn't, or whose readers are stored wrong, is a leak. One they should get and don't is a
- * parity error. Malformed readers throw, and the caller fails the draft.
+ * parity error. Malformed readers throw (`isMalformedReaders`), and the caller fails the draft.
  */
 export async function wholeDraftAclCheck(
   db: SqlExecutor,

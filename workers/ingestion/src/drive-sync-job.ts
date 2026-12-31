@@ -29,6 +29,7 @@ import {
 } from "../../../src/lib/connectors/drive-listing";
 import { planRateLimitWait } from "../../../src/lib/connectors/github-rate-limit";
 import { writeOperationalLog } from "../../../src/lib/cf/operational-log";
+import type { RuntimeEnv } from "../../../src/lib/auth/identity-mode";
 import { hasRereadBudget } from "../../../src/lib/ingest/draft-checks";
 import { isUploadErrorCode, UploadFailure } from "../../../src/lib/ingest/error-codes";
 import { isPdf } from "../../../src/lib/ingest/pdf-reader";
@@ -83,6 +84,7 @@ const MAX_ROUNDS = 3;
 
 export type DriveSyncHost = SyncDraftHost & {
   serviceAccountKey: unknown;
+  runtimeEnv: RuntimeEnv;
   /** The text of a stored original. A file that can't be read throws UploadFailure. */
   readFile(r2Key: string, fileName: string): Promise<{ text: string }>;
 };
@@ -213,7 +215,7 @@ async function listStep(host: DriveSyncHost, syncId: string, waits: number): Pro
     retry: sync.trigger === "manual",
   });
   // Decided before a draft opens: one paused for want of a check run would hold up an admin's upload.
-  if (plan.reread.length > 0 && !(await hasRereadBudget(host.db))) {
+  if (plan.reread.length > 0 && !(await hasRereadBudget(host.db, host.runtimeEnv))) {
     for (const { previous, issue } of plan.reread.splice(0)) {
       if (issue) leaveOut(plan, issue, previous);
     }

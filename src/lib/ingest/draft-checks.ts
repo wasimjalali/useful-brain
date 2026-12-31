@@ -36,8 +36,10 @@ export function draftChecksPerDay(runtimeEnv: RuntimeEnv): number {
   return runtimeEnv === "production" ? INSTALL_CHECKS_PER_DAY : DRAFT_CHECKS_PER_DAY;
 }
 
-/** From this many check runs in a UTC day, a sync reads no old PDF again: the rest of the day's are for people and real edits. */
-export const REREAD_CHECKS_PER_DAY = 6;
+/** From this many of a UTC day's check runs, a sync reads no old PDF again: the rest are for people and real edits. */
+export function rereadChecksPerDay(runtimeEnv: RuntimeEnv): number {
+  return (draftChecksPerDay(runtimeEnv) * 6) / 10;
+}
 export { DRAFT_LIVE_RECALL_FLOOR };
 export const RETRIEVAL_BATCH = 20;
 const VECTOR_GET_LIMIT = 20;
@@ -573,13 +575,13 @@ export function startOfUtcDay(now: number): number {
 }
 
 /** Whether a sync may still read old PDFs again today, which can open a draft and use a check run. */
-export async function hasRereadBudget(db: SqlExecutor, now = Date.now()): Promise<boolean> {
+export async function hasRereadBudget(db: SqlExecutor, runtimeEnv: RuntimeEnv, now = Date.now()): Promise<boolean> {
   const since = startOfUtcDay(now);
   const row = await db.prepare(`SELECT ${CHECK_RUNS_SINCE} AS runs`).bind(since, since).first<{ runs: number }>();
   if (!row) {
     throw new Error("the day's check runs couldn't be counted");
   }
-  return row.runs < REREAD_CHECKS_PER_DAY;
+  return row.runs < rereadChecksPerDay(runtimeEnv);
 }
 
 /**
