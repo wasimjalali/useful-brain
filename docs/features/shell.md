@@ -37,8 +37,8 @@ Shell: open the workspace
 Shell: the account menu
   Path:     the row with the person's name at the foot of the rail
   Selector: button "Account menu, <name> <Admin or department>", menu of the same name, menu items "Settings", "Your requests", "Connected apps", "Invite people" and "Sign out", group "Theme" with "Light", "Dark" and "System"
-  Expected: the whole row is one button. The menu opens above it, as wide as the row, with who they are and their email. Settings opens on General. Your requests opens that view of the Library, with a dot while an answer is new. Connected apps opens Settings, Account, at the person's own, and names the one app they connected or counts them ("2 apps"). It's there only while an admin has Claude and ChatGPT on.
-            Invite people opens People with the invite window up (`/admin/people?invite=1`), for admins only and not on the demo, which refuses invites. Theme is the same setting as in Settings, General, and picking one leaves the menu open. Sign out does what Settings' does: chats still offering Undo are deleted first, and a failure says so in a toast.
+  Expected: the whole row is one button. The menu opens above it, as wide as the row, with who they are and their email. Settings opens on Look. Your requests opens that view of the Library, with a dot while an answer is new. Connected apps opens Settings, Your apps, and names the one app they connected or counts them ("2 apps"). It's there only while an admin has Claude and ChatGPT on.
+            Invite people opens People with the invite window up (`/admin/people?invite=1`), for admins only and not on the demo, which refuses invites. Theme is the same setting as in Settings, Look, and picking one leaves the menu open. Sign out is only here: chats still offering Undo are deleted first, and a failure says so in a toast.
             Brain's `/shell` says which apps and whether invites work, so opening the menu asks for nothing. An app connected in Claude or ChatGPT shows with the next page load or refresh.
             Up and Down go through every item, Left and Right between the themes, Enter and Space pick. Closing it, or a window it opened, gives focus back to the row. Its code loads right after the page; if that fails, a toast says the menu couldn't be opened. Long names and emails end in an ellipsis. View as changes nothing in it.
             On a phone each item is 44px high, and going anywhere closes the rail's sheet too.
@@ -109,7 +109,7 @@ Shell: a page or panel that couldn't load
   Expected: there's always a way on. After the session ends, the Library, search, Settings (an admin's sections and Claude and ChatGPT) and the reader (in chat, Library, Sources and To fix) offer Sign in, which comes back to the same page. Any other failure offers Retry: the Library and a ticket read the page again, search runs the same words again, the reader reads its document again. In search, Enter does it when no row would take Enter, and Shift+Enter always does, because Tab moves the tabs. A document that isn't there or can't be read, and a draft only its readers may read, say so with no button.
   Covered:  src/app/(app)/library/page.test.tsx, src/app/(app)/tickets/[id]/page.test.tsx,
             src/components/search/search-host.test.tsx, src/components/shell/settings-host.test.tsx,
-            src/components/settings/connected-apps.test.tsx, src/components/chat/evidence/document-panel.test.tsx,
+            src/components/settings/apps-section.test.tsx, src/components/chat/evidence/document-panel.test.tsx,
             src/components/chat/chat-view.test.tsx
 
 Shell: rename a chat

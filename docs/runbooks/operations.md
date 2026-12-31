@@ -129,7 +129,7 @@ To change the token, repeat steps 1 and 3. To stop, delete the variable `HEALTH_
 | `DRAFT_STUCK` | The draft hasn't moved for 3 hours, or stayed paused past the day its checks could run again. A draft that waits for you (ready, or failed its checks) isn't stuck | Admin, Sources: discard the draft and start again. If it comes back, look at the ingestion workflow's errors in the dashboard |
 | `DRAFT_WAITING` | The open draft needs a person: its checks failed over 3 hours ago, after running again by themselves, or it's been ready for 2 days. What a Drive sync found counts from the day it was first found, also when its draft gave way and was made again: 2 days, or 1 day when it removes documents or changes who can read them. No GitHub or Drive sync runs while a draft is open | Admin, Sources says why. Promote it, run the checks again or discard it. No draft there? The Drive folder makes it again at its next check: promote that one |
 | `SYNC_STUCK` | A GitHub or Drive sync is still open an hour past its 2-hour deadline, so the upkeep that should end it isn't working | Check in the dashboard that Brain's scheduled runs (every 5 minutes) pass |
-| `SYNC_FAILING` | A connected Drive folder or GitHub repository hasn't synced well for a day: every sync since failed, or a folder's hourly check doesn't run. Usually the folder is no longer shared, or a key or permission changed. One failed sync that's followed by a good one raises nothing | Admin, Settings, Connectors says why, with what to do. Fix it and press Sync now. It clears with the next sync that works, or when you pause or disconnect it |
+| `SYNC_FAILING` | A connected Drive folder or GitHub repository hasn't synced well for a day: every sync since failed, or a folder's hourly check doesn't run. Usually the folder is no longer shared, or a key or permission changed. One failed sync that's followed by a good one raises nothing | Admin, Settings, Documents says why, with what to do. Fix it and press Sync now. It clears with the next sync that works, or when you pause or disconnect it |
 | `APPROVAL_STUCK` | Someone approved an action, and 3 hours after the approval ran out it neither ran nor ended | The same check as for `SYNC_STUCK`, and Brain's queue |
 | `ERASE_STUCK` | Someone was erased over 3 hours ago, and some of their chats or requests are still there | Brain's scheduled runs should finish it: look for `erase_finish_failed` in its logs. Erasing the person again in Admin, People goes on with it too |
 | `OLD_CHATS_STUCK` | Chats that should be gone by the rule in Settings are still there a day later | Look for `chat_retention_failed` in the logs of Brain's scheduled runs |
@@ -179,7 +179,7 @@ Drive sync ([decision 0017](../decisions/0017-google-drive-sync.md)) signs in as
      | gh secret set GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY --env <env>
    ```
 
-3. The next CI deploy uploads it to Ingestion (on `production`, one you start). Settings, Connectors, Google Drive then shows the address to share folders with.
+3. The next CI deploy uploads it to Ingestion (on `production`, one you start). Settings, Documents, Google Drive then shows the address to share folders with.
 
 Behavior to know:
 
@@ -190,16 +190,16 @@ Behavior to know:
 
 ## Claude and ChatGPT access (Brain)
 
-Decision 0023. Staging has its token store (steps 1 to 3, done 2026-12-29), so an admin can turn access on in Settings. Without a store, `/mcp` and the sign-in paths answer 404, Settings has no Claude and ChatGPT row, and Brain refuses to turn it on. The steps below are how staging was set up, each a Lane 4 step for Wasim. A company's own install follows [install.md](../install.md#14-optional-github-google-drive-claude-and-chatgpt) instead. `src/lib/cf/wrangler-config.test.ts` refuses a committed store or `PUBLIC_ORIGIN` anywhere but staging.
+Decision 0023. Staging has its token store (steps 1 to 3, done 2026-12-29), so an admin can turn access on in Settings. Without a store, `/mcp` and the sign-in paths answer 404, Settings has no switch for Claude and ChatGPT, and Brain refuses to turn it on. The steps below are how staging was set up, each a Lane 4 step for Wasim. A company's own install follows [install.md](../install.md#14-optional-github-google-drive-claude-and-chatgpt) instead. `src/lib/cf/wrangler-config.test.ts` refuses a committed store or `PUBLIC_ORIGIN` anywhere but staging.
 
 1. Create the store: `npx wrangler kv namespace create useful-brain-connected-apps-staging`. It prints an id. Don't let Wrangler add it to a config.
 2. Give the `staging` Environment's Cloudflare token the account permission **Workers KV Storage: Read**, which the preflight needs to find the store. The plan the token was made from (`docs/plans/2026-12-10-e2e-and-ship.md` §2) has no KV permission, so CI can't create or see a namespace.
 3. A config PR adds one line to the `staging` block of `workers/brain/wrangler.jsonc`: `"kv_namespaces": [{ "binding": "OAUTH_KV", "id": "<the id>" }],`. The preflight fails before any migration when that id doesn't exist or is left out.
-4. After that deploy, an admin opens Settings, Workspace and turns on Claude and ChatGPT. Connect Claude or ChatGPT with the link under Settings, Account, and check that a document you can't read isn't found.
+4. After that deploy, an admin opens Settings, Features and turns on Use Claude and ChatGPT. Connect Claude or ChatGPT in Settings, Your apps, and check that a document you can't read isn't found.
 
 `PUBLIC_ORIGIN` in the same block must be the web app's own host: tokens are bound to `<PUBLIC_ORIGIN>/mcp`, so changing it ends every connection (a test compares it with the web route). Never bind the store in the demo.
 
-- **Stop everything now:** turn it off in Settings, Workspace. It works from the next request, and turning it on again doesn't bring old connections back.
+- **Stop everything now:** turn it off in Settings, Features. It works from the next request, and turning it on again doesn't bring old connections back.
 - **Who looked at what:** `connected_app_events` in operations D1 holds each connect, refresh, search, fetch (with the document id) and disconnect. Never search words, text or tokens.
 - **Emptying or replacing the store** signs every app out. Nothing else is in it.
 
@@ -310,7 +310,7 @@ npx wrangler vectorize create-metadata-index useful-brain-development-bge-m3 --p
 
 ## Revoking an action connector
 
-The connectors durable tools write through (`support-desk`, `action-sink`, `mcp-tickets`) have a live state row in operations D1 (migrations `0016_connector_states.sql` and `0021_rename_mcp_connector.sql`, which CI applies before each deploy; the `mcp-northwind` row 0016 made is no longer read). An admin revokes or restores one with Brain `POST /admin/connectors/state` and `{ "connectorId": "<id>", "status": "revoked" }` (or `"active"`). For Support desk, Settings, Connectors does the same: Revoke (after a confirm) and Restore. `GET /config` reads the live state, so Settings shows Support desk as Revoked while it is; a missing row reads as revoked, like every guard. The route only updates an existing row, so a deleted row can't be restored from Settings (Restore fails): apply `0016_connector_states.sql`'s seed for it again. While a connector is revoked, approving one of its actions, or resuming one already approved, rejects the approval, denies the tool call and fails the run. The agent still proposes tickets while Support desk is revoked. Restoring it only affects later approvals.
+The connectors durable tools write through (`support-desk`, `action-sink`, `mcp-tickets`) have a live state row in operations D1 (migrations `0016_connector_states.sql` and `0021_rename_mcp_connector.sql`, which CI applies before each deploy; the `mcp-northwind` row 0016 made is no longer read). An admin revokes or restores one with Brain `POST /admin/connectors/state` and `{ "connectorId": "<id>", "status": "revoked" }` (or `"active"`). For Support desk, the switch Send support tickets in Settings, Features does the same. `GET /config` reads the live state, so Settings shows Support desk as Revoked while it is; a missing row reads as revoked, like every guard. The route only updates an existing row, so a deleted row can't be restored from Settings (Restore fails): apply `0016_connector_states.sql`'s seed for it again. While a connector is revoked, approving one of its actions, or resuming one already approved, rejects the approval, denies the tool call and fails the run. The agent still proposes tickets while Support desk is revoked. Restoring it only affects later approvals.
 
 ## Release modes (synthetic)
 

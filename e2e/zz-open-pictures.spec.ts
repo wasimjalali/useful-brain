@@ -302,8 +302,10 @@ for (const theme of THEMES) {
         const view = page
           .locator(".dc-force")
           .nth(theme === "light" ? 0 : 1)
-          .getByText("Connectors, up to date and a draft to promote", { exact: true })
+          .getByText("Documents, up to date and a draft to promote", { exact: true })
           .locator("xpath=following-sibling::div");
+        // The rows alone: they say where each one stands.
+        await view.locator(".ub-set-pic").evaluate((el) => el.remove());
         await alone(view, width);
         await expect(view.getByText("A draft is ready to promote")).toBeInViewport();
         await picture(page, `${name}-${theme}.webp`, await box(view));

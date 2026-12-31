@@ -176,26 +176,7 @@ function FileRow({ file, onRemove }: { file: UploadFileView; onRemove?: (id: str
   );
 }
 
-export function UploadDialog({
-  files,
-  scope,
-  selectedGroups,
-  peopleCount,
-  departments = UPLOAD_DEPARTMENTS,
-  roles = UPLOAD_ROLES,
-  onScopeChange,
-  onToggleGroup,
-  onFilesAdded,
-  onRemoveFile,
-  dates,
-  onDatesChange,
-  datesNeeded,
-  onAnswerDates,
-  locked = false,
-  onCancel,
-  onSubmit,
-  question,
-}: {
+type UploadProps = {
   files: UploadFileView[];
   scope: UploadScope;
   selectedGroups: string[];
@@ -221,7 +202,46 @@ export function UploadDialog({
   onSubmit: () => void;
   /** The unanswered or requested question the upload is for, from Overview's Add document. */
   question?: string;
-}) {
+};
+
+/** The upload in a window of its own, over Sources. */
+export function UploadDialog(props: UploadProps) {
+  return (
+    <Dialog onClose={props.onCancel} top={96} width={560}>
+      <DialogHeader className="h-14 flex-row items-center gap-0 pr-3 pl-6 text-left">
+        <DialogTitle className="flex-1 text-lg leading-6 font-semibold tracking-[-0.01em]">Upload documents</DialogTitle>
+        <DialogClose asChild>
+          <IconButton aria-label="Close">
+            <XIcon className="size-4" />
+          </IconButton>
+        </DialogClose>
+      </DialogHeader>
+      <UploadForm {...props} />
+    </Dialog>
+  );
+}
+
+/** What's inside that window, for a page that has its own heading and way back (Settings). */
+export function UploadForm({
+  files,
+  scope,
+  selectedGroups,
+  peopleCount,
+  departments = UPLOAD_DEPARTMENTS,
+  roles = UPLOAD_ROLES,
+  onScopeChange,
+  onToggleGroup,
+  onFilesAdded,
+  onRemoveFile,
+  dates,
+  onDatesChange,
+  datesNeeded,
+  onAnswerDates,
+  locked = false,
+  onCancel,
+  onSubmit,
+  question,
+}: UploadProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const datesRef = useRef<HTMLDivElement>(null);
   const [rejections, setRejections] = useState<string[]>([]);
@@ -283,16 +303,7 @@ export function UploadDialog({
   }
 
   return (
-    <Dialog onClose={onCancel} top={96} width={560}>
-      <DialogHeader className="h-14 flex-row items-center gap-0 pr-3 pl-6 text-left">
-        <DialogTitle className="flex-1 text-lg leading-6 font-semibold tracking-[-0.01em]">Upload documents</DialogTitle>
-        <DialogClose asChild>
-          <IconButton aria-label="Close">
-            <XIcon className="size-4" />
-          </IconButton>
-        </DialogClose>
-      </DialogHeader>
-
+    <>
       <div className="flex flex-col gap-5 px-6">
         {question ? (
           <p className="m-0 flex flex-col gap-0.5 rounded-card bg-fill px-3.5 py-2.5 text-[13px] leading-5">
@@ -413,15 +424,13 @@ export function UploadDialog({
         <span className="flex-1 text-xs leading-4 text-muted-foreground">
           {files.length > 0 ? `${readyCount} of ${files.length} ready` : ""}
         </span>
-        <DialogClose asChild>
-          <Button size={36} variant="secondary">
-            Cancel
-          </Button>
-        </DialogClose>
+        <Button onClick={onCancel} size={36} variant="secondary">
+          Cancel
+        </Button>
         <Button disabled={!allReady} onClick={onSubmit} size={36} variant={allReady ? "primary" : "secondary"}>
           Add to draft
         </Button>
       </DialogFooter>
-    </Dialog>
+    </>
   );
 }

@@ -4,7 +4,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 
 import { ProblemAlert } from "@/components/auth/problem-alert";
-import { ConnectorLogo, type ConnectorId } from "@/components/connector-logo";
 import { ArrowLeftIcon, ExternalLinkIcon } from "@/components/icons";
 import { statusLine, type ConnectorSummary, type NextStep } from "@/components/settings/connector-summary";
 import { CHANGE_LABEL, changeCounts } from "@/components/settings/drive-status";
@@ -12,22 +11,12 @@ import { SettingsRow, SettingsRowsSkeleton } from "@/components/settings/setting
 import { markPagesChanged } from "@/components/shell/page-freshness";
 import type { DriveChange, DriveDraftOutcome } from "@/lib/contracts/drive-connector";
 import { CONNECTOR_SETUP_HREF } from "@/lib/open-site";
-import { Button, ButtonLink, IconButton } from "@/ui/button";
+import { Button, ButtonLink } from "@/ui/button";
 import { StatusDot, type StatusTone } from "@/ui/status";
 
 const SOURCES = "/admin/sources";
 /** A longer list of files folds to this many. */
 const FOLD = 5;
-
-/** A connector's state as a small pill, beside its button. */
-export function StateTag({ tone, children }: { tone: StatusTone; children: ReactNode }) {
-  return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-fill py-0.5 pl-2 pr-2.5 text-[11px] text-foreground-3">
-      <StatusDot tone={tone} />
-      {children}
-    </span>
-  );
-}
 
 /** Where a connection stands, in one line. The dot breathes while it changes by itself. */
 export function StatusLine({ tone, moving = false, children }: { tone: StatusTone; moving?: boolean; children: ReactNode }) {
@@ -116,7 +105,7 @@ export function NextButton({
 
 /** The top of every connector view: the way back, the logo, what it's about and where it stands, then its next step. */
 export function ConnectorHeader({
-  id,
+  logo,
   title,
   aside,
   line,
@@ -126,7 +115,7 @@ export function ConnectorHeader({
   onBack,
   headingRef,
 }: {
-  id: ConnectorId;
+  logo: ReactNode;
   title: ReactNode;
   /** Beside the title, such as a link to the original. */
   aside?: ReactNode;
@@ -141,12 +130,15 @@ export function ConnectorHeader({
 }) {
   return (
     <div className="flex flex-col gap-2.5">
-      <div className="-ml-2 flex items-center gap-2">
-        <IconButton aria-label={`Back to ${backLabel}`} onClick={onBack}>
-          <ArrowLeftIcon className="size-4" />
-        </IconButton>
-        <ConnectorLogo id={id} />
-        <div className="ml-1 flex min-w-0 flex-1 flex-col gap-0.5">
+      {/* Level with the window's close button, and short of it. */}
+      <div className="-ml-3.5 pr-12">
+        <Button aria-label={`Back to ${backLabel}`} icon={<ArrowLeftIcon className="size-4 shrink-0" />} onClick={onBack} size={32} touch variant="ghost">
+          <span className="truncate">{backLabel}</span>
+        </Button>
+      </div>
+      <div className="flex items-center gap-3">
+        {logo}
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <div className="flex min-w-0 items-center">
             <h3 className="min-w-0 text-base leading-5 font-semibold wrap-anywhere outline-none" ref={headingRef} tabIndex={-1}>
               {title}

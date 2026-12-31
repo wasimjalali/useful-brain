@@ -1,0 +1,872 @@
+/* Settings: a quiet sidebar, and beside it each section's picture over its controls. Tokens only; sizes in px. */
+.ub-set {
+  display: grid;
+  grid-template-columns: 204px minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+.ub-set,
+.ub-set-body {
+  font-size: 14px;
+  line-height: 1.4;
+}
+.ub-set-body small {
+  font-size: 12.5px;
+}
+
+/* ---- The sidebar ---- */
+.ub-set-nav {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 22px 10px 14px 14px;
+  overflow-y: auto;
+}
+.ub-set-title {
+  padding: 0 10px 14px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.ub-set-items,
+.ub-set-items ul {
+  display: grid;
+  gap: 1px;
+}
+.ub-set-items {
+  position: relative;
+}
+/* The highlight under the open section, which slides to the next one. A row and its gap are 35px, and an admin's own
+   sections start 44px further down, under the company's name. */
+.ub-set-items::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--fill);
+  transform: translateY(calc(var(--set-at) * 35px + var(--set-below) * 44px));
+  transition: transform var(--app-dur-rise) cubic-bezier(0.2, 0.8, 0.2, 1), opacity var(--app-dur-color);
+}
+.ub-set-items[data-open="false"]::before {
+  opacity: 0;
+}
+.ub-set-company {
+  height: 43px;
+  padding: 20px 10px 6px;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+}
+.ub-set-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  font-size: 13.5px;
+  text-align: left;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+  transition: color var(--app-dur-color);
+}
+.ub-set-item > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.ub-set-item > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ub-set-item > small {
+  flex: none;
+  font-size: 12px;
+  font-weight: 400;
+  opacity: 0;
+  transition: opacity var(--app-dur-color);
+}
+.ub-set-item:hover,
+.ub-set-item[aria-current],
+button.ub-set-version:hover,
+.ub-set-version[aria-current] {
+  color: var(--foreground);
+}
+.ub-set-item[aria-current] {
+  font-weight: 500;
+}
+.ub-set-item:hover > small,
+.ub-set-item:focus-visible > small,
+.ub-set-item[aria-current] > small {
+  opacity: 1;
+}
+.ub-set-version {
+  margin-top: auto;
+  padding: 8px 10px 4px;
+  border-radius: 9px;
+  font-size: 12px;
+  text-align: left;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+}
+
+/* ---- The section ---- */
+.ub-set-main {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+}
+.ub-set-body {
+  min-width: 0;
+  overflow-y: auto;
+  padding: 12px 12px 12px 6px;
+}
+.ub-set-in {
+  animation: status-rise 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.ub-set-close {
+  position: absolute;
+  z-index: 2;
+  top: 24px;
+  right: 24px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 99px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--app-edge);
+  color: var(--foreground-3);
+}
+.ub-set-close:hover {
+  color: var(--foreground);
+}
+.ub-set-close > svg {
+  width: 15px;
+  height: 15px;
+}
+.ub-set-pic {
+  display: grid;
+  place-items: center;
+  height: 310px;
+  padding: 22px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--background);
+  box-shadow: inset 0 0 0 1px var(--app-edge);
+}
+.ub-set-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 200px;
+  padding: 22px 12px 10px;
+}
+/* A view that sets something up takes the whole side. Its way back stands level with the close button. */
+.ub-set-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 12px 18px 12px 24px;
+}
+
+/* A row: its tile, what it is, and its switch, button or way in. */
+.ub-set-rows {
+  margin-block: -9px;
+}
+.ub-set-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 0;
+  text-align: left;
+}
+.ub-set-row > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ub-set-row > svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  color: var(--muted-foreground);
+  transition: color var(--app-dur-color);
+}
+.ub-set-row b {
+  display: block;
+  font-weight: 500;
+}
+.ub-set-row small {
+  display: block;
+  color: var(--muted-foreground);
+}
+.ub-set-row small[data-tone="success"] {
+  color: var(--app-success);
+}
+.ub-set-row small[data-tone="warning"] {
+  color: var(--warning-text);
+}
+.ub-set-row small[data-tone="danger"] {
+  color: var(--destructive);
+}
+button.ub-set-row {
+  border-radius: 12px;
+}
+button.ub-set-row:hover > svg {
+  color: var(--foreground);
+}
+.ub-set-bar {
+  height: 10px;
+  border-radius: 99px;
+  background: var(--fill);
+}
+
+/* ---- The pictures ---- */
+/* Cards on a picture's ground. */
+.ub-set-card {
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--app-edge), var(--app-shadow-raise);
+}
+.ub-set-lockup {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.ub-set-lockup > svg {
+  flex: none;
+  width: 18px;
+  height: 14px;
+}
+.ub-set-lockup > span {
+  overflow: hidden;
+  font-family: var(--app-font-brand);
+  font-size: 16px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ub-set-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border-radius: 99px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.ub-set-question {
+  align-self: flex-end;
+  padding: 7px 11px;
+  border-radius: 12px;
+  background: var(--fill);
+}
+.ub-set-fades {
+  transition: opacity 220ms, transform 220ms;
+}
+.ub-set-fades[data-off="true"] {
+  opacity: 0.16;
+  filter: grayscale(1);
+  transform: scale(0.96);
+}
+
+/* Look: the app in the theme that's on. */
+.ub-set-app {
+  display: flex;
+  width: 100%;
+  max-width: 384px;
+  height: 240px;
+  padding: 8px;
+  border-radius: 14px;
+  background: var(--background);
+  box-shadow: 0 0 0 1px var(--app-edge), var(--app-shadow-raise);
+  font-size: 12.5px;
+}
+.ub-set-app-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  width: 128px;
+  min-width: 0;
+  padding: 8px 6px;
+}
+.ub-set-app-rail .ub-set-lockup > span {
+  font-size: 13px;
+}
+.ub-set-app-rail i {
+  width: 62%;
+  height: 7px;
+  border-radius: 9px;
+  background: var(--border-strong);
+}
+.ub-set-app-rail > i:first-of-type {
+  width: 100%;
+  height: 22px;
+  margin-top: 4px;
+  border-radius: 7px;
+  background: var(--fill-picked);
+  box-shadow: 0 0 0 1px var(--app-edge);
+}
+.ub-set-app-you {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: auto;
+}
+.ub-set-app-you .ub-set-avatar {
+  width: 22px;
+  height: 22px;
+  font-size: 9px;
+}
+.ub-set-app-you i {
+  flex: 1;
+}
+.ub-set-app-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--card);
+}
+.ub-set-app-page sup {
+  margin-left: 3px;
+  padding: 1px 5px;
+  border-radius: 9px;
+  background: var(--fill);
+  font-size: 9px;
+}
+.ub-set-app-ask {
+  margin-top: auto;
+  padding: 8px 12px;
+  overflow: hidden;
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px var(--border-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+}
+
+/* Look: the themes to choose from. Each is drawn in its own colors, whichever is on. */
+.ub-set-themes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: 12px;
+}
+.ub-set-theme {
+  position: relative;
+  border-radius: 14px;
+  font-size: 13px;
+}
+.ub-set-theme > input {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.ub-set-theme:has(:focus-visible) {
+  box-shadow: 0 0 0 6px var(--dialog), 0 0 0 8px var(--foreground);
+}
+.ub-set-theme-art {
+  display: grid;
+  overflow: hidden;
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px var(--border-strong);
+  transition: box-shadow var(--app-dur-color);
+}
+.ub-set-theme > :checked + .ub-set-theme-art {
+  box-shadow: 0 0 0 2px var(--dialog), 0 0 0 4px var(--foreground);
+}
+.ub-set-theme-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+  white-space: nowrap;
+}
+.ub-set-theme-name::before {
+  content: "";
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 99px;
+  box-shadow: inset 0 0 0 1.5px var(--faint);
+}
+.ub-set-theme > :checked ~ .ub-set-theme-name::before {
+  box-shadow: inset 0 0 0 4.5px var(--foreground);
+}
+.ub-set-mini {
+  --mini-ground: var(--app-mini-ground);
+  --mini-page: var(--app-mini-page);
+  --mini-line: var(--app-mini-line);
+  --mini-ink: var(--app-mini-ink);
+  --mini-bubble: var(--app-mini-bubble);
+  display: flex;
+  grid-area: 1 / 1;
+  gap: 7px;
+  height: 86px;
+  padding: 8px;
+  background: var(--mini-ground);
+}
+.ub-set-mini[data-dark="true"] {
+  --mini-ground: var(--app-mini-dark-ground);
+  --mini-page: var(--app-mini-dark-page);
+  --mini-line: var(--app-mini-dark-line);
+  --mini-ink: var(--app-mini-dark-ink);
+  --mini-bubble: var(--app-mini-dark-bubble);
+}
+/* Same as device: the dark one over the light one, cut on a slant. */
+.ub-set-mini + .ub-set-mini {
+  clip-path: polygon(58% 0, 100% 0, 100% 100%, 42% 100%);
+}
+.ub-set-mini > * {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+}
+.ub-set-mini i {
+  height: 4px;
+  border-radius: 9px;
+  background: var(--mini-line);
+}
+.ub-set-mini > :first-child {
+  width: 24%;
+  padding-top: 4px;
+}
+.ub-set-mini > :first-child i:first-child {
+  width: 70%;
+  background: var(--mini-ink);
+}
+.ub-set-mini > :last-child {
+  flex: 1;
+  padding: 9px;
+  border-radius: 7px;
+  background: var(--mini-page);
+}
+.ub-set-mini > :last-child i:first-child {
+  justify-self: end;
+  width: 46%;
+  height: 9px;
+  background: var(--mini-bubble);
+}
+.ub-set-mini > :last-child i:last-child {
+  width: 55%;
+}
+
+/* Account: today's questions as a ring, beside what the person can read and connected. */
+.ub-set-own {
+  display: flex;
+  align-items: stretch;
+  gap: 14px;
+}
+.ub-set-own .ub-set-card {
+  border-radius: 18px;
+}
+.ub-set-own b {
+  display: block;
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.04em;
+}
+.ub-set-own small {
+  color: var(--muted-foreground);
+}
+.ub-set-ring {
+  display: grid;
+  place-items: center;
+  width: 200px;
+  padding: 22px;
+  text-align: center;
+}
+.ub-set-ring > * {
+  grid-area: 1 / 1;
+}
+.ub-set-ring > svg {
+  width: 156px;
+  fill: none;
+  stroke: var(--fill);
+  stroke-width: 8;
+  transform: rotate(-90deg);
+}
+.ub-set-ring circle + circle {
+  stroke: var(--foreground);
+  stroke-linecap: round;
+}
+.ub-set-counts {
+  display: grid;
+  gap: 14px;
+  width: 176px;
+}
+.ub-set-counts > p {
+  display: grid;
+  align-content: center;
+  min-height: 93px;
+  padding: 16px 18px;
+}
+
+/* Your apps: one exchange, as it goes in Claude. */
+.ub-set-exchange {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 350px;
+  padding: 16px;
+  border-radius: 16px;
+  font-size: 13px;
+}
+.ub-set-exchange-by {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.ub-set-exchange-by:first-child {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.ub-set-exchange-by > svg {
+  flex: none;
+  width: 18px;
+  height: 14px;
+}
+
+/* Names: the sign-in page. */
+.ub-set-sign-in {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  max-width: 230px;
+  padding: 18px;
+}
+.ub-set-sign-in > p {
+  display: -webkit-box;
+  margin: 6px 0 2px;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+.ub-set-sign-in > i {
+  height: 22px;
+  border-radius: 7px;
+  background: var(--fill);
+}
+.ub-set-sign-in > b {
+  display: grid;
+  place-items: center;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+/* Documents: the sources that are connected, on their way into the library. */
+.ub-set-flow {
+  display: flex;
+  align-items: center;
+}
+.ub-set-flow > div:first-child {
+  display: grid;
+  gap: 22px;
+}
+.ub-set-flow > svg {
+  width: 96px;
+  fill: none;
+  stroke: var(--muted-foreground);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 4;
+}
+.ub-set-library {
+  display: grid;
+  justify-items: center;
+  min-width: 124px;
+  padding: 20px 26px;
+  border-radius: 18px;
+}
+.ub-set-library > svg {
+  width: 26px;
+  height: 20px;
+}
+.ub-set-library > b {
+  margin-top: 8px;
+  font-size: 38px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+
+/* Features: the composer, with the parts each switch brings. */
+.ub-set-composer {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  max-width: 380px;
+}
+.ub-set-composer .ub-set-file {
+  display: flex;
+  align-items: center;
+  justify-self: start;
+  gap: 9px;
+  max-width: 100%;
+  padding: 9px 13px;
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--app-edge);
+  font-weight: 500;
+}
+.ub-set-file > svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+}
+.ub-set-file > small {
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+.ub-set-ask {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  padding: 12px 12px 12px 14px;
+  border-radius: 18px;
+  color: var(--muted-foreground);
+}
+.ub-set-ask > svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  color: var(--foreground);
+}
+.ub-set-ask > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ub-set-ask > b {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 99px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.ub-set-ask > b > svg {
+  width: 17px;
+  height: 17px;
+}
+.ub-set-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ub-set-chips > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 99px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--app-edge);
+  font-size: 13px;
+  font-weight: 500;
+}
+.ub-set-chips svg {
+  width: 17px;
+  height: 17px;
+}
+
+/* Keep chats: chats by age. What the choice deletes fades and is struck through. */
+.ub-set-ages {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+}
+.ub-set-ages > li {
+  display: grid;
+  gap: 7px;
+  padding: 13px;
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--app-edge);
+  transition: opacity var(--app-dur-rise), transform var(--app-dur-rise);
+}
+.ub-set-ages i {
+  height: 6px;
+  border-radius: 9px;
+  background: var(--border-strong);
+}
+.ub-set-ages i + i {
+  width: 60%;
+}
+.ub-set-ages small {
+  color: var(--muted-foreground);
+}
+.ub-set-ages > li[data-off="true"] {
+  opacity: 0.28;
+  transform: scale(0.95);
+}
+.ub-set-ages > li[data-off="true"] small {
+  text-decoration: line-through;
+}
+
+/* The version: how an answer is made. */
+.ub-set-steps {
+  display: grid;
+  justify-items: center;
+}
+.ub-set-steps > li {
+  padding: 11px 20px;
+  border-radius: 13px;
+  font-weight: 500;
+  text-align: center;
+}
+.ub-set-steps > li + li {
+  position: relative;
+  margin-top: 24px;
+}
+.ub-set-steps > li + li::before {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  width: 1.5px;
+  height: 24px;
+  background: var(--border-strong);
+}
+.ub-set-steps b {
+  font-weight: 700;
+}
+.ub-set-steps small {
+  display: block;
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+.ub-set-facts {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px 18px;
+}
+.ub-set-facts > dt {
+  color: var(--muted-foreground);
+}
+.ub-set-facts > dd {
+  text-align: right;
+}
+
+/* ---- A phone: the sidebar is a strip that scrolls sideways, over the section ---- */
+@media (max-width: 600px) {
+  .ub-set {
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  .ub-set-nav {
+    flex-direction: row;
+    gap: 2px;
+    padding: 12px 14px 4px;
+    overflow: auto hidden;
+    scroll-behavior: smooth;
+    scrollbar-width: none;
+  }
+  .ub-set-items,
+  .ub-set-items ul {
+    display: flex;
+    gap: 2px;
+  }
+  .ub-set-title,
+  .ub-set-company,
+  .ub-set-items::before,
+  .ub-set-item > :is(svg, small) {
+    display: none;
+  }
+  .ub-set-item,
+  .ub-set-version {
+    display: flex;
+    align-items: center;
+    flex: none;
+    height: 44px;
+    margin: 0;
+    padding: 0 10px;
+    font-size: 13.5px;
+  }
+  .ub-set-item[aria-current],
+  .ub-set-version[aria-current] {
+    background: var(--fill);
+  }
+  .ub-set-body {
+    padding: 8px;
+  }
+  .ub-set-close {
+    top: 18px;
+    right: 18px;
+  }
+  .ub-set-close::after {
+    content: "";
+    position: absolute;
+    inset: -7px;
+  }
+  .ub-set-pic {
+    height: 280px;
+    padding: 16px;
+  }
+  .ub-set-setup {
+    padding: 12px 8px;
+  }
+  .ub-set-app-rail {
+    width: 88px;
+  }
+  .ub-set-theme-name {
+    align-items: flex-start;
+    white-space: normal;
+  }
+  .ub-set-mini {
+    height: 68px;
+  }
+  .ub-set-ring {
+    width: 160px;
+  }
+  .ub-set-ring > svg {
+    width: 124px;
+  }
+  .ub-set-counts {
+    width: 130px;
+  }
+}

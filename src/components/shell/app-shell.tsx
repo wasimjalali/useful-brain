@@ -330,7 +330,7 @@ export function AppShell({
   // useSearchParams without navigating, so a mounted chat and its in-flight
   // answer survive opening Settings.
   const writeAddress = useAddressWrite(switching);
-  /** Where Settings was last opened; General when left out. */
+  /** Where Settings was last opened; Look when left out. */
   const [settingsAt, setSettingsAt] = useState<SettingsPlace | undefined>();
   const openSettings = useCallback(
     (place?: SettingsPlace) =>
@@ -638,14 +638,14 @@ export function AppShell({
       identity={identity}
       keepChats={keepChats}
       now={now}
-      onConnectedApps={() => fromRail(() => openSettings("connected-apps"))}
+      onConnectedApps={() => fromRail(() => openSettings("apps"))}
       onDeleteConversation={removeConversation}
       newOutcome={unseenOutcomeAt !== null && unseenOutcomeAt > outcomesSeenThrough}
       onNavigate={navigate}
       onMenuFailed={() =>
         showToast({ key: "chat-menu-failed", text: "Couldn't open the menu. Try again.", tone: "error" })
       }
-      onNameCompany={() => fromRail(() => openSettings("workspace"))}
+      onNameCompany={() => fromRail(() => openSettings("names"))}
       onNewChat={() => newChat({ chosen: true })}
       onRenameConversation={rename}
       onSearch={() => fromRail(openSearch)}
@@ -773,13 +773,11 @@ export function AppShell({
             what="settings"
           >
             <SettingsHost
-              beforeSignOut={beforeSignOut}
               identity={identity}
               initialPanel={isConnectorPanel(settingsParam) ? settingsParam : undefined}
               initialSection={settingsAt}
               onClose={closeSettings}
               onSaveWorkspace={saveWorkspace}
-              onSignOutFailed={signOutFailed}
             />
           </OverlayBoundary>
         ) : null}

@@ -336,7 +336,7 @@ describe("mapSources admin changes and history", () => {
   it("doesn't show a Drive sync that left files out as all green", () => {
     const sync = { provider: "drive" as const, name: "HR policies", status: "succeeded" as const, errorCode: null, errorItem: null, createdAt: NOW, finishedAt: NOW };
     const [left, clean] = mapSources(response({ history: { drafts: [], syncs: [{ ...sync, id: "a", skipped: 2 }, { ...sync, id: "b", skipped: 0 }] } })).syncHistory;
-    expect(left).toMatchObject({ outcome: "Synced", tone: "neutral", detail: "2 files didn't sync. Settings, Connectors lists them with why." });
+    expect(left).toMatchObject({ outcome: "Synced", tone: "neutral", detail: "2 files didn't sync. Settings, Documents lists them with why." });
     expect(clean).toMatchObject({ outcome: "Synced", tone: "success", detail: null });
   });
 });

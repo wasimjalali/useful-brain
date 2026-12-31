@@ -173,7 +173,7 @@ describe("admin settings load", () => {
     ]);
     expect(result).toMatchObject({
       ok: true,
-      data: { totalDocuments: 62, connectors: [{ id: "uploads", description: "Add files in Sources · 55 documents" }] },
+      data: { documents: { total: 62, uploaded: 55 }, people: 3, connectors: [{ id: "uploads" }] },
     });
   });
 });

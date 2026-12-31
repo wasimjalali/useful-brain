@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 
 import { Button } from "@/ui/button";
 import { DIALOG_PANEL } from "@/ui/dialog";
@@ -38,10 +38,11 @@ import { LibraryBody } from "@/components/library/library-body";
 import type { PaletteTab } from "@/components/search/palette-view";
 import { PageProblem } from "@/components/auth/page-problem";
 import { SearchDialog, SearchTypoLine } from "@/components/search/search-dialog";
+import type { OwnSettings } from "@/components/settings/own-settings";
 import { SETTINGS_WINDOW, SettingsDialog, SettingsPanel } from "@/components/settings/settings-dialog";
 import type { CitedPassageView, ReaderDocumentView, RetrievedPassageView } from "@/lib/contracts/chat-view";
 import type { LibraryChipView, LibraryRowView, SearchChatRowView, SearchDocumentRowView } from "@/lib/contracts/library-view";
-import type { SettingsAccount, SettingsConnector, SettingsModelConfig } from "@/lib/contracts/settings-view";
+import type { AdminSettings, SettingsAccount, SettingsSection } from "@/lib/contracts/settings-view";
 import type {
   ActiveGenerationView,
   DraftGenerationView,
@@ -176,8 +177,7 @@ const SEARCH_DOCS: SearchDocumentRowView[] = [
 const ACCOUNT: SettingsAccount = {
   name: "Maya Chen",
   email: "maya.chen@brightwell.example",
-  role: "Member",
-  department: "Engineering",
+  role: "Engineering",
   readableDocuments: 148,
 };
 
@@ -185,47 +185,64 @@ const ADMIN_ACCOUNT: SettingsAccount = {
   name: "Jordan Ellis",
   email: "jordan.ellis@brightwell.example",
   role: "Admin",
-  department: "Operations",
   readableDocuments: 61,
-  totalDocuments: 65,
 };
 
-const MODEL_CONFIG: SettingsModelConfig = {
-  answerModel: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
-  embeddingModel: "@cf/baai/bge-m3",
-  rerankerModel: "@cf/baai/bge-reranker-base",
-  retrieval: "Hybrid, keyword and vector",
-  passagesPerAnswer: 8,
-  rerankFloor: 0.035,
-  activeGeneration: "g-c305cf57",
-  configVersion: "real-stack|300/30|0.70/0.30|emb-@cf/baai/bge-m3|kw6|kr3|cb0.05|rr20|@cf/baai/bge-reranker-base|floor0.035|top8|tc4|fts-stopword-or-v1",
+// None is `connectable`, as in the demo: a connectable one reads its own state from Brain (connector-samples.tsx shows
+// those).
+const SETTINGS: AdminSettings = {
+  connectors: [
+    { id: "uploads", status: "active" },
+    { id: "github", status: "not_connected" },
+    { id: "google-drive", status: "not_connected" },
+    { id: "chat-files", status: "on" },
+    { id: "connected-apps", status: "off" },
+    { id: "support-desk", status: "revoked" },
+  ],
+  chats: { months: 6, wouldDelete: { 12: { chats: 0, requests: 0 }, 6: { chats: 0, requests: 0 }, 3: { chats: 9, requests: 2 } } },
+  answers: { model: "@cf/deepseek-ai/deepseek-v4.1-flash-1214", search: "hybrid", passages: 8 },
+  documents: { total: 65, uploaded: 65 },
+  people: 148,
+};
+const ADMIN: NonNullable<ComponentProps<typeof SettingsPanel>["admin"]> = {
+  state: { status: "ready", data: SETTINGS },
+  onRetry: noop,
+  onSaveNames: async () => null,
+  onSetFeature: async () => null,
+  onSetChatRetention: async () => null,
 };
 
-// The rows mapAdminSettings can produce. None is `connectable`, as in the demo: a connectable one reads its own state
-// from Brain (connector-samples.tsx shows those).
-const CONNECTORS: SettingsConnector[] = [
-  { id: "uploads", name: "Uploads", description: "Add files in Sources · 65 documents", status: "active" },
-  { id: "support-desk", name: "Support desk", description: "Creates tickets, each one needs your approval", status: "revoked" },
-  { id: "github", name: "GitHub", description: "Bring in files from a repository. They go live once you promote them in Sources.", status: "not_connected" },
-  {
-    id: "google-drive",
-    name: "Google Drive",
-    description: "Keep documents from shared folders up to date",
-    status: "not_connected",
+const SETTINGS_NOW = Date.UTC(2026, 11, 9, 11, 30);
+const OWN: OwnSettings = {
+  status: "ready",
+  now: SETTINGS_NOW,
+  access: {
+    url: "https://brain.brightwell.example/mcp",
+    apps: [
+      { id: "claude", name: "Claude", host: "claude.ai", connectedAt: SETTINGS_NOW, lastUsedAt: SETTINGS_NOW - 2 * 3_600_000 },
+      // Calls itself Claude from somewhere else, so it gets the plug.
+      { id: "other", name: "Claude", host: "localhost", connectedAt: SETTINGS_NOW, lastUsedAt: SETTINGS_NOW - 72 * 3_600_000 },
+    ],
   },
-  {
-    id: "chat-files",
-    name: "Files in chats",
-    description: "People can ask about a file of their own. Only they can see it, for up to 24 hours. Each person can add 20 a day.",
-    status: "on",
-  },
-  {
-    id: "connected-apps",
-    name: "Claude and ChatGPT",
-    description: "People connect their own account and read only what they can read here. The text of documents they open goes to that app's company.",
-    status: "off",
-  },
-];
+  questions: { asked: 24, limit: 200 },
+};
+
+function SettingsSample({ section, isAdmin = false }: { section: SettingsSection; isAdmin?: boolean }) {
+  return (
+    <div className={DIALOG_PANEL} style={{ height: SETTINGS_WINDOW.height }}>
+      <SettingsPanel
+        account={isAdmin ? ADMIN_ACCOUNT : ACCOUNT}
+        admin={isAdmin ? ADMIN : undefined}
+        initialSection={section}
+        onChangePassword={async () => null}
+        onClose={noop}
+        onDisconnectApp={async () => null}
+        onReadOwn={noop}
+        own={OWN}
+      />
+    </div>
+  );
+}
 
 const ACTIVE_GEN: ActiveGenerationView = {
   id: "g-c305cf57",
@@ -527,12 +544,12 @@ function ShellDialogs() {
       {settings ? (
         <SettingsDialog
           account={settings === "admin" ? ADMIN_ACCOUNT : ACCOUNT}
-          config={settings === "admin" ? MODEL_CONFIG : undefined}
-          connectors={settings === "admin" ? CONNECTORS : undefined}
-          initialSection={settings === "admin" ? "model" : "general"}
-          isAdmin={settings === "admin"}
+          admin={settings === "admin" ? ADMIN : undefined}
+          initialSection={settings === "admin" ? "documents" : "look"}
           onClose={() => setSettings(null)}
-          onSignOut={noop}
+          onDisconnectApp={async () => null}
+          onReadOwn={noop}
+          own={OWN}
         />
       ) : null}
     </>
@@ -818,57 +835,17 @@ export function DesignCheckGallery() {
       </Group>
 
       <Group title="Settings">
-        <Sample name="admin, model and retrieval">
-          <div className={DIALOG_PANEL} style={{ height: SETTINGS_WINDOW.height }}>
-            <SettingsPanel
-              account={ADMIN_ACCOUNT}
-              config={MODEL_CONFIG}
-              connectors={CONNECTORS}
-              initialSection="model"
-              isAdmin
-              onClose={noop}
-              onSignOut={noop}
-            />
-          </div>
-        </Sample>
-        <Sample name="admin, workspace with one feature on">
-          <div className={DIALOG_PANEL} style={{ height: SETTINGS_WINDOW.height }}>
-            <SettingsPanel
-              account={ADMIN_ACCOUNT}
-              config={MODEL_CONFIG}
-              chats={{ months: 12, wouldDelete: { 12: { chats: 0, requests: 0 }, 6: { chats: 4, requests: 1 }, 3: { chats: 9, requests: 2 } } }}
-              connectors={CONNECTORS}
-              initialSection="workspace"
-              isAdmin
-              onClose={noop}
-              onSaveWorkspace={async () => null}
-              onSetChatFiles={async () => null}
-              onSetChatRetention={async () => null}
-              onSetConnectedApps={async () => null}
-              onSignOut={noop}
-            />
-          </div>
-        </Sample>
-        <Sample name="admin, connectors with Support desk revoked">
-          <div className={DIALOG_PANEL} style={{ height: SETTINGS_WINDOW.height }}>
-            <SettingsPanel
-              account={ADMIN_ACCOUNT}
-              config={MODEL_CONFIG}
-              connectors={CONNECTORS}
-              initialSection="connectors"
-              isAdmin
-              onClose={noop}
-              onSetSupportDesk={async () => null}
-              onSignOut={noop}
-            />
-          </div>
-        </Sample>
+        {(["look", "account", "apps"] as const).map((section) => (
+          <Sample key={section} name={`member, ${section}`}>
+            <SettingsSample section={section} />
+          </Sample>
+        ))}
+        {(["names", "documents", "features", "keep-chats", "version"] as const).map((section) => (
+          <Sample key={section} name={`admin, ${section}`}>
+            <SettingsSample isAdmin section={section} />
+          </Sample>
+        ))}
         <ConnectorSamples />
-        <Sample name="member, account">
-          <div className={DIALOG_PANEL} style={{ height: SETTINGS_WINDOW.height }}>
-            <SettingsPanel account={ACCOUNT} initialSection="account" isAdmin={false} onClose={noop} onSignOut={noop} />
-          </div>
-        </Sample>
       </Group>
 
       <Group title="Dialogs and overlays">

@@ -5,20 +5,29 @@ import { SESSION_ENDED } from "@/components/auth/sign-in-again";
 
 import { touchTall } from "@/ui/button";
 
-import { ProfileGroup, type ChangePassword } from "./profile-group";
+import { AccountSection } from "./account-section";
+import type { OwnSettings } from "./own-settings";
+import type { ChangePassword } from "./password-form";
 
 const account = {
   name: "Maya Chen",
   email: "maya.chen@brightwell.example",
-  role: "Member",
-  department: "Engineering",
+  role: "Engineering",
   readableDocuments: 34,
 };
 const CURRENT = "correct horse battery";
 const NEXT = "a different long password";
 
-function mount(onChangePassword?: ChangePassword) {
-  render(<ProfileGroup account={account} onChangePassword={onChangePassword} onSignOut={vi.fn()} />);
+const app = { id: "cn-1", name: "Claude", host: "claude.ai", connectedAt: 1, lastUsedAt: 1 };
+const OWN: OwnSettings = {
+  status: "ready",
+  now: 1,
+  access: { url: "https://brain.brightwell.example/mcp", apps: [app] },
+  questions: { asked: 24, limit: 200 },
+};
+
+function mount(onChangePassword?: ChangePassword, own = OWN) {
+  render(<AccountSection account={account} onChangePassword={onChangePassword} onRetry={vi.fn()} own={own} />);
 }
 
 async function save(current = CURRENT, next = NEXT) {
@@ -35,13 +44,12 @@ describe("changing your password in Settings", () => {
   it("opens in place, saves both passwords and says the other devices are signed out", async () => {
     const change = vi.fn<ChangePassword>().mockResolvedValue(null);
     mount(change);
-    expect(screen.getByText("Changing it signs you out on your other devices.")).toBeInTheDocument();
     // There before it has anything to say, so a screen reader hears it fill.
     const spoken = screen.getByRole("status");
     expect(spoken).toBeEmptyDOMElement();
     open();
     expect(screen.getByLabelText("Current password")).toHaveFocus();
-    expect(screen.getByText("Any apps you connected stay connected until you disconnect them.")).toBeInTheDocument();
+    expect(screen.getByText("Changing it signs you out on your other devices. Any apps you connected stay connected until you disconnect them.")).toBeInTheDocument();
     for (const name of ["Cancel", "Save password"]) {
       expect(screen.getByRole("button", { name }), name).toHaveClass(...touchTall.split(" "));
     }
@@ -89,8 +97,49 @@ describe("changing your password in Settings", () => {
     expect(screen.getByLabelText("Current password")).toHaveValue("");
   });
 
-  it("has no Password row for an account without one", () => {
+  it("isn't offered to an account without one", () => {
     mount();
-    expect(screen.queryByText("Password")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Change password" })).toBeNull();
+  });
+});
+
+describe("what the person used and has", () => {
+  const picture = () => document.querySelector(".ub-set-pic")!;
+
+  it("says today's questions and the counts, which a screen reader hears too", () => {
+    mount();
+    expect(picture()).not.toHaveAttribute("aria-hidden");
+    expect(picture()).toHaveTextContent("Questions you asked: 24 of 200 today");
+    expect(picture()).toHaveTextContent("34 documents you can read");
+    expect(picture()).toHaveTextContent("1 connected app");
+    expect(document.querySelector("circle[stroke-dasharray]")).toHaveAttribute("stroke-dasharray", "12 100");
+    expect(screen.getByText("MC")).toBeInTheDocument();
+    expect(screen.getByText("maya.chen@brightwell.example, Engineering")).toBeInTheDocument();
+  });
+
+  it("leaves the questions out where nothing limits them, and counts no app while they're off", () => {
+    mount(undefined, { status: "ready", now: 1, access: null, questions: null });
+    expect(picture()).toHaveTextContent(/^34 documents you can read ?0 connected apps$/);
+  });
+
+  it("draws nothing on the ring before the first question", () => {
+    mount(undefined, { ...OWN, questions: { asked: 0, limit: 200 } });
+    expect(picture()).toHaveTextContent("Questions you asked: 0 of 200 today");
+    expect(document.querySelectorAll(".ub-set-ring circle")).toHaveLength(1);
+  });
+
+  it("keeps the account in reach when the counts can't be read, and Retry reads them again", () => {
+    const onRetry = vi.fn();
+    render(<AccountSection account={account} onChangePassword={vi.fn()} onRetry={onRetry} own={{ status: "error", message: "Couldn't load your connected apps. Try again." }} />);
+    expect(picture()).toHaveTextContent("34 documents you can read");
+    expect(picture()).not.toHaveTextContent(/connected|today/);
+    expect(screen.getByRole("button", { name: "Change password" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(onRetry).toHaveBeenCalledOnce();
+  });
+
+  it("shows a name that equals the email once", () => {
+    render(<AccountSection account={{ ...account, name: account.email }} onRetry={vi.fn()} own={OWN} />);
+    expect(screen.getAllByText(account.email)).toHaveLength(1);
   });
 });

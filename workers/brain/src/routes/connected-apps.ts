@@ -4,7 +4,9 @@ import { writeOperationalLog } from "../../../../src/lib/cf/operational-log";
 import { withRequestId } from "../../../../src/lib/cf/request-id";
 import { WorkerForbiddenError, WorkerNotFoundError, WorkerValidationError } from "../../../../src/lib/cf/worker-errors";
 import type { ConnectedApp, ConnectedAppsResponse } from "../../../../src/lib/contracts/connected-apps";
+import { QUESTIONS_PER_PERSON } from "../../../../src/lib/contracts/question-limits";
 import { connectedAppsOn, disconnectApp, listConnectedApps } from "../../../../src/lib/store/connected-apps";
+import { limitsHold, personQuestionsToday } from "../../../../src/lib/store/question-counts";
 import type { OperationsDatabase } from "../../../../src/lib/store/conversations";
 import type { ConnectedAppsRuntime } from "../connected-apps/config";
 import { decideConnectRequest, describeConnectRequest } from "../connected-apps/oauth";
@@ -35,13 +37,13 @@ export async function ownConnectedApps(
 }
 
 /**
- * A signed-in person's own connected apps: the link and list in Settings, the consent page and its answer, and
+ * A signed-in person's own connected apps: the link and list in Settings (with how many questions they asked today), the consent page and its answer, and
  * Disconnect. Always the caller, resolved from their session: view-as has no path here and an admin sees only their own.
  */
 export async function handleConnectedAppsRoute(input: {
   request: Request;
   path: string;
-  env: { OPERATIONS_DB: unknown };
+  env: { OPERATIONS_DB: unknown; DEMO_MODE?: string; IDENTITY_MODE?: string };
   runtime: ConnectedAppsRuntime | null;
   principal: DirectoryRecord;
   requestId: string;
@@ -60,9 +62,13 @@ export async function handleConnectedAppsRoute(input: {
   };
 
   if (path === "/connected-apps" && request.method === "GET") {
-    const apps = await ownConnectedApps(db, runtime, principal);
+    const [apps, asked] = await Promise.all([
+      ownConnectedApps(db, runtime, principal),
+      limitsHold(input.env) ? personQuestionsToday(db, principal.id, started) : null,
+    ]);
     const access = runtime && apps ? { url: runtime.resource, apps } : null;
-    return done("connected-apps", { access } satisfies ConnectedAppsResponse);
+    const questions = asked === null ? null : { asked, limit: QUESTIONS_PER_PERSON };
+    return done("connected-apps", { access, questions } satisfies ConnectedAppsResponse);
   }
   const on = runtime !== null && principal.kind === "user" && (await connectedAppsOn(db));
   if (request.method !== "POST" || !on) {

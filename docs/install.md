@@ -277,7 +277,7 @@ It prints a link that works once, for 24 hours. Open it yourself, or give it onl
 
 ## 10. Name the company, invite people
 
-1. Click your name at the bottom of the sidebar, then **Settings**, **Workspace**, **Names:** fill in **Company name** and choose **Save names**.
+1. Click your name at the bottom of the sidebar, then **Settings**, **Names:** fill in **Company** and choose **Save names**.
 2. **People**, your own row, **More**, **Edit access:** pick your department. Being an admin doesn't let you read a single extra document.
 3. **People**, **Invite people:** one link for each person, with their role and department. The app sends no email, so you pass the link on yourself. It works once, for 7 days. Sent it to the wrong person? **Revoke** it in the list of open invites.
 4. Make a second person an admin once they've joined: **More**, **Make admin**. Then you can help each other back in.
@@ -337,7 +337,7 @@ gh workflow enable health.yml
 ## 13. Limits, and how long things are kept
 
 - **Questions:** 200 a person and 2,000 for the company each day, counted in UTC, so a script or a mistake can't run up a bill. It's fixed in the code. **Overview** shows today's count.
-- **Chats:** kept until their owner deletes them. **Settings**, **Workspace**, **Keep chats for** changes that to 12, 6 or 3 months after a chat's last message, for everyone. Requests for a document then go after the same time, counted from when they were asked or answered; without it they stay. Pick it before people start.
+- **Chats:** kept until their owner deletes them. **Settings**, **Keep chats** changes that to 12, 6 or 3 months after a chat's last message, for everyone. Requests for a document then go after the same time, counted from when they were asked or answered; without it they stay. Pick it before people start.
 - **People who leave:** **People**, **More**, **Remove** closes the account at once. Then **More**, **Erase data** deletes their chats, name and email for good.
 - **People who never joined:** their address goes by itself, 30 days after their invite expired or was revoked.
 - **Documents:** deleting one takes it out of search and answers. It doesn't wipe every stored copy. Read [data-handling.md](data-handling.md#deleting) first.
@@ -346,8 +346,8 @@ gh workflow enable health.yml
 
 The first three are off until you add their values. Each needs you to [deploy again](#deploy-again) afterwards. **Not run yet** for `production`.
 
-- **GitHub sync** (documents from a GitHub repo): make a key pair and set both halves as in [operations.md](runbooks/operations.md#connector-token-key-pair-ingestion-and-brain), with `production` for `<env>`. After the deploy: **Settings**, **Connectors**, **GitHub**, **Connect**.
-- **Google Drive sync:** make a Google service account as in [operations.md](runbooks/operations.md#google-drive-service-account-ingestion), with `production` for `<env>`. After the deploy: **Settings**, **Connectors**, **Google Drive**, **Connect**.
+- **GitHub sync** (documents from a GitHub repo): make a key pair and set both halves as in [operations.md](runbooks/operations.md#connector-token-key-pair-ingestion-and-brain), with `production` for `<env>`. After the deploy: **Settings**, **Documents**, **GitHub**.
+- **Google Drive sync:** make a Google service account as in [operations.md](runbooks/operations.md#google-drive-service-account-ingestion), with `production` for `<env>`. After the deploy: **Settings**, **Documents**, **Google Drive**.
 - **Claude and ChatGPT** (people search and read their documents from those apps): first read what those companies [do with the text](data-handling.md#who-else-gets-text). Then add Workers KV Storage **Read** to the token from step 5, make the store and set the id it prints:
 
   ```bash
@@ -355,8 +355,8 @@ The first three are off until you add their values. Each needs you to [deploy ag
   gh variable set OAUTH_KV_ID --env production --body '<the id>'
   ```
 
-  After the deploy, turn on **Settings**, **Workspace**, **Claude and ChatGPT**.
-- **Files in chats** needs no value and no deploy: turn it on in **Settings**, **Workspace**.
+  After the deploy, turn on **Settings**, **Features**, **Use Claude and ChatGPT**.
+- **Files in chats** needs no value and no deploy: turn on **Settings**, **Features**, **Add files to a chat**.
 
 **To turn one off for good,** remove its values from the Environment and [deploy again](#deploy-again). Disconnect GitHub in Settings before you remove its key pair. A deploy only adds secrets, so delete the ones the Worker still holds:
 

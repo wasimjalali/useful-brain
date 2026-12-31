@@ -13,7 +13,7 @@ import { CHAT_FILES_ID } from "@/lib/contracts/chat-files";
 import { isChatRetention, type ChatRetention, type ChatRetentionView } from "@/lib/contracts/chat-retention";
 import { CONNECTED_APPS_ID, type ConnectedAppsResponse } from "@/lib/contracts/connected-apps";
 import type { PeopleCountResponse } from "@/lib/contracts/people";
-import type { PasswordChange, SettingsConnector, SettingsModelConfig } from "@/lib/contracts/settings-view";
+import type { AdminSettings, PasswordChange } from "@/lib/contracts/settings-view";
 import {
   DRIVE_COPY,
   type DriveAutoPublishInput,
@@ -42,24 +42,14 @@ import {
   type GithubTokenInput,
 } from "@/lib/contracts/github-connector";
 
-export type AdminSettingsData = {
-  config: SettingsModelConfig;
-  connectors: SettingsConnector[];
-  chats: ChatRetentionView | null;
-  totalDocuments: number;
-};
-
 /** Admin only: Brain rejects both endpoints for anyone else. */
-export async function loadAdminSettingsAction(): Promise<ActionResult<AdminSettingsData>> {
+export async function loadAdminSettingsAction(): Promise<ActionResult<AdminSettings>> {
   try {
     const [config, counts] = await Promise.all([
       brainJson<BrainConfig>("/config"),
       brainJson<PeopleCountResponse>("/admin/people/count"),
     ]);
-    return actionSuccess({
-      ...mapAdminSettings(config, counts.uploadedDocuments),
-      totalDocuments: counts.activeDocuments,
-    });
+    return actionSuccess(mapAdminSettings(config, counts));
   } catch (error) {
     if (!(error instanceof AppError)) {
       // Not a Brain refusal: a bug here, such as a connector this build doesn't know. Say what, not just "failed".
@@ -141,7 +131,7 @@ export async function changePasswordAction({ currentPassword, newPassword }: Pas
   }
 }
 
-/** The caller's own link and connected apps, or no access while an admin has it off. */
+/** What Settings shows a person of their own: their link and connected apps, and how many questions they asked today. */
 export async function loadConnectedAppsAction(): Promise<ActionResult<ConnectedAppsResponse>> {
   try {
     return actionSuccess(await brainJson<ConnectedAppsResponse>("/connected-apps"));

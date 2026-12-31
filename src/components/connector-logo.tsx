@@ -1,7 +1,7 @@
 import Image from "next/image";
 import type { ReactNode } from "react";
 
-import { FileUpIcon, LifeBuoyIcon, LinkIcon, PlugIcon, UploadIcon } from "@/components/icons";
+import { FileUpIcon, LifeBuoyIcon, PlugIcon, UploadIcon } from "@/components/icons";
 import type { BrainConfigConnector } from "@/lib/contracts/brain-config";
 
 /** GitHub's own mark (primer/octicons, mark-github-24, MIT), in ink: its brand rules allow only black or white. */
@@ -77,10 +77,11 @@ export function AppLogo({ host }: { host: string }) {
   return <LogoTile id={known?.id ?? "plug"}>{known?.mark ?? <PlugIcon className="size-4.5" />}</LogoTile>;
 }
 
-export function LinkLogo() {
+/** The mark alone, 16px, in a picture. ChatGPT's file is cut to its Blossom: its clear space is the picture's own. */
+export function AppMark({ id }: { id: "claude" | "chatgpt" }) {
   return (
-    <LogoTile id="link">
-      <LinkIcon className="size-4.5" />
-    </LogoTile>
+    <span className={`grid size-4 shrink-0 place-items-center overflow-hidden ${id === "claude" ? "*:size-4" : "*:size-8 *:max-w-none"}`}>
+      {id === "claude" ? CLAUDE_MARK : CHATGPT_MARK}
+    </span>
   );
 }

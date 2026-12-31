@@ -140,13 +140,11 @@ function urgency(folder: DriveFolderStatus, { tone, moving }: ConnectorSummary):
 }
 
 export type DriveOverview = {
-  /** The folder the line is about, or how many there are when it's about them all. */
-  subject: string;
+  /** The folder the line is about, when there are several and it's about one. */
+  about: string | null;
   summary: ConnectorSummary;
   /** What the line would hide when it's about them all. */
   extra: string | null;
-  /** The folders the next step is for. */
-  ids: string[];
 };
 
 /**
@@ -157,20 +155,15 @@ export function driveOverview(folders: DriveFolderStatus[]): DriveOverview | nul
   const connected = folders
     .filter((folder) => folder.state !== "disconnected")
     .map((folder) => ({ folder, summary: folderSummary(folder) }));
-  if (connected.length === 0) return null;
   const [first] = [...connected].sort(
     (a, b) => urgency(a.folder, a.summary) - urgency(b.folder, b.summary) || (a.summary.at ?? 0) - (b.summary.at ?? 0),
   );
-  const { folder, summary } = first!;
-  if (connected.length === 1) return { subject: folder.name, summary, extra: null, ids: [folder.id] };
-  const about = urgency(folder, summary) < 5 ? "one" : "all";
-  const subject = about === "one" ? folder.name : countOf(connected.length, "folder");
+  if (!first) return null;
+  const { folder, summary } = first;
+  if (connected.length === 1) return { about: null, summary, extra: null };
+  if (urgency(folder, summary) < 5) return { about: folder.name, summary, extra: null };
   const paused = connected.filter((item) => item.folder.state === "paused").length;
-  const extra = about === "all" && folder.state !== "paused" && paused > 0 ? `${paused} paused` : null;
-  if (about === "one" && summary.next === "resume") return { subject, summary, extra, ids: [folder.id] };
-  // One click syncs every folder that can sync. Resuming them is picked one by one.
-  const ids = connected.filter((item) => item.summary.next === "sync").map((item) => item.folder.id);
-  return { subject, summary: summary.next === "resume" ? { ...summary, next: null } : summary, extra, ids };
+  return { about: null, summary, extra: folder.state !== "paused" && paused > 0 ? `${paused} paused` : null };
 }
 
 export const SYNC_LABEL: Record<DriveSyncStatus, string> = {

@@ -72,7 +72,7 @@ export function ConnectAppForm({
       <ul className="flex list-disc flex-col gap-1.5 pl-4 text-[13px] leading-5 text-foreground-3 marker:text-muted-foreground">
         <li>It can search and read the documents you can read. It can&apos;t change anything or see your chats.</li>
         <li className="font-medium text-foreground">The text of documents it opens goes to the company that makes the app.</li>
-        <li>You can disconnect it at any time in Settings, under Account.</li>
+        <li>You can disconnect it at any time in Settings, under Your apps.</li>
       </ul>
       <div className="flex flex-col gap-3">
         {error ? <InlineAlert>{error}</InlineAlert> : null}
