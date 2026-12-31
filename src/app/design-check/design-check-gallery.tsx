@@ -200,8 +200,8 @@ const MODEL_CONFIG: SettingsModelConfig = {
   configVersion: "real-stack|300/30|0.70/0.30|emb-@cf/baai/bge-m3|kw6|kr3|cb0.05|rr20|@cf/baai/bge-reranker-base|floor0.035|top8|tc4|fts-stopword-or-v1",
 };
 
-// The rows mapAdminSettings can produce: built-in Uploads, the Support desk action, GitHub and Google Drive. None is
-// `connectable`, as in the demo: a connectable one reads its own state from Brain (connector-samples.tsx shows those).
+// The rows mapAdminSettings can produce. None is `connectable`, as in the demo: a connectable one reads its own state
+// from Brain (connector-samples.tsx shows those).
 const CONNECTORS: SettingsConnector[] = [
   { id: "uploads", name: "Uploads", description: "Built in · 65 documents", status: "active" },
   { id: "support-desk", name: "Support desk", description: "Creates tickets, each one needs your approval", status: "revoked" },
@@ -211,6 +211,18 @@ const CONNECTORS: SettingsConnector[] = [
     name: "Google Drive",
     description: "Keep documents from shared folders up to date",
     status: "not_connected",
+  },
+  {
+    id: "chat-files",
+    name: "Files in chats",
+    description: "People can ask about a file of their own. Only they can see it, for up to 24 hours. Each person can add 20 a day.",
+    status: "on",
+  },
+  {
+    id: "connected-apps",
+    name: "Claude and ChatGPT",
+    description: "People connect their own account and read only what they can read here. The text of documents they open goes to that app's company.",
+    status: "off",
   },
 ];
 
@@ -812,6 +824,22 @@ export function DesignCheckGallery() {
               initialSection="model"
               isAdmin
               onClose={noop}
+              onSignOut={noop}
+            />
+          </div>
+        </Sample>
+        <Sample name="admin, workspace with one feature on">
+          <div className={DIALOG_PANEL} style={{ height: SETTINGS_WINDOW.height }}>
+            <SettingsPanel
+              account={ADMIN_ACCOUNT}
+              config={MODEL_CONFIG}
+              connectors={CONNECTORS}
+              initialSection="workspace"
+              isAdmin
+              onClose={noop}
+              onSaveWorkspace={async () => null}
+              onSetChatFiles={async () => null}
+              onSetConnectedApps={async () => null}
               onSignOut={noop}
             />
           </div>

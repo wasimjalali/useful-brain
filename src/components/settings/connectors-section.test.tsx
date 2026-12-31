@@ -14,6 +14,9 @@ const actions = vi.hoisted(() => ({
   loadSharedDriveFoldersAction: vi.fn(),
   syncDriveAction: vi.fn(),
   changeDriveFolderAction: vi.fn(),
+  setDriveReadersAction: vi.fn(),
+  checkDriveLinkAction: vi.fn(),
+  disconnectGithubAction: vi.fn(),
 }));
 vi.mock("@/app/settings-actions", () => actions);
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }), usePathname: () => "/chat" }));
@@ -127,6 +130,48 @@ describe("the everyday job, from the list", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Sync now, GitHub" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Promote or discard the current draft first.");
     expect(screen.getByRole("button", { name: "Sync now, GitHub" })).toBeEnabled();
+  });
+});
+
+describe("after the session ended", () => {
+  const ended = { ok: false, error: { code: "AUTH_REQUIRED", message: "Sign in to continue.", retryable: false } };
+
+  it("a next step in the list offers Sign in", async () => {
+    actions.syncGithubAction.mockResolvedValue(ended);
+    setup(github(), []);
+    fireEvent.click(await screen.findByRole("button", { name: "Sync now, GitHub" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your session has ended. Sign in to continue.");
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["GitHub's Disconnect", "Manage GitHub", async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+      fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Disconnect" }));
+    }],
+    ["a folder's Disconnect", "Manage Google Drive", async () => void fireEvent.click(screen.getByRole("button", { name: "Disconnect" }))],
+    ["a form's save", "Manage Google Drive", async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Edit readers" }));
+      fireEvent.click(screen.getByRole("button", { name: "Save readers" }));
+    }],
+  ])("%s offers Sign in", async (_, manage, act) => {
+    for (const action of [actions.disconnectGithubAction, actions.changeDriveFolderAction, actions.setDriveReadersAction]) action.mockResolvedValue(ended);
+    setup(github(), [folder("hr")]);
+    await screen.findByText("Up to date, 1 hour ago");
+    await screen.findByText("Up to date, 2 hours ago");
+    fireEvent.click(screen.getByRole("button", { name: manage }));
+    await act();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your session has ended. Sign in to continue.");
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
+  });
+
+  it("a pasted Drive link that can't be read offers Sign in, not Retry", async () => {
+    actions.checkDriveLinkAction.mockResolvedValue(ended);
+    setup(null, []);
+    fireEvent.click(await screen.findByRole("button", { name: "Connect Google Drive" }));
+    fireEvent.change(await screen.findByLabelText("Folder"), { target: { value: "https://drive.google.com/drive/folders/hr" } });
+    expect(await screen.findByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
   });
 });
 

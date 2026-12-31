@@ -82,6 +82,15 @@ describe("a person's connected apps", () => {
     expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
   });
 
+  it("offers Sign in when the session ended before Disconnect", async () => {
+    actions.loadConnectedAppsAction.mockResolvedValue(ready([app("cn-1", "Claude")]));
+    actions.disconnectAppAction.mockResolvedValue({ ok: false, error: { code: "AUTH_REQUIRED", message: "Sign in to continue.", retryable: false } });
+    await open();
+    await press("Disconnect Claude");
+    expect(screen.getByRole("alert")).toHaveTextContent("Your session has ended.");
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
+  });
+
   it("says it couldn't load, and Retry reads again", async () => {
     actions.loadConnectedAppsAction.mockResolvedValueOnce(failed("Couldn't load your connected apps. Try again."));
     actions.loadConnectedAppsAction.mockResolvedValueOnce(ready([]));
