@@ -5,8 +5,8 @@ export type ImagePdfOptions = {
   side?: number;
   /** 8-bit grey, or 1-bit as an office scanner's black-and-white mode writes. */
   bits?: 1 | 8;
-  /** A short line of real text, as a slide title or a typed cover sheet. */
-  caption?: string;
+  /** A short line of real text, as a slide title or a typed cover sheet, or one for each page by its index. */
+  caption?: string | ((page: number) => string);
   /** How many leading pages carry the caption; every page by default. */
   captionPages?: number;
   /** How many trailing pages paint nothing at all (print-layout fillers). */
@@ -23,7 +23,7 @@ export function imagePdf(pageCount: number, { side = 220, bits = 8, caption, cap
   for (let page = 0; page < pageCount; page += 1) {
     const pageId = objects.length + 1;
     kids.push(`${pageId} 0 R`);
-    const text = caption && page < captionPages ? ` BT /F1 10 Tf 4 4 Td (${caption}) Tj ET` : "";
+    const text = caption && page < captionPages ? ` BT /F1 10 Tf 4 4 Td (${typeof caption === "function" ? caption(page) : caption}) Tj ET` : "";
     const content = page < pageCount - blankPages ? `q ${side} 0 0 ${side} 0 0 cm /Im0 Do Q${text}` : " ";
     objects.push(
       `<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${sheet} ${sheet}]/Contents ${pageId + 1} 0 R/Resources<</Font<</F1 3 0 R>>/XObject<</Im0 ${pageId + 2} 0 R>>>>>>`,

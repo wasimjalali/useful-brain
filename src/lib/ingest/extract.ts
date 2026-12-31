@@ -140,8 +140,9 @@ async function pageImageLimit(
 /**
  * The text layer of every page. Pages without one (under 20 visible characters) are read from
  * their largest picture, whole or in pieces, by the vision model and the transcription is added to whatever text the
- * page has. So is a page with under 200 that is mostly a picture (a stamped scan): it counts as a scanned page, like one
- * with no text, but keeps its words if its picture can't be read. More than `limits.scannedPages` scanned pages is refused before any model call, rather than half
+ * page has. So is a page with under 200 that is mostly a picture (a stamped scan), which keeps its words if its picture
+ * can't be read. It counts as a scanned page, like one with no text, when its words but for digits and spaces are those
+ * of most such pages. More than `limits.scannedPages` scanned pages is refused before any model call, rather than half
  * indexed, and blank pages and logos don't count. Without the model nothing is read from images.
  * The file's size once unpacked, its page count and its images' sizes are checked before anything is decoded
  * (pdf-limits.ts). pdf.js decodes no image over MAX_IMAGE_PIXELS (it drops it without a word), and a page whose images
@@ -272,13 +273,18 @@ async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null, lim
   dropMasks(bytes, masks.filter(({ size }) => masked.has(size)));
   let toRead = readable;
   if (blank.length > limits.scannedPages) {
-    // Photo slides keep a title beside a small photo; a scan is all picture. Past the cap only scanned pages are read,
+    // Photo slides keep a title on each page; a scan carries no text, or the same stamp. Past the cap only scanned pages are read,
     // and too many of them (a long scan, stamped or behind a typed cover sheet) is refused rather than half indexed.
     // Blank filler pages carry nothing to read.
+    // A stamp repeats, but for its page number. Slides with their own titles are read from their text, as they stand.
+    const words = (index: number) => pages[index]!.replace(/[\d\s]/g, "");
+    const times = new Map<string, number>();
+    for (const index of stamped) times.set(words(index), (times.get(words(index)) ?? 0) + 1);
+    const isStamp = (index: number) => stamped.has(index) && times.get(words(index))! > stamped.size / 2;
     const scans: number[] = [];
     await onUndecodable(undefined, async (undecodable) => {
-      for (const index of blank.filter((page) => stamped.has(page) || needsPictures(page))) {
-        if (stamped.has(index) || (await paintsImage(undecodable, index + 1, OPS, limits.everyPicture))) scans.push(index);
+      for (const index of blank.filter((page) => isStamp(page) || needsPictures(page))) {
+        if (isStamp(index) || (await paintsImage(undecodable, index + 1, OPS, limits.everyPicture))) scans.push(index);
         else if (mayLoseImage) throw new UploadFailure("IMAGE_TOO_LARGE");
         if (scans.length > limits.scannedPages) {
           throw new UploadFailure("TOO_MANY_PAGES");

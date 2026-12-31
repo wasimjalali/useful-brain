@@ -377,6 +377,9 @@ describe("a Word file's tables", () => {
   });
 });
 
+/** A title of its own for each slide: digits don't count, so it differs by a letter. */
+const slideTitle = (page: number) => `A slide about topic ${String.fromCharCode(65 + page)}`;
+
 describe("images and scanned pages go through the vision model", () => {
   it("reads each Brightwell image with the model, sending its real type", async () => {
     const { ai, calls } = fakeVision();
@@ -416,12 +419,11 @@ describe("images and scanned pages go through the vision model", () => {
       "Q1 plan\n\nTRANSCRIBED\n\nQ1 plan\n\nTRANSCRIBED",
     );
     calls.length = 0;
-    // A slide's photo covers less than a quarter of it, so its title is what it says.
-    const long = await extractUploadText("deck.pdf", imagePdf(MAX_SCANNED_PAGES + 2, { caption: "A slide title that is long enough", page: 500 }), ai);
+    const long = await extractUploadText("deck.pdf", imagePdf(MAX_SCANNED_PAGES + 2, { caption: slideTitle }), ai);
     expect(long.text.split("\n\n")).toHaveLength(MAX_SCANNED_PAGES + 2);
     expect(calls).toEqual([]);
     // Past the cap, pages with no text at all (scans among titled photo slides) are still read.
-    const mixed = imagePdf(MAX_SCANNED_PAGES + 5, { caption: "A slide title", captionPages: 10, page: 500 });
+    const mixed = imagePdf(MAX_SCANNED_PAGES + 5, { caption: slideTitle, captionPages: 10 });
     expect((await extractUploadText("mixed.pdf", mixed, ai)).text.match(/TRANSCRIBED/g)).toHaveLength(15);
     expect(calls).toHaveLength(15);
     calls.length = 0;
@@ -442,6 +444,20 @@ describe("images and scanned pages go through the vision model", () => {
     expect(read.text).toBe(`${caption}\n\nTRANSCRIBED\n\n${caption}\n\nTRANSCRIBED`);
   });
 
+  it("reads a long deck of full-page photos by its titles, each its own", async () => {
+    const { ai, calls } = fakeVision();
+    const { text } = await extractUploadText("deck.pdf", imagePdf(25, { caption: slideTitle }), ai);
+    expect(text.split("\n\n")).toEqual(Array.from({ length: 25 }, (_, page) => slideTitle(page)));
+    expect(calls).toEqual([]);
+  });
+
+  it("refuses a long stamped scan with a cover and a signature page that say other things", async () => {
+    const { ai, calls } = fakeVision();
+    const caption = (page: number) => (page === 0 ? "Supply agreement" : page === 22 ? "Signed by both parties" : `Brightwell, page ${page}`);
+    expect(await failureOf(() => extractUploadText("scan.pdf", imagePdf(23, { caption }), ai))).toBe("TOO_MANY_PAGES");
+    expect(calls).toEqual([]);
+  });
+
   it("reads a long file whose short pages carry only a logo, however many pixels it has", async () => {
     const { ai, calls } = fakeVision();
     const pdf = imagePdf(MAX_SCANNED_PAGES + 2, { caption: "Brightwell intake form", side: 300, page: 900 });
@@ -458,9 +474,8 @@ describe("images and scanned pages go through the vision model", () => {
 
   it("doesn't count blank filler pages as scanned pages", async () => {
     const { ai, calls } = fakeVision();
-    const caption = "A typed page with enough text on it";
-    const pdf = imagePdf(5 + MAX_SCANNED_PAGES + 1, { caption, captionPages: 5, blankPages: MAX_SCANNED_PAGES + 1, page: 500 });
-    expect((await extractUploadText("report.pdf", pdf, ai)).text).toContain(caption);
+    const pdf = imagePdf(5 + MAX_SCANNED_PAGES + 1, { caption: slideTitle, captionPages: 5, blankPages: MAX_SCANNED_PAGES + 1 });
+    expect((await extractUploadText("report.pdf", pdf, ai)).text).toContain(slideTitle(4));
     expect(calls).toEqual([]);
   });
 
