@@ -8,8 +8,10 @@ import { executeTurn } from "../../../src/lib/brain/execute-turn";
 import type { ChatEvidenceRow } from "../../../src/lib/contracts/chat";
 import { loadConversationForUi } from "../../../src/lib/store/conversation-queries";
 import { completeTurn, createPendingTurn, failTurn, type OperationsDatabase } from "../../../src/lib/store/conversations";
+import { DISCARD_GRACE_MS, KEPT_GENERATIONS } from "../../../src/lib/ingest/old-generations";
 import { promoteGeneration } from "../../../src/lib/store/corpus-d1";
 import { seedCorpusDocuments, type SeedDocumentInput } from "../../../src/lib/store/corpus-seed";
+import { runSourcesMaintenance } from "../src/routes/admin-sources";
 import { MAYA } from "./chat-helpers";
 import { seedPersonas, seedPrincipals } from "./seed";
 
@@ -209,6 +211,31 @@ describe.each(WAYS)("a stored answer's sources: %s", (_way, read) => {
     expect(labelled(reply.rows)[2]).toEqual(["[3]", "hidden"]);
     expectUnnamed(reply.text, [DOCUMENTS[2]]);
     expect(reply.changed).toBeUndefined();
+  });
+
+  it("a source whose version was emptied since reads as before, to who may read that version, and opens as today's", async () => {
+    await publish([{ ...DOCUMENTS[2], accessScope: "public", allowedRoles: [] }, ...DOCUMENTS.filter((document) => document !== DOCUMENTS[2])]);
+    // One document's passages disagree on who may read it, so it's closed to everyone. It must stay closed.
+    await env.CORPUS_DB.prepare("UPDATE chunks SET allowed_departments = '[\"finance\"]' WHERE generation_id = ? AND document_id = 'doc-old-engineering'")
+      .bind(generationId).run();
+    const whole = await read(ASKER);
+    expect(labelled(whole.rows)[1]).toEqual(["[2]", "hidden"]);
+    const member = await read({ ...ASKER, roles: ["standard"] });
+    // Ten more were live since, so the version cited is too old to keep.
+    const now = Date.now() + 2 * DISCARD_GRACE_MS;
+    await env.CORPUS_DB.prepare("UPDATE corpus_generations SET updated_at = 1 WHERE id = ?").bind(generationId).run();
+    for (let n = 0; n < KEPT_GENERATIONS; n += 1) {
+      await env.CORPUS_DB.prepare("INSERT INTO corpus_generations (id, state, created_at, updated_at) VALUES (?, 'archived', 2, ?)")
+        .bind(`g-between-${crypto.randomUUID()}`, 2 + n).run();
+    }
+    await runSourcesMaintenance(env as never, now);
+    const left = (table: string) =>
+      env.CORPUS_DB.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE generation_id = ?`).bind(generationId).first<{ n: number }>();
+    expect([await left("chunks"), await left("document_bodies"), await left("document_versions")]).toEqual([{ n: 0 }, { n: 0 }, { n: 0 }]);
+    expect(await read(ASKER)).toEqual(whole);
+    // Not a director: the version cited was for directors only, whatever today's says.
+    expect(await read({ ...ASKER, roles: ["standard"] })).toEqual(member);
+    expect(labelled(member.rows)[2]).toEqual(["[3]", "hidden"]);
   });
 
   it("when access can't be checked every source is hidden and the answer still comes", async () => {

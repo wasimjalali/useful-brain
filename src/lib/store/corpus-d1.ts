@@ -94,6 +94,15 @@ export async function getGeneration(
     .first<GenerationRow>();
 }
 
+/** True once the scheduled job began to delete what the generation holds (src/lib/ingest/old-generations.ts). */
+export async function generationIsEmptied(db: SqlExecutor, generationId: string): Promise<boolean> {
+  const row = await db
+    .prepare(`SELECT 1 AS n FROM corpus_generations WHERE id = ? AND emptying_since IS NOT NULL`)
+    .bind(generationId)
+    .first<{ n: number }>();
+  return row !== null;
+}
+
 export async function activeGenerationId(db: SqlExecutor): Promise<string | null> {
   const row = await db
     .prepare(`SELECT active_generation_id FROM corpus_state WHERE singleton = 1`)
@@ -258,8 +267,8 @@ export async function draftIsOpen(db: SqlExecutor): Promise<boolean> {
 /**
  * Points readers back at a retained previous generation (generations.ts
  * `rollback` has the rule). The batch re-checks the rule in SQL, so a draft
- * opened or a promotion landed between the read and the write makes it a
- * no-op, reported as a refusal.
+ * opened, a promotion landed or the generation starting to be emptied between
+ * the read and the write makes it a no-op, reported as a refusal.
  */
 export async function rollbackGeneration(
   db: SqlExecutor,
@@ -278,7 +287,7 @@ export async function rollbackGeneration(
     by,
     { action: "generation.rollback", targetType: "generation", targetId: previousId, before: ACTIVE_ID_JSON, after: { generationId: previousId } },
     {
-      sql: `EXISTS (SELECT 1 FROM corpus_generations WHERE id = ? AND state = 'archived')
+      sql: `EXISTS (SELECT 1 FROM corpus_generations WHERE id = ? AND state = 'archived' AND emptying_since IS NULL)
             AND NOT EXISTS (SELECT 1 FROM drafts WHERE closed_at IS NULL)`,
       params: [previousId],
     },
@@ -289,7 +298,7 @@ export async function rollbackGeneration(
     db
       .prepare(
         `UPDATE corpus_generations SET state = 'active', promoted_at = ?, promoted_by = ?, updated_at = ?
-         WHERE id = ? AND state = 'archived'
+         WHERE id = ? AND state = 'archived' AND emptying_since IS NULL
            AND NOT EXISTS (SELECT 1 FROM drafts WHERE closed_at IS NULL)
            AND ${audit.condition.sql}`,
       )

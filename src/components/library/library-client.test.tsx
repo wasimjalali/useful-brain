@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import type { ReactElement } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { ChatRetention } from "@/lib/contracts/chat-retention";
 import type { OwnRequest } from "@/lib/contracts/document-requests";
 import type { DocumentResponse, LibraryDocument } from "@/lib/contracts/library";
 
@@ -52,13 +53,14 @@ beforeAll(warmLateParts);
 
 const push = nav.push;
 
-function inShell(ui: ReactElement, identity = member, unseenOutcomeAt: number | null = null) {
+function inShell(ui: ReactElement, identity = member, unseenOutcomeAt: number | null = null, keepChats: ChatRetention = null) {
   return (
     <AppShell
       deleteConversation={async () => actionSuccess(null)}
       embeddingStorageStatus={emptyEmbeddingStorageStatus}
       identity={identity}
       initialConversations={[]}
+      keepChats={keepChats}
       retrievalMode="keyword"
       retrievalReady
       unseenOutcomeAt={unseenOutcomeAt}
@@ -493,6 +495,21 @@ describe("Your requests", () => {
     await waitFor(() => expect(markOutcomesSeenAction.mock.calls).toEqual([[resolvedAt]]));
     expect(libraryLink()).toHaveAccessibleName("Library");
     expect(tab()).not.toHaveAccessibleName(/New outcome/);
+  });
+
+  it("says how long requests are kept while there's a rule, and never that there were none", () => {
+    nav.search = "view=requests";
+    markOutcomesSeenAction.mockResolvedValue(actionSuccess(null));
+    const rule = "Requests are deleted 6 months after they were asked, answered or declined.";
+    const view = render(inShell(<LibraryClient documents={documents} requests={requests} />, member, null, 6));
+    expect(screen.getByText(rule)).toBeInTheDocument();
+    view.rerender(inShell(<LibraryClient documents={documents} requests={[]} />, member, null, 6));
+    expect(screen.getByText(new RegExp(rule))).toBeInTheDocument();
+    expect(screen.getByText("No requests here now")).toBeInTheDocument();
+    expect(screen.queryByText("No requests yet")).toBeNull();
+    view.rerender(inShell(<LibraryClient documents={documents} requests={[]} />, member, null, null));
+    expect(screen.getByText("No requests yet")).toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(rule))).toBeNull();
   });
 
   it("the dot is back for an outcome newer than the ones shown", () => {

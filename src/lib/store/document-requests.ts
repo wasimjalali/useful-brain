@@ -65,7 +65,7 @@ export async function requestWasAnswered(
 }
 
 /**
- * One request per (principal, question). A repeat of an open one changes nothing. A resolved one opens again only when
+ * One request per (principal, question). A repeat of an open one only counts it from now. A resolved one opens again only when
  * this ask came after its outcome (`askedAt`): a refusal from before it never undoes it.
  * Opening again gives it a new id, so an admin's page from before can't resolve it unseen.
  * Returns where the request stands now.
@@ -83,27 +83,31 @@ export async function recordDocumentRequest(
   },
 ): Promise<OwnRequest["status"]> {
   const normalized = normalizeRequestQuestion(input.question);
-  await db
-    .prepare(
-      `INSERT INTO document_requests (id, principal_id, message_id, question, question_normalized, scope_document_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(principal_id, question_normalized) DO UPDATE SET
-         id = excluded.id, message_id = excluded.message_id, question = excluded.question,
-         scope_document_id = excluded.scope_document_id, created_at = excluded.created_at, status = 'open',
-         resolved_at = NULL, resolved_by = NULL, seen_at = NULL
-       WHERE document_requests.status <> 'open' AND document_requests.resolved_at <= ?`,
-    )
-    .bind(
-      newBoundedId("dr"),
-      input.principalId,
-      input.messageId,
-      input.question.trim(),
-      normalized,
-      input.scopeDocumentId,
-      input.now,
-      input.askedAt,
-    )
-    .run();
+  await db.batch([
+    db
+      .prepare(`UPDATE document_requests SET created_at = ? WHERE principal_id = ? AND question_normalized = ? AND status = 'open'`)
+      .bind(input.now, input.principalId, normalized),
+    db
+      .prepare(
+        `INSERT INTO document_requests (id, principal_id, message_id, question, question_normalized, scope_document_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(principal_id, question_normalized) DO UPDATE SET
+           id = excluded.id, message_id = excluded.message_id, question = excluded.question,
+           scope_document_id = excluded.scope_document_id, created_at = excluded.created_at, status = 'open',
+           resolved_at = NULL, resolved_by = NULL, seen_at = NULL
+         WHERE document_requests.status <> 'open' AND document_requests.resolved_at <= ?`,
+      )
+      .bind(
+        newBoundedId("dr"),
+        input.principalId,
+        input.messageId,
+        input.question.trim(),
+        normalized,
+        input.scopeDocumentId,
+        input.now,
+        input.askedAt,
+      ),
+  ]);
   const row = await db
     .prepare(`SELECT status FROM document_requests WHERE principal_id = ? AND question_normalized = ?`)
     .bind(input.principalId, normalized)

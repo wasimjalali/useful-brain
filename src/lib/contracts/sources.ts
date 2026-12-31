@@ -142,14 +142,18 @@ export type SourcesDocument = {
   pendingChange?: "remove" | "readers";
 } & DocumentDates;
 
-/** A generation that was live before and is kept, so readers can be pointed back at it. */
+/** A generation that was live before. The last ones are kept, so readers can be pointed back at them. */
 export type PastGeneration = {
   id: string;
   /** When it last went live. Null when that predates the record. */
   promotedAt: number | null;
   /** When another generation replaced it. */
   replacedAt: number;
+  /** True once its documents were deleted to save space: it can't be rolled back to any more. */
+  emptied: boolean;
+  /** How many it holds, or held before it was emptied. */
   documents: number;
+  /** 0 once emptied. */
   chunks: number;
   /** Who made it live, when recorded. */
   promotedBy: string | null;

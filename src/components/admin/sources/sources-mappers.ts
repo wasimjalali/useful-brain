@@ -162,6 +162,7 @@ function mapPastGeneration(generation: PastGeneration): PastGenerationView {
   return {
     id: generation.id,
     liveLabel: liveLabel(generation),
+    emptied: generation.emptied,
     documents: generation.documents,
     chunks: generation.chunks,
     promotedBy: generation.promotedBy,

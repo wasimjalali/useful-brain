@@ -245,7 +245,7 @@ const DRAFT_BUILDING: DraftGenerationView = {
 };
 
 const PAST_GENERATIONS: PastGenerationView[] = [
-  { id: "g-1", liveLabel: "Live 1 Sep 2026 to 6 Oct 2026", documents: 60, chunks: 1290, promotedBy: "Jordan Ellis", comesBack: 0, readersChanged: 0 },
+  { id: "g-1", liveLabel: "Live 1 Sep 2026 to 6 Oct 2026", emptied: false, documents: 60, chunks: 1290, promotedBy: "Jordan Ellis", comesBack: 0, readersChanged: 0 },
 ];
 
 const SOURCE_ROWS: SourceRowView[] = [
@@ -686,8 +686,8 @@ export function DesignCheckGallery() {
           rows={[]}
           sort={{ key: "title", direction: "asc" }}
         />
-        <YourRequests onAskAgain={noop} requests={OWN_REQUESTS} />
-        <YourRequests onAskAgain={noop} requests={[]} />
+        <YourRequests keptFor={6} onAskAgain={noop} requests={OWN_REQUESTS} />
+        <YourRequests keptFor={null} onAskAgain={noop} requests={[]} />
       </Group>
 
       <Group title="Evidence loading and member view">
@@ -836,7 +836,7 @@ export function DesignCheckGallery() {
             <SettingsPanel
               account={ADMIN_ACCOUNT}
               config={MODEL_CONFIG}
-              chats={{ months: 12, wouldDelete: { 12: 0, 6: 4, 3: 9 } }}
+              chats={{ months: 12, wouldDelete: { 12: { chats: 0, requests: 0 }, 6: { chats: 4, requests: 1 }, 3: { chats: 9, requests: 2 } } }}
               connectors={CONNECTORS}
               initialSection="workspace"
               isAdmin

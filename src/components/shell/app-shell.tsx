@@ -545,6 +545,7 @@ export function AppShell({
   const context = useMemo<ShellContextValue>(
     () => ({
       chatFiles,
+      keepChats,
       identity,
       conversations,
       retrievalReady,
@@ -575,6 +576,7 @@ export function AppShell({
     }),
     [
       chatFiles,
+      keepChats,
       documentsLive,
       freshFromPath,
       newChatComing,

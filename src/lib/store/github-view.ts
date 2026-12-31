@@ -11,19 +11,20 @@ type PlaceRow = { owner: string; repo: string; branch: string; path_prefix: stri
 
 type ChangeRow = DraftRow &
   PlaceRow &
-  AclRow & { id: string; source_id: string; generation_id: string; base_generation_id: string | null; finished_at: number };
+  AclRow & { id: string; source_id: string; generation_id: string; base_generation_id: string | null; finished_at: number; emptied: number };
 
 /**
  * What a sync put into its draft. The ledger records no file list for GitHub, so it's read back: the files its batch
  * brought in, and the source's documents the finished draft no longer has. A draft that didn't finish lists only the
- * first. A sync holds at most 500 files.
+ * first, and so does one that was emptied since, or whose base was. A sync holds at most 500 files.
  */
 async function syncChanges(db: SqlExecutor, row: ChangeRow): Promise<DriveChange[]> {
-  const whole = row.state === "ready" || row.state === "active" || row.state === "archived";
+  const whole = row.emptied === 0 && (row.state === "ready" || row.state === "active" || row.state === "archived");
   const { results } = await db
     .prepare(
       `SELECT f.file_name AS name,
-              CASE WHEN EXISTS (SELECT 1 FROM document_catalog k WHERE k.generation_id = ? AND k.document_id = f.document_id)
+              CASE WHEN COALESCE(f.in_base,
+                  EXISTS (SELECT 1 FROM document_catalog k WHERE k.generation_id = ? AND k.document_id = f.document_id))
                 THEN 'changed' ELSE 'added' END AS kind
        FROM upload_files f WHERE f.batch_id = ? AND f.stage <> 'failed'
        UNION ALL
@@ -84,7 +85,11 @@ export async function githubConnectorStatus(db: SqlExecutor, view: ConnectorView
       .prepare(
         `SELECT s.id, s.finished_at, s.generation_id, s.owner, s.repo, s.branch, s.path_prefix,
                 s.access_scope, s.allowed_roles, s.allowed_departments, x.source_id, d.base_generation_id, d.closed_at,
-                g.state, g.error_code AS generation_error, c.status AS check_status
+                g.state, g.error_code AS generation_error, c.status AS check_status,
+                EXISTS (
+                  SELECT 1 FROM corpus_generations e
+                  WHERE e.id IN (s.generation_id, d.base_generation_id) AND e.emptying_since IS NOT NULL
+                ) AS emptied
          FROM connector_syncs s JOIN connectors x ON x.id = s.connector_id
          JOIN corpus_generations g ON g.id = s.generation_id
          LEFT JOIN drafts d ON d.generation_id = s.generation_id

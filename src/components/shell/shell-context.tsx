@@ -13,6 +13,7 @@ import {
 import { createPortal } from "react-dom";
 
 import type { WorkspaceIdentity } from "@/app/actions";
+import type { ChatRetention } from "@/lib/contracts/chat-retention";
 import { isConnectorPanel, type ConnectorPanel } from "@/lib/contracts/settings-view";
 import type { Conversation } from "@/lib/rag/chat-history";
 
@@ -44,6 +45,8 @@ export type ShellContextValue = {
   documentsLive: boolean;
   /** The person can add a file to a chat. False while an admin has it off, and on the public demo. */
   chatFiles: boolean;
+  /** How long chats and document requests are kept, or null: until deleted. */
+  keepChats: ChatRetention;
   /** How the active generation is searched: keyword and vector, or keyword alone. */
   retrievalMode: "hybrid" | "keyword";
   upsertConversation: (id: string, title: string) => void;
