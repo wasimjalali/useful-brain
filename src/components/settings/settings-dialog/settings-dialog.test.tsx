@@ -164,6 +164,12 @@ describe("the sections", () => {
     cleanup();
     render(element({ own: off, initialSection: "apps" }));
     expect(screen.queryByRole("button", { name: "Open Features" })).toBeNull();
+    cleanup();
+    // No switch on this install, as in the demo.
+    const connectors = DATA.connectors.filter(({ id }) => id !== "connected-apps");
+    render(element({ admin: adminAt({ status: "ready", data: { ...DATA, connectors } }), own: off, initialSection: "apps" }));
+    expect(screen.getByText("Claude and ChatGPT aren't set up here.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open Features" })).toBeNull();
   });
 
   it.each(["Documents", "Features", "Keep chats", `Version ${packageJson.version}`])("%s holds its place while it loads, and says what went wrong", (name) => {
@@ -191,6 +197,11 @@ describe("the sections", () => {
 });
 
 describe("the window", () => {
+  it("takes the focus itself, so no section shows a ring before the keyboard moves", () => {
+    render(element());
+    expect(screen.getByRole("dialog", { name: "Settings" })).toHaveFocus();
+  });
+
   it("closes from the close button and Escape", () => {
     const onClose = vi.fn();
     render(element({ onClose }));

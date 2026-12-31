@@ -33,7 +33,7 @@ function Questions({ asked, limit }: { asked: number; limit: number }) {
 
 function Count({ n, one, many }: { n: number; one: string; many: string }) {
   return (
-    <p className="ub-set-card">
+    <p className="ub-set-card ub-set-count">
       <b>{n}</b> <small>{n === 1 ? one : many}</small>
     </p>
   );
@@ -74,7 +74,7 @@ export function AccountSection({
             {own.status === "ready" && own.questions ? <Questions {...own.questions} /> : null}
             <div className="ub-set-counts">
               <Count many="documents you can read" n={account.readableDocuments} one="document you can read" />
-              {own.status === "ready" ? <Count many="connected apps" n={own.access?.apps.length ?? 0} one="connected app" /> : null}
+              {own.status === "ready" && own.access ? <Count many="connected apps" n={own.access.apps.length} one="connected app" /> : null}
             </div>
           </div>
         </Picture>

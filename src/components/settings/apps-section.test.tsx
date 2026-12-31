@@ -42,12 +42,15 @@ describe("a person's connected apps", () => {
     const onTurnOn = vi.fn();
     await open(onTurnOn);
     expect(screen.getByText("Claude and ChatGPT are off here.")).toBeInTheDocument();
+    expect(document.querySelector('[data-off="true"]')).not.toBeNull();
     await press("Open Features");
     expect(onTurnOn).toHaveBeenCalledOnce();
     cleanup();
     await open();
     expect(screen.getByText("Claude and ChatGPT are off here. An admin can turn them on where they're set up.")).toBeInTheDocument();
     expect(screen.queryByRole("button")).toBeNull();
+    // Faded is for a switch that's off, and here there's none to see.
+    expect(document.querySelector('[data-off="true"]')).toBeNull();
   });
 
   it.each([

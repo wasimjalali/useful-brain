@@ -305,7 +305,7 @@ for (const theme of THEMES) {
           .getByText("Documents, up to date and a draft to promote", { exact: true })
           .locator("xpath=following-sibling::div");
         // The rows alone: they say where each one stands.
-        await view.locator(".ub-set-pic").evaluate((el) => el.remove());
+        await view.locator(".ub-set-pic").evaluate((el) => ((el as HTMLElement).style.display = "none"));
         await alone(view, width);
         await expect(view.getByText("A draft is ready to promote")).toBeInViewport();
         await picture(page, `${name}-${theme}.webp`, await box(view));

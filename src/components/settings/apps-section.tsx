@@ -44,11 +44,14 @@ const ANOTHER: Way = {
 /** One exchange as it goes in the app, over the apps this person can ask from. */
 export function AppsSection({
   own,
+  notSetUp = false,
   onRead,
   onDisconnect,
   onTurnOn,
 }: {
   own: OwnSettings;
+  /** Known not to run on this install, so nobody can turn it on. */
+  notSetUp?: boolean;
   /** Reads their apps again. What's on screen stays until the answer. */
   onRead: () => void;
   onDisconnect: (id: string) => Promise<string | null>;
@@ -119,7 +122,7 @@ export function AppsSection({
   return (
     <section ref={root}>
       <Picture decorative>
-        <div className="ub-set-card ub-set-exchange ub-set-fades" data-off={own.status === "ready" && !access}>
+        <div className="ub-set-card ub-set-exchange ub-set-fades" data-off={own.status === "ready" && !access && onTurnOn !== undefined}>
           <p className="ub-set-exchange-by">
             <AppMark id="claude" />
             Claude
@@ -162,7 +165,9 @@ export function AppsSection({
         {own.status === "ready" && !access ? (
           <div className="flex flex-wrap items-center gap-3">
             <p className="min-w-48 flex-1 text-muted-foreground">
-              Claude and ChatGPT are off here.{onTurnOn ? "" : " An admin can turn them on where they're set up."}
+              {notSetUp
+                ? "Claude and ChatGPT aren't set up here."
+                : `Claude and ChatGPT are off here.${onTurnOn ? "" : " An admin can turn them on where they're set up."}`}
             </p>
             {onTurnOn ? (
               <Button onClick={onTurnOn} size={32} touch>

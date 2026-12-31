@@ -88,15 +88,19 @@ describe("Features", () => {
     expect(screen.getByText("Approving a ticket turns it down while this is off.")).toBeInTheDocument();
   });
 
-  it("gives a feature this install can't run no switch, and leaves out one Brain doesn't send", () => {
+  it("a feature this install can't run has no switch and no part in the picture, faded or not", () => {
     setup([{ id: "support-desk", status: "not_connected" }]);
     expect(screen.getByText("Not set up here")).toBeInTheDocument();
     expect(screen.queryByRole("switch")).toBeNull();
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(faded()).toEqual([]);
+    expect(document.querySelector(".ub-set-composer")).toHaveTextContent(/^Ask your company anything$/);
   });
 
   it("counts for the sidebar", () => {
     expect(featuresWord(features("on", "on", "connected"))).toBe("All on");
     expect(featuresWord(features("on", "off", "revoked"))).toBe("1 of 3");
+    expect(featuresWord(features("on", "off", "not_connected"))).toBe("1 of 2");
+    expect(featuresWord([{ id: "support-desk", status: "not_connected" }])).toBeNull();
   });
 });

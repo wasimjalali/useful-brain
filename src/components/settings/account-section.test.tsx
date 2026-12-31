@@ -117,9 +117,9 @@ describe("what the person used and has", () => {
     expect(screen.getByText("maya.chen@brightwell.example, Engineering")).toBeInTheDocument();
   });
 
-  it("leaves the questions out where nothing limits them, and counts no app while they're off", () => {
+  it("leaves the questions out where nothing limits them, and the apps out while they're off", () => {
     mount(undefined, { status: "ready", now: 1, access: null, questions: null });
-    expect(picture()).toHaveTextContent(/^34 documents you can read ?0 connected apps$/);
+    expect(picture()).toHaveTextContent(/^34 documents you can read$/);
   });
 
   it("draws nothing on the ring before the first question", () => {

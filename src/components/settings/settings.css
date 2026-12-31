@@ -277,13 +277,29 @@ button.ub-set-row:hover > svg {
   border-radius: 12px;
   background: var(--fill);
 }
-.ub-set-fades {
-  transition: opacity 220ms, transform 220ms;
+/* What a switch or a choice takes away: its icon, fill and shadow go, and its words stay readable in grey. */
+.ub-set-fades,
+.ub-set-ages > li {
+  transition: background-color 220ms, box-shadow 220ms, color 220ms, transform 220ms;
 }
-.ub-set-fades[data-off="true"] {
-  opacity: 0.16;
-  filter: grayscale(1);
+.ub-set-pic [data-off="true"] {
+  background: transparent;
+  box-shadow: 0 0 0 1px var(--app-edge);
+  color: var(--muted-foreground);
   transform: scale(0.96);
+}
+.ub-set-pic [data-off="true"] * {
+  color: inherit;
+}
+.ub-set-pic .ub-set-ask > [data-off="true"] {
+  box-shadow: none;
+}
+.ub-set-pic :is(svg, img, i) {
+  transition: opacity 220ms;
+}
+.ub-set-pic [data-off="true"] :is(svg, img, i) {
+  opacity: 0.2;
+  filter: grayscale(1);
 }
 
 /* Look: the app in the theme that's on. */
@@ -480,7 +496,9 @@ button.ub-set-row:hover > svg {
 .ub-set-own {
   display: flex;
   align-items: stretch;
+  justify-content: center;
   gap: 14px;
+  width: 100%;
 }
 .ub-set-own .ub-set-card {
   border-radius: 18px;
@@ -497,8 +515,9 @@ button.ub-set-row:hover > svg {
 }
 .ub-set-ring {
   display: grid;
+  flex: 0 1 200px;
   place-items: center;
-  width: 200px;
+  min-width: 0;
   padding: 22px;
   text-align: center;
 }
@@ -506,7 +525,7 @@ button.ub-set-row:hover > svg {
   grid-area: 1 / 1;
 }
 .ub-set-ring > svg {
-  width: 156px;
+  width: 100%;
   fill: none;
   stroke: var(--fill);
   stroke-width: 8;
@@ -517,15 +536,27 @@ button.ub-set-row:hover > svg {
   stroke-linecap: round;
 }
 .ub-set-counts {
-  display: grid;
-  gap: 14px;
-  width: 176px;
+  display: contents;
 }
-.ub-set-counts > p {
+/* One or two counts are squares beside each other. Two beside the ring share its height, one over the other. */
+.ub-set-count {
   display: grid;
+  flex: 0 1 200px;
   align-content: center;
-  min-height: 93px;
+  min-width: 0;
+  min-height: 200px;
   padding: 16px 18px;
+  text-align: center;
+}
+.ub-set-ring + .ub-set-counts {
+  display: grid;
+  flex: 0 1 176px;
+  gap: 14px;
+  min-width: 0;
+}
+.ub-set-ring + .ub-set-counts > .ub-set-count {
+  min-height: 93px;
+  text-align: left;
 }
 
 /* Your apps: one exchange, as it goes in Claude. */
@@ -665,13 +696,16 @@ button.ub-set-row:hover > svg {
   border-radius: 18px;
   color: var(--muted-foreground);
 }
-.ub-set-ask > svg {
+.ub-set-ask > .ub-set-fades {
   flex: none;
-  width: 17px;
-  height: 17px;
   color: var(--foreground);
 }
-.ub-set-ask > span {
+.ub-set-ask > .ub-set-fades > svg {
+  display: block;
+  width: 17px;
+  height: 17px;
+}
+.ub-set-ask > span:not(.ub-set-fades) {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -714,7 +748,7 @@ button.ub-set-row:hover > svg {
   height: 17px;
 }
 
-/* Keep chats: chats by age. What the choice deletes fades and is struck through. */
+/* Keep chats: chats by age. What the choice deletes loses its fill and is struck through. */
 .ub-set-ages {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -728,7 +762,6 @@ button.ub-set-row:hover > svg {
   border-radius: 12px;
   background: var(--card);
   box-shadow: 0 0 0 1px var(--app-edge);
-  transition: opacity var(--app-dur-rise), transform var(--app-dur-rise);
 }
 .ub-set-ages i {
   height: 6px;
@@ -740,10 +773,6 @@ button.ub-set-row:hover > svg {
 }
 .ub-set-ages small {
   color: var(--muted-foreground);
-}
-.ub-set-ages > li[data-off="true"] {
-  opacity: 0.28;
-  transform: scale(0.95);
 }
 .ub-set-ages > li[data-off="true"] small {
   text-decoration: line-through;
@@ -801,8 +830,10 @@ button.ub-set-row:hover > svg {
   .ub-set-nav {
     flex-direction: row;
     gap: 2px;
-    padding: 12px 14px 4px;
+    padding: 12px 32px 4px 14px;
     overflow: auto hidden;
+    /* Its end fades wherever a word happens to stop, so it's plain that there's more. */
+    mask-image: linear-gradient(to right, transparent, black 14px, black calc(100% - 32px), transparent);
     scroll-behavior: smooth;
     scrollbar-width: none;
   }
@@ -861,12 +892,15 @@ button.ub-set-row:hover > svg {
     height: 68px;
   }
   .ub-set-ring {
-    width: 160px;
+    flex-basis: 160px;
+    padding: 18px;
   }
-  .ub-set-ring > svg {
-    width: 124px;
+  .ub-set-count {
+    flex-basis: 148px;
+    min-height: 160px;
+    padding: 14px;
   }
-  .ub-set-counts {
-    width: 130px;
+  .ub-set-ring + .ub-set-counts {
+    flex-basis: 130px;
   }
 }

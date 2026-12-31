@@ -80,7 +80,7 @@ export function AppLogo({ host }: { host: string }) {
 /** The mark alone, 16px, in a picture. ChatGPT's file is cut to its Blossom: its clear space is the picture's own. */
 export function AppMark({ id }: { id: "claude" | "chatgpt" }) {
   return (
-    <span className={`grid size-4 shrink-0 place-items-center overflow-hidden ${id === "claude" ? "*:size-4" : "*:size-8 *:max-w-none"}`}>
+    <span className={`relative size-4 shrink-0 overflow-hidden *:absolute ${id === "claude" ? "*:inset-0 *:size-4" : "*:-top-2 *:-left-2 *:size-8 *:max-w-none"}`}>
       {id === "claude" ? CLAUDE_MARK : CHATGPT_MARK}
     </span>
   );

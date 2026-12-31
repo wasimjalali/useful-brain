@@ -17,9 +17,10 @@ async function openMenu(page: Page) {
 
 /** Nothing a person reads or taps is past the screen's edge, where the shell would cut it without a scrollbar. */
 async function expectNothingCut(page: Page) {
+  // Settings' strip of sections scrolls sideways; its own test reaches every one of them.
   const past = await page.evaluate(() =>
     [...document.querySelectorAll("button, a, input, textarea, h1, h2, h3, p, table, [data-slot=item]")]
-      .filter((el) => el.checkVisibility() && !el.closest(".sr-only, [data-md-table]"))
+      .filter((el) => el.checkVisibility() && !el.closest(".sr-only, [data-md-table], .ub-set-nav"))
       .filter((el) => {
         const { left, right, width } = el.getBoundingClientRect();
         return width > 0 && (left < 0 || right > window.innerWidth + 0.5);
@@ -217,14 +218,22 @@ test("Settings: it opens from the account menu, whose items are big enough for a
     const box = (await part.boundingBox())!;
     return box.x + box.width;
   };
+  const strip = (await nav.boundingBox())!;
+  // An item crosses the fade at the strip's end, so it's plain that there's more.
+  const crossing = await nav.getByRole("button").evaluateAll(
+    (items, end) => items.filter((item) => item.getBoundingClientRect().left < end && item.getBoundingClientRect().right > end - 32).length,
+    strip.x + strip.width,
+  );
+  expect(crossing).toBeGreaterThan(0);
   for (const name of ["Look", "Account", "Your apps", "Names", "Documents", "Features", "Keep chats", "Version"]) {
     const tab = nav.getByRole("button", { name });
     await tab.tap();
     await expect(settings.getByRole("heading", { name, exact: true })).toBeVisible();
     await expect(settings.getByText("Loading settings")).toHaveCount(0);
     expect((await tab.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    // The strip brings the open section into sight.
-    await expect(tab).toBeInViewport({ ratio: 1 });
+    // The strip brings the open section into sight, clear of the fade.
+    await expect.poll(() => right(tab)).toBeLessThanOrEqual(strip.x + strip.width - 31);
+    expect((await tab.boundingBox())!.x).toBeGreaterThanOrEqual(strip.x);
     // The strip sits over the section, which has the window's whole width and never scrolls sideways.
     expect((await body.boundingBox())!.width).toBe((await settings.boundingBox())!.width);
     expect(await body.evaluate((element) => element.scrollWidth <= element.clientWidth), name).toBe(true);

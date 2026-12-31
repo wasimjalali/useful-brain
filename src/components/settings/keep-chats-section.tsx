@@ -33,13 +33,14 @@ const AGES = [
   { months: 8, label: "8 months" },
   { months: 14, label: "14 months" },
 ];
-const A_DAY = 1 / 30;
+/** The demo keeps a chat for a day, so every age there is one it keeps. */
+const DEMO_AGES = ["Just now", "1 hour", "3 hours", "6 hours", "12 hours", "18 hours"].map((label) => ({ months: 0, label }));
 
-function Ages({ keep }: { keep: number | null }) {
+function Ages({ keep, ages = AGES }: { keep: number | null; ages?: typeof AGES }) {
   return (
     <Picture decorative>
       <ul className="ub-set-ages">
-        {AGES.map(({ months, label }) => (
+        {ages.map(({ months, label }) => (
           <li data-off={keep !== null && months > keep} key={label}>
             <i />
             <i />
@@ -86,7 +87,7 @@ export function KeepChatsSection({ chats, onSet }: { chats: ChatRetentionView | 
   if (chats === null) {
     return (
       <>
-        <Ages keep={A_DAY} />
+        <Ages ages={DEMO_AGES} keep={null} />
         <Controls>
           <p className="text-muted-foreground">This demo deletes each visitor&apos;s chats after a day.</p>
         </Controls>

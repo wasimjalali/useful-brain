@@ -1,6 +1,6 @@
 import { Controls, Picture } from "@/components/settings/section-parts";
 import type { AdminSettings } from "@/lib/contracts/settings-view";
-import { modelDisplayName } from "@/lib/labels";
+import { plainModelName } from "@/lib/labels";
 import { SOFTWARE_VERSION } from "@/lib/version";
 
 const SEARCH: Record<AdminSettings["answers"]["search"], string> = {
@@ -25,7 +25,7 @@ export function VersionSection({ answers }: { answers: AdminSettings["answers"] 
       <Controls>
         <dl className="ub-set-facts">
           <dt>Answers written by</dt>
-          <dd>{modelDisplayName(answers.model)}</dd>
+          <dd>{plainModelName(answers.model)}</dd>
           <dt>Search</dt>
           <dd>{SEARCH[answers.search]}</dd>
           <dt>Version</dt>

@@ -54,6 +54,7 @@ export function useFocusReturn() {
 export function Dialog({
   ariaLabel,
   children,
+  focusWindow = false,
   height,
   maxWidth,
   onClose,
@@ -63,6 +64,8 @@ export function Dialog({
   /** The window's name when it shows no DialogTitle of its own. */
   ariaLabel?: string;
   children: ReactNode;
+  /** Focus starts on the window, not on its first control: that one gets its ring with the first Tab. */
+  focusWindow?: boolean;
   /** One fixed height in px, capped to the viewport: the window keeps its size and the caller scrolls inside it. */
   height?: number;
   /** Legacy Tailwind max-width class, e.g. "max-w-2xl". Prefer `width`. */
@@ -94,6 +97,14 @@ export function Dialog({
         aria-modal="true"
         className={cn(look.className, maxWidth)}
         onCloseAutoFocus={(event) => event.preventDefault()}
+        onOpenAutoFocus={
+          focusWindow
+            ? (event) => {
+                event.preventDefault();
+                (event.currentTarget as HTMLElement).focus();
+              }
+            : undefined
+        }
         onPointerDownOutside={(event) => event.preventDefault()}
         overlayProps={{ onClick: () => onCloseRef.current() }}
         showCloseButton={false}

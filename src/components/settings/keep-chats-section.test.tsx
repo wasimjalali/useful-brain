@@ -80,6 +80,7 @@ describe("Keep chats", () => {
     render(<KeepChatsSection chats={null} onSet={vi.fn()} />);
     expect(screen.getByText("This demo deletes each visitor's chats after a day.")).toBeInTheDocument();
     expect(screen.queryByRole("radio")).toBeNull();
-    expect(struck()).not.toContain("Today");
+    expect(struck()).toEqual([]);
+    expect(document.querySelector(".ub-set-ages")).toHaveTextContent("Just now");
   });
 });

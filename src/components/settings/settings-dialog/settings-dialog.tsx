@@ -84,7 +84,7 @@ type SettingsProps = {
 };
 
 /** What stands beside a section's name while it's open or under the pointer: what's set now. */
-function useValues({ own, admin }: SettingsProps): Partial<Record<SettingsSection, string>> {
+function useValues({ own, admin }: SettingsProps): Partial<Record<SettingsSection, string | null>> {
   const { choice } = useTheme();
   const apps = own.status === "ready" ? (own.access?.apps.length ?? 0) : 0;
   const data = admin?.state.status === "ready" ? admin.state.data : null;
@@ -123,9 +123,11 @@ function Section({
     return <AccountSection account={account} onChangePassword={onChangePassword} onRetry={onReadOwn} own={own} />;
   }
   if (section === "apps") {
-    const canTurnOn = admin?.state.status === "ready" && admin.state.data.connectors.some(({ id }) => id === "connected-apps");
+    const rows = admin?.state.status === "ready" ? admin.state.data.connectors : null;
+    const canTurnOn = rows?.some(({ id }) => id === "connected-apps") ?? false;
     return (
       <AppsSection
+        notSetUp={rows !== null && !canTurnOn}
         onDisconnect={onDisconnectApp}
         onRead={onReadOwn}
         onTurnOn={canTurnOn ? () => onSection("features") : undefined}
@@ -280,6 +282,7 @@ export function SettingsDialog(props: SettingsProps) {
     // One size for every section, so switching sections never moves the window.
     <Dialog
       ariaLabel="Settings"
+      focusWindow
       height={SETTINGS_WINDOW.height}
       onClose={props.onClose}
       top={SETTINGS_WINDOW.top}

@@ -70,16 +70,20 @@ const FEATURES: Copy[] = [
 
 const isOn = ({ status }: SettingsConnector) => status === "on" || status === "connected";
 
-/** "All on" or "1 of 3", for the sidebar. */
-export function featuresWord(connectors: SettingsConnector[]): string {
-  const features = connectorsIn("features", connectors);
+/** False where this install can't run it, so there's nothing to switch. */
+const isWired = ({ status }: SettingsConnector) => status !== "not_connected";
+
+/** "All on" or "1 of 3", for the sidebar. Null with nothing to switch, as in the demo. */
+export function featuresWord(connectors: SettingsConnector[]): string | null {
+  const features = connectorsIn("features", connectors).filter(isWired);
+  if (features.length === 0) return null;
   const on = features.filter(isOn).length;
   return on === features.length ? "All on" : `${on} of ${features.length}`;
 }
 
-/** Fades while what brings it is off. */
-function Part({ on, className = "", children }: { on: boolean; className?: string; children: ReactNode }) {
-  return (
+/** Fades while its switch is off. Not there at all where there's no switch (`on` is null). */
+function Part({ on, className = "", children }: { on: boolean | null; className?: string; children: ReactNode }) {
+  return on === null ? null : (
     <span className={`ub-set-fades ${className}`} data-off={!on}>
       {children}
     </span>
@@ -89,7 +93,10 @@ function Part({ on, className = "", children }: { on: boolean; className?: strin
 /** The composer with the parts that are on for everyone, over their switches. One this install can't run has none. */
 export function FeaturesSection({ connectors, onSet }: { connectors: SettingsConnector[]; onSet?: SetFeature }) {
   const [problem, setProblem] = useState<string | null>(null);
-  const on = (id: FeatureId) => connectors.some((connector) => connector.id === id && isOn(connector));
+  const on = (id: FeatureId) => {
+    const connector = connectors.find((row) => row.id === id);
+    return connector && isWired(connector) ? isOn(connector) : null;
+  };
   return (
     <>
       <Picture decorative>
@@ -131,7 +138,7 @@ export function FeaturesSection({ connectors, onSet }: { connectors: SettingsCon
           {FEATURES.flatMap((copy) => {
             const connector = connectors.find(({ id }) => id === copy.id);
             if (!connector) return [];
-            const wired = connector.status !== "not_connected";
+            const wired = isWired(connector);
             return (
               <Row
                 key={copy.id}

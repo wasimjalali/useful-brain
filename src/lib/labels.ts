@@ -44,6 +44,8 @@ const MODEL_NAMES: Record<string, string> = {
   "google/gemini-3.8-flash": "Gemini 3.8 Flash",
   "@cf/zai-org/glm-5.3-flash": "GLM 5.3 Flash",
   "@cf/zai-org/glm-5.3": "GLM 5.3",
+  // The public demo answers from a script (src/lib/demo/demo-runtime.ts).
+  "useful-brain-demo-script": "A script, no AI model",
   "@cf/baai/bge-m3": "BGE-M3",
   "@cf/qwen/qwen3-embedding-0.6b": "Qwen3 Embedding 0.6B",
   "@cf/baai/bge-reranker-base": "BGE Reranker Base",
@@ -52,6 +54,18 @@ const MODEL_NAMES: Record<string, string> = {
 /** A model id as people read it. Unknown ids are returned unchanged. */
 export function modelDisplayName(id: string): string {
   return MODEL_NAMES[id] ?? id;
+}
+
+/** The same for someone who shouldn't have to read an id: "@cf/acme/mystery-large-2" is "Mystery Large 2". */
+export function plainModelName(id: string): string {
+  return (
+    MODEL_NAMES[id] ??
+    id
+      .slice(id.lastIndexOf("/") + 1)
+      .split(/[-_]+/)
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(" ")
+  );
 }
 
 /** A document request's state, as the asker and the admin read it. */
