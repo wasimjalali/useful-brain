@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="600" height="120" viewBox="0 0 300 60" fill="none">
-  <g fill="#171717" transform="translate(0 7.7)">
-    <path d="M25.6 6.1C20 1.8 11.5 0 2.4 .6Q0 .8 0 3.2V37.2Q0 39.6 2.4 39.4C11.5 38.8 20 40.6 25.6 44.6Z"/>
-    <path d="M25.6 6.1C20 1.8 11.5 0 2.4 .6Q0 .8 0 3.2V37.2Q0 39.6 2.4 39.4C11.5 38.8 20 40.6 25.6 44.6Z" transform="matrix(-1 0 0 1 56 0)"/>
-  </g>
-  <text x="70" y="44" fill="#171717" font-family="Newsreader, Georgia, 'Times New Roman', serif" font-size="40" font-weight="500" letter-spacing="-0.8">Useful Brain</text>
-</svg>
