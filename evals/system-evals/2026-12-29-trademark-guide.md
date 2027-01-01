@@ -138,12 +138,13 @@ mkdir -p verify/trademark-guide
 gunzip -c evals/results/2026-12-29-trademark-guide/corpus.sqlite.gz > verify/trademark-guide/corpus.sqlite
 gunzip -c evals/results/2026-12-29-trademark-guide/search-1.jsonl.gz > verify/trademark-guide/search-1.jsonl
 npx jiti evals/results/2026-12-29-trademark-guide/replay.ts verify/trademark-guide/corpus.sqlite verify/trademark-guide/search-1.jsonl   # report.md
-~/.agents/tools/heavy-lock.sh bash evals/results/2026-12-29-trademark-guide/run.sh search-2                                               # paid, a new recording
 ~/.agents/tools/heavy-lock.sh bash evals/results/2026-12-29-trademark-guide/run-locked.sh 1                                               # paid, then 2
 node evals/results/2026-12-29-trademark-guide/check-locked.mjs evals/results/2026-12-29-trademark-guide/runs/locked-1                         # both rules
 HEAVY_MAX_SECONDS=7200 ~/.agents/tools/heavy-lock.sh bash evals/results/2026-12-29-trademark-guide/run-speed.sh                               # paid, resumes
 npx jiti evals/results/2026-12-29-trademark-guide/score-speed.ts evals/results/2026-12-29-trademark-guide/runs/speed/turns.jsonl.gz           # its report
 npx jiti evals/results/2026-12-29-trademark-guide/prove-speed.ts verify/trademark-guide/prove-speed                                           # free check of both
 ```
+
+All of this needs the search models of that day, on Workers AI: check out f4d05969, the last commit with them. There `replay.ts` still gives `report.md` back to the letter. The recorder behind `search-1.jsonl.gz` (`run.sh`, `worker.ts`, `record.ts`, `search.ts`, `prove.ts`) was removed on 1 January 2027, and that commit has it too.
 
 `queries.json` came from `build-queries.mjs` over `evals/results` and three runs of the same day that arrived with #535.

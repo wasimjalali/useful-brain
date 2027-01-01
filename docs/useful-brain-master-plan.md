@@ -6,6 +6,8 @@ Date: 2026-08-26; product-boundary update 2026-08-27; redesign update 2026-10-08
 
 Implementation status: approved. Phase 0 is merged ([PR #10](https://github.com/wasimjalali/useful-brain/pull/10)). Phase 1 code is merged ([PR #11](https://github.com/wasimjalali/useful-brain/pull/11)). Staging resources are provisioned. Wasim 2026-08-27: this is a local portfolio product, not a billed or public company SaaS. Cloudflare Access is not a launch requirement. Standing authorization (2026-08-26) covers Phase 1 through Phase 6 and Phase 7A. Phase 7B remains closed. Wasim 2026-12-10: the web app is the only product surface; the macOS app built outside this plan is removed ([decision 0003](decisions/0003-web-app-only.md)).
 
+**Since 1 January 2027 every model runs through OpenRouter** ([decision 0035](decisions/0035-every-model-through-openrouter.md)). Where this plan says Workers AI or AI Gateway, read OpenRouter. No Worker has an `ai` binding.
+
 ## 1. Decision
 
 Useful Brain will be a Cloudflare-native local portfolio knowledge and action system. Convex and Microsoft Foundry are legacy implementation details and are not part of the target architecture.

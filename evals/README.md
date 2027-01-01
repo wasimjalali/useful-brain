@@ -48,7 +48,6 @@ evals/
   README.md            this index
   model-evals/         one report per model comparison campaign
   system-evals/        one report per application improvement campaign
-  embedder-bakeoff/    harness for the dense-retrieval embedder comparison (eval-only Worker plus script)
   conflicts/           harness for the conflict detector (eval-only Worker, run and score scripts)
   attach/              40 questions about a person's own file, with a $1.50 stop (attach/README.md)
   openrouter/          which OpenRouter model for which job: shortlist, bars, cases and scripts (runs on GitHub only)
@@ -107,7 +106,7 @@ results/2026-12-29-trademark-guide/
   runs/locked-1/, runs/locked-2/   the two locked runs at 0.035, locked-2 the published score; run-locked.sh made them and check-locked.mjs holds them to both rules
   runs/speed/                  the paired speed run of 0.05 against 0.035: every turn with its searches and tokens, and the report
   run-speed.sh, live-floor-speed-eval.ts, score-speed.ts   what ran and scored it, with speed-trace.patch and a free proof
-  run.sh, worker.ts, record.ts, search.ts, prove.ts   the recorder (an eval-only Worker) and its free proof
+  record.ts, search.ts         what a recorded search holds, and its reader
 results/2026-12-29-host-first-rewrite/
   runs/                        two pairs, model against host, on the tuning and two-document sets, and the warm-ups, gzipped
   app-and-harness.patch        the code measured and not shipped, on 76c5088d

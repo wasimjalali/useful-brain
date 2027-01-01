@@ -25,7 +25,7 @@ Vectorize, D1, R2 and Queues stay on Cloudflare. Dictation stays in the browser.
 
 ## Rejected
 
-- **Workers AI as a fallback.** Two backends give two qualities of answer, and nobody would notice which one ran. `MODEL_BACKEND=workers-ai` exists only to go back by hand while staging moves over. The next PR removes it with the `ai` bindings.
+- **Workers AI as a fallback.** Two backends give two qualities of answer, and nobody would notice which one ran. A switch back by hand existed while staging moved over. It's gone, and no Worker has an `ai` binding: a test holds that.
 - **Any provider that keeps nothing.** The same model answers differently from one to the next, and a company should be able to read where its text goes.
 - **OpenRouter's or another SDK.** Four request shapes don't need a package, and its errors would have to be reduced anyway.
 - **The EU address.** It needs OpenRouter's Business plan. It can come as a setting when a company asks.

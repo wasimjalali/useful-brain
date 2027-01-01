@@ -1,6 +1,12 @@
 import { RERANKER_MODEL, type Reranker } from "./rerank";
-import { RerankError } from "./workers-ai-rerank";
 import type { WorkersAiRunner } from "../embeddings/workers-ai-embed";
+
+export class RerankError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RerankError";
+  }
+}
 
 export class WorkersAiReranker implements Reranker {
   constructor(private readonly ai: WorkersAiRunner) {}

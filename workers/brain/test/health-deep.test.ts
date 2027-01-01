@@ -367,7 +367,6 @@ describe("GET /health/deep: what it finds", () => {
       openRouter.mockRejectedValue(new Error(`connection refused for Bearer ${KEY}`));
       expect(await ask(undefined, { OPENROUTER_API_KEY: KEY })).toEqual(healthy);
       openRouter.mockClear();
-      expect(await ask(undefined, { OPENROUTER_API_KEY: KEY, MODEL_BACKEND: "workers-ai", AI: { run: async () => ({}) } })).toEqual(healthy);
       expect((await ask("Bearer wrong", { OPENROUTER_API_KEY: KEY })).status).toBe(404);
       expect(openRouter).not.toHaveBeenCalled();
       expect(JSON.stringify([answer, ...logged.map((spy) => spy.mock.calls)])).not.toContain(KEY);

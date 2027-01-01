@@ -53,10 +53,6 @@
       "remote": true
     }
   ],
-  "ai": {
-    "binding": "AI",
-    "remote": true
-  },
   "queues": {
     "consumers": [
       {
@@ -104,7 +100,6 @@
         }
       ],
       "vectorize": [{ "binding": "VECTORIZE", "index_name": "useful-brain-development-bge-m3", "remote": true }],
-      "ai": { "binding": "AI", "remote": true },
       "queues": {
         "consumers": [
           {
@@ -160,7 +155,6 @@
         }
       ],
       "vectorize": [{ "binding": "VECTORIZE", "index_name": "useful-brain-staging-bge-m3" }],
-      "ai": { "binding": "AI" },
       "queues": {
         "consumers": [
           {
@@ -215,7 +209,6 @@
         }
       ],
       "vectorize": [{ "binding": "VECTORIZE", "index_name": "useful-brain-preview-bge-m3" }],
-      "ai": { "binding": "AI" },
       "queues": {
         "consumers": [
           {
@@ -270,7 +263,6 @@
         }
       ],
       "vectorize": [{ "binding": "VECTORIZE", "index_name": "useful-brain-production-bge-m3" }],
-      "ai": { "binding": "AI" },
       "queues": {
         "consumers": [
           {

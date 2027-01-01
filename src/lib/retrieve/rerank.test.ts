@@ -6,12 +6,7 @@ import {
   FakeReranker,
   rerankWithHeading,
 } from "./rerank";
-import {
-  fitQuery,
-  RerankError,
-  workersAiRerankRequest,
-} from "./workers-ai-rerank";
-import { parseRerankResponse } from "./workers-ai-reranker";
+import { parseRerankResponse, RerankError } from "./workers-ai-reranker";
 import type { ChunkRecord, ScoredChunk } from "./types";
 
 function scored(chunkId: string, rerankScore: number): ScoredChunk {
@@ -52,15 +47,6 @@ describe("rerank", () => {
   it("scores fake overlap in input order", () => {
     const reranker = new FakeReranker();
     expect(reranker.rerank("refund policy", ["payroll calendar", "refund policy RF-75"])).toEqual([0, 1]);
-  });
-
-  it("cuts a long query so a passage still fits the 512-token pair budget", () => {
-    const query = "refund ".repeat(200);
-    const fitted = fitQuery(query);
-    expect(fitted.length).toBeLessThan(query.length);
-    const request = workersAiRerankRequest(fitted, ["RF-75 refund window"]);
-    expect(request.contexts).toHaveLength(1);
-    expect(request.query.length).toBeGreaterThan(0);
   });
 
   it("puts the scores in the passages' order, best first as they come", () => {

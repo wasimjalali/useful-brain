@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -29,7 +30,7 @@ function expectAccessNamesOnlyAsRequiredSecrets(node: unknown, trail: string[]):
 
 function readJsonc(relativePath: string): Record<string, unknown> {
   const source = readFileSync(path.join(process.cwd(), relativePath), "utf8");
-  const config = JSON.parse(source) as Record<string, unknown>;
+  const config = JSON.parse(source.replace(/^\s*\/\/.*$/gm, "")) as Record<string, unknown>;
   expectAccessNamesOnlyAsRequiredSecrets(config, []);
   return config;
 }
@@ -299,26 +300,21 @@ describe("protected Worker configuration", () => {
     }
   });
 
-  it("uses remote Workers AI and Vectorize in development and deployed bindings elsewhere", () => {
+  it("uses remote Vectorize in development and deployed bindings elsewhere", () => {
     const config = readJsonc("workers/brain/wrangler.jsonc");
-    expect(config.ai).toEqual({ binding: "AI", remote: true });
     expect(config.vectorize).toEqual([
       { binding: "VECTORIZE", index_name: "useful-brain-development-bge-m3", remote: true },
     ]);
     const environments = config.env as Record<string, Record<string, unknown>>;
-    expect(environments.development.ai).toEqual({ binding: "AI", remote: true });
     expect(environments.development.vectorize).toEqual([
       { binding: "VECTORIZE", index_name: "useful-brain-development-bge-m3", remote: true },
     ]);
-    expect(environments.staging.ai).toEqual({ binding: "AI" });
     expect(environments.staging.vectorize).toEqual([
       { binding: "VECTORIZE", index_name: "useful-brain-staging-bge-m3" },
     ]);
-    expect(environments.preview.ai).toEqual({ binding: "AI" });
     expect(environments.preview.vectorize).toEqual([
       { binding: "VECTORIZE", index_name: "useful-brain-preview-bge-m3" },
     ]);
-    expect(environments.production.ai).toEqual({ binding: "AI" });
     expect(environments.production.vectorize).toEqual([
       { binding: "VECTORIZE", index_name: "useful-brain-production-bge-m3" },
     ]);
@@ -495,7 +491,7 @@ describe("protected Worker configuration", () => {
     }
   });
 
-  it("holds no model key, no way back left on and nothing of the old gateway in any config", () => {
+  it("holds no model key and no setting that picks another backend in any config", () => {
     for (const file of ["wrangler.jsonc", "workers/brain/wrangler.jsonc", "workers/ingestion/wrangler.jsonc"]) {
       for (const [name, block] of configBlocks(readJsonc(file))) {
         for (const setting of ["OPENROUTER_API_KEY", "MODEL_BACKEND", "CHAT_BACKEND", "VERTEX_LOCATION"]) {
@@ -506,6 +502,14 @@ describe("protected Worker configuration", () => {
     // Ingestion is deployed first: without the key its deploy fails, and Brain's never starts.
     for (const [name, block] of configBlocks(readJsonc("workers/ingestion/wrangler.jsonc"))) {
       expect((block.secrets as { required: string[] }).required, name).toContain("OPENROUTER_API_KEY");
+    }
+  });
+
+  it("has no `ai` binding in any Worker config of the repo, evals included", () => {
+    const files = execFileSync("git", ["ls-files", "*wrangler*.json*", "*wrangler*.toml"], { encoding: "utf8" }).split("\n").filter(Boolean);
+    expect(files).toEqual(expect.arrayContaining(["wrangler.jsonc", "workers/brain/wrangler.jsonc", "workers/ingestion/wrangler.jsonc"]));
+    for (const file of files) {
+      for (const [name, block] of configBlocks(readJsonc(file))) expect(block, `${file} ${name}`).not.toHaveProperty("ai");
     }
   });
 
@@ -529,12 +533,7 @@ describe("protected Worker configuration", () => {
     for (const other of readdirSync(path.join(process.cwd(), ".github/workflows"))) {
       if (other !== "deploy.yml") expect(workflow(other), other).not.toMatch(/secrets\.OPENROUTER_API_KEY/);
     }
-    expect(deploy).not.toMatch(/AI_GATEWAY|VERTEX/);
-  });
-
-  it("switches back to Workers AI with the Environment's MODEL_BACKEND variable, for both Workers at once", () => {
-    const deploy = readFileSync(path.join(process.cwd(), ".github/workflows/deploy.yml"), "utf8");
-    expect(deploy.match(/args\+=\(--var "MODEL_BACKEND:\$MODEL_BACKEND"\)/g)).toHaveLength(2);
+    expect(deploy).not.toMatch(/AI_GATEWAY|VERTEX|MODEL_BACKEND/);
   });
 
   it("deploys the demo with its data on every push to main, after staging", () => {

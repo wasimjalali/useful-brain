@@ -69,7 +69,7 @@ Both runs are lines in Activity's admin changes, made by "Operator script". Anyo
   - Then check where it's served with `wrangler d1 execute <real name> --remote --json --command "SELECT 1"` (`meta.served_by_colo`).
   - Recreate it until both of an environment's databases share a data center.
 - Operations D1: `useful-brain-operations-staging`
-- Vectorize: `useful-brain-staging-bge-m3` 1024 cosine (embedder `@cf/baai/bge-m3`)
+- Vectorize: `useful-brain-staging-bge-m3` 1024 cosine (embedder `cohere/embed-5-fast`; the name is from the one before it)
 - R2: `useful-brain-sources-staging` (`eu`)
 - Approval workflow: `useful-brain-approval-staging`
 
@@ -279,8 +279,6 @@ Every model runs through OpenRouter ([decision 0035](../decisions/0035-every-mod
 Without the key, every Brain and Ingestion request fails (health included) and the log names `OPENROUTER_API_KEY`. On a developer's machine the app runs without one and can't answer. Put it in `workers/brain/.dev.vars` and `workers/ingestion/.dev.vars` (gitignored) to use the models there.
 
 **A slow answer.** Admin, Activity shows who served it, in the trace's Write answer step. Take a provider that stays slow out of its list in `models.ts`.
-
-**Back to Workers AI, for now.** Until staging has answered through OpenRouter, one setting switches it back: set the variable `MODEL_BACKEND` to `workers-ai` in the environment (`gh variable set MODEL_BACKEND --env staging --body workers-ai`) and run its latest deploy again. Delete the variable and deploy again to return. Workers AI doesn't have the search model, so searches then go by words only, and **uploads, syncs and Re-index fail**: leave them until you've switched on again. Pictures are read by Mistral Small 3.1 there, more slowly. Answers still record OpenRouter's model names. This goes, with the `ai` bindings, in the PR right after.
 
 ## Moving an environment to a new embedding model or index
 
