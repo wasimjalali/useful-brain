@@ -9,7 +9,9 @@ import { EMBEDDING_DIMENSIONS } from "../../src/lib/embeddings/instructions";
 import { BRIGHTWELL_TUNING_FILE } from "../../src/lib/eval/brightwell-questions";
 import { brightwellOutputPaths, writeJson } from "../../src/lib/eval/live-brightwell-eval";
 import { TURN_NOT_SCORED_EXIT } from "../../src/lib/eval/live-northwind-eval";
+import { createJsonChat } from "../../src/lib/models/json-chat";
 import { MODELS } from "../../src/lib/models/models";
+import { createOpenRouterRunner, OPENROUTER_URL } from "../../src/lib/models/openrouter";
 import { CHAT_MODEL_ID } from "../../src/lib/models/selection";
 import { MAX_OUTPUT_TOKENS } from "../attach/meter";
 import { createClient, Meter } from "./client";
@@ -36,18 +38,32 @@ describe("the gateway", () => {
   };
   afterEach(() => gateway.close());
 
-  it("sends the app's request on with the key, changed only by a limit where it has none, and counts what it cost", async () => {
+  it("sends the app's request on with the key, unchanged, and counts what it cost", async () => {
     await open(() => answered(0.0002));
     const asked = { ...CHAT, provider: { only: ["friendli"], zdr: true }, reasoning: { effort: "high" } };
     expect(await (await post(gateway.url, asked)).json()).toMatchObject({ choices: [{ message: { content: "hi" } }] });
-    await post(gateway.url, { ...asked, max_completion_tokens: 7 });
-    expect(sent.map(({ url, init }) => [url, JSON.parse(String(init.body))])).toEqual(
-      [MAX_OUTPUT_TOKENS, 7].map((limit) => ["https://openrouter.ai/api/v1/chat/completions", { ...asked, max_completion_tokens: limit }]),
-    );
+    await (await post(gateway.url, asked)).text();
+    expect(sent.map(({ url, init }) => [url, String(init.body)])).toEqual(Array(2).fill(["https://openrouter.ai/api/v1/chat/completions", JSON.stringify(asked)]));
     expect(sent[0].init.headers).toEqual({ authorization: `Bearer ${KEY}`, "content-type": "application/json" });
     await gateway.close();
     expect(meter.spentUsd).toBeCloseTo(0.0004, 9);
     expect(gateway.calls).toMatchObject([{ model: CHAT_MODEL_ID, usd: 0.0002, provider: "Fake", failed: null }, { usd: 0.0002 }]);
+  });
+
+  it("leaves the app's own JSON call as its client sends it, and books it at its own limit", async () => {
+    const booked: number[] = [];
+    await open(() => (booked.push(meter.spentUsd), answered(0.0002)));
+    const fromApp: string[] = [];
+    const runner = createOpenRouterRunner({
+      apiKey: "the-gateway-has-it",
+      fetch: (url, init) => (fromApp.push(String(init!.body)), fetch(String(url).replace(OPENROUTER_URL, gateway.url), init)),
+    });
+    expect(await createJsonChat(runner, CHAT_MODEL_ID)({ system: "Answer in JSON.", user: "hello", maxTokens: 1_024 })).toBe("hi");
+    expect(sent.map(({ init }) => String(init.body))).toEqual(fromApp);
+    expect(JSON.parse(fromApp[0])).toMatchObject({ max_tokens: 1_024 });
+    expect(fromApp[0]).not.toContain("max_completion_tokens");
+    expect(booked[0]).toBeGreaterThan((1_024 * 1.2) / 1e6);
+    expect(booked[0]).toBeLessThan((MAX_OUTPUT_TOKENS * 1.2) / 1e6 / 5);
   });
 
   it("hands a streamed reply on as it comes and reads its price at the end", async () => {

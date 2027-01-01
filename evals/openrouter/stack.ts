@@ -68,8 +68,8 @@ export type Gateway = { url: string; calls: PaidCall[]; stopped: () => Stopped |
 const PATHS: ReadonlySet<string> = new Set<Call["path"]>(["/chat/completions", "/embeddings", "/rerank"]);
 
 /**
- * OpenRouter's three paths on this machine, for the app's own client. A request goes on as it is, apart from the limit
- * `worstPrice` gives an answer that has none: without one, a call has no worst price.
+ * OpenRouter's three paths on this machine, for the app's own client. A request goes on exactly as the app sent it. An
+ * answer without a limit is booked at the one `worstPrice` assumes: a longer one ends the run (`Meter`).
  */
 export async function openGateway(client: Client): Promise<Gateway> {
   const calls: PaidCall[] = [];
@@ -84,11 +84,11 @@ export async function openGateway(client: Client): Promise<Gateway> {
     try {
       const body = (await json(request)) as Record<string, unknown>;
       model = String(body.model);
-      const worst = worstPrice(model, body);
+      const { usd: worstUsd } = worstPrice(model, body);
       // The app stopped waiting, so the call stops too.
       const gone = new AbortController();
       reply.on("close", () => gone.abort());
-      const { response, bill } = await client.forward({ path: request.url as Call["path"], body: worst.input, worstUsd: worst.usd, signal: gone.signal });
+      const { response, bill } = await client.forward({ path: request.url as Call["path"], body, worstUsd, signal: gone.signal });
       const written = bill.then(write, (error: Stopped) => void (stopped ??= error));
       const kept = ["content-type", "retry-after"].filter((name) => response.headers.has(name));
       reply.writeHead(response.status, Object.fromEntries(kept.map((name) => [name, response.headers.get(name)!])));

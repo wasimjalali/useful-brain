@@ -465,6 +465,18 @@ it("asks the locked questions only when the words are typed", async () => {
   expect(said).toContain(`confirmed with the words "${LOCKED_CONFIRMATION}"`);
 });
 
+it.each([["2", "this step runs once"], [undefined, "this step runs once"], ["1", "the locked step started"]])("starts the locked step only on a run's first attempt: %s", async (attempt, why) => {
+  const said: string[] = [];
+  const locked = { ...STACK_STEPS["stack-locked"], candidates: [], run: async () => ({ lines: ["the locked step started"], stopped: null }) };
+  await runStep({
+    step: "stack-locked", steps: { "stack-locked": locked }, confirmation: LOCKED_CONFIRMATION, attempt, capUsd: 0.1, apiKey: KEY,
+    say: (line) => said.push(line), save: () => {}, sleep: async () => {},
+    fetch: (async (url: string) => json({ data: url.endsWith("/key") ? { usage: 0 } : [] })) as unknown as typeof fetch,
+  });
+  expect(said.join("\n").includes("the locked step started")).toBe(attempt === "1");
+  expect(said.join("\n")).toContain(why);
+});
+
 describe("the workflow", () => {
   const workflow = readFileSync(path.join(__dirname, "../../.github/workflows/model-evals.yml"), "utf8").replace(/^\s*#.*\n/gm, "");
   it("starts only by hand and only from main, and may only read the code", () => {

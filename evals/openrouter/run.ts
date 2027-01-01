@@ -61,6 +61,8 @@ export async function runStep(input: {
   reason?: string;
   /** What a step that may run once wants typed before it starts. */
   confirmation?: string;
+  /** GitHub's count of this run's starts. "Re-run jobs" starts it again with the words typed the first time. */
+  attempt?: string;
   /** Instead of the real steps, in a test. */
   steps?: Steps;
   apiKey: string;
@@ -87,6 +89,7 @@ export async function runStep(input: {
     const chosen = Object.hasOwn(steps, step) ? steps[step] : undefined;
     if (!chosen) throw new Stopped("there's no such step");
     if (chosen.confirmation && input.confirmation !== chosen.confirmation) throw new Stopped(`this step runs once, so it has to be confirmed with the words "${chosen.confirmation}"`);
+    if (chosen.confirmation && input.attempt !== "1") throw new Stopped("this step runs once, so it can't be started again with Re-run jobs");
     if (!(capUsd > 0)) throw new Stopped("the cap has to be a number of dollars above 0");
     if (!(totalUsd > 0 && totalUsd <= TOTAL_CAP_USD.most)) throw new Stopped(`the cap for all tests together has to be above 0 and at most ${dollars(TOTAL_CAP_USD.most, 2)}`);
     if (totalUsd > TOTAL_CAP_USD.usual && !reason.trim()) throw new Stopped(`more than ${dollars(TOTAL_CAP_USD.usual, 2)} for all tests together needs a reason`);
@@ -135,6 +138,7 @@ async function main(): Promise<void> {
     totalUsd: total ? Number(total) : undefined,
     reason,
     confirmation,
+    attempt: process.env.GITHUB_RUN_ATTEMPT,
     apiKey,
     say: (line) => console.log(line),
     save: (files) => {

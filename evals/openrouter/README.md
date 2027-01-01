@@ -31,9 +31,9 @@ Three more steps run the live Brightwell evals ([evals/README.md](../README.md#r
 | --- | --- | --- | --- | --- |
 | `stack-tuning` | The 50 questions of `tuning-questions.json` | $0.12 | 0.40 | 4 min |
 | `stack-follow-up` | The 8 follow-up conversations, one turn after another | $0.05 | 0.25 | 4 min |
-| `stack-locked` | The locked 120. It may run once, and only with `-f confirm="ask the locked 120 once"` | $0.28 | 0.60 | 6 min |
+| `stack-locked` | The locked 120. It may run once, and only with `-f confirm="ask the locked 120 once"`. Re-run jobs is refused | $0.28 | 0.60 | 6 min |
 
-The costs come from the last locked run ($0.0022 an answer) and the times are estimates. A cap has to leave room: each running call is booked at its worst price, about $0.03, and four run at once.
+The costs come from the last locked run ($0.0022 an answer) and the times are estimates. A cap has to leave room: each running call is booked at its worst price, about $0.03, and four run at once. The app's requests go out unchanged, and its answers have no length limit. They're booked at 16,384 tokens, where the longest of 2,638 recorded calls had 2,645. A longer one ends the run, and only such a call could pass the cap.
 
 **How it runs.** `stack.ts` starts a fresh Brain with `wrangler dev` on empty databases, seeds Brightwell and starts the same harness, scorer and checks as the published runs. The answers, the answer key's digest, the documents' digest, the model, the configuration, the times and every call's cost are in `results.json`. The log shows scores and question ids only.
 
@@ -42,7 +42,6 @@ The costs come from the last locked run ($0.0022 an answer) and the times are es
 **What differs from the real app:**
 
 - **Vector search is exact.** The Brain compares every vector on this machine instead of asking Vectorize. A staging token could also write to staging, and a fresh Vectorize index needs such a token too. Vectorize's search is approximate, so the real app can miss a neighbour this one finds. The access filter, the keyword search, the fusion, the re-ranker and its floor are the app's own. The published runs used Vectorize, so a small difference in what is found can come from this.
-- An answer may write at most 16,384 tokens, so that it has a worst price. The longest in 2,638 recorded calls was 2,645.
 - Four questions run at once, so a time can be a little longer than for one person alone. The follow-ups run one by one.
 - The Brain runs on GitHub's machine in place of Cloudflare's network.
 

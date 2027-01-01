@@ -57,7 +57,8 @@ export function worstPrice(model: string, input: Record<string, unknown>): { inp
   // The reranker reads the query again beside every passage.
   const repeated = model === RERANKER_MODEL ? bytes(String(input.query)) * (input.documents as unknown[]).length : 0;
   const inputTokens = bytes(text) + pictures * PICTURE_TOKENS + repeated + TEMPLATE_TOKENS;
-  const limit = input.max_completion_tokens;
+  // The app's client sends OpenRouter the second name.
+  const limit = input.max_completion_tokens ?? input.max_tokens;
   const sent = price.output > 0 && limit === undefined ? { ...input, max_completion_tokens: MAX_OUTPUT_TOKENS } : input;
   const outputTokens = price.output > 0 ? Number(limit ?? MAX_OUTPUT_TOKENS) : 0;
   const usd = (inputTokens * price.input + outputTokens * price.output) / 1e6;
