@@ -1,0 +1,881 @@
+[
+ {
+  "name": "closure-calendar",
+  "file": "content/brightwell/hr/office-closure-calendar-2027.png",
+  "made": false,
+  "kind": "table",
+  "lines": [
+   "2027 Office Closure Calendar",
+   "Closed days are paid company holidays. Support coverage on closed days follows the Support Channels and Hours policy."
+  ],
+  "rows": [
+   [
+    "Date",
+    "Day",
+    "Occasion",
+    "Denver",
+    "Dublin",
+    "Toronto"
+   ],
+   [
+    "2027-01-01",
+    "Fri",
+    "New Year's Day",
+    "Closed",
+    "Closed",
+    "Closed"
+   ],
+   [
+    "2027-01-18",
+    "Mon",
+    "Martin Luther King Jr. Day",
+    "Closed",
+    "Open",
+    "Open"
+   ],
+   [
+    "2027-02-15",
+    "Mon",
+    "Presidents' Day / Family Day",
+    "Closed",
+    "Open",
+    "Closed"
+   ],
+   [
+    "2027-03-17",
+    "Wed",
+    "St. Patrick's Day",
+    "Open",
+    "Closed",
+    "Open"
+   ],
+   [
+    "2027-03-26",
+    "Fri",
+    "Good Friday",
+    "Open",
+    "Open",
+    "Closed"
+   ],
+   [
+    "2027-03-29",
+    "Mon",
+    "Easter Monday",
+    "Open",
+    "Closed",
+    "Open"
+   ],
+   [
+    "2027-05-03",
+    "Mon",
+    "May Bank Holiday",
+    "Open",
+    "Closed",
+    "Open"
+   ],
+   [
+    "2027-05-24",
+    "Mon",
+    "Victoria Day",
+    "Open",
+    "Open",
+    "Closed"
+   ],
+   [
+    "2027-05-31",
+    "Mon",
+    "Memorial Day",
+    "Closed",
+    "Open",
+    "Open"
+   ],
+   [
+    "2027-06-07",
+    "Mon",
+    "June Bank Holiday",
+    "Open",
+    "Closed",
+    "Open"
+   ],
+   [
+    "2027-06-11",
+    "Fri",
+    "Brightwell Day",
+    "Closed",
+    "Closed",
+    "Closed"
+   ],
+   [
+    "2027-07-01",
+    "Thu",
+    "Canada Day",
+    "Open",
+    "Open",
+    "Closed"
+   ],
+   [
+    "2027-07-05",
+    "Mon",
+    "Independence Day (observed)",
+    "Closed",
+    "Open",
+    "Open"
+   ],
+   [
+    "2027-08-02",
+    "Mon",
+    "August Bank Holiday / Civic Holiday",
+    "Open",
+    "Closed",
+    "Closed"
+   ],
+   [
+    "2027-09-06",
+    "Mon",
+    "Labor Day / Labour Day",
+    "Closed",
+    "Open",
+    "Closed"
+   ],
+   [
+    "2027-10-11",
+    "Mon",
+    "Thanksgiving (Canada)",
+    "Open",
+    "Open",
+    "Closed"
+   ],
+   [
+    "2027-10-25",
+    "Mon",
+    "October Bank Holiday",
+    "Open",
+    "Closed",
+    "Open"
+   ],
+   [
+    "2027-11-25",
+    "Thu",
+    "Thanksgiving (US)",
+    "Closed",
+    "Open",
+    "Open"
+   ],
+   [
+    "2027-11-26",
+    "Fri",
+    "Day after Thanksgiving",
+    "Closed",
+    "Open",
+    "Open"
+   ],
+   [
+    "2027-12-24",
+    "Fri",
+    "Year-end shutdown begins",
+    "Closed",
+    "Closed",
+    "Closed"
+   ],
+   [
+    "2027-12-27",
+    "Mon",
+    "Year-end shutdown (Christmas observed)",
+    "Closed",
+    "Closed",
+    "Closed"
+   ],
+   [
+    "2027-12-28",
+    "Tue",
+    "Year-end shutdown (St. Stephen's / Boxing Day observed)",
+    "Closed",
+    "Closed",
+    "Closed"
+   ],
+   [
+    "2027-12-29",
+    "Wed",
+    "Year-end shutdown",
+    "Closed",
+    "Closed",
+    "Closed"
+   ],
+   [
+    "2027-12-30",
+    "Thu",
+    "Year-end shutdown",
+    "Closed",
+    "Closed",
+    "Closed"
+   ],
+   [
+    "2027-12-31",
+    "Fri",
+    "Year-end shutdown",
+    "Closed",
+    "Closed",
+    "Closed"
+   ]
+  ],
+  "links": []
+ },
+ {
+  "name": "org-chart",
+  "file": "content/brightwell/hr/org-chart.png",
+  "made": false,
+  "kind": "org chart",
+  "lines": [
+   "Brightwell Software - Organization Chart (December 2026)",
+   "Maren Holt",
+   "Chief Executive Officer",
+   "Denver",
+   "Priya Natarajan",
+   "Chief Financial Officer",
+   "Julia Kowalski",
+   "Controller",
+   "Carlos Medina",
+   "Payroll Manager",
+   "Daniel Okafor",
+   "Chief Technology Officer",
+   "Ravi Menon",
+   "VP Engineering",
+   "Dublin",
+   "Wei Chen",
+   "Engineering Manager, Hub",
+   "Saoirse Kavanagh",
+   "Engineering Manager, Relay",
+   "Hannah Brandt",
+   "Chief Information Security Officer",
+   "Noor Siddiqui",
+   "IT Director",
+   "Bianca Rossi",
+   "Lantern Product Lead",
+   "Toronto",
+   "Owen Castellano",
+   "Chief Operating Officer",
+   "Grace Abernathy",
+   "VP Customer Support",
+   "Luis Ortega",
+   "Support Manager, Denver",
+   "Fiona Gallagher",
+   "Support Manager, Dublin",
+   "Amara Nwosu",
+   "Support Lead, Toronto",
+   "Tomás Reilly",
+   "Head of Facilities",
+   "Leila Haddad",
+   "Chief People Officer",
+   "Simone Achebe",
+   "Talent Acquisition Lead",
+   "Ingrid Solberg",
+   "General Counsel",
+   "Aoife Brennan",
+   "Data Protection Officer",
+   "Marcus Fennimore",
+   "VP Sales",
+   "Elena Varga",
+   "Deal Desk Lead",
+   "Kenji Watanabe",
+   "Partner Program Manager"
+  ],
+  "rows": [],
+  "links": [
+   [
+    "Priya Natarajan",
+    "Maren Holt"
+   ],
+   [
+    "Julia Kowalski",
+    "Priya Natarajan"
+   ],
+   [
+    "Carlos Medina",
+    "Priya Natarajan"
+   ],
+   [
+    "Daniel Okafor",
+    "Maren Holt"
+   ],
+   [
+    "Ravi Menon",
+    "Daniel Okafor"
+   ],
+   [
+    "Wei Chen",
+    "Ravi Menon"
+   ],
+   [
+    "Saoirse Kavanagh",
+    "Ravi Menon"
+   ],
+   [
+    "Hannah Brandt",
+    "Daniel Okafor"
+   ],
+   [
+    "Noor Siddiqui",
+    "Daniel Okafor"
+   ],
+   [
+    "Bianca Rossi",
+    "Daniel Okafor"
+   ],
+   [
+    "Owen Castellano",
+    "Maren Holt"
+   ],
+   [
+    "Grace Abernathy",
+    "Owen Castellano"
+   ],
+   [
+    "Luis Ortega",
+    "Grace Abernathy"
+   ],
+   [
+    "Fiona Gallagher",
+    "Grace Abernathy"
+   ],
+   [
+    "Amara Nwosu",
+    "Grace Abernathy"
+   ],
+   [
+    "Tomás Reilly",
+    "Owen Castellano"
+   ],
+   [
+    "Leila Haddad",
+    "Maren Holt"
+   ],
+   [
+    "Simone Achebe",
+    "Leila Haddad"
+   ],
+   [
+    "Ingrid Solberg",
+    "Maren Holt"
+   ],
+   [
+    "Aoife Brennan",
+    "Ingrid Solberg"
+   ],
+   [
+    "Marcus Fennimore",
+    "Maren Holt"
+   ],
+   [
+    "Elena Varga",
+    "Marcus Fennimore"
+   ],
+   [
+    "Kenji Watanabe",
+    "Marcus Fennimore"
+   ]
+  ]
+ },
+ {
+  "name": "whiteboard",
+  "file": "content/brightwell/engineering/relay-5-launch-whiteboard.jpg",
+  "made": false,
+  "kind": "whiteboard",
+  "lines": [
+   "RELAY 5 LAUNCH PLAN",
+   "GA date: Mon Mar 8, 2027",
+   "Beta: 14 customers, starts Jan 11",
+   "Owner: Saoirse K. (Relay eng)",
+   "Launch webinar: Wed Mar 10",
+   "Relay Premium price: NO change",
+   "Blockers: SOC 2 bridge letter, docs",
+   "Q1 2027",
+   "priority #1"
+  ],
+  "rows": [],
+  "links": []
+ },
+ {
+  "name": "vendor-exception",
+  "file": "evals/openrouter/pictures/vendor-exception.png",
+  "made": false,
+  "kind": "scanned form",
+  "lines": [
+   "Brightwell Software, Inc.",
+   "Form F-150 Vendor Exception Approval",
+   "Request no.: EX-2026-0147",
+   "Date submitted: 2026-10-09",
+   "Requester: Tomás Reilly, Head of Facilities (Dublin)",
+   "Vendor: Larkspur Acoustic Interiors Ltd",
+   "Purpose: Acoustic panel installation, Dublin office floor 2",
+   "Amount: EUR 38,900 (approx. USD 42,400)",
+   "Reason for exception: Sole source: the only installer certified for the building's fire rating.",
+   "Quotes: 1 quote obtained; 2 required for USD 25,000 to 100,000",
+   "Approvals",
+   "Chief Financial Officer",
+   "Priya Natarajan",
+   "2026-10-14",
+   "General Counsel",
+   "Ingrid Solberg",
+   "2026-10-16",
+   "PROCUREMENT RECEIVED"
+  ],
+  "rows": [],
+  "links": []
+ },
+ {
+  "name": "lease-1",
+  "file": "evals/openrouter/pictures/lease-1.png",
+  "made": false,
+  "kind": "scan",
+  "lines": [
+   "Toronto Office Lease Summary",
+   "Premises: 88 Larkspur Avenue, Floor 14, Toronto, Ontario",
+   "Landlord: Harborview Properties Inc.",
+   "Tenant: Brightwell Software, Inc.",
+   "Rentable area: 21,500 square feet",
+   "Term: 2022-09-01 to 2029-08-31 (7 years)",
+   "Base rent: CAD 61,400 per month",
+   "Page 1 of 2"
+  ],
+  "rows": [],
+  "links": []
+ },
+ {
+  "name": "lease-2",
+  "file": "evals/openrouter/pictures/lease-2.png",
+  "made": false,
+  "kind": "scan",
+  "lines": [
+   "Escalation: 2.5% on each September 1",
+   "Renewal option: One 5-year option; written notice by 2028-08-31",
+   "Parking: 20 reserved stalls in the building garage",
+   "Security deposit: CAD 184,200 (three months' base rent)",
+   "Signed for tenant: Owen Castellano, Chief Operating Officer",
+   "Page 2 of 2"
+  ],
+  "rows": [],
+  "links": []
+ },
+ {
+  "name": "tilted-delivery-note",
+  "file": "evals/openrouter/pictures/tilted-delivery-note.jpg",
+  "made": true,
+  "kind": "tilted scan",
+  "lines": [
+   "Delivery Note DN-48213",
+   "Brightwell Software, Inc. - Dublin office",
+   "Delivered: 2026-11-19   Carrier: Harbour Freight",
+   "2 monitors and 5 headsets follow in January.",
+   "Received by: T. Reilly"
+  ],
+  "rows": [
+   [
+    "Item",
+    "Description",
+    "Ordered",
+    "Delivered"
+   ],
+   [
+    "LT-1408",
+    "Laptop 14 inch, 32 GB",
+    "24",
+    "24"
+   ],
+   [
+    "MN-2701",
+    "Monitor 27 inch",
+    "30",
+    "28"
+   ],
+   [
+    "DK-0100",
+    "Docking station",
+    "24",
+    "24"
+   ],
+   [
+    "HS-0550",
+    "Headset, wired",
+    "60",
+    "55"
+   ],
+   [
+    "CB-0020",
+    "USB-C cable, 2 m",
+    "100",
+    "100"
+   ]
+  ],
+  "links": []
+ },
+ {
+  "name": "stamped-invoice",
+  "file": "evals/openrouter/pictures/stamped-invoice.jpg",
+  "made": true,
+  "kind": "stamp over figures",
+  "lines": [
+   "INVOICE INV-2026-3391",
+   "Kestrel Print & Sign Ltd",
+   "Bill to: Brightwell Software, Inc.",
+   "Invoice date: 2026-10-06   Due: 2026-11-05",
+   "Subtotal: $2,515.00",
+   "Sales tax (8.81%): $221.57",
+   "Total due: $2,736.57",
+   "PAID",
+   "2026-10-29",
+   "A.P."
+  ],
+  "rows": [
+   [
+    "Description",
+    "Qty",
+    "Unit price",
+    "Amount"
+   ],
+   [
+    "Office door signs",
+    "18",
+    "$42.50",
+    "$765.00"
+   ],
+   [
+    "Window lettering, floor 3",
+    "1",
+    "$1,180.00",
+    "$1,180.00"
+   ],
+   [
+    "Installation",
+    "6",
+    "$95.00",
+    "$570.00"
+   ]
+  ],
+  "links": []
+ },
+ {
+  "name": "german-letter",
+  "file": "evals/openrouter/pictures/german-letter.jpg",
+  "made": true,
+  "kind": "German letter",
+  "lines": [
+   "Müller & Söhne Gebäudetechnik GmbH",
+   "Königstraße 48, 70173 Stuttgart",
+   "Brightwell Software, Inc.",
+   "z. Hd. Frau Leila Haddad",
+   "Stuttgart, 14. Dezember 2026",
+   "Betreff: Wartungsvertrag Nr. WV-2027-118",
+   "Sehr geehrte Frau Haddad,",
+   "vielen Dank für Ihren Auftrag. Die Prüfung der Lüftungsanlage",
+   "erfolgt künftig halbjährlich, erstmals am 9. März 2027.",
+   "Die jährliche Vergütung beträgt 4.860,50 € zuzüglich 19 % MwSt.",
+   "Der Vertrag verlängert sich um jeweils zwölf Monate, wenn er nicht",
+   "spätestens drei Monate vor Ablauf schriftlich gekündigt wird.",
+   "Größere Reparaturen über 750 € führen wir nur nach Freigabe aus.",
+   "Mit freundlichen Grüßen",
+   "Jörg Weiß, Geschäftsführer"
+  ],
+  "rows": [],
+  "links": []
+ },
+ {
+  "name": "handwritten-note",
+  "file": "evals/openrouter/pictures/handwritten-note.jpg",
+  "made": true,
+  "kind": "handwriting",
+  "lines": [
+   "Facilities walk-round, Tue 8 Dec",
+   "- 3rd floor: tap leaking (kitchen)",
+   "- badge reader B-14 dead since Friday",
+   "- order 12 chairs, not 20!",
+   "- Noor: spare laptop charger x4",
+   "- fire door check: Thu 9:30 w/ Tomas",
+   "Call Kestrel re. signs 555-0142"
+  ],
+  "rows": [],
+  "links": []
+ },
+ {
+  "name": "wide-table",
+  "file": "evals/openrouter/pictures/wide-table.jpg",
+  "made": true,
+  "kind": "wide table with empty cells",
+  "lines": [
+   "Tickets closed per team, 2026 (empty = team on another project)"
+  ],
+  "rows": [
+   [
+    "Team",
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+    "Total"
+   ],
+   [
+    "Hub",
+    "",
+    "13",
+    "65",
+    "36",
+    "7",
+    "",
+    "21",
+    "87",
+    "78",
+    "63",
+    "97",
+    "50",
+    "517"
+   ],
+   [
+    "Relay",
+    "37",
+    "65",
+    "28",
+    "96",
+    "",
+    "71",
+    "72",
+    "90",
+    "15",
+    "27",
+    "75",
+    "",
+    "576"
+   ],
+   [
+    "Lantern",
+    "87",
+    "",
+    "90",
+    "",
+    "57",
+    "45",
+    "14",
+    "49",
+    "55",
+    "35",
+    "59",
+    "92",
+    "583"
+   ],
+   [
+    "Insight",
+    "92",
+    "84",
+    "40",
+    "15",
+    "8",
+    "78",
+    "28",
+    "86",
+    "49",
+    "",
+    "",
+    "68",
+    "548"
+   ],
+   [
+    "Platform",
+    "92",
+    "",
+    "6",
+    "84",
+    "49",
+    "34",
+    "80",
+    "58",
+    "",
+    "48",
+    "78",
+    "18",
+    "547"
+   ],
+   [
+    "Security",
+    "89",
+    "70",
+    "",
+    "",
+    "80",
+    "87",
+    "37",
+    "42",
+    "95",
+    "28",
+    "51",
+    "64",
+    "643"
+   ],
+   [
+    "Support tools",
+    "79",
+    "29",
+    "92",
+    "69",
+    "4",
+    "27",
+    "24",
+    "5",
+    "85",
+    "",
+    "74",
+    "",
+    "488"
+   ],
+   [
+    "Data",
+    "42",
+    "50",
+    "51",
+    "70",
+    "52",
+    "40",
+    "",
+    "89",
+    "65",
+    "",
+    "26",
+    "57",
+    "542"
+   ],
+   [
+    "Design",
+    "15",
+    "59",
+    "34",
+    "14",
+    "",
+    "88",
+    "60",
+    "",
+    "51",
+    "12",
+    "69",
+    "57",
+    "459"
+   ],
+   [
+    "Docs",
+    "",
+    "55",
+    "13",
+    "27",
+    "98",
+    "90",
+    "37",
+    "60",
+    "",
+    "95",
+    "25",
+    "5",
+    "505"
+   ]
+  ],
+  "links": []
+ },
+ {
+  "name": "half-empty-form",
+  "file": "evals/openrouter/pictures/half-empty-form.jpg",
+  "made": true,
+  "kind": "form with blank fields",
+  "lines": [
+   "Form F-220 Visitor Registration",
+   "Visitor name: Ines Carvalho",
+   "Company: Alder Components",
+   "Host: Wei Chen",
+   "Date of visit: 2027-01-21",
+   "Vehicle registration:",
+   "Badge number:",
+   "Time out:",
+   "Host signature:",
+   "NDA signed",
+   "Safety briefing",
+   "Escort needed"
+  ],
+  "rows": [],
+  "links": []
+ },
+ {
+  "name": "crossing-org-chart",
+  "file": "evals/openrouter/pictures/crossing-org-chart.jpg",
+  "made": true,
+  "kind": "org chart with crossing lines",
+  "lines": [
+   "Ravi Menon",
+   "Wei Chen",
+   "Saoirse Kavanagh",
+   "Dmitri Volkov",
+   "Ana Beltran",
+   "Kofi Mensah",
+   "Lucia Ferri",
+   "Hugo Lindqvist",
+   "VP Engineering",
+   "Manager, Hub",
+   "Manager, Relay",
+   "Manager, Data",
+   "Senior Engineer",
+   "Staff Engineer",
+   "Engineer",
+   "Engineer"
+  ],
+  "rows": [],
+  "links": [
+   [
+    "Wei Chen",
+    "Ravi Menon"
+   ],
+   [
+    "Saoirse Kavanagh",
+    "Ravi Menon"
+   ],
+   [
+    "Dmitri Volkov",
+    "Ravi Menon"
+   ],
+   [
+    "Ana Beltran",
+    "Saoirse Kavanagh"
+   ],
+   [
+    "Kofi Mensah",
+    "Dmitri Volkov"
+   ],
+   [
+    "Lucia Ferri",
+    "Wei Chen"
+   ],
+   [
+    "Hugo Lindqvist",
+    "Kofi Mensah"
+   ]
+  ]
+ },
+ {
+  "name": "faded-fax",
+  "file": "evals/openrouter/pictures/faded-fax.jpg",
+  "made": true,
+  "kind": "faded low-resolution fax",
+  "lines": [
+   "FAX  Page 1 of 1",
+   "To: Payroll, Denver   From: Dublin HR",
+   "Re: Bank holiday correction, October payroll",
+   "Employee 20417: add 7.5 hours at 1.5x",
+   "Employee 20471: remove 7.5 hours",
+   "Employee 21074: no change",
+   "Net effect: EUR 312.40",
+   "Please confirm by 16:00 on 2026-10-22."
+  ],
+  "rows": [],
+  "links": []
+ }
+]
