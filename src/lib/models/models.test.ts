@@ -10,12 +10,12 @@ describe("the models the app runs", () => {
     expect(liveRuntime({ run: async () => ({}) })?.model).toEqual(chatModel(CHAT_MODEL_ID));
     expect(CHAT_MODEL_ID).toBe("deepseek/deepseek-v4.1-flash-1214");
     expect(MODELS.answer.providers.length).toBeGreaterThan(1);
-    expect(routeOf(CHAT_MODEL_ID)).toEqual({ only: MODELS.answer.providers, sort: "throughput" });
+    expect(routeOf(CHAT_MODEL_ID)).toEqual({ only: MODELS.answer.providers, ignore: ["together/spot"], sort: "throughput" });
   });
 
-  it("never names a provider's fast tier or spot, nor a name alone that covers a spot version", () => {
+  it("never names a provider's fast tier or spot", () => {
     for (const { providers } of Object.values(MODELS)) {
-      for (const provider of providers) expect(provider).not.toMatch(/\/(spot|flex|fast|turbo|priority|ultrafast)\b|^(together|fireworks)$/);
+      for (const provider of providers) expect(provider).not.toMatch(/\/(spot|flex|fast|turbo|priority|ultrafast)\b/);
     }
   });
 

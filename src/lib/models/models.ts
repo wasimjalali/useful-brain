@@ -13,7 +13,7 @@ export type ProviderPick =
  * `providers` is the whole list a request may go to, tried in turn when one is down. None of them free is an error, never
  * another provider. Each keeps nothing of a request (OpenRouter's zero-retention list, 1 January 2027). Only normal
  * versions, never a fast tier or spot. A name alone also covers its provider's other versions: a fast tier is left out of
- * every request (`openrouter.ts`), a spot version isn't, so name a version where a provider has one.
+ * every request (`openrouter.ts`), and spot versions are in `SPOT`.
  * `pick` left out is OpenRouter's own mix, which favours price.
  */
 export const MODELS = {
@@ -58,6 +58,12 @@ export const MODELS = {
   },
 } as const;
 
+/**
+ * Spot versions at OpenRouter of the providers above. It gives them no tier, so leaving out the tiers doesn't stop them.
+ * Adding a provider: look for one in the model's list of endpoints.
+ */
+const SPOT = ["together/spot"];
+
 type Route = { id: string; providers: readonly string[]; pick?: ProviderPick };
 
 /** Who may run a model and who goes first, in OpenRouter's words. Empty for one that isn't ours: an eval's candidate. */
@@ -65,8 +71,10 @@ export function routeOf(model: string): Record<string, unknown> {
   const route = (Object.values(MODELS) as Route[]).find(({ id }) => id === model);
   if (!route) return {};
   const { providers, pick } = route;
+  const spot = SPOT.filter((version) => providers.some((provider) => provider.split("/")[0] === version.split("/")[0]));
   return {
     only: providers,
+    ...(spot.length > 0 ? { ignore: spot } : {}),
     ...(pick === "listed" ? { order: providers } : pick ? { sort: pick } : {}),
   };
 }

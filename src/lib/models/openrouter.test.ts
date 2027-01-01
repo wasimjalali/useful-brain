@@ -55,6 +55,12 @@ describe("a request to OpenRouter", () => {
     expect(sent[0].body).toMatchObject({ ...request, model: model.id, provider: { ...routeOf(model.id), only: model.providers, zdr: true, data_collection: "deny" } });
   });
 
+  it("never reaches a spot or fast version of a provider it allows", async () => {
+    const { sent, runner } = openRouter(answered);
+    await runner.run(MODELS.answer.id, CHAT);
+    expect(sent[0].body).toMatchObject({ provider: { ignore: ["together/spot"] }, service_tier: "default" });
+  });
+
   it("lets a caller narrow the providers, and never lift the privacy rules", async () => {
     const { sent, runner } = openRouter(answered);
     await runner.run(MODELS.answer.id, { ...CHAT, provider: { only: ["deepinfra/fp8"], zdr: false, data_collection: "allow" } });
