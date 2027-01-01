@@ -83,6 +83,10 @@ Manual jobs (`workflow_dispatch`) behind the same `DEPLOY_ENABLED` gate and the 
 
 Every 30 minutes, for each environment the repository variable `HEALTH_CHECKS` names (off without it): `/api/health`, then `/api/health/deep`. A scheduled run fails on a problem the last one didn't have, so GitHub emails it; a manual run fails on any problem. It logs only fixed codes and never names a GitHub Environment. Its token, `HEALTH_CHECK_TOKEN`, is a repository secret, and `deploy.yml` gives it to Brain on every target. Setup and codes: `runbooks/operations.md`, "Health alerts". `scripts/health-workflow.test.ts` runs its scripts.
 
+## `model-evals.yml`
+
+Compares OpenRouter's models on made-up data ([evals/openrouter](../evals/openrouter/README.md)). It pays for calls, so it only starts by hand, only from `main`, one run at a time. `OPENROUTER_EVAL_KEY` is a repository secret that no other workflow reads; only the free key check and the comparison get it. A run stops at the cap it's given and at $5 for all runs together (up to $10 with a written reason). Logs and artifacts are public, so failures are printed as a status and our own code, and results that hold the key or anything like one are never written.
+
 ## `pr-gates.yml`
 
 One job, `pr-gates`, on pull requests only:
