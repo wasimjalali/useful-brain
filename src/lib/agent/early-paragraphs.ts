@@ -8,7 +8,7 @@ import {
 import { hasMarkdownTable, type GroundedAnswerParagraph } from "../answer/contract";
 import { MAX_EARLY_PARAGRAPHS, MAX_PARAGRAPH_CHARS } from "../cf/turn-events";
 import { StartupConfigError } from "../cf/startup";
-import { zeroUsage } from "../models/workers-ai-chat";
+import { zeroUsage } from "../models/chat-adapter";
 import { SEARCH_KNOWLEDGE_TOOL, sentenceSignalsInsufficientEvidence } from "./host-grounding";
 
 /**

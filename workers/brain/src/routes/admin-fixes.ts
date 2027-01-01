@@ -31,7 +31,7 @@ import {
   type SuggestFixResponse,
   type ToFixConflict,
 } from "../../../../src/lib/contracts/to-fix";
-import type { WorkersAiRunner } from "../../../../src/lib/embeddings/workers-ai-embed";
+import type { ModelRunner } from "../../../../src/lib/embeddings/embed";
 import { newBlanks } from "../../../../src/lib/fix/blanks";
 import { draftAnswer, emptyDraft, withoutLabels } from "../../../../src/lib/fix/draft-answer";
 import { newFileName } from "../../../../src/lib/fix/file-name";
@@ -194,7 +194,7 @@ function bound<T>(value: T | undefined, name: string): T {
 type Work = {
   env: FixesEnv;
   /** Null when the admin writes alone. */
-  models: WorkersAiRunner | null;
+  models: ModelRunner | null;
   operations: OperationsDatabase;
   corpus: SqlExecutor;
   admin: Principal;

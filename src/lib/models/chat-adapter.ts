@@ -12,7 +12,7 @@ import {
 
 import { awaitWithDeadline } from "../agent/deadlines";
 import { CHAT_MODEL_PROVIDER } from "../models/selection";
-import type { WorkersAiRunOptions } from "../embeddings/workers-ai-embed";
+import type { ModelRunOptions } from "../embeddings/embed";
 
 /**
  * Settle a model call on its signal even when what runs it does not: the
@@ -30,11 +30,11 @@ class ChatModelError extends Error {
   }
 }
 
-export type WorkersAiChatRunner = {
+export type ChatModelRunner = {
   run(
     model: string,
     input: Record<string, unknown>,
-    options?: WorkersAiRunOptions,
+    options?: ModelRunOptions,
   ): Promise<unknown>;
 };
 
@@ -65,7 +65,7 @@ export function zeroUsage(): Usage {
   };
 }
 
-export function contextToWorkersAiMessages(context: Context): OpenAiChatMessage[] {
+export function contextToMessages(context: Context): OpenAiChatMessage[] {
   const messages: OpenAiChatMessage[] = [];
   if (context.systemPrompt?.trim()) {
     messages.push({ role: "system", content: context.systemPrompt });
@@ -76,7 +76,7 @@ export function contextToWorkersAiMessages(context: Context): OpenAiChatMessage[
   return messages;
 }
 
-function contextToWorkersAiTools(context: Context): Array<{
+function contextToTools(context: Context): Array<{
   type: "function";
   function: { name: string; description: string; parameters: unknown };
 }> {
@@ -90,7 +90,7 @@ function contextToWorkersAiTools(context: Context): Array<{
   }));
 }
 
-export function parseWorkersAiChatMessage(payload: unknown, modelId: string): AssistantMessage {
+export function parseChatMessage(payload: unknown, modelId: string): AssistantMessage {
   const choice = readChoice(payload);
   const message = choice.message ?? {};
   const toolCalls = Array.isArray(message.tool_calls) ? message.tool_calls : [];
@@ -114,8 +114,8 @@ export function parseWorkersAiChatMessage(payload: unknown, modelId: string): As
   };
 }
 
-export function createWorkersAiChatStream(
-  ai: WorkersAiChatRunner,
+export function createChatStream(
+  ai: ChatModelRunner,
   /** Send the message's text as it is written. The runner must read `onText` (`withStreamedChat`). */
   streamText = false,
   /** Left out when undefined, so the model runs at its own default. */
@@ -144,7 +144,7 @@ export function createWorkersAiChatStream(
 }
 
 async function runChat(
-  ai: WorkersAiChatRunner,
+  ai: ChatModelRunner,
   streamText: boolean,
   reasoningEffort: string | undefined,
   model: Model<"openai-completions">,
@@ -153,9 +153,9 @@ async function runChat(
   stream: ReturnType<typeof createAssistantMessageEventStream>,
 ): Promise<void> {
   options?.signal?.throwIfAborted();
-  const tools = contextToWorkersAiTools(context);
+  const tools = contextToTools(context);
   const payload: Record<string, unknown> = {
-    messages: contextToWorkersAiMessages(context),
+    messages: contextToMessages(context),
     stream: false,
     // Deterministic decoding: answers must be comparable across eval runs.
     // The seed is best-effort, as the docs say.
@@ -192,7 +192,7 @@ async function runChat(
     options?.signal,
   );
   options?.signal?.throwIfAborted();
-  const message = parseWorkersAiChatMessage(response, model.id);
+  const message = parseChatMessage(response, model.id);
   const doneReason = message.stopReason === "toolUse" ? ("toolUse" as const) : ("stop" as const);
   if (written) {
     stream.push({ type: "text_end", contentIndex: 0, content: written, partial: soFar() });

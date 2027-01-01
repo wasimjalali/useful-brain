@@ -7,17 +7,17 @@ class EmbeddingError extends Error {
   }
 }
 
-export type WorkersAiRunOptions = {
+export type ModelRunOptions = {
   signal?: AbortSignal;
   /** Stream a chat call and hand over its text as it arrives (`withStreamedChat`). The call still resolves whole. */
   onText?: (delta: string) => void;
 };
 
-export type WorkersAiRunner = {
+export type ModelRunner = {
   run(
     model: string,
     input: Record<string, unknown>,
-    options?: WorkersAiRunOptions,
+    options?: ModelRunOptions,
   ): Promise<unknown>;
 };
 
@@ -47,8 +47,8 @@ function fitted(vector: number[]): number[] {
   return cut.map((value) => value / length);
 }
 
-export async function embedWithWorkersAi(
-  ai: WorkersAiRunner,
+export async function embedWithModel(
+  ai: ModelRunner,
   model: string,
   request: EmbeddingRequest,
   signal?: AbortSignal,

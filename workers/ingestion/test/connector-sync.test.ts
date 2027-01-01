@@ -17,7 +17,7 @@ import {
 import { draftChanges, syncedSourceAclCheck } from "../../../src/lib/ingest/synced-source-checks";
 import { readersToAcl, type UploadAcl } from "../../../src/lib/ingest/upload-validation";
 import { CloudflareKnowledgePipeline, type CorpusSql } from "../../../src/lib/retrieve/cloudflare-pipeline";
-import { WorkersAiReranker } from "../../../src/lib/retrieve/workers-ai-reranker";
+import { ModelReranker } from "../../../src/lib/retrieve/model-reranker";
 import { promoteGeneration } from "../../../src/lib/store/corpus-d1";
 import { seedCorpusDocuments } from "../../../src/lib/store/corpus-seed";
 import { listLibrary } from "../../../src/lib/store/library-queries";
@@ -870,7 +870,7 @@ describe("ACL over synced documents", () => {
       db: db() as unknown as CorpusSql,
       vectorize: null,
       ai,
-      reranker: new WorkersAiReranker(ai),
+      reranker: new ModelReranker(ai),
       generationId,
     });
     const response = await pipeline.search({ query, principal, topK: 8, candidateLimit: 24 });

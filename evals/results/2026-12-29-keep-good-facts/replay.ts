@@ -22,14 +22,14 @@ const GUARDED = new Set(["trap", "unanswerable", "permission"]);
 type Trace = { question: string; rawFinal: string; refusalFinal: boolean; final: string; evidence: [string, string, string, string?][] };
 type Code = {
   runKnowledgeAgent: typeof import("../../../src/lib/agent/run").runKnowledgeAgent;
-  createWorkersAiCoveragePass: typeof import("../../../src/lib/models/workers-ai-citation-repair").createWorkersAiCoveragePass;
+  createCoveragePass: typeof import("../../../src/lib/models/citation-repair").createCoveragePass;
   answerFromEvidence: typeof import("../../../src/lib/answer/contract").answerFromEvidence;
   structuredJsonFromGroundedProse: typeof import("../../../src/lib/answer/prose-to-structured").structuredJsonFromGroundedProse;
 };
 
 const load = async (root: string): Promise<Code> => ({
   ...(await import(`${root}/src/lib/agent/run`)),
-  ...(await import(`${root}/src/lib/models/workers-ai-citation-repair`)),
+  ...(await import(`${root}/src/lib/models/citation-repair`)),
   ...(await import(`${root}/src/lib/answer/contract`)),
   ...(await import(`${root}/src/lib/answer/prose-to-structured`)),
 });
@@ -96,7 +96,7 @@ async function replay(code: Code, trace: Trace, coverage: string | undefined, fa
     runtime: {
       model: faux.getModel() as AgentRuntime["model"],
       stream: ((m, c, o) => faux.provider.streamSimple(m, c, o)) as AgentRuntime["stream"],
-      ...(coverage ? { coverAnswerParts: code.createWorkersAiCoveragePass({ run }) } : {}),
+      ...(coverage ? { coverAnswerParts: code.createCoveragePass({ run }) } : {}),
     },
   });
   if (result.aborted) throw new Error(result.errorMessage);

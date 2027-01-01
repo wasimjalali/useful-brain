@@ -11,7 +11,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import type { WorkersAiRunner } from "../../../src/lib/embeddings/workers-ai-embed";
+import type { ModelRunner } from "../../../src/lib/embeddings/embed";
 import { brightwellSeedDocuments } from "../../../src/lib/eval/brightwell-seed";
 import { LOOPBACK_DEPARTMENTS, LOOPBACK_PRINCIPAL_ID, LOOPBACK_ROLES } from "../../../src/lib/store/loopback-principal";
 import { drive, finishedUnits, Incomplete, LOCKED_USD, readLines, readTrace, spentUsd, SpendLimit, TOTAL_USD, type Transport } from "./drive";
@@ -73,7 +73,7 @@ const USAGE = { prompt_tokens: 3000, completion_tokens: 100, prompt_tokens_detai
 /** What the scripted model does instead of answering, by question id. Each entry is used up by one turn. */
 type Trouble = "capacity" | "uncited" | "searches on" | "hang" | "crash";
 
-function scriptedModel(trouble: () => Trouble | undefined): WorkersAiRunner {
+function scriptedModel(trouble: () => Trouble | undefined): ModelRunner {
   const reply = (message: object, finish = "stop") => ({ choices: [{ finish_reason: finish, message }], usage: USAGE });
   const search = (query: string) =>
     reply({ content: null, tool_calls: [{ id: `s${Math.random()}`, type: "function", function: { name: "search_knowledge", arguments: JSON.stringify({ query }) } }] }, "tool_calls");

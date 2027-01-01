@@ -122,8 +122,8 @@ CI=true npx wrangler queues create useful-brain-ingest-production
 CI=true npx wrangler queues create useful-brain-ingest-dlq-production
 CI=true npx wrangler queues create useful-brain-approval-resume-production
 CI=true npx wrangler queues create useful-brain-approval-resume-dlq-production
-CI=true npx wrangler vectorize create useful-brain-production-bge-m3 --dimensions=1024 --metric=cosine
-CI=true npx wrangler vectorize create-metadata-index useful-brain-production-bge-m3 --propertyName=acl_group --type=string
+CI=true npx wrangler vectorize create useful-brain-production --dimensions=1024 --metric=cosine
+CI=true npx wrangler vectorize create-metadata-index useful-brain-production --propertyName=acl_group --type=string
 ```
 
 **It worked when** every command ends without an error. The deploy checks all of them again before it changes anything.

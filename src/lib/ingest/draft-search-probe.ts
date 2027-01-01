@@ -1,8 +1,8 @@
 import { canAccessChunk, type Principal } from "../acl/access";
 import type { AclShape } from "../acl/acl-group";
-import type { WorkersAiRunner } from "../embeddings/workers-ai-embed";
+import type { ModelRunner } from "../embeddings/embed";
 import { CloudflareKnowledgePipeline, type CorpusSql, type VectorizeIndex } from "../retrieve/cloudflare-pipeline";
-import { WorkersAiReranker } from "../retrieve/workers-ai-reranker";
+import { ModelReranker } from "../retrieve/model-reranker";
 import type { SqlExecutor } from "../store/corpus-d1";
 import { ruleColumns, ruleOf, type RuleRow } from "./draft-acl-check";
 
@@ -37,7 +37,7 @@ export type DraftSearchProbe = {
  */
 export async function probeDraftSearch(input: {
   db: SqlExecutor;
-  ai: WorkersAiRunner;
+  ai: ModelRunner;
   vectorize: VectorizeIndex | null;
   generationId: string;
 }): Promise<DraftSearchProbe> {
@@ -46,7 +46,7 @@ export async function probeDraftSearch(input: {
     db: db as unknown as CorpusSql,
     vectorize: input.vectorize,
     ai: input.ai,
-    reranker: new WorkersAiReranker(input.ai),
+    reranker: new ModelReranker(input.ai),
     generationId,
   });
   const documents = await db

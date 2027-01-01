@@ -1,0 +1,3797 @@
+{
+ "findings": {
+  "corpus": "brightwell",
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "questionsFile": "content/brightwell/follow-up-questions.json",
+  "harnessGitSha": "6244b514fa195cf9e8037d0f4dbf448560a7079a",
+  "harnessDirty": false,
+  "seedDigest": "037a0745570dd13968872caf74297bc020c98d79557473af96ab34ad1a7d213a",
+  "questionSetDigest": "791acca7b012026e60bf2753adcf7dc7",
+  "pipelineVersion": "grounded-answer.v19|real-stack|300/30|0.70/0.30|emb-baai/bge-m3|kw6|kr3|cb0.05|rr20|cohere/rerank-5-fast|floor0.354|top8|tc4|fts-stopword-or-v1|effort-high",
+  "generationId": "g-5c048e7b-3dc2-434a-9c38-db4823e15180",
+  "latency": {
+   "count": 20,
+   "total": 20,
+   "unavailable": 0,
+   "partial": false,
+   "meanMs": 1358,
+   "p50Ms": 1310,
+   "p95Ms": 1727
+  },
+  "live": {
+   "total": 20,
+   "scored": 20,
+   "passed": 20,
+   "failed": 0,
+   "passRate": 1,
+   "byCategory": {
+    "single_doc": {
+     "scored": 16,
+     "passed": 16,
+     "citedOther": 0
+    },
+    "cross_doc": {
+     "scored": 0,
+     "passed": 0,
+     "citedOther": 0
+    },
+    "trap": {
+     "scored": 0,
+     "passed": 0,
+     "citedOther": 0
+    },
+    "table": {
+     "scored": 0,
+     "passed": 0,
+     "citedOther": 0
+    },
+    "image": {
+     "scored": 0,
+     "passed": 0,
+     "citedOther": 0
+    },
+    "scan": {
+     "scored": 3,
+     "passed": 3,
+     "citedOther": 0
+    },
+    "unanswerable": {
+     "scored": 1,
+     "passed": 1,
+     "citedOther": 0
+    },
+    "permission": {
+     "scored": 0,
+     "passed": 0,
+     "citedOther": 0
+    }
+   },
+   "retrievedRecall": 1,
+   "unavailable": 0,
+   "refusedWithEvidence": 1,
+   "goldRetrievedUncitedCount": 7,
+   "citedOtherCount": 0,
+   "vectorDegradedTurns": 0,
+   "hybridComparable": true,
+   "failures": [],
+   "followUps": {
+    "scored": 12,
+    "passed": 12
+   },
+   "byKind": {
+    "opening": {
+     "scored": 8,
+     "passed": 8
+    },
+    "pronoun": {
+     "scored": 5,
+     "passed": 5
+    },
+    "place": {
+     "scored": 2,
+     "passed": 2
+    },
+    "topic_switch": {
+     "scored": 2,
+     "passed": 2
+    },
+    "correction": {
+     "scored": 2,
+     "passed": 2
+    },
+    "unanswerable": {
+     "scored": 1,
+     "passed": 1
+    }
+   },
+   "conversations": {
+    "total": 8,
+    "passed": 8
+   }
+  }
+ },
+ "run": {
+  "corpus": "brightwell",
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "questionsFile": "content/brightwell/follow-up-questions.json",
+  "harnessGitSha": "6244b514fa195cf9e8037d0f4dbf448560a7079a",
+  "harnessDirty": false,
+  "seedDigest": "037a0745570dd13968872caf74297bc020c98d79557473af96ab34ad1a7d213a",
+  "questionSetDigest": "791acca7b012026e60bf2753adcf7dc7",
+  "pipelineVersion": "grounded-answer.v19|real-stack|300/30|0.70/0.30|emb-baai/bge-m3|kw6|kr3|cb0.05|rr20|cohere/rerank-5-fast|floor0.354|top8|tc4|fts-stopword-or-v1|effort-high",
+  "generationId": "g-5c048e7b-3dc2-434a-9c38-db4823e15180",
+  "latency": {
+   "count": 20,
+   "total": 20,
+   "unavailable": 0,
+   "partial": false,
+   "meanMs": 1358,
+   "p50Ms": 1310,
+   "p95Ms": 1727
+  },
+  "results": [
+   {
+    "questionId": "fu01-t1",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_hr_leave_and_time_off_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_hr_leave_and_time_off_policy",
+     "bw_hr_employee_handbook"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [
+     "bw_hr_employee_handbook"
+    ],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_hr_leave_and_time_off_policy.",
+    "conversationId": "fu01",
+    "kind": "opening",
+    "query": "How many days of annual leave do employees in the Denver office get?",
+    "answer": "| Office | Annual leave days |\n|---|---|\n| Denver, Colorado (USD) | 18 |\n\n[1]",
+    "latencyMs": 1417
+   },
+   {
+    "questionId": "fu01-t2",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_hr_leave_and_time_off_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_hr_leave_and_time_off_policy",
+     "bw_hr_employee_handbook",
+     "bw_hr_relocation_policy"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [
+     "bw_hr_employee_handbook"
+    ],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_hr_leave_and_time_off_policy.",
+    "conversationId": "fu01",
+    "kind": "place",
+    "query": "And for Dublin?",
+    "answer": "| Office | Annual leave days |\n|---|---|\n| Dublin, Ireland (EUR) | 24 |\n\n[1]",
+    "latencyMs": 1647
+   },
+   {
+    "questionId": "fu01-t3",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_hr_leave_and_time_off_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_hr_leave_and_time_off_policy",
+     "bw_hr_employee_handbook"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [
+     "bw_hr_employee_handbook"
+    ],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_hr_leave_and_time_off_policy.",
+    "conversationId": "fu01",
+    "kind": "place",
+    "query": "What about Toronto?",
+    "answer": "| Office | Annual leave days |\n|---|---|\n| Toronto, Canada (CAD) | 20 |\n\n[1]",
+    "latencyMs": 1727
+   },
+   {
+    "questionId": "fu02-t1",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_finance_corporate_card_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_finance_corporate_card_policy"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_finance_corporate_card_policy.",
+    "conversationId": "fu02",
+    "kind": "opening",
+    "query": "What's the monthly limit on a director's corporate card?",
+    "answer": "| Role | Monthly limit |\n|---|---|\n| Director | $15,000 |\n\n[1]",
+    "latencyMs": 1070
+   },
+   {
+    "questionId": "fu02-t2",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_finance_corporate_card_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_finance_corporate_card_policy",
+     "bw_finance_procurement_forms_guide"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_finance_corporate_card_policy.",
+    "conversationId": "fu02",
+    "kind": "pronoun",
+    "query": "How long do they have to upload a receipt after a purchase?",
+    "answer": "Cardholders must upload receipts within 10 days of the purchase. [1]",
+    "latencyMs": 1310
+   },
+   {
+    "questionId": "fu03-t1",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_operations_laptop_and_device_standards"
+    ],
+    "retrievedDocumentIds": [
+     "bw_operations_laptop_and_device_standards",
+     "bw_operations_equipment_return_policy",
+     "bw_hr_termination_and_offboarding_policy"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [
+     "bw_operations_equipment_return_policy"
+    ],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_operations_laptop_and_device_standards.",
+    "conversationId": "fu03",
+    "kind": "opening",
+    "query": "How long can I keep a loaner laptop?",
+    "answer": "A loaner can be issued for up to **45 days**, and it must be returned within that period. [3]",
+    "latencyMs": 1243
+   },
+   {
+    "questionId": "fu03-t2",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_operations_equipment_return_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_operations_equipment_return_policy",
+     "bw_operations_laptop_and_device_standards",
+     "bw_hr_termination_and_offboarding_policy"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_operations_equipment_return_policy.",
+    "conversationId": "fu03",
+    "kind": "pronoun",
+    "query": "On which days does IT remind me to bring it back?",
+    "answer": "IT tracks loaners separately and sends a reminder at 30 days and again at 40 days. [1]",
+    "latencyMs": 1227
+   },
+   {
+    "questionId": "fu03-t3",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_operations_laptop_and_device_standards",
+     "bw_operations_equipment_return_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_operations_equipment_return_policy",
+     "bw_operations_laptop_and_device_standards",
+     "bw_hr_termination_and_offboarding_policy"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_operations_laptop_and_device_standards, bw_operations_equipment_return_policy.",
+    "conversationId": "fu03",
+    "kind": "pronoun",
+    "query": "What does IT do to it before it can be lent to someone else?",
+    "answer": "A loaner is wiped before it is issued and again when it is returned. [2]\n\nNo device is reissued, resold or recycled without a logged wipe. [1]",
+    "latencyMs": 1696
+   },
+   {
+    "questionId": "fu04-t1",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_finance_customer_refund_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_finance_customer_refund_policy",
+     "bw_sales_proposal_and_quote_process",
+     "bw_support_support_macros_library",
+     "bw_support_customer_onboarding_checklist",
+     "bw_sales_sales_kickoff_2027_notes"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_finance_customer_refund_policy.",
+    "conversationId": "fu04",
+    "kind": "opening",
+    "query": "How many days does a customer on an annual plan have to ask for a full refund?",
+    "answer": "**Annual plans:** a full refund can be requested within 21 calendar days of the subscription start date. [1]",
+    "latencyMs": 1121
+   },
+   {
+    "questionId": "fu04-t2",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_finance_travel_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_finance_travel_policy"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_finance_travel_policy.",
+    "conversationId": "fu04",
+    "kind": "topic_switch",
+    "query": "Different question: what's the nightly hotel cap in Toronto?",
+    "answer": "Location Nightly cap\nToronto and Canada CA$330 [1]",
+    "latencyMs": 1358
+   },
+   {
+    "questionId": "fu04-t3",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_finance_customer_refund_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_finance_customer_refund_policy",
+     "bw_finance_employee_expense_policy"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_finance_customer_refund_policy.",
+    "conversationId": "fu04",
+    "kind": "topic_switch",
+    "query": "Back to the refund: who has to approve one of $12,000?",
+    "answer": "| Refund amount | Approver |\n|---|---|\n| Up to $20,000 | VP Customer Support |\n\n[1]",
+    "latencyMs": 1290
+   },
+   {
+    "questionId": "fu05-t1",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_legal_data_retention_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_legal_data_retention_policy",
+     "bw_hr_termination_and_offboarding_policy",
+     "bw_hr_new_hire_onboarding_guide",
+     "bw_finance_payroll_and_tax_withholding"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_legal_data_retention_policy.",
+    "conversationId": "fu05",
+    "kind": "opening",
+    "query": "How long do we keep HR records after someone leaves?",
+    "answer": "HR records are kept for 7 years after employment ends. [1]",
+    "latencyMs": 1421
+   },
+   {
+    "questionId": "fu05-t2",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_legal_data_retention_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_legal_data_retention_policy",
+     "bw_hr_recruiting_and_interview_policy"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [
+     "bw_hr_recruiting_and_interview_policy"
+    ],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_legal_data_retention_policy.",
+    "conversationId": "fu05",
+    "kind": "correction",
+    "query": "Sorry, I meant the data on candidates for open roles.",
+    "answer": "Data about candidates for open roles is kept for 12 months from the candidate's last activity in recruiting. [2]",
+    "latencyMs": 1562
+   },
+   {
+    "questionId": "fu06-t1",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_support_support_sla_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_support_support_sla_policy",
+     "bw_support_support_channels_and_hours",
+     "bw_hr_new_hire_onboarding_guide",
+     "bw_support_agent_performance_scorecard",
+     "bw_support_support_macros_library",
+     "bw_support_lantern_portal_admin_guide"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [
+     "bw_support_support_channels_and_hours"
+    ],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_support_support_sla_policy.",
+    "conversationId": "fu06",
+    "kind": "opening",
+    "query": "What's the first response target for a P1 ticket?",
+    "answer": "A P1 has a first response target of 2 hours and a resolution target of 1 business day, around the clock. [1]",
+    "latencyMs": 1500
+   },
+   {
+    "questionId": "fu06-t2",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_support_support_sla_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_support_support_sla_policy",
+     "bw_support_support_channels_and_hours",
+     "bw_support_agent_performance_scorecard",
+     "bw_hr_new_hire_onboarding_guide",
+     "bw_support_ticket_priority_policy",
+     "bw_engineering_api_and_integration_standards"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [
+     "bw_support_support_channels_and_hours"
+    ],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_support_support_sla_policy.",
+    "conversationId": "fu06",
+    "kind": "correction",
+    "query": "No, I meant P2.",
+    "answer": "A P2 has a first response target of 8 business hours and a resolution target of 5 business days. [1]",
+    "latencyMs": 1298
+   },
+   {
+    "questionId": "fu07-t1",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_sales_customer_referral_program"
+    ],
+    "retrievedDocumentIds": [
+     "bw_sales_customer_referral_program",
+     "bw_sales_partner_program_policy",
+     "bw_hr_recruiting_and_interview_policy",
+     "bw_sales_discount_approval_policy",
+     "bw_sales_commission_plan"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_sales_customer_referral_program.",
+    "conversationId": "fu07",
+    "kind": "opening",
+    "query": "What do I earn for referring a new customer if I am not in sales?",
+    "answer": "Referrals earn a flat payout of $2,500 for each new customer. [1]\n\nAnyone outside the sales team can take part. [1]",
+    "latencyMs": 1501
+   },
+   {
+    "questionId": "fu07-t2",
+    "category": "unanswerable",
+    "answerType": "insufficient_evidence",
+    "citedDocumentIds": [],
+    "retrievedDocumentIds": [
+     "bw_sales_customer_referral_program",
+     "bw_sales_partner_program_policy"
+    ],
+    "sectionHit": null,
+    "liveRecall": null,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "refusalReason": "model_abstained_with_evidence",
+    "status": "pass",
+    "detail": "Correct abstention for unanswerable.",
+    "conversationId": "fu07",
+    "kind": "unanswerable",
+    "query": "How many of those payouts did we make last year?",
+    "answer": "I do not have enough retrieved evidence to answer that question.",
+    "latencyMs": 1253
+   },
+   {
+    "questionId": "fu08-t1",
+    "category": "scan",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_operations_toronto_lease_summary"
+    ],
+    "retrievedDocumentIds": [
+     "bw_operations_toronto_lease_summary"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_operations_toronto_lease_summary.",
+    "conversationId": "fu08",
+    "kind": "opening",
+    "query": "Who is the landlord of our Toronto office?",
+    "answer": "Landlord: Harborview Properties Inc. [1]",
+    "latencyMs": 1166
+   },
+   {
+    "questionId": "fu08-t2",
+    "category": "scan",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_operations_toronto_lease_summary"
+    ],
+    "retrievedDocumentIds": [
+     "bw_operations_toronto_lease_summary"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_operations_toronto_lease_summary.",
+    "conversationId": "fu08",
+    "kind": "pronoun",
+    "query": "When does the lease with them end?",
+    "answer": "Term: 2022-09-01 to 2029-08-31 (7 years) [1]",
+    "latencyMs": 1173
+   },
+   {
+    "questionId": "fu08-t3",
+    "category": "scan",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_operations_toronto_lease_summary"
+    ],
+    "retrievedDocumentIds": [
+     "bw_operations_toronto_lease_summary"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_operations_toronto_lease_summary.",
+    "conversationId": "fu08",
+    "kind": "pronoun",
+    "query": "How many parking stalls come with it?",
+    "answer": "Parking: 20 reserved stalls in the building garage [1]",
+    "latencyMs": 1181
+   }
+  ]
+ },
+ "code": "5f5825d5a3d9aa0d2d965573c7f88e1633657ad3 d9e3b126015117ec3257ac161a1bcbf5fa1b7aa9 ea28ed5a95b64ac75d4612bb16612719ac7937e3",
+ "calls": [
+  {
+   "model": "baai/bge-m3",
+   "ms": 496,
+   "usd": 0.00001253,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1253,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 721,
+   "usd": 0.00001487,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1487,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 675,
+   "usd": 0.00001046,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1046,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 566,
+   "usd": 0.00000837,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 837,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 509,
+   "usd": 0.00001449,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1449,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 472,
+   "usd": 0.0000103,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1030,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 431,
+   "usd": 0.00001107,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1107,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 1159,
+   "usd": 0.00001069,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1069,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 951,
+   "usd": 0.00001056,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1056,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 788,
+   "usd": 0.00001514,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1514,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 382,
+   "usd": 0.00001264,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1264,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 454,
+   "usd": 0.00001237,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1237,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 532,
+   "usd": 0.00000979,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 979,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 493,
+   "usd": 0.00001408,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1408,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 614,
+   "usd": 0.00002311,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 2311,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 552,
+   "usd": 0.00002303,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 2303,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 472,
+   "usd": 0.00000993,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 993,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 530,
+   "usd": 0.00000926,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 926,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 458,
+   "usd": 0.00000953,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 953,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 394,
+   "usd": 0.00001246,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1246,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 407,
+   "usd": 0.00001243,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1243,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 359,
+   "usd": 0.00001232,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1232,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 401,
+   "usd": 0.00000924,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 924,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 420,
+   "usd": 0.000012,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1200,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 403,
+   "usd": 0.00001722,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1722,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 455,
+   "usd": 0.00001008,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1008,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 364,
+   "usd": 0.0000132,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1320,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 494,
+   "usd": 0.00001451,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1451,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 404,
+   "usd": 0.00001099,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1099,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 399,
+   "usd": 0.0000102,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1020,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 459,
+   "usd": 0.00000801,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 801,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 476,
+   "usd": 0.00000802,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 802,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 514,
+   "usd": 0.00000718,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 718,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 419,
+   "usd": 0.00000572,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 572,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 472,
+   "usd": 0.00001464,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1464,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 440,
+   "usd": 0.00000981,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 981,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 420,
+   "usd": 0.00001548,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1548,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 422,
+   "usd": 0.00001078,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1078,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 436,
+   "usd": 0.00000941,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 941,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 423,
+   "usd": 0.00000637,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 637,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 393,
+   "usd": 0.0000101,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1010,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 415,
+   "usd": 0.00001077,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1077,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 494,
+   "usd": 0.00000968,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 968,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 366,
+   "usd": 0.00001655,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1655,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 405,
+   "usd": 0.00001046,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1046,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 457,
+   "usd": 0.00001433,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1433,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 461,
+   "usd": 0.00001939,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1939,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 362,
+   "usd": 0.00001758,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1758,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 457,
+   "usd": 0.00001081,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1081,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 425,
+   "usd": 0.00000855,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 855,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 524,
+   "usd": 0.00000804,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 804,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 590,
+   "usd": 0.00000828,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 828,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 391,
+   "usd": 0.00000822,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 822,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 441,
+   "usd": 0.00000628,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 628,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 483,
+   "usd": 0.00000711,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 711,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 440,
+   "usd": 0.00000785,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 785,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 367,
+   "usd": 0.00000697,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 697,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 426,
+   "usd": 0.00000774,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 774,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 382,
+   "usd": 0.00000654,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 654,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 411,
+   "usd": 0.00000678,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 678,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 351,
+   "usd": 0.0000077,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 770,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 447,
+   "usd": 0.00000429,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 429,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 413,
+   "usd": 0.00000851,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 851,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 494,
+   "usd": 0.00001192,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1192,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 1326,
+   "usd": 0.00002171,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 2171,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 507,
+   "usd": 0.00002347,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 2347,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 688,
+   "usd": 0.00002036,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 2036,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 387,
+   "usd": 0.00000908,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 908,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 428,
+   "usd": 0.00001046,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1046,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 382,
+   "usd": 0.00001039,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1039,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 391,
+   "usd": 0.00000832,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 832,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 375,
+   "usd": 0.00001328,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1328,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 386,
+   "usd": 0.00001139,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1139,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 434,
+   "usd": 0.0000094,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 940,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 412,
+   "usd": 0.00001131,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1131,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 413,
+   "usd": 0.00001037,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1037,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 695,
+   "usd": 0.0000102,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1020,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 518,
+   "usd": 0.00001178,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1178,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 464,
+   "usd": 0.00001184,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1184,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 416,
+   "usd": 0.00001302,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1302,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 478,
+   "usd": 0.00001664,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1664,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 407,
+   "usd": 0.00001349,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1349,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 441,
+   "usd": 0.00001414,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1414,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 448,
+   "usd": 0.00001251,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1251,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 486,
+   "usd": 0.00001173,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1173,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 428,
+   "usd": 0.000008,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 800,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 686,
+   "usd": 0.00001273,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1273,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 603,
+   "usd": 0.00001085,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1085,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 504,
+   "usd": 0.00001148,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1148,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 441,
+   "usd": 0.00001412,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1412,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 494,
+   "usd": 0.00001318,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1318,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 410,
+   "usd": 0.00001007,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1007,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 483,
+   "usd": 0.00000625,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 625,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 549,
+   "usd": 0.00001658,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1658,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 506,
+   "usd": 0.0000107,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1070,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 686,
+   "usd": 0.00001353,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1353,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 521,
+   "usd": 0.00001649,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1649,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 504,
+   "usd": 0.0000097,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 970,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 382,
+   "usd": 0.00001341,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1341,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 389,
+   "usd": 0.00000889,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 889,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 343,
+   "usd": 0.00001032,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1032,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 385,
+   "usd": 0.0000141,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1410,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 878,
+   "usd": 0.0000199,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1990,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 1032,
+   "usd": 0.00001387,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1387,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 570,
+   "usd": 0.00001478,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1478,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 942,
+   "usd": 0.00001932,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1932,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 584,
+   "usd": 0.00001465,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1465,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 416,
+   "usd": 0.00001521,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1521,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 1333,
+   "usd": 0.00001142,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1142,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 1292,
+   "usd": 0.00001371,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1371,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 1202,
+   "usd": 0.00001114,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1114,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 508,
+   "usd": 0.0000122,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1220,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 756,
+   "usd": 0.00000981,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 981,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 828,
+   "usd": 0.00001342,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1342,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 1487,
+   "usd": 0.00001885,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1885,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 1143,
+   "usd": 0.00001548,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1548,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 528,
+   "usd": 0.0000115,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1150,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 572,
+   "usd": 0.00001331,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1331,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 560,
+   "usd": 0.00001218,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1218,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 1094,
+   "usd": 0.00001147,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1147,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 892,
+   "usd": 0.00000767,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 767,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 534,
+   "usd": 0.00001827,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1827,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 892,
+   "usd": 0.00001823,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1823,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 538,
+   "usd": 0.00000522,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 522,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 208,
+   "usd": 0.00012152,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1674,
+    "cached": 1280,
+    "output": 47,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 279,
+   "usd": 9e-8,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 9,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 296,
+   "usd": 0.00006344,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 319,
+   "usd": 0.00036312,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2710,
+    "cached": 1280,
+    "output": 90,
+    "thinking": 65
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 278,
+   "usd": 0.000134544,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1706,
+    "cached": 1536,
+    "output": 118,
+    "thinking": 36
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 256,
+   "usd": 7e-8,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 7,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 468,
+   "usd": 1.1e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 11,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 240,
+   "usd": 0.0000583,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 333,
+   "usd": 0.00004942,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 366,
+   "usd": 0.00063812,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 4113,
+    "cached": 1280,
+    "output": 83,
+    "thinking": 58
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 105,
+   "usd": 0.000203112,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1093,
+    "cached": 128,
+    "output": 12,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 297,
+   "usd": 0.000128144,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1738,
+    "cached": 1536,
+    "output": 102,
+    "thinking": 57
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 495,
+   "usd": 7e-8,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 7,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 284,
+   "usd": 0.00005968,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 436,
+   "usd": 0.000463344,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 3314,
+    "cached": 1536,
+    "output": 127,
+    "thinking": 102
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 126,
+   "usd": 0.000238624,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1396,
+    "cached": 256,
+    "output": 12,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 139,
+   "usd": 0.000095232,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1672,
+    "cached": 1408,
+    "output": 46,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 271,
+   "usd": 7e-8,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 7,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 285,
+   "usd": 0.00005346,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 292,
+   "usd": 0.000233632,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2184,
+    "cached": 1408,
+    "output": 91,
+    "thinking": 70
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 269,
+   "usd": 0.000136744,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1709,
+    "cached": 1536,
+    "output": 120,
+    "thinking": 37
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 314,
+   "usd": 1.1e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 11,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 423,
+   "usd": 7e-8,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 7,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 275,
+   "usd": 0.00005562,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 287,
+   "usd": 0.00004994,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 251,
+   "usd": 0.000355232,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 3084,
+    "cached": 1408,
+    "output": 18,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 190,
+   "usd": 0.000108432,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1670,
+    "cached": 1408,
+    "output": 63,
+    "thinking": 14
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 378,
+   "usd": 1.1e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 11,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 260,
+   "usd": 0.0000571,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 334,
+   "usd": 0.000585632,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 3876,
+    "cached": 1408,
+    "output": 108,
+    "thinking": 81
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 270,
+   "usd": 0.000092544,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1712,
+    "cached": 1536,
+    "output": 64,
+    "thinking": 17
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 257,
+   "usd": 1e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 10,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 284,
+   "usd": 0.0000625,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 335,
+   "usd": 0.000713344,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 4672,
+    "cached": 1536,
+    "output": 100,
+    "thinking": 75
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 320,
+   "usd": 0.000157144,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1755,
+    "cached": 1536,
+    "output": 134,
+    "thinking": 46
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 269,
+   "usd": 1.5e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 15,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 326,
+   "usd": 1e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 10,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 292,
+   "usd": 0.00006014,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 294,
+   "usd": 0.0000566,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 670,
+   "usd": 0.001514144,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 8140,
+    "cached": 1536,
+    "output": 234,
+    "thinking": 195
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 194,
+   "usd": 0.000112432,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1678,
+    "cached": 1408,
+    "output": 66,
+    "thinking": 17
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 295,
+   "usd": 1.1e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 11,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 305,
+   "usd": 0.00005702,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 238,
+   "usd": 0.000558832,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 4002,
+    "cached": 1408,
+    "output": 43,
+    "thinking": 17
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 164,
+   "usd": 0.000092344,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1719,
+    "cached": 1536,
+    "output": 62,
+    "thinking": 15
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 302,
+   "usd": 1e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 10,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 286,
+   "usd": 0.00006096,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 527,
+   "usd": 0.000386344,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2361,
+    "cached": 1536,
+    "output": 269,
+    "thinking": 243
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 296,
+   "usd": 0.000143344,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1754,
+    "cached": 1536,
+    "output": 117,
+    "thinking": 29
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 277,
+   "usd": 1.4e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 14,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 307,
+   "usd": 1e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 10,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 280,
+   "usd": 0.00006926,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 258,
+   "usd": 0.0000609,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 350,
+   "usd": 0.000597144,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 3887,
+    "cached": 1536,
+    "output": 151,
+    "thinking": 124
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 153,
+   "usd": 0.000107032,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1671,
+    "cached": 1408,
+    "output": 61,
+    "thinking": 15
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 341,
+   "usd": 1e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 10,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 308,
+   "usd": 0.00003772,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 368,
+   "usd": 0.000614632,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 4309,
+    "cached": 1408,
+    "output": 36,
+    "thinking": 19
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 167,
+   "usd": 0.000323712,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1696,
+    "cached": 128,
+    "output": 12,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 327,
+   "usd": 0.000093144,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1703,
+    "cached": 1536,
+    "output": 67,
+    "thinking": 19
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 291,
+   "usd": 1.3e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 13,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 268,
+   "usd": 0.0000424,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 415,
+   "usd": 0.000588944,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 3986,
+    "cached": 1536,
+    "output": 116,
+    "thinking": 90
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 175,
+   "usd": 0.000292712,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1541,
+    "cached": 128,
+    "output": 12,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 173,
+   "usd": 0.000095232,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1672,
+    "cached": 1408,
+    "output": 46,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 324,
+   "usd": 8e-8,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 8,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 322,
+   "usd": 0.00006526,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 416,
+   "usd": 0.000915232,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 5456,
+    "cached": 1408,
+    "output": 125,
+    "thinking": 94
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 177,
+   "usd": 0.0005446,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2675,
+    "cached": 0,
+    "output": 12,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 272,
+   "usd": 0.000136744,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1713,
+    "cached": 1536,
+    "output": 119,
+    "thinking": 73
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 309,
+   "usd": 8e-8,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 8,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 285,
+   "usd": 0.00006514,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 243,
+   "usd": 0.000858744,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 5463,
+    "cached": 1536,
+    "output": 84,
+    "thinking": 56
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 112,
+   "usd": 0.0005296,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2600,
+    "cached": 0,
+    "output": 12,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 251,
+   "usd": 0.000159232,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1676,
+    "cached": 1408,
+    "output": 125,
+    "thinking": 39
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 277,
+   "usd": 1.6e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 16,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 287,
+   "usd": 9e-8,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 9,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 284,
+   "usd": 0.00005226,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 344,
+   "usd": 0.0000526,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 364,
+   "usd": 0.001127744,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 6484,
+    "cached": 1536,
+    "output": 165,
+    "thinking": 132
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 166,
+   "usd": 0.000510312,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2629,
+    "cached": 128,
+    "output": 12,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 295,
+   "usd": 0.000167232,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1724,
+    "cached": 1408,
+    "output": 123,
+    "thinking": 37
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 261,
+   "usd": 1.5e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 15,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 264,
+   "usd": 1.1e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 11,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 254,
+   "usd": 0.0000557,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 339,
+   "usd": 0.00005466,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 268,
+   "usd": 0.000358432,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 3044,
+    "cached": 1408,
+    "output": 32,
+    "thinking": 18
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 319,
+   "usd": 0.000104232,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1669,
+    "cached": 1408,
+    "output": 58,
+    "thinking": 14
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 250,
+   "usd": 9e-8,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 9,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 300,
+   "usd": 0.00006868,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 225,
+   "usd": 0.000171632,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2186,
+    "cached": 1408,
+    "output": 13,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 362,
+   "usd": 0.000154344,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1693,
+    "cached": 1536,
+    "output": 146,
+    "thinking": 64
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 204,
+   "usd": 9e-8,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 9,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 279,
+   "usd": 1.2e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 12,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 274,
+   "usd": 0.0000682,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 310,
+   "usd": 0.00008166,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 146,
+   "usd": 0.000288432,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2718,
+    "cached": 1408,
+    "output": 26,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 250,
+   "usd": 0.000129744,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1730,
+    "cached": 1536,
+    "output": 106,
+    "thinking": 58
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 400,
+   "usd": 1.4e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 14,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 299,
+   "usd": 0.00007962,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 167,
+   "usd": 0.000161944,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2251,
+    "cached": 1536,
+    "output": 16,
+    "thinking": 0
+   },
+   "failed": null
+  }
+ ]
+}

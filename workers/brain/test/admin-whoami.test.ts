@@ -216,7 +216,6 @@ describe("GET /config", () => {
 
   it.each([
     ["no model key", { RUNTIME_ENV: "staging", RESOURCES_PROVISIONED: "true" }, "OPENROUTER_API_KEY is missing", "models_misconfigured"],
-    ["an unknown MODEL_BACKEND", { MODEL_BACKEND: "auto" }, "MODEL_BACKEND must be one of openrouter, workers-ai", "models_misconfigured"],
     ["an unknown FIRST_SEARCH", { FIRST_SEARCH: "always" }, "FIRST_SEARCH must be one of model, host", "first_search_misconfigured"],
     ["an unknown EARLY_PARAGRAPHS", { EARLY_PARAGRAPHS: "yes" }, "EARLY_PARAGRAPHS must be one of off, on", "early_paragraphs_misconfigured"],
   ])("fails every request, health included, on %s, and logs why", async (_label, extra, reason, event) => {

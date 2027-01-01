@@ -2,15 +2,15 @@ import { Type } from "typebox";
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  contextToWorkersAiMessages,
-  createWorkersAiChatStream,
-  parseWorkersAiChatMessage,
-} from "./workers-ai-chat";
+  contextToMessages,
+  createChatStream,
+  parseChatMessage,
+} from "./chat-adapter";
 import { chatModel, CHAT_MODEL_ID } from "./selection";
 
-describe("Workers AI chat mapping", () => {
+describe("chat mapping", () => {
   it("maps system, user, assistant tool calls, and tool results", () => {
-    const messages = contextToWorkersAiMessages({
+    const messages = contextToMessages({
       systemPrompt: "Ground every answer.",
       messages: [
         { role: "user", content: "What is the refund window?", timestamp: 1 },
@@ -21,7 +21,7 @@ describe("Workers AI chat mapping", () => {
             { type: "toolCall", id: "call-1", name: "search_knowledge", arguments: { query: "refund" } },
           ],
           api: "openai-completions",
-          provider: "cloudflare-workers-ai",
+          provider: "openrouter",
           model: CHAT_MODEL_ID,
           usage: {
             input: 0,
@@ -59,7 +59,7 @@ describe("Workers AI chat mapping", () => {
 
   it("pins temperature 0 on every chat call for run-to-run comparability", async () => {
     const inputs: Array<Record<string, unknown>> = [];
-    const stream = createWorkersAiChatStream({
+    const stream = createChatStream({
       run: async (_model, input) => {
         inputs.push(input);
         return { choices: [{ finish_reason: "stop", message: { content: "ok" } }] };
@@ -78,7 +78,7 @@ describe("Workers AI chat mapping", () => {
   it("forwards the caller's abort signal into the ai.run options", async () => {
     const controller = new AbortController();
     const seen: Array<{ signal?: AbortSignal } | undefined> = [];
-    const stream = createWorkersAiChatStream({
+    const stream = createChatStream({
       run: async (_model, _input, options) => {
         seen.push(options);
         return { choices: [{ finish_reason: "stop", message: { content: "ok" } }] };
@@ -100,7 +100,7 @@ describe("Workers AI chat mapping", () => {
   it("ends the stream aborted when the signal fires mid-call and discards the late result", async () => {
     const controller = new AbortController();
     let releaseRun!: () => void;
-    const stream = createWorkersAiChatStream({
+    const stream = createChatStream({
       run: () =>
         new Promise((resolve) => {
           releaseRun = () =>
@@ -126,7 +126,7 @@ describe("Workers AI chat mapping", () => {
     // A remote binding can ignore the abort signal and hold the request for
     // minutes; the stream must end on the signal, not on the provider.
     const controller = new AbortController();
-    const stream = createWorkersAiChatStream({ run: () => new Promise(() => undefined) });
+    const stream = createChatStream({ run: () => new Promise(() => undefined) });
     const eventStream = stream(
       chatModel(CHAT_MODEL_ID),
       {
@@ -145,7 +145,7 @@ describe("Workers AI chat mapping", () => {
     const controller = new AbortController();
     controller.abort();
     const run = vi.fn();
-    const stream = createWorkersAiChatStream({ run });
+    const stream = createChatStream({ run });
     const message = await stream(
       chatModel(CHAT_MODEL_ID),
       {
@@ -160,7 +160,7 @@ describe("Workers AI chat mapping", () => {
   });
 
   it("parses tool_calls finish reason", () => {
-    const message = parseWorkersAiChatMessage(
+    const message = parseChatMessage(
       {
         choices: [
           {

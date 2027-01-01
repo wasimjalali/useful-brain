@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { EMBEDDING_DIMENSIONS } from "./instructions";
-import { embedWithWorkersAi, parseEmbeddingVectors } from "./workers-ai-embed";
+import { embedWithModel, parseEmbeddingVectors } from "./embed";
 
 function vector(fill: number): number[] {
   return Array.from({ length: EMBEDDING_DIMENSIONS }, () => fill);
 }
 
-describe("Workers AI embedding parser", () => {
+describe("embedding reply parser", () => {
   it("puts each vector beside the text it was made for, whatever order they come in", () => {
     const parsed = parseEmbeddingVectors({ data: [{ index: 1, embedding: vector(0.2) }, { index: 0, embedding: vector(0.1) }] }, 2);
     expect(parsed.map((one) => [one.length, one[0]])).toEqual([[EMBEDDING_DIMENSIONS, 0.1], [EMBEDDING_DIMENSIONS, 0.2]]);
@@ -45,7 +45,7 @@ describe("Workers AI embedding parser", () => {
   });
 });
 
-describe("embedWithWorkersAi cancellation", () => {
+describe("embedWithModel cancellation", () => {
   it("forwards the abort signal into the ai.run options", async () => {
     const controller = new AbortController();
     const seen: Array<{ signal?: AbortSignal } | undefined> = [];
@@ -55,7 +55,7 @@ describe("embedWithWorkersAi cancellation", () => {
     });
 
     await expect(
-      embedWithWorkersAi({ run }, "embed-model", { kind: "query", text: "refund" }, controller.signal),
+      embedWithModel({ run }, "embed-model", { kind: "query", text: "refund" }, controller.signal),
     ).resolves.toHaveLength(1);
     expect(seen[0]?.signal).toBe(controller.signal);
   });
@@ -66,7 +66,7 @@ describe("embedWithWorkersAi cancellation", () => {
     const run = vi.fn();
 
     await expect(
-      embedWithWorkersAi({ run }, "embed-model", { kind: "query", text: "refund" }, controller.signal),
+      embedWithModel({ run }, "embed-model", { kind: "query", text: "refund" }, controller.signal),
     ).rejects.toMatchObject({ name: "AbortError" });
     expect(run).not.toHaveBeenCalled();
   });
@@ -79,7 +79,7 @@ describe("embedWithWorkersAi cancellation", () => {
     });
 
     await expect(
-      embedWithWorkersAi({ run }, "embed-model", { kind: "query", text: "refund" }, controller.signal),
+      embedWithModel({ run }, "embed-model", { kind: "query", text: "refund" }, controller.signal),
     ).rejects.toMatchObject({ name: "AbortError" });
   });
 });

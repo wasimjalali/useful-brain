@@ -3,7 +3,7 @@ import { aclGroupKey } from "../acl/acl-group";
 import { ADMIN_ROLE } from "../auth/admin";
 import { WorkerValidationError } from "../cf/worker-errors";
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL } from "../embeddings/instructions";
-import { embedWithWorkersAi, type WorkersAiRunner } from "../embeddings/workers-ai-embed";
+import { embedWithModel, type ModelRunner } from "../embeddings/embed";
 import { chunkDocument } from "../ingest/chunker";
 import { contentDigest, generationNamespace, vectorIdForChunk } from "../ingest/digests";
 import { REAL_STACK_FINGERPRINT } from "../retrieve/fingerprint";
@@ -59,7 +59,7 @@ function assertSeedDocumentsValid(documents: SeedDocumentInput[]): void {
 export async function seedCorpusDocuments(input: {
   db: SqlExecutor;
   documents: SeedDocumentInput[];
-  ai?: WorkersAiRunner;
+  ai?: ModelRunner;
   vectorize?: VectorizeIndex;
   now?: number;
 }): Promise<{ generationId: string; chunkCount: number; vectorize: "upserted" | "skipped" }> {
@@ -211,7 +211,7 @@ export async function seedCorpusDocuments(input: {
     try {
       for (let index = 0; index < pending.length; index += EMBED_BATCH) {
         const slice = embedTexts.slice(index, index + EMBED_BATCH);
-        const embeddings = await embedWithWorkersAi(input.ai, EMBEDDING_MODEL, {
+        const embeddings = await embedWithModel(input.ai, EMBEDDING_MODEL, {
           kind: "documents",
           texts: slice,
         });

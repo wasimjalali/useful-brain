@@ -2,10 +2,10 @@ import { readableCatalogRow, type Principal } from "../acl/access";
 import type { CitedRetrievalResult } from "../answer/contract";
 import { hitsToEvidence } from "../answer/evidence";
 import type { DocumentReaders } from "../contracts/library";
-import type { WorkersAiRunner } from "../embeddings/workers-ai-embed";
+import type { ModelRunner } from "../embeddings/embed";
 import { CloudflareKnowledgePipeline, type CorpusSql, type VectorizeIndex } from "../retrieve/cloudflare-pipeline";
 import { REAL_STACK_FINGERPRINT } from "../retrieve/fingerprint";
-import { WorkersAiReranker } from "../retrieve/workers-ai-reranker";
+import { ModelReranker } from "../retrieve/model-reranker";
 import type { SqlExecutor } from "../store/corpus-d1";
 import { readersOf } from "../store/library-queries";
 
@@ -18,7 +18,7 @@ export type FoundDocument = { title: string; readers: DocumentReaders; effective
 export async function findPassages(input: {
   corpus: CorpusSql;
   vectorize: VectorizeIndex | null;
-  ai: WorkersAiRunner;
+  ai: ModelRunner;
   generationId: string;
   principal: Principal;
   query: string;
@@ -31,7 +31,7 @@ export async function findPassages(input: {
     db: corpus,
     vectorize,
     ai,
-    reranker: new WorkersAiReranker(ai),
+    reranker: new ModelReranker(ai),
     generationId,
     fingerprint: REAL_STACK_FINGERPRINT,
   });

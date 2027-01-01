@@ -4,7 +4,7 @@ import { deflateSync, inflateSync } from "node:zlib";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { seededRandom } from "../../test/seeded-random";
-import type { WorkersAiRunner } from "../embeddings/workers-ai-embed";
+import type { ModelRunner } from "../embeddings/embed";
 import { UploadFailure } from "./error-codes";
 import { extractUploadText } from "./extract";
 import { fitsBudget, imageBudget } from "./pdf-limits";
@@ -101,7 +101,7 @@ const TEXT = "Quarterly report with typed text on this page";
 async function read(bytes: Uint8Array, wait = async () => {}): Promise<{ answer: string; sent: string[]; pictures: Buffer[] }> {
   const sent: string[] = [];
   const pictures: Buffer[] = [];
-  const ai: WorkersAiRunner = {
+  const ai: ModelRunner = {
     async run(_, input) {
       const [{ content }] = input.messages as [{ content: { image_url?: { url: string } }[] }];
       const png = Buffer.from(content[1]!.image_url!.url.split(",")[1]!, "base64");
@@ -197,7 +197,7 @@ describe("a page's picture limit", () => {
     return pdf([draws([11])], [[`${size}${kind}/Filter/FlateDecode`, mask], [`${size}${rgb}/Filter/FlateDecode/${key} 10 0 R`, pack(3 * width * height, 0)]]);
   };
   /** Reads the word only if the picture shows it, dark on light. */
-  const reader: WorkersAiRunner = {
+  const reader: ModelRunner = {
     async run(_, input) {
       const [{ content }] = input.messages as [{ content: { image_url?: { url: string } }[] }];
       const png = Buffer.from(content[1]!.image_url!.url.split(",")[1]!, "base64");

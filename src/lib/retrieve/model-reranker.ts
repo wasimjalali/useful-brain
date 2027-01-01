@@ -1,9 +1,15 @@
 import { RERANKER_MODEL, type Reranker } from "./rerank";
-import { RerankError } from "./workers-ai-rerank";
-import type { WorkersAiRunner } from "../embeddings/workers-ai-embed";
+import type { ModelRunner } from "../embeddings/embed";
 
-export class WorkersAiReranker implements Reranker {
-  constructor(private readonly ai: WorkersAiRunner) {}
+export class RerankError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RerankError";
+  }
+}
+
+export class ModelReranker implements Reranker {
+  constructor(private readonly ai: ModelRunner) {}
 
   async rerank(query: string, passages: string[], signal?: AbortSignal): Promise<number[]> {
     if (passages.length === 0) {

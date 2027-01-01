@@ -38,7 +38,7 @@ type HealthDb = {
   };
 };
 
-export type DeepHealthEnv = Pick<ModelBackendEnv, "MODEL_BACKEND" | "OPENROUTER_API_KEY"> & {
+export type DeepHealthEnv = Pick<ModelBackendEnv, "OPENROUTER_API_KEY"> & {
   HEALTH_CHECK_TOKEN?: string;
   CORPUS_DB?: unknown;
   OPERATIONS_DB?: unknown;
@@ -232,8 +232,8 @@ export async function handleDeepHealthRoute(input: {
       { down: "OPERATIONS_DB_DOWN", nearlyFull: "OPERATIONS_DB_NEARLY_FULL" },
       requestId,
     ),
-    // Not asked where OpenRouter isn't used: no key on a developer's machine, or switched back to Workers AI.
-    env.OPENROUTER_API_KEY && env.MODEL_BACKEND !== "workers-ai" ? openRouterAccountProblems({ apiKey: env.OPENROUTER_API_KEY, now }) : [],
+    // Not asked where OpenRouter isn't used: no key on a developer's machine.
+    env.OPENROUTER_API_KEY ? openRouterAccountProblems({ apiKey: env.OPENROUTER_API_KEY, now }) : [],
   ]);
   // With no index bound, every search runs on keywords by design.
   const codes = [...corpus, ...operations, ...account].filter((code) => code !== "VECTORIZE_FAILING" || env.VECTORIZE !== undefined);

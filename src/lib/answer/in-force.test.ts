@@ -10,7 +10,7 @@ import {
 
 import { SEARCH_KNOWLEDGE_TOOL } from "../agent/host-grounding";
 import { LIVE_KNOWLEDGE_SYSTEM_PROMPT, runKnowledgeAgent } from "../agent/run";
-import { createWorkersAiCitationRepair, createWorkersAiCoveragePass } from "../models/workers-ai-citation-repair";
+import { createCitationRepair, createCoveragePass } from "../models/citation-repair";
 import type { SearchHit } from "../retrieve/types";
 import { PROMPT_VERSION } from "./contract";
 import { IN_FORCE_RULE, inForceOn, policyFamily } from "./in-force";
@@ -174,8 +174,8 @@ async function modelInputs(messages: Doc[][][]) {
         return faux.provider.streamSimple(model, context, options);
       },
       systemPrompt: LIVE_KNOWLEDGE_SYSTEM_PROMPT,
-      repairGroundedAnswer: createWorkersAiCitationRepair({ run: extraction }),
-      coverAnswerParts: createWorkersAiCoveragePass({ run: extraction }),
+      repairGroundedAnswer: createCitationRepair({ run: extraction }),
+      coverAnswerParts: createCoveragePass({ run: extraction }),
     },
   });
   const requests = extraction.mock.calls.map(([, request]) => request);

@@ -1,4 +1,4 @@
-import type { WorkersAiRunner, WorkersAiRunOptions } from "../embeddings/workers-ai-embed";
+import type { ModelRunner, ModelRunOptions } from "../embeddings/embed";
 import { fingerprintId, REAL_STACK_FINGERPRINT } from "../retrieve/fingerprint";
 import { evalChatModel } from "./eval-override";
 import { ANSWER_REASONING_EFFORT, chatModel, CHAT_MODEL_ID, type ReasoningEffort } from "./selection";
@@ -26,9 +26,9 @@ export function answerConfigVersion(choice: AnswerModelChoice = {}): string {
 }
 
 /** The model answers run on and the runner that reaches it, chosen in one place for every use of it. */
-export function answerModel({ ai, evalModelOverride, meter = new TokenMeter() }: AnswerModelChoice & { ai: WorkersAiRunner; meter?: TokenMeter }) {
+export function answerModel({ ai, evalModelOverride, meter = new TokenMeter() }: AnswerModelChoice & { ai: ModelRunner; meter?: TokenMeter }) {
   return {
     model: evalModelOverride ? evalChatModel(evalModelOverride) : chatModel(CHAT_MODEL_ID),
-    runner: meteredChatRunner<WorkersAiRunOptions>(ai, meter),
+    runner: meteredChatRunner<ModelRunOptions>(ai, meter),
   };
 }

@@ -9,7 +9,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { BRIGHTWELL_TUNING_FILE, BRIGHTWELL_TWO_DOCUMENT_FILE, loadBrightwellQuestions } from "../../../src/lib/eval/brightwell-questions";
 import { brightwellSeedDocuments } from "../../../src/lib/eval/brightwell-seed";
 import { chunkDocument } from "../../../src/lib/ingest/chunker";
-import { passageAboutQuestion } from "../../../src/lib/models/workers-ai-citation-repair";
+import { passageAboutQuestion } from "../../../src/lib/models/citation-repair";
 
 const TRACES = "evals/results/2026-12-23-two-documents";
 const traceFiles = readdirSync(TRACES).map((run) => `${TRACES}/${run}/trace.txt`).filter((file) => existsSync(file)).sort();

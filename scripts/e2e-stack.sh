@@ -2,7 +2,7 @@
 # The UI suite's stack (playwright.config.ts starts it): the public demo's model-free setup, local on 127.0.0.1:8787.
 # Builds the web app with /design-check on, then in a fresh state folder applies the demo migrations, seeds the demo
 # corpus (91 Brightwell documents, keyword-only, promoted) and the 148 synthetic people, and serves web and Brain with
-# `--env demo`. No secrets, no Cloudflare account and no paid calls: the demo binds no Workers AI or Vectorize, and
+# `--env demo`. No secrets, no Cloudflare account and no paid calls: the demo runs no model and binds no Vectorize, and
 # every binding it has (D1, the Durable Object, the rate limiter) runs locally.
 #   bash scripts/e2e-stack.sh            build, seed and serve
 #   E2E_SKIP_BUILD=1 bash scripts/e2e-stack.sh   reuse an existing .open-next build made with DESIGN_CHECK=1

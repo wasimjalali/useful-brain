@@ -6,7 +6,7 @@ import {
 } from "../acl/access";
 import { aclGroupKey, type AccessScope } from "../acl/acl-group";
 import type { RuntimeEnv } from "../auth/identity-mode";
-import type { WorkersAiRunner } from "../embeddings/workers-ai-embed";
+import type { ModelRunner } from "../embeddings/embed";
 import { generationNamespace } from "./digests";
 import { DRAFT_LIVE_RECALL_FLOOR } from "./draft-floors";
 import { rankedDocumentIds, recall } from "../eval/metrics";
@@ -16,7 +16,7 @@ import {
   type CorpusSql,
   type VectorizeIndex,
 } from "../retrieve/cloudflare-pipeline";
-import { WorkersAiReranker } from "../retrieve/workers-ai-reranker";
+import { ModelReranker } from "../retrieve/model-reranker";
 import { auditStoreConsistency } from "../store/inventory-audit";
 import { CHECK_RUNS_SINCE } from "../store/draft-state";
 import { loadExpectedVectorIds, recordAudit, type SqlExecutor } from "../store/corpus-d1";
@@ -509,7 +509,7 @@ export type RetrievalBatchResult = {
  */
 export async function runRetrievalBatch(input: {
   db: SqlExecutor;
-  ai: WorkersAiRunner;
+  ai: ModelRunner;
   /** Null in keyword-only environments: the pipeline then searches the keyword channel alone. */
   vectorize: VectorizeIndex | null;
   generationId: string;
@@ -521,7 +521,7 @@ export async function runRetrievalBatch(input: {
     db: input.db as unknown as CorpusSql,
     vectorize: input.vectorize,
     ai: input.ai,
-    reranker: new WorkersAiReranker(input.ai),
+    reranker: new ModelReranker(input.ai),
     generationId: input.generationId,
   });
   const result: RetrievalBatchResult = { run: 0, leaks: 0, recallSum: 0, rankedCount: 0 };

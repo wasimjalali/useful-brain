@@ -24,11 +24,11 @@ import type { SearchHit } from "../../../src/lib/retrieve/types";
 type Trace = { question: string; rawFinal: string; final: string | null; refusalFinal: boolean; evidence: [string, string, string][]; raw?: string };
 type Code = {
   runKnowledgeAgent: typeof import("../../../src/lib/agent/run").runKnowledgeAgent;
-  createWorkersAiCoveragePass: typeof import("../../../src/lib/models/workers-ai-citation-repair").createWorkersAiCoveragePass;
+  createCoveragePass: typeof import("../../../src/lib/models/citation-repair").createCoveragePass;
 };
 const load = async (root: string): Promise<Code> => ({
   ...(await import(`${root}/src/lib/agent/run`)),
-  ...(await import(`${root}/src/lib/models/workers-ai-citation-repair`)),
+  ...(await import(`${root}/src/lib/models/citation-repair`)),
 });
 
 const documents = new Map(
@@ -106,7 +106,7 @@ async function answer(code: Code, trace: Trace): Promise<{ text: string; evidenc
       model: faux.getModel() as AgentRuntime["model"],
       stream: ((m, c, o) => faux.provider.streamSimple(m, c, o)) as AgentRuntime["stream"],
       repairGroundedAnswer: async () => null,
-      coverAnswerParts: code.createWorkersAiCoveragePass({ run }),
+      coverAnswerParts: code.createCoveragePass({ run }),
     },
   });
   if (result.aborted) throw new Error(result.errorMessage);

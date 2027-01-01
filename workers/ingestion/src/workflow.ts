@@ -47,8 +47,8 @@ import {
   type IndexContext,
   type VectorPort,
 } from "../../../src/lib/ingest/draft-index";
-import { createWorkersAiConflictModel } from "../../../src/lib/conflicts/workers-ai";
-import type { WorkersAiRunner } from "../../../src/lib/embeddings/workers-ai-embed";
+import { createConflictModel } from "../../../src/lib/conflicts/model";
+import type { ModelRunner } from "../../../src/lib/embeddings/embed";
 import { modelRunner } from "../../../src/lib/models/model-backend";
 import { waitingOutLimits, waitOutLimit } from "../../../src/lib/models/openrouter";
 import { sha256Hex } from "../../../src/lib/ingest/digests";
@@ -302,7 +302,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
   }
 
   /** What runs the models, or null on a developer's machine without a key. A step that fails runs again by itself. */
-  private models(): WorkersAiRunner | null {
+  private models(): ModelRunner | null {
     const runner = modelRunner(this.env);
     return runner ? waitingOutLimits(runner) : null;
   }
@@ -368,7 +368,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
     if (!models) throw new NonRetryableError("OPENROUTER_API_KEY is missing");
     return {
       db: this.db(),
-      model: createWorkersAiConflictModel(models),
+      model: createConflictModel(models),
       vectors: (this.env.VECTORIZE as unknown as ConflictHost["vectors"] | undefined) ?? null,
     };
   }

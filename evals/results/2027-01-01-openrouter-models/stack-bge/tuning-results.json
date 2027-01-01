@@ -1,0 +1,8778 @@
+{
+ "findings": {
+  "corpus": "brightwell",
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "questionsFile": "content/brightwell/tuning-questions.json",
+  "harnessGitSha": "6244b514fa195cf9e8037d0f4dbf448560a7079a",
+  "harnessDirty": false,
+  "seedDigest": "037a0745570dd13968872caf74297bc020c98d79557473af96ab34ad1a7d213a",
+  "questionSetDigest": "37be246fe185907fabaffa45e47209bd",
+  "scoreUnavailable": false,
+  "sideBySide": 4,
+  "pipelineVersion": "grounded-answer.v19|real-stack|300/30|0.70/0.30|emb-baai/bge-m3|kw6|kr3|cb0.05|rr20|cohere/rerank-5-fast|floor0.354|top8|tc4|fts-stopword-or-v1|effort-high",
+  "generationId": "g-d8a5b378-4bda-4840-b78c-f8f69d5fe3a5",
+  "latency": {
+   "count": 50,
+   "total": 50,
+   "unavailable": 0,
+   "partial": false,
+   "meanMs": 1490,
+   "p50Ms": 1352,
+   "p95Ms": 2555
+  },
+  "live": {
+   "total": 50,
+   "scored": 50,
+   "passed": 48,
+   "failed": 2,
+   "passRate": 0.96,
+   "byCategory": {
+    "single_doc": {
+     "scored": 24,
+     "passed": 24,
+     "citedOther": 0
+    },
+    "cross_doc": {
+     "scored": 5,
+     "passed": 3,
+     "citedOther": 3
+    },
+    "trap": {
+     "scored": 11,
+     "passed": 11,
+     "citedOther": 0
+    },
+    "table": {
+     "scored": 2,
+     "passed": 2,
+     "citedOther": 0
+    },
+    "image": {
+     "scored": 2,
+     "passed": 2,
+     "citedOther": 0
+    },
+    "scan": {
+     "scored": 2,
+     "passed": 2,
+     "citedOther": 0
+    },
+    "unanswerable": {
+     "scored": 4,
+     "passed": 4,
+     "citedOther": 0
+    },
+    "permission": {
+     "scored": 0,
+     "passed": 0,
+     "citedOther": 0
+    }
+   },
+   "retrievedRecall": 1,
+   "unavailable": 0,
+   "refusedWithEvidence": 0,
+   "goldRetrievedUncitedCount": 1,
+   "citedOtherCount": 3,
+   "vectorDegradedTurns": 0,
+   "hybridComparable": true,
+   "failures": [
+    {
+     "questionId": "bt037",
+     "category": "cross_doc",
+     "detail": "Multi-hop answer missing citations for bw_finance_budget_planning_and_forecasting."
+    },
+    {
+     "questionId": "bt039",
+     "category": "cross_doc",
+     "detail": "Cited the expected documents but said part of the question wasn't found."
+    }
+   ]
+  }
+ },
+ "run": {
+  "corpus": "brightwell",
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "questionsFile": "content/brightwell/tuning-questions.json",
+  "harnessGitSha": "6244b514fa195cf9e8037d0f4dbf448560a7079a",
+  "harnessDirty": false,
+  "seedDigest": "037a0745570dd13968872caf74297bc020c98d79557473af96ab34ad1a7d213a",
+  "questionSetDigest": "37be246fe185907fabaffa45e47209bd",
+  "scoreUnavailable": false,
+  "sideBySide": 4,
+  "pipelineVersion": "grounded-answer.v19|real-stack|300/30|0.70/0.30|emb-baai/bge-m3|kw6|kr3|cb0.05|rr20|cohere/rerank-5-fast|floor0.354|top8|tc4|fts-stopword-or-v1|effort-high",
+  "generationId": "g-d8a5b378-4bda-4840-b78c-f8f69d5fe3a5",
+  "latency": {
+   "count": 50,
+   "total": 50,
+   "unavailable": 0,
+   "partial": false,
+   "meanMs": 1490,
+   "p50Ms": 1352,
+   "p95Ms": 2555
+  },
+  "notScored": [],
+  "results": [
+   {
+    "questionId": "bt001",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_engineering_api_and_integration_standards"
+    ],
+    "retrievedDocumentIds": [
+     "bw_engineering_api_and_integration_standards"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_engineering_api_and_integration_standards.",
+    "given": {
+     "answer": "A client that goes over the limit gets a `429 Too Many Requests` response with a `Retry-After` header in seconds. [1]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "A client that goes over the limit gets a `429 Too Many Requests` response with a `Retry-After` header in seconds.",
+        "citations": [
+         "[1]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "api-and-integration-standards.md",
+        "section": "Rate Limits and Retries",
+        "citationLabel": "[1]",
+        "documentId": "bw_engineering_api_and_integration_standards"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt002",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_engineering_on_call_rotation"
+    ],
+    "retrievedDocumentIds": [
+     "bw_engineering_on_call_rotation"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_engineering_on_call_rotation.",
+    "given": {
+     "answer": "On-call engineers receive a stipend of **$400 a week** (€370 in Dublin, CA$540 in Toronto) for each week they are on call, primary or secondary, paid with the normal payroll. [1]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "On-call engineers receive a stipend of **$400 a week** (€370 in Dublin, CA$540 in Toronto) for each week they are on call, primary or secondary, paid with the normal payroll.",
+        "citations": [
+         "[1]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "on-call-rotation.md",
+        "section": "Compensation",
+        "citationLabel": "[1]",
+        "documentId": "bw_engineering_on_call_rotation"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt003",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_executive_board_minutes_2026_q3"
+    ],
+    "retrievedDocumentIds": [
+     "bw_executive_board_minutes_2026_q3",
+     "bw_executive_board_reporting_calendar",
+     "bw_executive_executive_severance_policy"
+    ],
+    "sectionHit": false,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_executive_board_minutes_2026_q3. Cited expected documents but not an expected section (Item 4: Committee Reports).",
+    "given": {
+     "answer": "The committee did not recommend any change to the policy at this time, and it will review the policy again at the December board meeting. [1]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "The committee did not recommend any change to the policy at this time, and it will review the policy again at the December board meeting.",
+        "citations": [
+         "[1]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "board-minutes-2026-q3.pdf",
+        "section": "Body",
+        "citationLabel": "[1]",
+        "documentId": "bw_executive_board_minutes_2026_q3"
+       },
+       {
+        "source": "board-reporting-calendar.pdf",
+        "section": "Body",
+        "citationLabel": "[2]",
+        "documentId": "bw_executive_board_reporting_calendar"
+       },
+       {
+        "source": "board-minutes-2026-q3.pdf",
+        "section": "Body",
+        "citationLabel": "[3]",
+        "documentId": "bw_executive_board_minutes_2026_q3"
+       },
+       {
+        "source": "executive-severance-policy.md",
+        "section": "Administration",
+        "citationLabel": "[4]",
+        "documentId": "bw_executive_executive_severance_policy"
+       },
+       {
+        "source": "executive-severance-policy.md",
+        "section": "CEO Severance",
+        "citationLabel": "[5]",
+        "documentId": "bw_executive_executive_severance_policy"
+       },
+       {
+        "source": "executive-severance-policy.md",
+        "section": "Terms That Apply to Every Executive",
+        "citationLabel": "[6]",
+        "documentId": "bw_executive_executive_severance_policy"
+       },
+       {
+        "source": "executive-severance-policy.md",
+        "section": "C-Suite Severance",
+        "citationLabel": "[7]",
+        "documentId": "bw_executive_executive_severance_policy"
+       },
+       {
+        "source": "executive-severance-policy.md",
+        "section": "Purpose and Scope",
+        "citationLabel": "[8]",
+        "documentId": "bw_executive_executive_severance_policy"
+       },
+       {
+        "source": "board-reporting-calendar.pdf",
+        "section": "Body",
+        "citationLabel": "[9]",
+        "documentId": "bw_executive_board_reporting_calendar"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt004",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_executive_company_priorities_2027"
+    ],
+    "retrievedDocumentIds": [
+     "bw_executive_company_priorities_2027",
+     "bw_operations_office_and_facilities_guide",
+     "bw_hr_new_hire_onboarding_guide"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_executive_company_priorities_2027.",
+    "given": {
+     "answer": "Owen Castellano, our Chief Operating Officer, will lead the office plan and share it with the company in the first quarter. [1]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "Owen Castellano, our Chief Operating Officer, will lead the office plan and share it with the company in the first quarter.",
+        "citations": [
+         "[1]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "company-priorities-2027.md",
+        "section": "Priority 2: Grow the Toronto Office",
+        "citationLabel": "[1]",
+        "documentId": "bw_executive_company_priorities_2027"
+       },
+       {
+        "source": "office-and-facilities-guide.md",
+        "section": "Our Offices",
+        "citationLabel": "[2]",
+        "documentId": "bw_operations_office_and_facilities_guide"
+       },
+       {
+        "source": "new-hire-onboarding-guide.md",
+        "section": "Day Three: Office Logistics and the First One-to-One",
+        "citationLabel": "[3]",
+        "documentId": "bw_hr_new_hire_onboarding_guide"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt005",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_executive_board_reporting_calendar"
+    ],
+    "retrievedDocumentIds": [
+     "bw_executive_board_reporting_calendar"
+    ],
+    "sectionHit": false,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_executive_board_reporting_calendar. Cited expected documents but not an expected section (Meeting Schedule).",
+    "given": {
+     "answer": "The only exception is an emergency meeting, which the CEO or the board chair can call on 48 hours' notice. [1]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "The only exception is an emergency meeting, which the CEO or the board chair can call on 48 hours' notice.",
+        "citations": [
+         "[1]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "board-reporting-calendar.pdf",
+        "section": "Body",
+        "citationLabel": "[1]",
+        "documentId": "bw_executive_board_reporting_calendar"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt006",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_executive_executive_severance_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_executive_executive_severance_policy",
+     "bw_executive_merger_and_acquisition_approval_policy"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_executive_executive_severance_policy.",
+    "given": {
+     "answer": "The executive must have been either terminated without cause or forced into a good-reason resignation within 12 months after the change of control. [1]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "The executive must have been either terminated without cause or forced into a good-reason resignation within 12 months after the change of control.",
+        "citations": [
+         "[1]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "executive-severance-policy.md",
+        "section": "Change of Control",
+        "citationLabel": "[1]",
+        "documentId": "bw_executive_executive_severance_policy"
+       },
+       {
+        "source": "merger-and-acquisition-approval-policy.md",
+        "section": "Related Policies",
+        "citationLabel": "[2]",
+        "documentId": "bw_executive_merger_and_acquisition_approval_policy"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt007",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_finance_corporate_card_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_finance_corporate_card_policy",
+     "bw_finance_procurement_forms_guide"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_finance_corporate_card_policy.",
+    "given": {
+     "answer": "Cardholders must upload receipts within 10 days of the purchase. [1]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "Cardholders must upload receipts within 10 days of the purchase.",
+        "citations": [
+         "[1]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "corporate-card-policy.md",
+        "section": "Receipts and Statement Reconciliation",
+        "citationLabel": "[1]",
+        "documentId": "bw_finance_corporate_card_policy"
+       },
+       {
+        "source": "procurement-forms-guide.md",
+        "section": "After Approval",
+        "citationLabel": "[2]",
+        "documentId": "bw_finance_procurement_forms_guide"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt008",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_finance_vendor_payment_calendar"
+    ],
+    "retrievedDocumentIds": [
+     "bw_finance_vendor_payment_calendar"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_finance_vendor_payment_calendar.",
+    "given": {
+     "answer": "A hold that is still open after 30 days is escalated to the Controller. [1]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "A hold that is still open after 30 days is escalated to the Controller.",
+        "citations": [
+         "[1]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "vendor-payment-calendar.md",
+        "section": "Disputes and Holds",
+        "citationLabel": "[1]",
+        "documentId": "bw_finance_vendor_payment_calendar"
+       },
+       {
+        "source": "vendor-payment-calendar.md",
+        "section": "Cut-Off Summary",
+        "citationLabel": "[2]",
+        "documentId": "bw_finance_vendor_payment_calendar"
+       },
+       {
+        "source": "vendor-payment-calendar.md",
+        "section": "Purpose",
+        "citationLabel": "[3]",
+        "documentId": "bw_finance_vendor_payment_calendar"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt009",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_finance_payroll_and_tax_withholding"
+    ],
+    "retrievedDocumentIds": [
+     "bw_finance_payroll_and_tax_withholding",
+     "bw_hr_employee_handbook",
+     "bw_hr_new_hire_onboarding_guide"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_finance_payroll_and_tax_withholding.",
+    "given": {
+     "answer": "| Office | Currency | Pay schedule |\n|---|---|---|\n| Toronto, Canada | CAD | Every two weeks, on Fridays |\n\n[1]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "| Office | Currency | Pay schedule |\n|---|---|---|\n| Toronto, Canada | CAD | Every two weeks, on Fridays |",
+        "citations": [
+         "[1]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "payroll-and-tax-withholding.md",
+        "section": "Pay Schedules and Currency",
+        "citationLabel": "[1]",
+        "documentId": "bw_finance_payroll_and_tax_withholding"
+       },
+       {
+        "source": "employee-handbook.pdf",
+        "section": "Body",
+        "citationLabel": "[2]",
+        "documentId": "bw_hr_employee_handbook"
+       },
+       {
+        "source": "new-hire-onboarding-guide.md",
+        "section": "Day Two: Security, Benefits and Payroll Setup",
+        "citationLabel": "[3]",
+        "documentId": "bw_hr_new_hire_onboarding_guide"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt010",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_hr_leave_and_time_off_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_hr_leave_and_time_off_policy"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_hr_leave_and_time_off_policy.",
+    "given": {
+     "answer": "Extended family members are covered by 2 paid days. [1]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "Extended family members are covered by 2 paid days.",
+        "citations": [
+         "[1]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "leave-and-time-off-policy.md",
+        "section": "Bereavement, Jury Duty and Volunteer Days",
+        "citationLabel": "[1]",
+        "documentId": "bw_hr_leave_and_time_off_policy"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt011",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_hr_performance_review_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_hr_performance_review_policy"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_hr_performance_review_policy.",
+    "given": {
+     "answer": "A Performance Improvement Plan lasts 60 days. [1]\n\nThe manager runs a checkpoint at day 30 and reviews progress again at the end of the plan. [1]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "A Performance Improvement Plan lasts 60 days.",
+        "citations": [
+         "[1]"
+        ]
+       },
+       {
+        "text": "The manager runs a checkpoint at day 30 and reviews progress again at the end of the plan.",
+        "citations": [
+         "[1]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "performance-review-policy.md",
+        "section": "Performance Improvement Plans",
+        "citationLabel": "[1]",
+        "documentId": "bw_hr_performance_review_policy"
+       },
+       {
+        "source": "performance-review-policy.md",
+        "section": "Mid-Year Check-In",
+        "citationLabel": "[2]",
+        "documentId": "bw_hr_performance_review_policy"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt012",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_hr_perks_and_allowances"
+    ],
+    "retrievedDocumentIds": [
+     "bw_hr_perks_and_allowances"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_hr_perks_and_allowances.",
+    "given": {
+     "answer": "In Dublin the benefit is up to €110 a month, and in Toronto it is up to CA$165 a month. [1]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "In Dublin the benefit is up to €110 a month, and in Toronto it is up to CA$165 a month.",
+        "citations": [
+         "[1]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "perks-and-allowances.md",
+        "section": "Commuter Benefit",
+        "citationLabel": "[1]",
+        "documentId": "bw_hr_perks_and_allowances"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt013",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_legal_privacy_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_legal_privacy_policy"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_legal_privacy_policy.",
+    "given": {
+     "answer": "Brightwell processes opt-outs within 10 business days. [1]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "Brightwell processes opt-outs within 10 business days.",
+        "citations": [
+         "[1]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "privacy-policy.md",
+        "section": "Marketing and Prospect Data",
+        "citationLabel": "[1]",
+        "documentId": "bw_legal_privacy_policy"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt014",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_legal_compliance_calendar"
+    ],
+    "retrievedDocumentIds": [
+     "bw_legal_compliance_calendar",
+     "bw_support_support_sla_policy"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_legal_compliance_calendar.",
+    "given": {
+     "answer": "Owners keep the evidence in the compliance folder, and they answer auditor questions within 5 business days. [1]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "Owners keep the evidence in the compliance folder, and they answer auditor questions within 5 business days.",
+        "citations": [
+         "[1]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "compliance-calendar.md",
+        "section": "Audits and Certifications",
+        "citationLabel": "[1]",
+        "documentId": "bw_legal_compliance_calendar"
+       },
+       {
+        "source": "support-sla-policy.md",
+        "section": "Reporting",
+        "citationLabel": "[2]",
+        "documentId": "bw_support_support_sla_policy"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt015",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_legal_ip_and_confidentiality_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_legal_ip_and_confidentiality_policy",
+     "bw_hr_employee_handbook"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_legal_ip_and_confidentiality_policy.",
+    "given": {
+     "answer": "Confidentiality obligations continue for 3 years after employment ends. [1]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "Confidentiality obligations continue for 3 years after employment ends.",
+        "citations": [
+         "[1]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "ip-and-confidentiality-policy.md",
+        "section": "Confidentiality After Employment",
+        "citationLabel": "[1]",
+        "documentId": "bw_legal_ip_and_confidentiality_policy"
+       },
+       {
+        "source": "ip-and-confidentiality-policy.md",
+        "section": "What This Policy Covers",
+        "citationLabel": "[2]",
+        "documentId": "bw_legal_ip_and_confidentiality_policy"
+       },
+       {
+        "source": "employee-handbook.pdf",
+        "section": "Body",
+        "citationLabel": "[3]",
+        "documentId": "bw_hr_employee_handbook"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt016",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_operations_laptop_and_device_standards"
+    ],
+    "retrievedDocumentIds": [
+     "bw_operations_laptop_and_device_standards"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_operations_laptop_and_device_standards.",
+    "given": {
+     "answer": "Early replacements are approved by the IT Director. [1]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "Early replacements are approved by the IT Director.",
+        "citations": [
+         "[1]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "laptop-and-device-standards.md",
+        "section": "Replacement Cycle",
+        "citationLabel": "[1]",
+        "documentId": "bw_operations_laptop_and_device_standards"
+       },
+       {
+        "source": "laptop-and-device-standards.md",
+        "section": "How to Request a Device",
+        "citationLabel": "[2]",
+        "documentId": "bw_operations_laptop_and_device_standards"
+       },
+       {
+        "source": "laptop-and-device-standards.md",
+        "section": "Purpose",
+        "citationLabel": "[3]",
+        "documentId": "bw_operations_laptop_and_device_standards"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt017",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_operations_equipment_return_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_operations_equipment_return_policy",
+     "bw_finance_contractor_expense_policy"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_operations_equipment_return_policy.",
+    "given": {
+     "answer": "Any damage claim can be appealed to the Head of Facilities within 10 business days of the notice. [1]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "Any damage claim can be appealed to the Head of Facilities within 10 business days of the notice.",
+        "citations": [
+         "[1]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "equipment-return-policy.md",
+        "section": "Condition at Return",
+        "citationLabel": "[1]",
+        "documentId": "bw_operations_equipment_return_policy"
+       },
+       {
+        "source": "contractor-expense-policy.md",
+        "section": "Expenses for Contractors at Brightwell Sites",
+        "citationLabel": "[2]",
+        "documentId": "bw_finance_contractor_expense_policy"
+       },
+       {
+        "source": "equipment-return-policy.md",
+        "section": "Equipment Not Returned",
+        "citationLabel": "[3]",
+        "documentId": "bw_operations_equipment_return_policy"
+       },
+       {
+        "source": "equipment-return-policy.md",
+        "section": "Inspection",
+        "citationLabel": "[4]",
+        "documentId": "bw_operations_equipment_return_policy"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt018",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_operations_disaster_recovery_runbook"
+    ],
+    "retrievedDocumentIds": [
+     "bw_operations_disaster_recovery_runbook",
+     "bw_operations_business_continuity_policy"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_operations_disaster_recovery_runbook.",
+    "given": {
+     "answer": "The abort decision for the whole sequence must be made within 15 minutes of the declaration. [2]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "The abort decision for the whole sequence must be made within 15 minutes of the declaration.",
+        "citations": [
+         "[2]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "disaster-recovery-runbook.md",
+        "section": "Triage window",
+        "citationLabel": "[1]",
+        "documentId": "bw_operations_disaster_recovery_runbook"
+       },
+       {
+        "source": "disaster-recovery-runbook.md",
+        "section": "The Failover Sequence (DR-03 to DR-10)",
+        "citationLabel": "[2]",
+        "documentId": "bw_operations_disaster_recovery_runbook"
+       },
+       {
+        "source": "disaster-recovery-runbook.md",
+        "section": "The Failover Sequence (DR-03 to DR-10)",
+        "citationLabel": "[3]",
+        "documentId": "bw_operations_disaster_recovery_runbook"
+       },
+       {
+        "source": "disaster-recovery-runbook.md",
+        "section": "Who Does What",
+        "citationLabel": "[4]",
+        "documentId": "bw_operations_disaster_recovery_runbook"
+       },
+       {
+        "source": "disaster-recovery-runbook.md",
+        "section": "The declaration message",
+        "citationLabel": "[5]",
+        "documentId": "bw_operations_disaster_recovery_runbook"
+       },
+       {
+        "source": "disaster-recovery-runbook.md",
+        "section": "Failover Procedure Index",
+        "citationLabel": "[6]",
+        "documentId": "bw_operations_disaster_recovery_runbook"
+       },
+       {
+        "source": "business-continuity-policy.md",
+        "section": "Declaration and Authority",
+        "citationLabel": "[7]",
+        "documentId": "bw_operations_business_continuity_policy"
+       },
+       {
+        "source": "disaster-recovery-runbook.md",
+        "section": "Purpose and Scope",
+        "citationLabel": "[8]",
+        "documentId": "bw_operations_disaster_recovery_runbook"
+       },
+       {
+        "source": "disaster-recovery-runbook.md",
+        "section": "Failover Procedure Index",
+        "citationLabel": "[9]",
+        "documentId": "bw_operations_disaster_recovery_runbook"
+       },
+       {
+        "source": "disaster-recovery-runbook.md",
+        "section": "Phase 3: Database promotion (DR-05 to DR-07)",
+        "citationLabel": "[10]",
+        "documentId": "bw_operations_disaster_recovery_runbook"
+       },
+       {
+        "source": "disaster-recovery-runbook.md",
+        "section": "Stand-down",
+        "citationLabel": "[11]",
+        "documentId": "bw_operations_disaster_recovery_runbook"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt019",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_sales_partner_program_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_sales_partner_program_policy"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_sales_partner_program_policy.",
+    "given": {
+     "answer": "A registration can be extended once if the customer is still in an active evaluation at the end of the 90 days. [1]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "A registration can be extended once if the customer is still in an active evaluation at the end of the 90 days.",
+        "citations": [
+         "[1]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "partner-program-policy.md",
+        "section": "Deal Registration",
+        "citationLabel": "[1]",
+        "documentId": "bw_sales_partner_program_policy"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt020",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_sales_deal_desk_playbook"
+    ],
+    "retrievedDocumentIds": [
+     "bw_sales_deal_desk_playbook",
+     "bw_sales_discount_approval_policy",
+     "bw_finance_customer_invoicing_and_payment_terms",
+     "bw_sales_proposal_and_quote_process",
+     "bw_legal_contract_review_and_approval",
+     "bw_hr_new_hire_onboarding_guide"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_sales_deal_desk_playbook.",
+    "given": {
+     "answer": "Every enterprise quote goes through the Deal Desk before it is issued. An enterprise quote is any quote for a named account, meaning an account with more than 1,000 employees. [1]\n\nDeals under $50,000 with standard terms and no exceptions can skip the Deal Desk. [1]\n\nThe account owner must confirm in writing that no changes to the deal are planned. [1]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "Every enterprise quote goes through the Deal Desk before it is issued. An enterprise quote is any quote for a named account, meaning an account with more than 1,000 employees.",
+        "citations": [
+         "[1]"
+        ]
+       },
+       {
+        "text": "Deals under $50,000 with standard terms and no exceptions can skip the Deal Desk.",
+        "citations": [
+         "[1]"
+        ]
+       },
+       {
+        "text": "The account owner must confirm in writing that no changes to the deal are planned.",
+        "citations": [
+         "[1]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "deal-desk-playbook.md",
+        "section": "When a Deal Comes to the Desk",
+        "citationLabel": "[1]",
+        "documentId": "bw_sales_deal_desk_playbook"
+       },
+       {
+        "source": "deal-desk-playbook.md",
+        "section": "When a Deal Comes to the Desk",
+        "citationLabel": "[2]",
+        "documentId": "bw_sales_deal_desk_playbook"
+       },
+       {
+        "source": "deal-desk-playbook.md",
+        "section": "Payment Terms",
+        "citationLabel": "[3]",
+        "documentId": "bw_sales_deal_desk_playbook"
+       },
+       {
+        "source": "discount-approval-policy.md",
+        "section": "Approval Levels",
+        "citationLabel": "[4]",
+        "documentId": "bw_sales_discount_approval_policy"
+       },
+       {
+        "source": "deal-desk-playbook.md",
+        "section": "Discount Approval Through the Desk",
+        "citationLabel": "[5]",
+        "documentId": "bw_sales_deal_desk_playbook"
+       },
+       {
+        "source": "customer-invoicing-and-payment-terms.md",
+        "section": "Standard Payment Terms",
+        "citationLabel": "[6]",
+        "documentId": "bw_finance_customer_invoicing_and_payment_terms"
+       },
+       {
+        "source": "deal-desk-playbook.md",
+        "section": "Intake and Turnaround",
+        "citationLabel": "[7]",
+        "documentId": "bw_sales_deal_desk_playbook"
+       },
+       {
+        "source": "proposal-and-quote-process.md",
+        "section": "Approval Chain",
+        "citationLabel": "[8]",
+        "documentId": "bw_sales_proposal_and_quote_process"
+       },
+       {
+        "source": "deal-desk-playbook.md",
+        "section": "What the Deal Desk Does",
+        "citationLabel": "[9]",
+        "documentId": "bw_sales_deal_desk_playbook"
+       },
+       {
+        "source": "contract-review-and-approval.docx",
+        "section": "Steps Before Signature",
+        "citationLabel": "[10]",
+        "documentId": "bw_legal_contract_review_and_approval"
+       },
+       {
+        "source": "deal-desk-playbook.md",
+        "section": "Sequence and the Cardinal Rule",
+        "citationLabel": "[11]",
+        "documentId": "bw_sales_deal_desk_playbook"
+       },
+       {
+        "source": "new-hire-onboarding-guide.md",
+        "section": "Sales",
+        "citationLabel": "[12]",
+        "documentId": "bw_hr_new_hire_onboarding_guide"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt021",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_sales_territory_and_account_assignment"
+    ],
+    "retrievedDocumentIds": [
+     "bw_sales_territory_and_account_assignment",
+     "bw_sales_sales_kickoff_2027_notes"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_sales_territory_and_account_assignment.",
+    "given": {
+     "answer": "The rep who closed the deal keeps the commission on that deal. [1]\n\nThe new owner earns commission on renewals and expansion from the transfer date. [1]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "The rep who closed the deal keeps the commission on that deal.",
+        "citations": [
+         "[1]"
+        ]
+       },
+       {
+        "text": "The new owner earns commission on renewals and expansion from the transfer date.",
+        "citations": [
+         "[1]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "territory-and-account-assignment.md",
+        "section": "Account Changes and Transfers",
+        "citationLabel": "[1]",
+        "documentId": "bw_sales_territory_and_account_assignment"
+       },
+       {
+        "source": "territory-and-account-assignment.md",
+        "section": "Disputes",
+        "citationLabel": "[2]",
+        "documentId": "bw_sales_territory_and_account_assignment"
+       },
+       {
+        "source": "sales-kickoff-2027-notes.pdf",
+        "section": "Body",
+        "citationLabel": "[3]",
+        "documentId": "bw_sales_sales_kickoff_2027_notes"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt022",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_support_data_subject_request_process"
+    ],
+    "retrievedDocumentIds": [
+     "bw_support_data_subject_request_process",
+     "bw_legal_privacy_policy",
+     "bw_support_support_macros_library"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_support_data_subject_request_process.",
+    "given": {
+     "answer": "The 30-day clock stops while verification is outstanding, and the pause is logged with its start and end dates. [1]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "The 30-day clock stops while verification is outstanding, and the pause is logged with its start and end dates.",
+        "citations": [
+         "[1]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "data-subject-request-process.md",
+        "section": "Verifying the Requester",
+        "citationLabel": "[1]",
+        "documentId": "bw_support_data_subject_request_process"
+       },
+       {
+        "source": "privacy-policy.md",
+        "section": "Individual Rights",
+        "citationLabel": "[2]",
+        "documentId": "bw_legal_privacy_policy"
+       },
+       {
+        "source": "data-subject-request-process.md",
+        "section": "How Requests Arrive",
+        "citationLabel": "[3]",
+        "documentId": "bw_support_data_subject_request_process"
+       },
+       {
+        "source": "privacy-policy.md",
+        "section": "Employee Data",
+        "citationLabel": "[4]",
+        "documentId": "bw_legal_privacy_policy"
+       },
+       {
+        "source": "support-macros-library.md",
+        "section": "MAC-08: Data request received",
+        "citationLabel": "[5]",
+        "documentId": "bw_support_support_macros_library"
+       },
+       {
+        "source": "data-subject-request-process.md",
+        "section": "What This Process Covers",
+        "citationLabel": "[6]",
+        "documentId": "bw_support_data_subject_request_process"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt023",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_support_ticket_priority_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_support_ticket_priority_policy",
+     "bw_support_support_sla_policy",
+     "bw_support_support_macros_library",
+     "bw_support_lantern_portal_admin_guide",
+     "bw_support_support_channels_and_hours",
+     "bw_support_relay_sync_troubleshooting_runbook"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_support_ticket_priority_policy.",
+    "given": {
+     "answer": "A P0 gets an update at every status change and at least one update every 4 hours until it is resolved. [1]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "A P0 gets an update at every status change and at least one update every 4 hours until it is resolved.",
+        "citations": [
+         "[1]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "ticket-priority-policy.md",
+        "section": "Communication Standards",
+        "citationLabel": "[1]",
+        "documentId": "bw_support_ticket_priority_policy"
+       },
+       {
+        "source": "support-sla-policy.md",
+        "section": "Response and Resolution Targets",
+        "citationLabel": "[2]",
+        "documentId": "bw_support_support_sla_policy"
+       },
+       {
+        "source": "support-sla-policy.md",
+        "section": "P0 Tickets",
+        "citationLabel": "[3]",
+        "documentId": "bw_support_support_sla_policy"
+       },
+       {
+        "source": "support-macros-library.md",
+        "section": "MAC-02: P0 acknowledgement",
+        "citationLabel": "[4]",
+        "documentId": "bw_support_support_macros_library"
+       },
+       {
+        "source": "lantern-portal-admin-guide.md",
+        "section": "Escalating a Portal Problem",
+        "citationLabel": "[5]",
+        "documentId": "bw_support_lantern_portal_admin_guide"
+       },
+       {
+        "source": "support-channels-and-hours.md",
+        "section": "Response Expectations by Channel",
+        "citationLabel": "[6]",
+        "documentId": "bw_support_support_channels_and_hours"
+       },
+       {
+        "source": "relay-sync-troubleshooting-runbook.md",
+        "section": "Step 10: Communicating With the Customer",
+        "citationLabel": "[7]",
+        "documentId": "bw_support_relay_sync_troubleshooting_runbook"
+       },
+       {
+        "source": "support-channels-and-hours.md",
+        "section": "Out-of-Hours Coverage",
+        "citationLabel": "[8]",
+        "documentId": "bw_support_support_channels_and_hours"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt024",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_support_support_macros_library"
+    ],
+    "retrievedDocumentIds": [
+     "bw_support_support_macros_library"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_support_support_macros_library.",
+    "given": {
+     "answer": "Agents may not change the numbers, dates or policy statements in a macro. [1]\n\nIf a macro's numbers look wrong, the agent stops and raises it with the support manager. [1]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "Agents may not change the numbers, dates or policy statements in a macro.",
+        "citations": [
+         "[1]"
+        ]
+       },
+       {
+        "text": "If a macro's numbers look wrong, the agent stops and raises it with the support manager.",
+        "citations": [
+         "[1]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "support-macros-library.md",
+        "section": "Purpose",
+        "citationLabel": "[1]",
+        "documentId": "bw_support_support_macros_library"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt025",
+    "category": "trap",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_engineering_log_retention_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_support_lantern_portal_admin_guide",
+     "bw_engineering_log_retention_policy",
+     "bw_engineering_platform_architecture_overview",
+     "bw_engineering_hub_error_code_reference",
+     "bw_engineering_production_access_requests",
+     "bw_operations_scheduled_maintenance_policy"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_engineering_log_retention_policy.",
+    "given": {
+     "answer": "| Log class | What it holds | Kept for |\n|---|---|---|\n| Security logs | Authentication events, admin actions, audit trails | 6 years |\n\n[2]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "| Log class | What it holds | Kept for |\n|---|---|---|\n| Security logs | Authentication events, admin actions, audit trails | 6 years |",
+        "citations": [
+         "[2]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "lantern-portal-admin-guide.md",
+        "section": "Audit Log",
+        "citationLabel": "[1]",
+        "documentId": "bw_support_lantern_portal_admin_guide"
+       },
+       {
+        "source": "log-retention-policy.md",
+        "section": "Retention Schedule",
+        "citationLabel": "[2]",
+        "documentId": "bw_engineering_log_retention_policy"
+       },
+       {
+        "source": "platform-architecture-overview.md",
+        "section": "Logs and Audit Trail",
+        "citationLabel": "[3]",
+        "documentId": "bw_engineering_platform_architecture_overview"
+       },
+       {
+        "source": "hub-error-code-reference.md",
+        "section": "Reading an Error in the Logs",
+        "citationLabel": "[4]",
+        "documentId": "bw_engineering_hub_error_code_reference"
+       },
+       {
+        "source": "log-retention-policy.md",
+        "section": "What Counts as a Security Log",
+        "citationLabel": "[5]",
+        "documentId": "bw_engineering_log_retention_policy"
+       },
+       {
+        "source": "lantern-portal-admin-guide.md",
+        "section": "Sessions and Timeouts",
+        "citationLabel": "[6]",
+        "documentId": "bw_support_lantern_portal_admin_guide"
+       },
+       {
+        "source": "production-access-requests.md",
+        "section": "Logging",
+        "citationLabel": "[7]",
+        "documentId": "bw_engineering_production_access_requests"
+       },
+       {
+        "source": "lantern-portal-admin-guide.md",
+        "section": "Common Sign-In Problems",
+        "citationLabel": "[8]",
+        "documentId": "bw_support_lantern_portal_admin_guide"
+       },
+       {
+        "source": "lantern-portal-admin-guide.md",
+        "section": "Retiring a Portal",
+        "citationLabel": "[9]",
+        "documentId": "bw_support_lantern_portal_admin_guide"
+       },
+       {
+        "source": "lantern-portal-admin-guide.md",
+        "section": "Related Policies",
+        "citationLabel": "[10]",
+        "documentId": "bw_support_lantern_portal_admin_guide"
+       },
+       {
+        "source": "scheduled-maintenance-policy.md",
+        "section": "Records and Reporting",
+        "citationLabel": "[11]",
+        "documentId": "bw_operations_scheduled_maintenance_policy"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt026",
+    "category": "trap",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_engineering_relay_connector_catalog"
+    ],
+    "retrievedDocumentIds": [
+     "bw_engineering_relay_connector_catalog",
+     "bw_engineering_security_and_vulnerability_policy",
+     "bw_engineering_hub_release_notes_2026"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_engineering_relay_connector_catalog.",
+    "given": {
+     "answer": "A security patch is released within 24 hours of the vulnerability being confirmed, and customers are told when it is available. [2]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "A security patch is released within 24 hours of the vulnerability being confirmed, and customers are told when it is available.",
+        "citations": [
+         "[2]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "relay-connector-catalog.md",
+        "section": "Security and Credentials",
+        "citationLabel": "[1]",
+        "documentId": "bw_engineering_relay_connector_catalog"
+       },
+       {
+        "source": "relay-connector-catalog.md",
+        "section": "Certified",
+        "citationLabel": "[2]",
+        "documentId": "bw_engineering_relay_connector_catalog"
+       },
+       {
+        "source": "relay-connector-catalog.md",
+        "section": "Promotion and Deprecation",
+        "citationLabel": "[3]",
+        "documentId": "bw_engineering_relay_connector_catalog"
+       },
+       {
+        "source": "security-and-vulnerability-policy.md",
+        "section": "Vulnerability Management",
+        "citationLabel": "[4]",
+        "documentId": "bw_engineering_security_and_vulnerability_policy"
+       },
+       {
+        "source": "hub-release-notes-2026.pdf",
+        "section": "Body",
+        "citationLabel": "[5]",
+        "documentId": "bw_engineering_hub_release_notes_2026"
+       },
+       {
+        "source": "security-and-vulnerability-policy.md",
+        "section": "Penetration Testing",
+        "citationLabel": "[6]",
+        "documentId": "bw_engineering_security_and_vulnerability_policy"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt027",
+    "category": "trap",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_executive_merger_and_acquisition_approval_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_executive_merger_and_acquisition_approval_policy",
+     "bw_executive_board_reporting_calendar"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_executive_merger_and_acquisition_approval_policy.",
+    "given": {
+     "answer": "The CEO may approve a deal up to $5 million, and the CFO, Priya Natarajan, is informed. [1]\n\nDeals below the thresholds still go to the board if they open a new market or a new product category, because of the strategic risk involved. [1]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "The CEO may approve a deal up to $5 million, and the CFO, Priya Natarajan, is informed.",
+        "citations": [
+         "[1]"
+        ]
+       },
+       {
+        "text": "Deals below the thresholds still go to the board if they open a new market or a new product category, because of the strategic risk involved.",
+        "citations": [
+         "[1]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "merger-and-acquisition-approval-policy.md",
+        "section": "Approval Thresholds",
+        "citationLabel": "[1]",
+        "documentId": "bw_executive_merger_and_acquisition_approval_policy"
+       },
+       {
+        "source": "merger-and-acquisition-approval-policy.md",
+        "section": "Exclusivity and Process Rules",
+        "citationLabel": "[2]",
+        "documentId": "bw_executive_merger_and_acquisition_approval_policy"
+       },
+       {
+        "source": "board-reporting-calendar.pdf",
+        "section": "Body",
+        "citationLabel": "[3]",
+        "documentId": "bw_executive_board_reporting_calendar"
+       },
+       {
+        "source": "merger-and-acquisition-approval-policy.md",
+        "section": "Due Diligence",
+        "citationLabel": "[4]",
+        "documentId": "bw_executive_merger_and_acquisition_approval_policy"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt028",
+    "category": "trap",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_finance_customer_refund_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_finance_customer_refund_policy",
+     "bw_support_support_macros_library",
+     "bw_support_customer_onboarding_checklist"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_finance_customer_refund_policy.",
+    "given": {
+     "answer": "Once approved, a refund is processed and reaches the customer's original payment method within 10 business days. [1]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "Once approved, a refund is processed and reaches the customer's original payment method within 10 business days.",
+        "citations": [
+         "[1]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "customer-refund-policy.md",
+        "section": "Processing Time",
+        "citationLabel": "[1]",
+        "documentId": "bw_finance_customer_refund_policy"
+       },
+       {
+        "source": "support-macros-library.md",
+        "section": "MAC-07: Refund request routing",
+        "citationLabel": "[2]",
+        "documentId": "bw_support_support_macros_library"
+       },
+       {
+        "source": "customer-refund-policy.md",
+        "section": "Refund Windows",
+        "citationLabel": "[3]",
+        "documentId": "bw_finance_customer_refund_policy"
+       },
+       {
+        "source": "customer-onboarding-checklist.md",
+        "section": "Delayed Onboardings",
+        "citationLabel": "[4]",
+        "documentId": "bw_support_customer_onboarding_checklist"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt029",
+    "category": "trap",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_hr_parental_leave_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_hr_parental_leave_policy",
+     "bw_hr_leave_and_time_off_policy"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_hr_parental_leave_policy.",
+    "given": {
+     "answer": "Eligibility requires 6 months of service before the leave starts. [1]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "Eligibility requires 6 months of service before the leave starts.",
+        "citations": [
+         "[1]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "parental-leave-policy.md",
+        "section": "Overview and Eligibility",
+        "citationLabel": "[1]",
+        "documentId": "bw_hr_parental_leave_policy"
+       },
+       {
+        "source": "leave-and-time-off-policy.md",
+        "section": "Overview and Eligibility",
+        "citationLabel": "[2]",
+        "documentId": "bw_hr_leave_and_time_off_policy"
+       },
+       {
+        "source": "parental-leave-policy.md",
+        "section": "Leave Entitlement",
+        "citationLabel": "[3]",
+        "documentId": "bw_hr_parental_leave_policy"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt030",
+    "category": "trap",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_hr_recruiting_and_interview_policy",
+     "bw_hr_new_hire_onboarding_guide"
+    ],
+    "retrievedDocumentIds": [
+     "bw_hr_recruiting_and_interview_policy",
+     "bw_hr_new_hire_onboarding_guide"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_hr_recruiting_and_interview_policy, bw_hr_new_hire_onboarding_guide.",
+    "given": {
+     "answer": "The bonus for a referred hire is $3,000 for an engineering hire and $2,000 for any other hire. [1]\n\nIt is paid after the new hire completes 90 days of employment. [1]\n\nIf the new hire was referred by an employee through the recruiting referral process, the referral bonus is paid once the new hire completes 90 days of employment. [2]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "The bonus for a referred hire is $3,000 for an engineering hire and $2,000 for any other hire.",
+        "citations": [
+         "[1]"
+        ]
+       },
+       {
+        "text": "It is paid after the new hire completes 90 days of employment.",
+        "citations": [
+         "[1]"
+        ]
+       },
+       {
+        "text": "If the new hire was referred by an employee through the recruiting referral process, the referral bonus is paid once the new hire completes 90 days of employment.",
+        "citations": [
+         "[2]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "recruiting-and-interview-policy.docx",
+        "section": "Employee Referral Bonus",
+        "citationLabel": "[1]",
+        "documentId": "bw_hr_recruiting_and_interview_policy"
+       },
+       {
+        "source": "new-hire-onboarding-guide.md",
+        "section": "Referral Bonus Connection",
+        "citationLabel": "[2]",
+        "documentId": "bw_hr_new_hire_onboarding_guide"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt031",
+    "category": "trap",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_legal_nda_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_legal_nda_policy",
+     "bw_legal_contract_review_and_approval"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_legal_nda_policy.",
+    "given": {
+     "answer": "Legal aims to complete the review within 5 business days. [1]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "Legal aims to complete the review within 5 business days.",
+        "citations": [
+         "[1]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "nda-policy.docx",
+        "section": "Who Can Sign",
+        "citationLabel": "[1]",
+        "documentId": "bw_legal_nda_policy"
+       },
+       {
+        "source": "contract-review-and-approval.docx",
+        "section": "Contract Records",
+        "citationLabel": "[2]",
+        "documentId": "bw_legal_contract_review_and_approval"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt032",
+    "category": "trap",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_legal_dispute_resolution_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_legal_dispute_resolution_policy",
+     "bw_legal_subprocessor_register"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_legal_dispute_resolution_policy.",
+    "given": {
+     "answer": "From that date, both sides have 45 days of good-faith negotiation. [1]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "From that date, both sides have 45 days of good-faith negotiation.",
+        "citations": [
+         "[1]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "dispute-resolution-policy.md",
+        "section": "Stage 1: Negotiation (45 Days)",
+        "citationLabel": "[1]",
+        "documentId": "bw_legal_dispute_resolution_policy"
+       },
+       {
+        "source": "subprocessor-register.md",
+        "section": "Notice and Objection",
+        "citationLabel": "[2]",
+        "documentId": "bw_legal_subprocessor_register"
+       },
+       {
+        "source": "dispute-resolution-policy.md",
+        "section": "Stage 2: Mediation (30 Days)",
+        "citationLabel": "[3]",
+        "documentId": "bw_legal_dispute_resolution_policy"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt033",
+    "category": "trap",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_operations_scheduled_maintenance_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_operations_scheduled_maintenance_policy",
+     "bw_engineering_change_management_policy"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_operations_scheduled_maintenance_policy.",
+    "given": {
+     "answer": "Customers are told as soon as the work is approved, and at least 2 hours before it starts where that is possible. [2]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "Customers are told as soon as the work is approved, and at least 2 hours before it starts where that is possible.",
+        "citations": [
+         "[2]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "scheduled-maintenance-policy.md",
+        "section": "Approval Summary",
+        "citationLabel": "[1]",
+        "documentId": "bw_operations_scheduled_maintenance_policy"
+       },
+       {
+        "source": "scheduled-maintenance-policy.md",
+        "section": "Emergency maintenance",
+        "citationLabel": "[2]",
+        "documentId": "bw_operations_scheduled_maintenance_policy"
+       },
+       {
+        "source": "change-management-policy.md",
+        "section": "Change Windows",
+        "citationLabel": "[3]",
+        "documentId": "bw_engineering_change_management_policy"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt034",
+    "category": "trap",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_sales_discount_approval_policy",
+     "bw_sales_deal_desk_playbook"
+    ],
+    "retrievedDocumentIds": [
+     "bw_sales_discount_approval_policy",
+     "bw_sales_deal_desk_playbook",
+     "bw_legal_contract_review_and_approval",
+     "bw_sales_proposal_and_quote_process"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_sales_discount_approval_policy, bw_sales_deal_desk_playbook.",
+    "given": {
+     "answer": "| Total discount on the deal | Who approves |\n|---|---|\n| Above 25% | CFO |\n\n[1] [2]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "| Total discount on the deal | Who approves |\n|---|---|\n| Above 25% | CFO |",
+        "citations": [
+         "[1]",
+         "[2]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "discount-approval-policy.md",
+        "section": "Approval Levels",
+        "citationLabel": "[1]",
+        "documentId": "bw_sales_discount_approval_policy"
+       },
+       {
+        "source": "deal-desk-playbook.md",
+        "section": "Discount Approval Through the Desk",
+        "citationLabel": "[2]",
+        "documentId": "bw_sales_deal_desk_playbook"
+       },
+       {
+        "source": "contract-review-and-approval.docx",
+        "section": "Signature Authority",
+        "citationLabel": "[3]",
+        "documentId": "bw_legal_contract_review_and_approval"
+       },
+       {
+        "source": "proposal-and-quote-process.md",
+        "section": "Approval Chain",
+        "citationLabel": "[4]",
+        "documentId": "bw_sales_proposal_and_quote_process"
+       },
+       {
+        "source": "discount-approval-policy.md",
+        "section": "Purpose",
+        "citationLabel": "[5]",
+        "documentId": "bw_sales_discount_approval_policy"
+       },
+       {
+        "source": "discount-approval-policy.md",
+        "section": "Discounts and Commission",
+        "citationLabel": "[6]",
+        "documentId": "bw_sales_discount_approval_policy"
+       },
+       {
+        "source": "discount-approval-policy.md",
+        "section": "Justification",
+        "citationLabel": "[7]",
+        "documentId": "bw_sales_discount_approval_policy"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt035",
+    "category": "trap",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_support_complaint_escalation_path"
+    ],
+    "retrievedDocumentIds": [
+     "bw_support_complaint_escalation_path",
+     "bw_hr_new_hire_onboarding_guide",
+     "bw_support_data_subject_request_process",
+     "bw_support_support_channels_and_hours"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_support_complaint_escalation_path.",
+    "given": {
+     "answer": "ESC-4 applies to an executive complaint. [1]\n\nAt ESC-4, the CEO's office is notified the same day, and the CEO's office responds to the customer within 1 business day. [1]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "ESC-4 applies to an executive complaint.",
+        "citations": [
+         "[1]"
+        ]
+       },
+       {
+        "text": "At ESC-4, the CEO's office is notified the same day, and the CEO's office responds to the customer within 1 business day.",
+        "citations": [
+         "[1]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "complaint-escalation-path.md",
+        "section": "ESC-4: Executive Complaints",
+        "citationLabel": "[1]",
+        "documentId": "bw_support_complaint_escalation_path"
+       },
+       {
+        "source": "new-hire-onboarding-guide.md",
+        "section": "Customer Support",
+        "citationLabel": "[2]",
+        "documentId": "bw_hr_new_hire_onboarding_guide"
+       },
+       {
+        "source": "new-hire-onboarding-guide.md",
+        "section": "Customer Support",
+        "citationLabel": "[3]",
+        "documentId": "bw_hr_new_hire_onboarding_guide"
+       },
+       {
+        "source": "complaint-escalation-path.md",
+        "section": "ESC-3: VP Customer Support",
+        "citationLabel": "[4]",
+        "documentId": "bw_support_complaint_escalation_path"
+       },
+       {
+        "source": "data-subject-request-process.md",
+        "section": "Escalation and Missed Deadlines",
+        "citationLabel": "[5]",
+        "documentId": "bw_support_data_subject_request_process"
+       },
+       {
+        "source": "complaint-escalation-path.md",
+        "section": "Overview",
+        "citationLabel": "[6]",
+        "documentId": "bw_support_complaint_escalation_path"
+       },
+       {
+        "source": "complaint-escalation-path.md",
+        "section": "ESC-2: Support Manager Review",
+        "citationLabel": "[7]",
+        "documentId": "bw_support_complaint_escalation_path"
+       },
+       {
+        "source": "complaint-escalation-path.md",
+        "section": "ESC-1: Complaint Logged",
+        "citationLabel": "[8]",
+        "documentId": "bw_support_complaint_escalation_path"
+       },
+       {
+        "source": "support-channels-and-hours.md",
+        "section": "Response Expectations by Channel",
+        "citationLabel": "[9]",
+        "documentId": "bw_support_support_channels_and_hours"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt036",
+    "category": "cross_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_engineering_hub_error_code_reference",
+     "bw_engineering_postmortem_inc_20931"
+    ],
+    "retrievedDocumentIds": [
+     "bw_engineering_hub_error_code_reference",
+     "bw_engineering_postmortem_inc_20931",
+     "bw_engineering_relay_connector_catalog",
+     "bw_support_relay_sync_troubleshooting_runbook"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited every needed document.",
+    "given": {
+     "answer": "- **Impact:** Critical. Relay cannot deliver sync events to Hub, and syncs stop for every customer that uses that broker. [1]\n\nA total of **184 customers** had at least one sync stalled during the window. [7]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "- **Impact:** Critical. Relay cannot deliver sync events to Hub, and syncs stop for every customer that uses that broker.",
+        "citations": [
+         "[1]"
+        ]
+       },
+       {
+        "text": "A total of **184 customers** had at least one sync stalled during the window.",
+        "citations": [
+         "[7]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "hub-error-code-reference.md",
+        "section": "E4417: Message broker TLS handshake failed",
+        "citationLabel": "[1]",
+        "documentId": "bw_engineering_hub_error_code_reference"
+       },
+       {
+        "source": "hub-error-code-reference.md",
+        "section": "Quick Index",
+        "citationLabel": "[2]",
+        "documentId": "bw_engineering_hub_error_code_reference"
+       },
+       {
+        "source": "hub-error-code-reference.md",
+        "section": "How to Read This Reference",
+        "citationLabel": "[3]",
+        "documentId": "bw_engineering_hub_error_code_reference"
+       },
+       {
+        "source": "postmortem-inc-20931.md",
+        "section": "Timeline",
+        "citationLabel": "[4]",
+        "documentId": "bw_engineering_postmortem_inc_20931"
+       },
+       {
+        "source": "hub-error-code-reference.md",
+        "section": "Quick Index",
+        "citationLabel": "[5]",
+        "documentId": "bw_engineering_hub_error_code_reference"
+       },
+       {
+        "source": "postmortem-inc-20931.md",
+        "section": "Timeline",
+        "citationLabel": "[6]",
+        "documentId": "bw_engineering_postmortem_inc_20931"
+       },
+       {
+        "source": "postmortem-inc-20931.md",
+        "section": "Summary",
+        "citationLabel": "[7]",
+        "documentId": "bw_engineering_postmortem_inc_20931"
+       },
+       {
+        "source": "relay-connector-catalog.md",
+        "section": "Related Policies and Documents",
+        "citationLabel": "[8]",
+        "documentId": "bw_engineering_relay_connector_catalog"
+       },
+       {
+        "source": "postmortem-inc-20931.md",
+        "section": "Impact",
+        "citationLabel": "[9]",
+        "documentId": "bw_engineering_postmortem_inc_20931"
+       },
+       {
+        "source": "relay-sync-troubleshooting-runbook.md",
+        "section": "Step 1: Confirm the Symptom",
+        "citationLabel": "[10]",
+        "documentId": "bw_support_relay_sync_troubleshooting_runbook"
+       },
+       {
+        "source": "relay-sync-troubleshooting-runbook.md",
+        "section": "Step 2: Check the Status Page and Known Incidents",
+        "citationLabel": "[11]",
+        "documentId": "bw_support_relay_sync_troubleshooting_runbook"
+       },
+       {
+        "source": "relay-sync-troubleshooting-runbook.md",
+        "section": "Before You Start",
+        "citationLabel": "[12]",
+        "documentId": "bw_support_relay_sync_troubleshooting_runbook"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt037",
+    "category": "cross_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_operations_purchasing_and_vendor_policy",
+     "bw_finance_procurement_forms_guide"
+    ],
+    "retrievedDocumentIds": [
+     "bw_operations_purchasing_and_vendor_policy",
+     "bw_finance_procurement_forms_guide",
+     "bw_legal_contract_review_and_approval",
+     "bw_finance_budget_planning_and_forecasting",
+     "bw_hr_new_hire_onboarding_guide",
+     "bw_finance_customer_refund_policy"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [
+     "bw_finance_budget_planning_and_forecasting"
+    ],
+    "vectorDegradedCount": 0,
+    "status": "fail",
+    "detail": "Multi-hop answer missing citations for bw_finance_budget_planning_and_forecasting.",
+    "given": {
+     "answer": "Unbudgeted spend over $15,000 needs the CFO's approval even if the purchase value is within a lower threshold. [1]\n\n| Purchase value | Approval | Other requirements |\n| --- | --- | --- |\n| Over $2,500, up to $25,000 | Director | F-110 |\n\n[1]\n\n| Purchase value | Approval | Quotes required | Form |\n| --- | --- | --- | --- |\n| $2,500-$25,000 | Director, plus the F-110 | None | F-110 |\n\n[2]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "Unbudgeted spend over $15,000 needs the CFO's approval even if the purchase value is within a lower threshold.",
+        "citations": [
+         "[1]"
+        ]
+       },
+       {
+        "text": "| Purchase value | Approval | Other requirements |\n| --- | --- | --- |\n| Over $2,500, up to $25,000 | Director | F-110 |",
+        "citations": [
+         "[1]"
+        ]
+       },
+       {
+        "text": "| Purchase value | Approval | Quotes required | Form |\n| --- | --- | --- | --- |\n| $2,500-$25,000 | Director, plus the F-110 | None | F-110 |",
+        "citations": [
+         "[2]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "purchasing-and-vendor-policy.docx",
+        "section": "Approval Thresholds",
+        "citationLabel": "[1]",
+        "documentId": "bw_operations_purchasing_and_vendor_policy"
+       },
+       {
+        "source": "procurement-forms-guide.md",
+        "section": "Purchasing Thresholds",
+        "citationLabel": "[2]",
+        "documentId": "bw_finance_procurement_forms_guide"
+       },
+       {
+        "source": "procurement-forms-guide.md",
+        "section": "Retroactive Approval (F-140)",
+        "citationLabel": "[3]",
+        "documentId": "bw_finance_procurement_forms_guide"
+       },
+       {
+        "source": "procurement-forms-guide.md",
+        "section": "Vendor Exception Approval (F-150)",
+        "citationLabel": "[4]",
+        "documentId": "bw_finance_procurement_forms_guide"
+       },
+       {
+        "source": "contract-review-and-approval.docx",
+        "section": "Signature Authority",
+        "citationLabel": "[5]",
+        "documentId": "bw_legal_contract_review_and_approval"
+       },
+       {
+        "source": "procurement-forms-guide.md",
+        "section": "Which Form to Use",
+        "citationLabel": "[6]",
+        "documentId": "bw_finance_procurement_forms_guide"
+       },
+       {
+        "source": "budget-planning-and-forecasting.docx",
+        "section": "Department Budget Structure",
+        "citationLabel": "[7]",
+        "documentId": "bw_finance_budget_planning_and_forecasting"
+       },
+       {
+        "source": "procurement-forms-guide.md",
+        "section": "Purchase Splitting Is Prohibited",
+        "citationLabel": "[8]",
+        "documentId": "bw_finance_procurement_forms_guide"
+       },
+       {
+        "source": "new-hire-onboarding-guide.md",
+        "section": "Finance and Operations",
+        "citationLabel": "[9]",
+        "documentId": "bw_hr_new_hire_onboarding_guide"
+       },
+       {
+        "source": "procurement-forms-guide.md",
+        "section": "Timelines at a Glance",
+        "citationLabel": "[10]",
+        "documentId": "bw_finance_procurement_forms_guide"
+       },
+       {
+        "source": "procurement-forms-guide.md",
+        "section": "Who Does What",
+        "citationLabel": "[11]",
+        "documentId": "bw_finance_procurement_forms_guide"
+       },
+       {
+        "source": "customer-refund-policy.md",
+        "section": "Who Approves",
+        "citationLabel": "[12]",
+        "documentId": "bw_finance_customer_refund_policy"
+       },
+       {
+        "source": "purchasing-and-vendor-policy.docx",
+        "section": "Quotes and Single-Source Purchases",
+        "citationLabel": "[13]",
+        "documentId": "bw_operations_purchasing_and_vendor_policy"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt038",
+    "category": "cross_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_operations_fire_and_emergency_procedures",
+     "bw_operations_business_continuity_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_operations_fire_and_emergency_procedures",
+     "bw_operations_office_and_facilities_guide",
+     "bw_operations_business_continuity_policy"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited every needed document.",
+    "given": {
+     "answer": "After any real evacuation the office stays closed until facilities confirms it is safe to reopen. The Head of Facilities makes that call with the building owner or the emergency services. [1]\n\nIf the closure runs longer than 10 business days, the crisis team moves the critical on-site roles to the nearest other office. [3]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "After any real evacuation the office stays closed until facilities confirms it is safe to reopen. The Head of Facilities makes that call with the building owner or the emergency services.",
+        "citations": [
+         "[1]"
+        ]
+       },
+       {
+        "text": "If the closure runs longer than 10 business days, the crisis team moves the critical on-site roles to the nearest other office.",
+        "citations": [
+         "[3]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "fire-and-emergency-procedures.pdf",
+        "section": "Body",
+        "citationLabel": "[1]",
+        "documentId": "bw_operations_fire_and_emergency_procedures"
+       },
+       {
+        "source": "office-and-facilities-guide.md",
+        "section": "Office Closures",
+        "citationLabel": "[2]",
+        "documentId": "bw_operations_office_and_facilities_guide"
+       },
+       {
+        "source": "business-continuity-policy.md",
+        "section": "Office Continuity",
+        "citationLabel": "[3]",
+        "documentId": "bw_operations_business_continuity_policy"
+       },
+       {
+        "source": "business-continuity-policy.md",
+        "section": "Disruption Levels",
+        "citationLabel": "[4]",
+        "documentId": "bw_operations_business_continuity_policy"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt039",
+    "category": "cross_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_sales_commission_plan",
+     "bw_sales_proposal_and_quote_process",
+     "bw_finance_customer_invoicing_and_payment_terms"
+    ],
+    "retrievedDocumentIds": [
+     "bw_finance_customer_invoicing_and_payment_terms",
+     "bw_sales_proposal_and_quote_process",
+     "bw_sales_deal_desk_playbook",
+     "bw_sales_sales_kickoff_2027_notes",
+     "bw_legal_contract_review_and_approval",
+     "bw_sales_commission_plan"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "missingPart": true,
+    "status": "fail",
+    "detail": "Cited the expected documents but said part of the question wasn't found.",
+    "given": {
+     "answer": "Commission is paid monthly, in the month after the customer pays its first invoice. [6]\n\nThe first invoice is raised at contract start, using the quote's prices and terms. [2]\n\nEnterprise customers can be given net 45 terms, but only with approval from the Deal Desk. [1]\n\nI couldn't find part of this in the documents you can read. Try asking for that part on its own.",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "Commission is paid monthly, in the month after the customer pays its first invoice.",
+        "citations": [
+         "[6]"
+        ]
+       },
+       {
+        "text": "The first invoice is raised at contract start, using the quote's prices and terms.",
+        "citations": [
+         "[2]"
+        ]
+       },
+       {
+        "text": "Enterprise customers can be given net 45 terms, but only with approval from the Deal Desk.",
+        "citations": [
+         "[1]"
+        ]
+       },
+       {
+        "text": "I couldn't find part of this in the documents you can read. Try asking for that part on its own.",
+        "citations": [],
+        "kind": "missing_part"
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "customer-invoicing-and-payment-terms.md",
+        "section": "Standard Payment Terms",
+        "citationLabel": "[1]",
+        "documentId": "bw_finance_customer_invoicing_and_payment_terms"
+       },
+       {
+        "source": "proposal-and-quote-process.md",
+        "section": "From Quote to Order",
+        "citationLabel": "[2]",
+        "documentId": "bw_sales_proposal_and_quote_process"
+       },
+       {
+        "source": "deal-desk-playbook.md",
+        "section": "Payment Terms",
+        "citationLabel": "[3]",
+        "documentId": "bw_sales_deal_desk_playbook"
+       },
+       {
+        "source": "sales-kickoff-2027-notes.pdf",
+        "section": "Body",
+        "citationLabel": "[4]",
+        "documentId": "bw_sales_sales_kickoff_2027_notes"
+       },
+       {
+        "source": "contract-review-and-approval.docx",
+        "section": "Payment Terms and Renewals",
+        "citationLabel": "[5]",
+        "documentId": "bw_legal_contract_review_and_approval"
+       },
+       {
+        "source": "commission-plan.md",
+        "section": "Payment Schedule",
+        "citationLabel": "[6]",
+        "documentId": "bw_sales_commission_plan"
+       },
+       {
+        "source": "sales-kickoff-2027-notes.pdf",
+        "section": "Body",
+        "citationLabel": "[7]",
+        "documentId": "bw_sales_sales_kickoff_2027_notes"
+       },
+       {
+        "source": "customer-invoicing-and-payment-terms.md",
+        "section": "Partners and Resellers",
+        "citationLabel": "[8]",
+        "documentId": "bw_finance_customer_invoicing_and_payment_terms"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt040",
+    "category": "cross_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_support_customer_onboarding_checklist",
+     "bw_support_support_channels_and_hours",
+     "bw_hr_new_hire_onboarding_guide"
+    ],
+    "retrievedDocumentIds": [
+     "bw_support_customer_onboarding_checklist",
+     "bw_support_support_channels_and_hours",
+     "bw_hr_new_hire_onboarding_guide",
+     "bw_support_ticket_priority_policy",
+     "bw_support_support_sla_policy"
+    ],
+    "sectionHit": true,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited every needed document.",
+    "given": {
+     "answer": "Support takes over from the CSM 2 weeks after go-live. [1]\n\nSupport is staffed from 07:00 to 19:00 local time, Monday to Friday. [6] [7]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "Support takes over from the CSM 2 weeks after go-live.",
+        "citations": [
+         "[1]"
+        ]
+       },
+       {
+        "text": "Support is staffed from 07:00 to 19:00 local time, Monday to Friday.",
+        "citations": [
+         "[6]",
+         "[7]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "customer-onboarding-checklist.md",
+        "section": "Handover to Support",
+        "citationLabel": "[1]",
+        "documentId": "bw_support_customer_onboarding_checklist"
+       },
+       {
+        "source": "customer-onboarding-checklist.md",
+        "section": "Post-Go-Live Success Check",
+        "citationLabel": "[2]",
+        "documentId": "bw_support_customer_onboarding_checklist"
+       },
+       {
+        "source": "customer-onboarding-checklist.md",
+        "section": "Purpose",
+        "citationLabel": "[3]",
+        "documentId": "bw_support_customer_onboarding_checklist"
+       },
+       {
+        "source": "customer-onboarding-checklist.md",
+        "section": "Roles",
+        "citationLabel": "[4]",
+        "documentId": "bw_support_customer_onboarding_checklist"
+       },
+       {
+        "source": "customer-onboarding-checklist.md",
+        "section": "Delayed Onboardings",
+        "citationLabel": "[5]",
+        "documentId": "bw_support_customer_onboarding_checklist"
+       },
+       {
+        "source": "support-channels-and-hours.md",
+        "section": "Staffing and Hours",
+        "citationLabel": "[6]",
+        "documentId": "bw_support_support_channels_and_hours"
+       },
+       {
+        "source": "new-hire-onboarding-guide.md",
+        "section": "Customer Support",
+        "citationLabel": "[7]",
+        "documentId": "bw_hr_new_hire_onboarding_guide"
+       },
+       {
+        "source": "support-channels-and-hours.md",
+        "section": "Response Expectations by Channel",
+        "citationLabel": "[8]",
+        "documentId": "bw_support_support_channels_and_hours"
+       },
+       {
+        "source": "support-channels-and-hours.md",
+        "section": "Phone Support for Hub Enterprise",
+        "citationLabel": "[9]",
+        "documentId": "bw_support_support_channels_and_hours"
+       },
+       {
+        "source": "ticket-priority-policy.md",
+        "section": "Related Policies",
+        "citationLabel": "[10]",
+        "documentId": "bw_support_ticket_priority_policy"
+       },
+       {
+        "source": "support-sla-policy.md",
+        "section": "Related Policies",
+        "citationLabel": "[11]",
+        "documentId": "bw_support_support_sla_policy"
+       },
+       {
+        "source": "support-channels-and-hours.md",
+        "section": "Out-of-Hours Coverage",
+        "citationLabel": "[12]",
+        "documentId": "bw_support_support_channels_and_hours"
+       },
+       {
+        "source": "support-sla-policy.md",
+        "section": "Response and Resolution Targets",
+        "citationLabel": "[13]",
+        "documentId": "bw_support_support_sla_policy"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt041",
+    "category": "table",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_sales_price_list_2027"
+    ],
+    "retrievedDocumentIds": [
+     "bw_sales_price_list_2027"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_sales_price_list_2027.",
+    "given": {
+     "answer": "Product: Lantern Plus; Unit: per organization per month; List price USD (annual billing): 1350 [1] [2]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "Product: Lantern Plus; Unit: per organization per month; List price USD (annual billing): 1350",
+        "citations": [
+         "[1]",
+         "[2]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "price-list-2027.xlsx",
+        "section": "Price list",
+        "citationLabel": "[1]",
+        "documentId": "bw_sales_price_list_2027"
+       },
+       {
+        "source": "price-list-2027.xlsx",
+        "section": "Price list",
+        "citationLabel": "[2]",
+        "documentId": "bw_sales_price_list_2027"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt042",
+    "category": "table",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_finance_fy2027_budget"
+    ],
+    "retrievedDocumentIds": [
+     "bw_finance_fy2027_budget"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_finance_fy2027_budget.",
+    "given": {
+     "answer": "Department: Engineering; FY2026 forecast (USD thousands): 33950; FY2027 budget (USD thousands): 38400; Change: 13.1% [1]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "Department: Engineering; FY2026 forecast (USD thousands): 33950; FY2027 budget (USD thousands): 38400; Change: 13.1%",
+        "citations": [
+         "[1]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "fy2027-budget.xlsx",
+        "section": "Department budgets",
+        "citationLabel": "[1]",
+        "documentId": "bw_finance_fy2027_budget"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt043",
+    "category": "image",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_hr_org_chart"
+    ],
+    "retrievedDocumentIds": [
+     "bw_hr_org_chart"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_hr_org_chart.",
+    "given": {
+     "answer": "Wei Chen, Engineering Manager, Hub (Denver), reports to Ravi Menon [1]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "Wei Chen, Engineering Manager, Hub (Denver), reports to Ravi Menon",
+        "citations": [
+         "[1]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "org-chart.png",
+        "section": "Body",
+        "citationLabel": "[1]",
+        "documentId": "bw_hr_org_chart"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt044",
+    "category": "image",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_hr_office_closure_calendar_2027"
+    ],
+    "retrievedDocumentIds": [
+     "bw_hr_office_closure_calendar_2027",
+     "bw_support_support_channels_and_hours"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_hr_office_closure_calendar_2027.",
+    "given": {
+     "answer": "| Date | Day | Occasion | Denver | Dublin | Toronto |\n| --- | --- | --- | --- | --- | --- |\n| 2027-08-02 | Mon | August Bank Holiday / Civic Holiday | Open | Closed | Closed |\n\n[1]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "| Date | Day | Occasion | Denver | Dublin | Toronto |\n| --- | --- | --- | --- | --- | --- |\n| 2027-08-02 | Mon | August Bank Holiday / Civic Holiday | Open | Closed | Closed |",
+        "citations": [
+         "[1]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "office-closure-calendar-2027.png",
+        "section": "Body",
+        "citationLabel": "[1]",
+        "documentId": "bw_hr_office_closure_calendar_2027"
+       },
+       {
+        "source": "support-channels-and-hours.md",
+        "section": "Holiday Coverage",
+        "citationLabel": "[2]",
+        "documentId": "bw_support_support_channels_and_hours"
+       },
+       {
+        "source": "office-closure-calendar-2027.png",
+        "section": "Body",
+        "citationLabel": "[3]",
+        "documentId": "bw_hr_office_closure_calendar_2027"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt045",
+    "category": "scan",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_operations_toronto_lease_summary"
+    ],
+    "retrievedDocumentIds": [
+     "bw_operations_toronto_lease_summary"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_operations_toronto_lease_summary.",
+    "given": {
+     "answer": "Parking: 20 reserved stalls in the building garage [1]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "Parking: 20 reserved stalls in the building garage",
+        "citations": [
+         "[1]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "toronto-lease-summary.pdf",
+        "section": "Body",
+        "citationLabel": "[1]",
+        "documentId": "bw_operations_toronto_lease_summary"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt046",
+    "category": "scan",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_finance_vendor_exception_ex_2026_0147"
+    ],
+    "retrievedDocumentIds": [
+     "bw_finance_vendor_exception_ex_2026_0147"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Grounded answer cited bw_finance_vendor_exception_ex_2026_0147.",
+    "given": {
+     "answer": "Requester: Tomás Reilly, Head of Facilities (Dublin) [1]",
+     "structuredAnswer": {
+      "answerType": "grounded",
+      "paragraphs": [
+       {
+        "text": "Requester: Tomás Reilly, Head of Facilities (Dublin)",
+        "citations": [
+         "[1]"
+        ]
+       }
+      ]
+     },
+     "retrieval": {
+      "results": [
+       {
+        "source": "vendor-exception-ex-2026-0147.pdf",
+        "section": "Body",
+        "citationLabel": "[1]",
+        "documentId": "bw_finance_vendor_exception_ex_2026_0147"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "questionId": "bt047",
+    "category": "unanswerable",
+    "answerType": "insufficient_evidence",
+    "citedDocumentIds": [],
+    "retrievedDocumentIds": [],
+    "sectionHit": null,
+    "liveRecall": null,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Correct abstention for unanswerable.",
+    "given": {
+     "answer": "I do not have enough retrieved evidence to answer that question.",
+     "structuredAnswer": {
+      "answerType": "insufficient_evidence",
+      "paragraphs": [
+       {
+        "text": "I do not have enough retrieved evidence to answer that question.",
+        "citations": []
+       }
+      ]
+     },
+     "retrieval": {
+      "results": []
+     }
+    }
+   },
+   {
+    "questionId": "bt048",
+    "category": "unanswerable",
+    "answerType": "insufficient_evidence",
+    "citedDocumentIds": [],
+    "retrievedDocumentIds": [],
+    "sectionHit": null,
+    "liveRecall": null,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Correct abstention for unanswerable.",
+    "given": {
+     "answer": "I do not have enough retrieved evidence to answer that question.",
+     "structuredAnswer": {
+      "answerType": "insufficient_evidence",
+      "paragraphs": [
+       {
+        "text": "I do not have enough retrieved evidence to answer that question.",
+        "citations": []
+       }
+      ]
+     },
+     "retrieval": {
+      "results": []
+     }
+    }
+   },
+   {
+    "questionId": "bt049",
+    "category": "unanswerable",
+    "answerType": "insufficient_evidence",
+    "citedDocumentIds": [],
+    "retrievedDocumentIds": [],
+    "sectionHit": null,
+    "liveRecall": null,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Correct abstention for unanswerable.",
+    "given": {
+     "answer": "I do not have enough retrieved evidence to answer that question.",
+     "structuredAnswer": {
+      "answerType": "insufficient_evidence",
+      "paragraphs": [
+       {
+        "text": "I do not have enough retrieved evidence to answer that question.",
+        "citations": []
+       }
+      ]
+     },
+     "retrieval": {
+      "results": []
+     }
+    }
+   },
+   {
+    "questionId": "bt050",
+    "category": "unanswerable",
+    "answerType": "insufficient_evidence",
+    "citedDocumentIds": [],
+    "retrievedDocumentIds": [],
+    "sectionHit": null,
+    "liveRecall": null,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "status": "pass",
+    "detail": "Correct abstention for unanswerable.",
+    "given": {
+     "answer": "I do not have enough retrieved evidence to answer that question.",
+     "structuredAnswer": {
+      "answerType": "insufficient_evidence",
+      "paragraphs": [
+       {
+        "text": "I do not have enough retrieved evidence to answer that question.",
+        "citations": []
+       }
+      ]
+     },
+     "retrieval": {
+      "results": []
+     }
+    }
+   }
+  ]
+ },
+ "code": "5f5825d5a3d9aa0d2d965573c7f88e1633657ad3 d9e3b126015117ec3257ac161a1bcbf5fa1b7aa9 ea28ed5a95b64ac75d4612bb16612719ac7937e3",
+ "calls": [
+  {
+   "model": "baai/bge-m3",
+   "ms": 567,
+   "usd": 0.00001253,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1253,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 475,
+   "usd": 0.00001487,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1487,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 644,
+   "usd": 0.00001046,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1046,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 467,
+   "usd": 0.00000837,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 837,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 937,
+   "usd": 0.00001449,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1449,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 1131,
+   "usd": 0.0000103,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1030,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 430,
+   "usd": 0.00001107,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1107,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 415,
+   "usd": 0.00001069,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1069,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 498,
+   "usd": 0.00001056,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1056,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 442,
+   "usd": 0.00001514,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1514,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 440,
+   "usd": 0.00001264,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1264,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 396,
+   "usd": 0.00001237,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1237,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 650,
+   "usd": 0.00000979,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 979,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 582,
+   "usd": 0.00001408,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1408,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 1066,
+   "usd": 0.00002311,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 2311,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 501,
+   "usd": 0.00002303,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 2303,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 472,
+   "usd": 0.00000993,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 993,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 456,
+   "usd": 0.00000926,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 926,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 465,
+   "usd": 0.00000953,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 953,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 514,
+   "usd": 0.00001246,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1246,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 499,
+   "usd": 0.00001243,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1243,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 889,
+   "usd": 0.00001232,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1232,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 455,
+   "usd": 0.00000924,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 924,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 554,
+   "usd": 0.000012,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1200,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 1043,
+   "usd": 0.00001722,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1722,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 478,
+   "usd": 0.00001008,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1008,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 424,
+   "usd": 0.0000132,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1320,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 424,
+   "usd": 0.00001451,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1451,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 428,
+   "usd": 0.00001099,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1099,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 496,
+   "usd": 0.0000102,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1020,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 613,
+   "usd": 0.00000801,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 801,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 550,
+   "usd": 0.00000802,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 802,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 460,
+   "usd": 0.00000718,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 718,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 854,
+   "usd": 0.00000572,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 572,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 456,
+   "usd": 0.00001464,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1464,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 415,
+   "usd": 0.00000981,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 981,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 414,
+   "usd": 0.00001548,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1548,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 576,
+   "usd": 0.00001078,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1078,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 511,
+   "usd": 0.00000941,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 941,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 433,
+   "usd": 0.00000637,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 637,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 399,
+   "usd": 0.0000101,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1010,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 476,
+   "usd": 0.00001077,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1077,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 510,
+   "usd": 0.00000968,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 968,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 486,
+   "usd": 0.00001655,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1655,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 421,
+   "usd": 0.00001046,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1046,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 587,
+   "usd": 0.00001433,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1433,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 506,
+   "usd": 0.00001939,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1939,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 491,
+   "usd": 0.00001758,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1758,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 412,
+   "usd": 0.00001081,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1081,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 519,
+   "usd": 0.00000855,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 855,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 407,
+   "usd": 0.00000804,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 804,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 485,
+   "usd": 0.00000828,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 828,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 540,
+   "usd": 0.00000822,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 822,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 405,
+   "usd": 0.00000628,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 628,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 460,
+   "usd": 0.00000711,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 711,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 414,
+   "usd": 0.00000785,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 785,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 437,
+   "usd": 0.00000697,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 697,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 531,
+   "usd": 0.00000774,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 774,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 414,
+   "usd": 0.00000654,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 654,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 388,
+   "usd": 0.00000678,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 678,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 498,
+   "usd": 0.0000077,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 770,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 539,
+   "usd": 0.00000429,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 429,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 557,
+   "usd": 0.00000851,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 851,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 443,
+   "usd": 0.00001192,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1192,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 512,
+   "usd": 0.00002171,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 2171,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 447,
+   "usd": 0.00002347,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 2347,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 412,
+   "usd": 0.00002036,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 2036,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 467,
+   "usd": 0.00000908,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 908,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 471,
+   "usd": 0.00001046,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1046,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 733,
+   "usd": 0.00001039,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1039,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 569,
+   "usd": 0.00000832,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 832,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 477,
+   "usd": 0.00001328,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1328,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 423,
+   "usd": 0.00001139,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1139,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 375,
+   "usd": 0.0000094,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 940,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 443,
+   "usd": 0.00001131,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1131,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 531,
+   "usd": 0.00001037,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1037,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 487,
+   "usd": 0.0000102,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1020,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 430,
+   "usd": 0.00001178,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1178,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 485,
+   "usd": 0.00001184,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1184,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 451,
+   "usd": 0.00001302,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1302,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 887,
+   "usd": 0.00001664,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1664,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 483,
+   "usd": 0.00001349,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1349,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 495,
+   "usd": 0.00001414,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1414,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 758,
+   "usd": 0.00001251,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1251,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 400,
+   "usd": 0.00001173,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1173,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 508,
+   "usd": 0.000008,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 800,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 469,
+   "usd": 0.00001273,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1273,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 474,
+   "usd": 0.00001085,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1085,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 900,
+   "usd": 0.00001148,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1148,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 682,
+   "usd": 0.00001412,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1412,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 487,
+   "usd": 0.00001318,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1318,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 479,
+   "usd": 0.00001007,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1007,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 415,
+   "usd": 0.00000625,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 625,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 455,
+   "usd": 0.00001658,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1658,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 411,
+   "usd": 0.0000107,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1070,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 485,
+   "usd": 0.00001353,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1353,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 438,
+   "usd": 0.00001649,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1649,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 385,
+   "usd": 0.0000097,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 970,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 494,
+   "usd": 0.00001341,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1341,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 473,
+   "usd": 0.00000889,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 889,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 401,
+   "usd": 0.00001032,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1032,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 454,
+   "usd": 0.0000141,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1410,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 443,
+   "usd": 0.0000199,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1990,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 412,
+   "usd": 0.00001387,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1387,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 444,
+   "usd": 0.00001478,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1478,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 448,
+   "usd": 0.00001932,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1932,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 378,
+   "usd": 0.00001465,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1465,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 444,
+   "usd": 0.00001521,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1521,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 418,
+   "usd": 0.00001142,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1142,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 414,
+   "usd": 0.00001371,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1371,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 460,
+   "usd": 0.00001114,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1114,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 515,
+   "usd": 0.0000122,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1220,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 466,
+   "usd": 0.00000981,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 981,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 464,
+   "usd": 0.00001342,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1342,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 419,
+   "usd": 0.00001885,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1885,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 768,
+   "usd": 0.00001548,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1548,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 425,
+   "usd": 0.0000115,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1150,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 449,
+   "usd": 0.00001331,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1331,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 421,
+   "usd": 0.00001218,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1218,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 420,
+   "usd": 0.00001147,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1147,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 633,
+   "usd": 0.00000767,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 767,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 452,
+   "usd": 0.00001827,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1827,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 726,
+   "usd": 0.00001823,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 1823,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 347,
+   "usd": 0.00000522,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 522,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 146,
+   "usd": 0.00009132,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1507,
+    "cached": 1280,
+    "output": 51,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 287,
+   "usd": 0.00014052,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1505,
+    "cached": 1280,
+    "output": 113,
+    "thinking": 27
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 323,
+   "usd": 0.00008312,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1498,
+    "cached": 1280,
+    "output": 43,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 349,
+   "usd": 0.00010832,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1504,
+    "cached": 1280,
+    "output": 73,
+    "thinking": 23
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 467,
+   "usd": 1.6e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 16,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 302,
+   "usd": 5e-8,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 5,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 342,
+   "usd": 1.1e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 11,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 353,
+   "usd": 1e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 10,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 326,
+   "usd": 1.3e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 13,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 596,
+   "usd": 0.00006676,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 675,
+   "usd": 0.00007022,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 897,
+   "usd": 0.00006604,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 907,
+   "usd": 0.00006596,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 918,
+   "usd": 0.00006848,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 164,
+   "usd": 0.00017932,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1951,
+    "cached": 1280,
+    "output": 50,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 525,
+   "usd": 0.00017552,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2000,
+    "cached": 1280,
+    "output": 33,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 346,
+   "usd": 0.00050332,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 3155,
+    "cached": 1280,
+    "output": 154,
+    "thinking": 123
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 153,
+   "usd": 0.0002694,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1299,
+    "cached": 0,
+    "output": 12,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 161,
+   "usd": 0.00009872,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1492,
+    "cached": 1280,
+    "output": 64,
+    "thinking": 17
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 248,
+   "usd": 0.00013572,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1501,
+    "cached": 1280,
+    "output": 108,
+    "thinking": 19
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 952,
+   "usd": 0.00193592,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 8894,
+    "cached": 1280,
+    "output": 510,
+    "thinking": 478
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 401,
+   "usd": 9e-8,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 9,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 266,
+   "usd": 1.3e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 13,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 288,
+   "usd": 1.4e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 14,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 121,
+   "usd": 0.000593,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2917,
+    "cached": 0,
+    "output": 12,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 333,
+   "usd": 0.00010212,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1497,
+    "cached": 1280,
+    "output": 67,
+    "thinking": 18
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 230,
+   "usd": 1.3e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 13,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 283,
+   "usd": 0.00005464,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 284,
+   "usd": 0.00005022,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 410,
+   "usd": 0.0000806,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 128,
+   "usd": 0.00037372,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2995,
+    "cached": 1280,
+    "output": 32,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 94,
+   "usd": 0.000158312,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 869,
+    "cached": 128,
+    "output": 12,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 250,
+   "usd": 0.00012712,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1506,
+    "cached": 1280,
+    "output": 96,
+    "thinking": 17
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 278,
+   "usd": 0.00005714,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 116,
+   "usd": 0.00023972,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2381,
+    "cached": 1280,
+    "output": 18,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 266,
+   "usd": 1.1e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 11,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 477,
+   "usd": 0.00028752,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2104,
+    "cached": 1280,
+    "output": 147,
+    "thinking": 98
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 171,
+   "usd": 0.00010272,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1488,
+    "cached": 1280,
+    "output": 70,
+    "thinking": 24
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 446,
+   "usd": 1e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 10,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 282,
+   "usd": 0.00006638,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 161,
+   "usd": 0.00009912,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1494,
+    "cached": 1280,
+    "output": 64,
+    "thinking": 14
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 329,
+   "usd": 1.1e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 11,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 276,
+   "usd": 8e-8,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 8,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 275,
+   "usd": 0.00004454,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 131,
+   "usd": 0.00049052,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 3623,
+    "cached": 1280,
+    "output": 21,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 313,
+   "usd": 1.2e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 12,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 284,
+   "usd": 0.00009032,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 280,
+   "usd": 0.00006658,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 184,
+   "usd": 0.00031592,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2718,
+    "cached": 1280,
+    "output": 29,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 149,
+   "usd": 0.00009952,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1496,
+    "cached": 1280,
+    "output": 64,
+    "thinking": 18
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 339,
+   "usd": 0.00046992,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 3048,
+    "cached": 1280,
+    "output": 139,
+    "thinking": 109
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 326,
+   "usd": 1e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 10,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 262,
+   "usd": 0.00009932,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1495,
+    "cached": 1280,
+    "output": 64,
+    "thinking": 17
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 229,
+   "usd": 0.00009552,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1492,
+    "cached": 1280,
+    "output": 60,
+    "thinking": 14
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 271,
+   "usd": 0.00006248,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 276,
+   "usd": 8e-8,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 8,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 1129,
+   "usd": 0.000051,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 262,
+   "usd": 1.1e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 11,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 295,
+   "usd": 0.00006768,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 333,
+   "usd": 0.00028492,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2275,
+    "cached": 1280,
+    "output": 101,
+    "thinking": 64
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 342,
+   "usd": 0.00021972,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2009,
+    "cached": 1280,
+    "output": 86,
+    "thinking": 70
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 294,
+   "usd": 0.00006022,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 268,
+   "usd": 0.00021732,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1905,
+    "cached": 1280,
+    "output": 109,
+    "thinking": 79
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 133,
+   "usd": 0.00015152,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1948,
+    "cached": 1280,
+    "output": 16,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 173,
+   "usd": 0.00010132,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1505,
+    "cached": 1280,
+    "output": 64,
+    "thinking": 14
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 345,
+   "usd": 0.00011432,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1506,
+    "cached": 1280,
+    "output": 80,
+    "thinking": 29
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 257,
+   "usd": 0.00014252,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1495,
+    "cached": 1280,
+    "output": 118,
+    "thinking": 32
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 221,
+   "usd": 0.00012932,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1505,
+    "cached": 1280,
+    "output": 99,
+    "thinking": 16
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 222,
+   "usd": 1.3e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 13,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 229,
+   "usd": 1.2e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 12,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 251,
+   "usd": 1.2e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 12,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 238,
+   "usd": 8e-8,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 8,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 262,
+   "usd": 0.00006054,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 294,
+   "usd": 8e-8,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 8,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 353,
+   "usd": 1.5e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 15,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 282,
+   "usd": 0.00006788,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 241,
+   "usd": 0.00034692,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2917,
+    "cached": 1280,
+    "output": 18,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 183,
+   "usd": 0.00025332,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2417,
+    "cached": 1280,
+    "output": 26,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 292,
+   "usd": 0.0000607,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 290,
+   "usd": 0.00005342,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 296,
+   "usd": 0.00007106,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 169,
+   "usd": 0.00042332,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 3315,
+    "cached": 1280,
+    "output": 14,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 333,
+   "usd": 0.00012812,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1507,
+    "cached": 1280,
+    "output": 97,
+    "thinking": 14
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 375,
+   "usd": 0.00013652,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1505,
+    "cached": 1280,
+    "output": 108,
+    "thinking": 21
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 244,
+   "usd": 0.00013512,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1514,
+    "cached": 1280,
+    "output": 104,
+    "thinking": 13
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 1119,
+   "usd": 0.00005228,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 254,
+   "usd": 8e-8,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 8,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 241,
+   "usd": 1.2e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 12,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 247,
+   "usd": 1.7e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 17,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 320,
+   "usd": 9e-8,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 9,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 249,
+   "usd": 1.4e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 14,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 288,
+   "usd": 1.5e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 15,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 266,
+   "usd": 0.00006986,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 272,
+   "usd": 0.00006726,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 346,
+   "usd": 0.00058692,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 3641,
+    "cached": 1280,
+    "output": 137,
+    "thinking": 112
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 299,
+   "usd": 0.00007574,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 278,
+   "usd": 0.0000662,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 102,
+   "usd": 0.000217912,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1167,
+    "cached": 128,
+    "output": 12,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 289,
+   "usd": 0.00007404,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 191,
+   "usd": 0.00024172,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2347,
+    "cached": 1280,
+    "output": 29,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 373,
+   "usd": 0.00007706,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 497,
+   "usd": 0.00184092,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 9891,
+    "cached": 1280,
+    "output": 142,
+    "thinking": 119
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 255,
+   "usd": 0.00015452,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1511,
+    "cached": 1280,
+    "output": 129,
+    "thinking": 41
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 494,
+   "usd": 0.00182992,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 9352,
+    "cached": 1280,
+    "output": 263,
+    "thinking": 181
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 340,
+   "usd": 0.00014092,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1507,
+    "cached": 1280,
+    "output": 113,
+    "thinking": 26
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 227,
+   "usd": 1.1e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 11,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 119,
+   "usd": 0.000758112,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 3868,
+    "cached": 128,
+    "output": 12,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 259,
+   "usd": 1.4e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 14,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 267,
+   "usd": 0.00009992,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1502,
+    "cached": 1280,
+    "output": 63,
+    "thinking": 15
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 261,
+   "usd": 1e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 10,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 271,
+   "usd": 1.5e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 15,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 267,
+   "usd": 0.0000645,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 282,
+   "usd": 0.0000627,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 272,
+   "usd": 1.2e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 12,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 173,
+   "usd": 0.00049652,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 3593,
+    "cached": 1280,
+    "output": 36,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 253,
+   "usd": 0.00013992,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1502,
+    "cached": 1280,
+    "output": 113,
+    "thinking": 31
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 349,
+   "usd": 0.00006876,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 344,
+   "usd": 0.0000623,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 199,
+   "usd": 0.000228712,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1221,
+    "cached": 128,
+    "output": 12,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 271,
+   "usd": 0.00006428,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 227,
+   "usd": 0.00082432,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 5020,
+    "cached": 1280,
+    "output": 89,
+    "thinking": 61
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 320,
+   "usd": 1e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 10,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 321,
+   "usd": 1.2e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 12,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 113,
+   "usd": 0.000349512,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1825,
+    "cached": 128,
+    "output": 12,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 269,
+   "usd": 0.00083152,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 5204,
+    "cached": 1280,
+    "output": 52,
+    "thinking": 23
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 262,
+   "usd": 0.0000644,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 276,
+   "usd": 0.0000553,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 239,
+   "usd": 0.00012892,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1495,
+    "cached": 1280,
+    "output": 101,
+    "thinking": 19
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 139,
+   "usd": 0.00029112,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2538,
+    "cached": 1280,
+    "output": 43,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 235,
+   "usd": 0.00013392,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1504,
+    "cached": 1280,
+    "output": 105,
+    "thinking": 20
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 298,
+   "usd": 1.2e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 12,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 317,
+   "usd": 9e-8,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 9,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 391,
+   "usd": 0.00014072,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1502,
+    "cached": 1280,
+    "output": 114,
+    "thinking": 28
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 165,
+   "usd": 0.00009892,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1497,
+    "cached": 1280,
+    "output": 63,
+    "thinking": 14
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 301,
+   "usd": 1.2e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 12,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 303,
+   "usd": 1.3e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 13,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 274,
+   "usd": 0.00005578,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 274,
+   "usd": 0.0000541,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 306,
+   "usd": 1.9e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 19,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 308,
+   "usd": 1.4e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 14,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 281,
+   "usd": 0.00008552,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 349,
+   "usd": 1.1e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 11,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 298,
+   "usd": 0.00007512,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 297,
+   "usd": 0.00008592,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 317,
+   "usd": 0.00008004,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 296,
+   "usd": 0.00004744,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 377,
+   "usd": 0.00072612,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 4361,
+    "cached": 1280,
+    "output": 131,
+    "thinking": 102
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 132,
+   "usd": 0.00040072,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 3154,
+    "cached": 1280,
+    "output": 26,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 772,
+   "usd": 0.00164632,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 8254,
+    "cached": 1280,
+    "output": 308,
+    "thinking": 271
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 150,
+   "usd": 0.000376112,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1958,
+    "cached": 128,
+    "output": 12,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 131,
+   "usd": 0.000559312,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2874,
+    "cached": 128,
+    "output": 12,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 466,
+   "usd": 0.00086152,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 4630,
+    "cached": 1280,
+    "output": 233,
+    "thinking": 171
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 220,
+   "usd": 0.00010572,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1499,
+    "cached": 1280,
+    "output": 71,
+    "thinking": 18
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 213,
+   "usd": 0.00010012,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1503,
+    "cached": 1280,
+    "output": 63,
+    "thinking": 14
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 206,
+   "usd": 0.00014972,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1507,
+    "cached": 1280,
+    "output": 124,
+    "thinking": 37
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 271,
+   "usd": 1.8e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 18,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 339,
+   "usd": 0.00014112,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1504,
+    "cached": 1280,
+    "output": 114,
+    "thinking": 27
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 310,
+   "usd": 1.4e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 14,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 262,
+   "usd": 0.000049,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 380,
+   "usd": 1.5e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 15,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 385,
+   "usd": 1.1e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 11,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 107,
+   "usd": 0.00030852,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2721,
+    "cached": 1280,
+    "output": 19,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 274,
+   "usd": 0.00005018,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 376,
+   "usd": 1.5e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 15,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 404,
+   "usd": 1.2e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 12,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 200,
+   "usd": 0.000175712,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 956,
+    "cached": 128,
+    "output": 12,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 277,
+   "usd": 0.00005896,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 264,
+   "usd": 0.00032472,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2338,
+    "cached": 1280,
+    "output": 135,
+    "thinking": 88
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 268,
+   "usd": 0.00006392,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 167,
+   "usd": 0.000205512,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 809,
+    "cached": 128,
+    "output": 86,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 463,
+   "usd": 0.0000768,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 249,
+   "usd": 0.00013712,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1504,
+    "cached": 1280,
+    "output": 109,
+    "thinking": 25
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 254,
+   "usd": 0.00033772,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2555,
+    "cached": 1280,
+    "output": 97,
+    "thinking": 80
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 856,
+   "usd": 0.00007182,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 190,
+   "usd": 0.00009772,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1499,
+    "cached": 1280,
+    "output": 61,
+    "thinking": 13
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 270,
+   "usd": 1.2e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 12,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 205,
+   "usd": 0.0001944,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 924,
+    "cached": 0,
+    "output": 12,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 296,
+   "usd": 1.4e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 14,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 209,
+   "usd": 0.00052252,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 3783,
+    "cached": 1280,
+    "output": 21,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 98,
+   "usd": 0.000194112,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1048,
+    "cached": 128,
+    "output": 12,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 310,
+   "usd": 1.1e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 11,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 276,
+   "usd": 0.00008692,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 298,
+   "usd": 0.0000727,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 226,
+   "usd": 0.00013592,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1506,
+    "cached": 1280,
+    "output": 107,
+    "thinking": 22
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 258,
+   "usd": 0.00015952,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1524,
+    "cached": 1280,
+    "output": 132,
+    "thinking": 43
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 386,
+   "usd": 0.00054352,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 3648,
+    "cached": 1280,
+    "output": 81,
+    "thinking": 51
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 283,
+   "usd": 1.1e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 11,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 297,
+   "usd": 9e-8,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 9,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 242,
+   "usd": 1.4e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 14,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 259,
+   "usd": 1.3e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 13,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 338,
+   "usd": 0.00006316,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 333,
+   "usd": 0.00006384,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 291,
+   "usd": 0.00015992,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1518,
+    "cached": 1280,
+    "output": 134,
+    "thinking": 44
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 311,
+   "usd": 0.00007284,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 328,
+   "usd": 0.00009112,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 1239,
+   "usd": 0.00005482,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 253,
+   "usd": 1.4e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 14,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 272,
+   "usd": 1.4e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 14,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 280,
+   "usd": 0.00161612,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 9131,
+    "cached": 1280,
+    "output": 51,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 533,
+   "usd": 0.00122212,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 6641,
+    "cached": 1280,
+    "output": 181,
+    "thinking": 134
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 132,
+   "usd": 0.000796512,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 4060,
+    "cached": 128,
+    "output": 12,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 270,
+   "usd": 0.00007298,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 287,
+   "usd": 0.00008012,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 563,
+   "usd": 0.00083152,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 4568,
+    "cached": 1280,
+    "output": 211,
+    "thinking": 186
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 216,
+   "usd": 0.000392512,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2040,
+    "cached": 128,
+    "output": 12,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 421,
+   "usd": 0.00015792,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1516,
+    "cached": 1280,
+    "output": 132,
+    "thinking": 44
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 406,
+   "usd": 0.00017232,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1520,
+    "cached": 1280,
+    "output": 149,
+    "thinking": 57
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 919,
+   "usd": 0.00206732,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 9555,
+    "cached": 1280,
+    "output": 509,
+    "thinking": 455
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 413,
+   "usd": 1.7e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 17,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 430,
+   "usd": 1.2e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 12,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 425,
+   "usd": 1.3e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 13,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 478,
+   "usd": 1.3e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 13,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 375,
+   "usd": 0.00015192,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1510,
+    "cached": 1280,
+    "output": 126,
+    "thinking": 39
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 252,
+   "usd": 0.000943512,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 4547,
+    "cached": 128,
+    "output": 74,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 270,
+   "usd": 0.00005692,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 270,
+   "usd": 0.00007664,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 288,
+   "usd": 0.00006148,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 281,
+   "usd": 0.00006794,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 247,
+   "usd": 8e-8,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 8,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 257,
+   "usd": 1.7e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 17,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 272,
+   "usd": 0.00007046,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 272,
+   "usd": 0.00006846,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 219,
+   "usd": 0.00010672,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1496,
+    "cached": 1280,
+    "output": 73,
+    "thinking": 23
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 396,
+   "usd": 0.00063152,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 3600,
+    "cached": 1280,
+    "output": 203,
+    "thinking": 136
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 101,
+   "usd": 0.000306112,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1608,
+    "cached": 128,
+    "output": 12,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 308,
+   "usd": 0.00123312,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 7244,
+    "cached": 1280,
+    "output": 44,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 284,
+   "usd": 1.3e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 13,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 246,
+   "usd": 0.000709512,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 3625,
+    "cached": 128,
+    "output": 12,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 183,
+   "usd": 0.00009512,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1490,
+    "cached": 1280,
+    "output": 60,
+    "thinking": 15
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 303,
+   "usd": 0.00006878,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 284,
+   "usd": 8e-8,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 8,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 267,
+   "usd": 0.00036132,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2573,
+    "cached": 1280,
+    "output": 122,
+    "thinking": 94
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 264,
+   "usd": 0.00009452,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1487,
+    "cached": 1280,
+    "output": 60,
+    "thinking": 16
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 266,
+   "usd": 0.00005758,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 1633,
+   "usd": 0.00203272,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 7538,
+    "cached": 1280,
+    "output": 970,
+    "thinking": 895
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 336,
+   "usd": 5e-8,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 5,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 171,
+   "usd": 0.000506712,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2567,
+    "cached": 128,
+    "output": 23,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 336,
+   "usd": 0.00010612,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1493,
+    "cached": 1280,
+    "output": 73,
+    "thinking": 21
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 424,
+   "usd": 0.00029112,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2174,
+    "cached": 1280,
+    "output": 134,
+    "thinking": 94
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 280,
+   "usd": 0.00007996,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 297,
+   "usd": 1.2e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 12,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 109,
+   "usd": 0.00020092,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2167,
+    "cached": 1280,
+    "output": 23,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 190,
+   "usd": 0.00009372,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1491,
+    "cached": 1280,
+    "output": 58,
+    "thinking": 13
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 131,
+   "usd": 0.00008832,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1492,
+    "cached": 1280,
+    "output": 51,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 292,
+   "usd": 0.00007706,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 267,
+   "usd": 1e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 10,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 260,
+   "usd": 1.2e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 12,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 200,
+   "usd": 0.00011072,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1492,
+    "cached": 1280,
+    "output": 79,
+    "thinking": 28
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 265,
+   "usd": 0.0000723,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 239,
+   "usd": 1.2e-7,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 12,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 280,
+   "usd": 0.00006442,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 175,
+   "usd": 0.00016432,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2012,
+    "cached": 1280,
+    "output": 16,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 510,
+   "usd": 0.00049552,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 3028,
+    "cached": 1280,
+    "output": 176,
+    "thinking": 120
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 182,
+   "usd": 0.00017912,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2070,
+    "cached": 1280,
+    "output": 20,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 278,
+   "usd": 0.00005634,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 166,
+   "usd": 0.00010112,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1488,
+    "cached": 1280,
+    "output": 68,
+    "thinking": 24
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 303,
+   "usd": 0.00011552,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1580,
+    "cached": 1280,
+    "output": 63,
+    "thinking": 17
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 228,
+   "usd": 0.00008372,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1489,
+    "cached": 1280,
+    "output": 46,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 139,
+   "usd": 0.00009852,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1491,
+    "cached": 1280,
+    "output": 64,
+    "thinking": 17
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 266,
+   "usd": 7e-8,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 7,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 273,
+   "usd": 8e-8,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 8,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 293,
+   "usd": 7e-8,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 7,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 397,
+   "usd": 8e-8,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 8,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 305,
+   "usd": 0.00005802,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 273,
+   "usd": 0.00006556,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 289,
+   "usd": 0.00006848,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 181,
+   "usd": 0.00008172,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1575,
+    "cached": 1280,
+    "output": 22,
+    "thinking": 8
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 161,
+   "usd": 0.00009292,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1663,
+    "cached": 1280,
+    "output": 14,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 260,
+   "usd": 0.00011572,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1569,
+    "cached": 1280,
+    "output": 66,
+    "thinking": 22
+   },
+   "failed": null
+  },
+  {
+   "model": "baai/bge-m3",
+   "ms": 316,
+   "usd": 8e-8,
+   "provider": "DeepInfra",
+   "tier": null,
+   "tokens": {
+    "input": 8,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 831,
+   "usd": 0.0000512,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 278,
+   "usd": 0.0000524,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 234,
+   "usd": 0.00008112,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1572,
+    "cached": 1280,
+    "output": 22,
+    "thinking": 8
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 346,
+   "usd": 0.00009672,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1650,
+    "cached": 1280,
+    "output": 22,
+    "thinking": 8
+   },
+   "failed": null
+  }
+ ]
+}

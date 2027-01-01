@@ -6,7 +6,7 @@ Every eval campaign in this repo gets documented here: model evals (comparing mo
 
 | Date | Type | Report | Headline |
 | --- | --- | --- | --- |
-| 2027-01-01 | Model | [Which OpenRouter model for which job](results/2027-01-01-openrouter-models.md) | DeepSeek V4.1 Flash on Friendli, Crusoe and Together: 22 of 24 right and 6 of 6 refused on each, as today, and a whole answer in 0.55 s on the fastest against 1.28 s. It reads pictures too. BGE-M3 makes the same vectors there, but search moves to Cohere Embed 5 Fast by Wasim's choice: first hit 22 of 25 against 18, top 8 25 against 24, short of the test's bar of 3 more. Cohere Rerank 5 Fast: right passage first 17 of 17. Small sets, and the floor, 0.354, was set after the run on the cases it's judged on; $0.40 |
+| 2027-01-01 | Model | [Which OpenRouter model for which job](results/2027-01-01-openrouter-models.md) | DeepSeek V4.1 Flash on Friendli, Crusoe and Together: 22 of 24 right and 6 of 6 refused on each, as today, and a whole answer in 0.55 s on the fastest against 1.28 s. It reads pictures too. BGE-M3 makes the same vectors there, but search moves to Cohere Embed 5 Fast by Wasim's choice: first hit 22 of 25 against 18, top 8 25 against 24, short of the test's bar of 3 more. Cohere Rerank 5 Fast: right passage first 17 of 17. Small sets, and the floor, 0.354, was set after the run on the cases it's judged on. Through the whole app both search models got 48 of 50 tuning questions and 20 of 20 follow-up turns, 0 leaks; $0.57 |
 | 2026-12-31 | System | [Whole answers to questions with several parts](system-evals/2026-12-31-whole-multi-part.md) | Bar not fully met: cq008 is better (0 to 2 of 2: its found part shows after the search limit), but cq007 tied live and is better only in the replay (the "part is missing" line no longer disappears). No prompt change. **The one locked run of the final code: 116/120, 0 leaks, 25 of 26 refused.** `main`'s code gives the same answer for all four misses, so by the rule set before the run it counts as 118 and passes. **116/120 is the current score**, the number the run gave. Made smaller after two reviews and replayed for free: 11 of 2,777 stored answers change (#621, #623). Live, before the reviews: 281 against 280 of 290 tuning turns, 0 leaks, 40 of 40 refused, p50 +2.7%. A prompt line for bt039 showed no gain and stays out. About $1.78 |
 | 2026-12-31 | System | [Attach](system-evals/2026-12-31-attach.md) | Answers beside a person's own file: every gate met on `file.v2`, 117 of 120 right and 63 of 66 with both sides (56 on `file.v1`, which missed), 0 passed off, 0 orders followed. Ten fresh questions: 16 of 21 with both sides. About $0.67 |
 | 2026-12-31 | System | [Combined eval](system-evals/2026-12-31-combined-eval.md) | **118/120**, the score until the whole-answers run, from one locked run of the code that shipped then, 0 leaks, every must-refuse question refused (#571). The first search by the app met its tuning gates (198 against 196 of 200, p50 1.2 s faster) but scored 113 on the locked 120, so `FIRST_SEARCH` stays `model`. The two prompt lines for #551 did no better than the merged code. 12 of 12 sums right; about $1.65 |
@@ -48,7 +48,6 @@ evals/
   README.md            this index
   model-evals/         one report per model comparison campaign
   system-evals/        one report per application improvement campaign
-  embedder-bakeoff/    harness for the dense-retrieval embedder comparison (eval-only Worker plus script)
   conflicts/           harness for the conflict detector (eval-only Worker, run and score scripts)
   attach/              40 questions about a person's own file, with a $1.50 stop (attach/README.md)
   openrouter/          which OpenRouter model for which job: shortlist, bars, cases and scripts (runs on GitHub only)
@@ -93,6 +92,7 @@ results/2026-12-28-answer-model-1214/
 results/2027-01-01-openrouter-models/
   <step>-results.json          every reply of a step: rerank, embeddings, pictures, answers
   <step>-summary.md            the table that step printed
+  stack-bge/, stack-cohere/    the whole app on the tuning questions and follow-ups, with each search model
 results/2026-12-29-coverage-additions/
   replay.ts, compare.py        every recorded turn through one version of the code, and the answers that differ (changes-*.txt)
   labels.json, make-labels.py  each paragraph the coverage pass adds on the tuning sets, labelled by hand
@@ -107,7 +107,7 @@ results/2026-12-29-trademark-guide/
   runs/locked-1/, runs/locked-2/   the two locked runs at 0.035, locked-2 the published score; run-locked.sh made them and check-locked.mjs holds them to both rules
   runs/speed/                  the paired speed run of 0.05 against 0.035: every turn with its searches and tokens, and the report
   run-speed.sh, live-floor-speed-eval.ts, score-speed.ts   what ran and scored it, with speed-trace.patch and a free proof
-  run.sh, worker.ts, record.ts, search.ts, prove.ts   the recorder (an eval-only Worker) and its free proof
+  record.ts, search.ts         what a recorded search holds, and its reader
 results/2026-12-29-host-first-rewrite/
   runs/                        two pairs, model against host, on the tuning and two-document sets, and the warm-ups, gzipped
   app-and-harness.patch        the code measured and not shipped, on 76c5088d
@@ -147,6 +147,8 @@ results/2026-10-25-embedder-bakeoff/
 Conventions: reports are date-prefixed markdown, one file per campaign. Each report carries a TL;DR, the setup, results, what changed and why, honest caveats and exact reproduce commands. Never edit a published report's numbers; a new campaign gets a new file.
 
 ## Reproduce
+
+A Brain on a laptop has no search index since January 2027, so the commands below search by words only there, and their scores can't be compared with earlier ones. The `stack-*` steps on GitHub run the same evals with both searches ([evals/openrouter](openrouter/README.md#the-whole-app)).
 
 The live Northwind eval needs the isolated eval worker and the seeded corpus generation:
 

@@ -1,5 +1,5 @@
-import { extractionDecoding } from "./workers-ai-citation-repair";
-import { parseWorkersAiChatMessage, readChoice, runUntilAborted, type WorkersAiChatRunner } from "./workers-ai-chat";
+import { extractionDecoding } from "./citation-repair";
+import { parseChatMessage, readChoice, runUntilAborted, type ChatModelRunner } from "./chat-adapter";
 
 /** One model call that answers with text the caller parses as JSON. */
 export type JsonChat = (input: { system: string; user: string; maxTokens: number; signal?: AbortSignal }) => Promise<string>;
@@ -13,7 +13,7 @@ export class JsonChatTruncatedError extends Error {
 }
 
 /** Repeatable by construction: temperature 0, a fixed seed and no thinking, as quote extraction runs. */
-export function createJsonChat(ai: WorkersAiChatRunner, modelId: string): JsonChat {
+export function createJsonChat(ai: ChatModelRunner, modelId: string): JsonChat {
   return async ({ system, user, maxTokens, signal }) => {
     signal?.throwIfAborted();
     const response = await runUntilAborted(
@@ -33,7 +33,7 @@ export function createJsonChat(ai: WorkersAiChatRunner, modelId: string): JsonCh
     if (readChoice(response).finish_reason === "length") {
       throw new JsonChatTruncatedError();
     }
-    return parseWorkersAiChatMessage(response, modelId)
+    return parseChatMessage(response, modelId)
       .content.map((part) => (part.type === "text" ? part.text : ""))
       .join("")
       .trim();

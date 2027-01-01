@@ -22,7 +22,7 @@ test('preview checks every resource the preview runbook creates, and nothing els
     'queue:useful-brain-ingest-dlq-preview',
     'queue:useful-brain-ingest-preview',
     'r2:useful-brain-sources-preview',
-    'vectorize:useful-brain-preview-bge-m3',
+    'vectorize:useful-brain-preview',
   ])
 })
 
@@ -38,10 +38,11 @@ test("each preview check matches a command in the runbook's Check section", () =
 })
 
 // The token store for Claude and ChatGPT (decision 0023) is staging's alone, so it has no twin on the preview.
+// Its index was made for BGE-M3 and keeps that name: a new one would have to be indexed again.
 test('staging mirrors preview on its own names', () => {
   assert.deepEqual(
     names('staging').filter((name) => name !== 'kv:OAUTH_KV'),
-    names('preview').map((name) => name.replace('-preview-bge-m3', '-staging-bge-m3').replace(/-preview$/, '-staging')),
+    names('preview').map((name) => (name.startsWith('vectorize:') ? 'vectorize:useful-brain-staging-bge-m3' : name.replace(/-preview$/, '-staging'))),
   )
 })
 

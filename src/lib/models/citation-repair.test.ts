@@ -15,11 +15,11 @@ import { FakeEmbeddingProvider } from "../retrieve/fake-embed";
 import { MemoryChunkStore } from "../retrieve/memory-store";
 import { KnowledgePipeline } from "../retrieve/pipeline";
 import {
-  createWorkersAiCitationRepair,
-  createWorkersAiCoveragePass,
+  createCitationRepair,
+  createCoveragePass,
   passageAboutQuestion,
-} from "./workers-ai-citation-repair";
-import { createWorkersAiChatStream } from "./workers-ai-chat";
+} from "./citation-repair";
+import { createChatStream } from "./chat-adapter";
 import { chatModel, CHAT_MODEL_ID } from "./selection";
 
 const evidence: CitedRetrievalResult[] = [
@@ -36,7 +36,7 @@ const evidence: CitedRetrievalResult[] = [
   },
 ];
 
-describe("Workers AI citation repair", () => {
+describe("citation repair", () => {
   it("returns only a strictly validated cited answer", async () => {
     const run = vi.fn().mockResolvedValue({
       choices: [
@@ -55,7 +55,7 @@ describe("Workers AI citation repair", () => {
         },
       ],
     });
-    const repair = createWorkersAiCitationRepair({ run }, "z-ai/glm-5.3-flash");
+    const repair = createCitationRepair({ run }, "z-ai/glm-5.3-flash");
 
     await expect(
       repair({
@@ -80,7 +80,7 @@ describe("Workers AI citation repair", () => {
     const run = vi.fn().mockResolvedValue({
       choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ quotes: [] }) } }],
     });
-    const cover = createWorkersAiCoveragePass({ run });
+    const cover = createCoveragePass({ run });
     await cover({ question: "What is the P1 response target?", draft: "None. [1]", evidence });
     expect(run.mock.calls[0]?.[0]).toBe(CHAT_MODEL_ID);
     expect(run.mock.calls[0]?.[1]).toEqual({
@@ -115,7 +115,7 @@ describe("Workers AI citation repair", () => {
         text: "We respond within 30 days, extendable by up to 60 days with notice.",
       },
     ];
-    await createWorkersAiCoveragePass({ run })({
+    await createCoveragePass({ run })({
       question: "How long do we have to answer a records request?",
       draft: "The standard response window is 30 days. Complex requests can be extended by up to 60 days. [1]",
       evidence: twinEvidence,
@@ -153,7 +153,7 @@ describe("Workers AI citation repair", () => {
         ],
       };
     });
-    const repair = createWorkersAiCitationRepair({ run });
+    const repair = createCitationRepair({ run });
 
     await expect(
       repair({
@@ -187,7 +187,7 @@ describe("Workers AI citation repair", () => {
         ],
       };
     });
-    const repair = createWorkersAiCitationRepair({ run });
+    const repair = createCitationRepair({ run });
 
     await expect(
       repair({
@@ -202,7 +202,7 @@ describe("Workers AI citation repair", () => {
     const controller = new AbortController();
     controller.abort();
     const run = vi.fn();
-    const repair = createWorkersAiCitationRepair({ run });
+    const repair = createCitationRepair({ run });
 
     await expect(
       repair({
@@ -228,7 +228,7 @@ describe("Workers AI citation repair", () => {
         ],
       };
     });
-    const cover = createWorkersAiCoveragePass({ run });
+    const cover = createCoveragePass({ run });
 
     await expect(
       cover({
@@ -254,7 +254,7 @@ describe("Workers AI citation repair", () => {
         ],
       };
     });
-    const cover = createWorkersAiCoveragePass({ run });
+    const cover = createCoveragePass({ run });
 
     await expect(
       cover({
@@ -268,7 +268,7 @@ describe("Workers AI citation repair", () => {
 
   it("rejects on the deadline when the repair call never settles", async () => {
     const run = vi.fn().mockImplementation(() => new Promise(() => undefined));
-    const repair = createWorkersAiCitationRepair({ run });
+    const repair = createCitationRepair({ run });
 
     await expect(
       repair({
@@ -281,7 +281,7 @@ describe("Workers AI citation repair", () => {
 
   it("rejects on the deadline when the coverage call never settles", async () => {
     const run = vi.fn().mockImplementation(() => new Promise(() => undefined));
-    const cover = createWorkersAiCoveragePass({ run });
+    const cover = createCoveragePass({ run });
 
     await expect(
       cover({
@@ -310,7 +310,7 @@ describe("Workers AI citation repair", () => {
       abort,
       runtime: {
         model: chatModel(CHAT_MODEL_ID),
-        stream: createWorkersAiChatStream({ run }),
+        stream: createChatStream({ run }),
       },
     });
 
@@ -336,7 +336,7 @@ describe("Workers AI citation repair", () => {
         },
       ],
     });
-    const repair = createWorkersAiCitationRepair({ run });
+    const repair = createCitationRepair({ run });
 
     await expect(repair({ question: "What is the holiday allowance?", evidence })).resolves.toBeNull();
   });
@@ -350,7 +350,7 @@ describe("Workers AI citation repair", () => {
         },
       ],
     });
-    const repair = createWorkersAiCitationRepair({ run });
+    const repair = createCitationRepair({ run });
 
     await expect(
       repair({
@@ -402,7 +402,7 @@ describe("Workers AI citation repair", () => {
         },
       ],
     });
-    const cover = createWorkersAiCoveragePass({ run });
+    const cover = createCoveragePass({ run });
 
     await expect(
       cover({
@@ -449,7 +449,7 @@ describe("Workers AI citation repair", () => {
       ],
     });
     await expect(
-      createWorkersAiCoveragePass({ run })({
+      createCoveragePass({ run })({
         question: "What is the P1 response target?",
         draft: "P1 tickets have a first-response target of 1 hour.[1]",
         evidence: twinEvidence,
@@ -491,7 +491,7 @@ describe("Workers AI citation repair", () => {
     const question = "What is the impact of Relay error RLY-4102 on Hub?";
     const passes = {
       repair: (quote: string, citation: string) =>
-        createWorkersAiCitationRepair({ run: vi.fn().mockResolvedValue(quotesResponse([{ quote, citation }])) })({
+        createCitationRepair({ run: vi.fn().mockResolvedValue(quotesResponse([{ quote, citation }])) })({
           question,
           evidence: items,
           // Only the model's own quote counts, never the word-overlap fallback.
@@ -499,7 +499,7 @@ describe("Workers AI citation repair", () => {
         }),
       coverage: async (quote: string, citation: string) =>
         (
-          await createWorkersAiCoveragePass({ run: vi.fn().mockResolvedValue(quotesResponse([{ quote, citation }])) })({
+          await createCoveragePass({ run: vi.fn().mockResolvedValue(quotesResponse([{ quote, citation }])) })({
             question,
             draft: "Relay error RLY-4102 has an impact on Hub. [1]",
             evidence: items,
@@ -532,7 +532,7 @@ describe("Workers AI citation repair", () => {
       const text = "Standard deals follow these discount rules:\n\n- up to 10%: account executive\n- A discount above 25% needs the CFO.\n\nRenewals follow these other rules:\n\n- up to 10%: account executive\n- 10% to 20%: sales manager\n- A discount above 25% needs the CFO.\n\nThe limit of 10% to 20%: sales manager is new this year.";
       const cover = (quote: string) => {
         const content = JSON.stringify({ quotes: [{ quote, citation: "[1]" }], unanswered: [] });
-        return createWorkersAiCoveragePass({ run: vi.fn().mockResolvedValue({ choices: [{ message: { role: "assistant", content } }] }) })({
+        return createCoveragePass({ run: vi.fn().mockResolvedValue({ choices: [{ message: { role: "assistant", content } }] }) })({
           question: "What discount can an account executive give?",
           draft: "",
           evidence: [{ ...items[0], text }],
@@ -550,7 +550,7 @@ describe("Workers AI citation repair", () => {
     it("is refused when it makes a health claim", async () => {
       const claim = "- **Impact:** Cures headaches.";
       const run = vi.fn().mockResolvedValue(quotesResponse([{ quote: claim, citation: "[1]" }]));
-      const cover = createWorkersAiCoveragePass({ run });
+      const cover = createCoveragePass({ run });
       await expect(
         cover({ question, draft: "", evidence: [passage(1, `Relay error RLY-4102 on Hub.\n${claim}\n- **Owner:** Platform.`)] }),
       ).resolves.toMatchObject({ additions: null });
@@ -566,7 +566,7 @@ describe("Workers AI citation repair", () => {
       ],
     });
     await expect(
-      createWorkersAiCoveragePass({ run })({
+      createCoveragePass({ run })({
         question: PRESS_RELEASE,
         draft: "NDAs have a fixed three-year term.[3]",
         evidence: [
@@ -587,7 +587,7 @@ describe("Workers AI citation repair", () => {
   ])("reports missing %s, unsure %s and %i open when %s", async (missing, unsure, unanswered, _label, reply) => {
     const run = vi.fn().mockResolvedValue({ choices: [{ message: { role: "assistant", content: JSON.stringify(reply) } }] });
     await expect(
-      createWorkersAiCoveragePass({ run })({ question: "What is the P1 target and the gym allowance?", draft: "None. [1]", evidence }),
+      createCoveragePass({ run })({ question: "What is the P1 target and the gym allowance?", draft: "None. [1]", evidence }),
     ).resolves.toEqual({ additions: null, missing, unsure, unanswered });
   });
 
@@ -601,7 +601,7 @@ describe("Workers AI citation repair", () => {
     const reply = { quotes: [{ quote: kept, citation: "[1]" }, { quote, citation }], unanswered: [] };
     const run = vi.fn().mockResolvedValue({ choices: [{ message: { role: "assistant", content: JSON.stringify(reply) } }] });
     await expect(
-      createWorkersAiCoveragePass({ run })({
+      createCoveragePass({ run })({
         question: "What are the P1 and P2 ticket targets, and what is the gym allowance?",
         draft: "P2 tickets have a target of 4 hours. [3]",
         evidence: [
@@ -642,7 +642,7 @@ describe("Workers AI citation repair", () => {
       ],
     });
     await expect(
-      createWorkersAiCoveragePass({ run })({
+      createCoveragePass({ run })({
         question: "What is the P1 response target and who owns ESC-3 complaints?",
         draft: "P1 tickets have a first-response target of 1 hour.[1]",
         evidence: twoDocEvidence,
@@ -662,7 +662,7 @@ describe("Workers AI citation repair", () => {
         },
       ],
     });
-    const cover = createWorkersAiCoveragePass({ run });
+    const cover = createCoveragePass({ run });
 
     await expect(
       cover({
@@ -688,7 +688,7 @@ describe("Workers AI citation repair", () => {
         },
       ],
     });
-    const cover = createWorkersAiCoveragePass({ run });
+    const cover = createCoveragePass({ run });
 
     await expect(
       cover({
@@ -717,7 +717,7 @@ describe("Workers AI citation repair", () => {
         },
       ],
     });
-    const repair = createWorkersAiCitationRepair({ run });
+    const repair = createCitationRepair({ run });
 
     await expect(
       repair({
@@ -788,7 +788,7 @@ describe("truncated extraction", () => {
   it("rejects a truncated repair, warns without content and never caches it", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const run = vi.fn().mockResolvedValue(truncated);
-    const repair = createWorkersAiCitationRepair({ run });
+    const repair = createCitationRepair({ run });
     const extractionCache = new Map<string, unknown>();
     const input = { question: "What is the P1 first-response target?", evidence, extractionCache };
 
@@ -811,7 +811,7 @@ describe("truncated extraction", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const run = vi.fn().mockResolvedValue(truncated);
     await expect(
-      createWorkersAiCoveragePass({ run })({
+      createCoveragePass({ run })({
         question: "What is the P1 response target?",
         draft: "P1 tickets have a first-response target of 1 hour. [1]",
         evidence,
@@ -841,7 +841,7 @@ describe("truncated extraction", () => {
     const run = vi.fn().mockResolvedValue(cutOff);
     const extractionCache = new Map<string, unknown>();
     await expect(
-      createWorkersAiCitationRepair({ run })({
+      createCitationRepair({ run })({
         question: "What is the P1 first-response target?",
         evidence,
         extractionCache,
@@ -854,7 +854,7 @@ describe("truncated extraction", () => {
   it("rejects incomplete JSON from a length-limited coverage pass", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     await expect(
-      createWorkersAiCoveragePass({ run: vi.fn().mockResolvedValue(cutOff) })({
+      createCoveragePass({ run: vi.fn().mockResolvedValue(cutOff) })({
         question: "What is the P1 response target?",
         draft: "Something else. [1]",
         evidence,
@@ -877,7 +877,7 @@ describe("truncated extraction", () => {
       ],
     };
     await expect(
-      createWorkersAiCoveragePass({ run: vi.fn().mockResolvedValue(narrated) })({
+      createCoveragePass({ run: vi.fn().mockResolvedValue(narrated) })({
         question: "What is the P1 response target?",
         draft: "Something else. [1]",
         evidence,
@@ -895,7 +895,7 @@ describe("truncated extraction", () => {
     };
     const extractionCache = new Map<string, unknown>();
     await expect(
-      createWorkersAiCitationRepair({ run: vi.fn().mockResolvedValue(exampleThenCut) })({
+      createCitationRepair({ run: vi.fn().mockResolvedValue(exampleThenCut) })({
         question: "What is the P1 first-response target?",
         evidence,
         extractionCache,
@@ -903,7 +903,7 @@ describe("truncated extraction", () => {
     ).rejects.toBeInstanceOf(ExtractionTruncatedError);
     expect(extractionCache.size).toBe(0);
     await expect(
-      createWorkersAiCoveragePass({ run: vi.fn().mockResolvedValue(exampleThenCut) })({
+      createCoveragePass({ run: vi.fn().mockResolvedValue(exampleThenCut) })({
         question: "What is the P1 response target?",
         draft: "Something else. [1]",
         evidence,
@@ -926,7 +926,7 @@ describe("truncated extraction", () => {
       ],
     });
     await expect(
-      createWorkersAiCitationRepair({ run })({ question: "What is the P1 first-response target?", evidence }),
+      createCitationRepair({ run })({ question: "What is the P1 first-response target?", evidence }),
     ).resolves.toBe("P1 tickets have a first-response target of 1 hour. [1]");
   });
 });
@@ -938,7 +938,7 @@ describe("run-local extraction reuse", () => {
         { quote: "Export stalls page the on-call engineer.", citation: "[1]" },
       ]),
     );
-    const repair = createWorkersAiCitationRepair({ run });
+    const repair = createCitationRepair({ run });
     const extractionCache = new Map<string, unknown>();
     const noteModelCall = vi.fn();
     const question = "What does error code ERR-7702 indicate?";
@@ -969,7 +969,7 @@ describe("run-local extraction reuse", () => {
 
   it("applies the lexical fallback to a reused empty-quotes extraction", async () => {
     const run = vi.fn().mockResolvedValue(quotesResponse([]));
-    const repair = createWorkersAiCitationRepair({ run });
+    const repair = createCitationRepair({ run });
     const extractionCache = new Map<string, unknown>();
     const fallbackEvidence: CitedRetrievalResult[] = [
       {
@@ -996,7 +996,7 @@ describe("run-local extraction reuse", () => {
         { finish_reason: "stop", message: { content: "the answer, without any JSON" } },
       ],
     });
-    const repair = createWorkersAiCitationRepair({ run });
+    const repair = createCitationRepair({ run });
     const extractionCache = new Map<string, unknown>();
 
     await expect(
@@ -1021,13 +1021,13 @@ describe("run-local extraction reuse", () => {
   it("never caches a provider failure", async () => {
     const run = vi
       .fn()
-      .mockRejectedValueOnce(new Error("workers ai unavailable"))
+      .mockRejectedValueOnce(new Error("model unavailable"))
       .mockResolvedValue(
         quotesResponse([
           { quote: "Export stalls page the on-call engineer.", citation: "[1]" },
         ]),
       );
-    const repair = createWorkersAiCitationRepair({ run });
+    const repair = createCitationRepair({ run });
     const extractionCache = new Map<string, unknown>();
 
     await expect(
@@ -1036,7 +1036,7 @@ describe("run-local extraction reuse", () => {
         evidence: identifierEvidence,
         extractionCache,
       }),
-    ).rejects.toThrow("workers ai unavailable");
+    ).rejects.toThrow("model unavailable");
     await expect(
       repair({
         question: "What does error code ERR-7702 indicate?",
@@ -1049,7 +1049,7 @@ describe("run-local extraction reuse", () => {
 
   it("misses the cache when the evidence order changes", async () => {
     const run = vi.fn().mockResolvedValue(quotesResponse([]));
-    const repair = createWorkersAiCitationRepair({ run });
+    const repair = createCitationRepair({ run });
     const extractionCache = new Map<string, unknown>();
     const question = "What is the P1 response target and who owns ESC-3 complaints?";
 
@@ -1077,7 +1077,7 @@ describe("run-local extraction reuse", () => {
           { quote: "Export stalls page the on-call engineer.", citation: "[1]" },
         ]),
       );
-    const repair = createWorkersAiCitationRepair({ run });
+    const repair = createCitationRepair({ run });
     const extractionCache = new Map<string, unknown>();
 
     await expect(
@@ -1100,7 +1100,7 @@ describe("run-local extraction reuse", () => {
 
   it("lets the host budget callback stop a provider call before it starts", async () => {
     const run = vi.fn();
-    const repair = createWorkersAiCitationRepair({ run });
+    const repair = createCitationRepair({ run });
 
     await expect(
       repair({
@@ -1166,7 +1166,7 @@ describe("run-local extraction reuse", () => {
           model: { ...faux.getModel(), api: "openai-completions" },
           stream: (model, context, options) =>
             faux.provider.streamSimple(model, context, options),
-          repairGroundedAnswer: createWorkersAiCitationRepair({ run }),
+          repairGroundedAnswer: createCitationRepair({ run }),
         },
       });
     };

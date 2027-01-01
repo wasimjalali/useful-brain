@@ -1,4 +1,4 @@
-import type { WorkersAiRunner, WorkersAiRunOptions } from "../embeddings/workers-ai-embed";
+import type { ModelRunner, ModelRunOptions } from "../embeddings/embed";
 import { routeOf } from "./models";
 
 export const OPENROUTER_URL = "https://openrouter.ai/api/v1";
@@ -126,9 +126,9 @@ function endOf(error: unknown, caller: AbortSignal | undefined, timeout: AbortSi
  *
  * A call with `stream: true` resolves with the open stream (`withStreamedChat` reads it), any other with the reply's JSON.
  */
-export function createOpenRouterRunner(input: { apiKey: string; fetch?: typeof fetch }): WorkersAiRunner {
+export function createOpenRouterRunner(input: { apiKey: string; fetch?: typeof fetch }): ModelRunner {
   return {
-    run: async (model: string, request: Record<string, unknown>, options?: WorkersAiRunOptions) => {
+    run: async (model: string, request: Record<string, unknown>, options?: ModelRunOptions) => {
       const timeout = AbortSignal.timeout(CALL_TIMEOUT_MS);
       const signal = options?.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
       try {
@@ -179,7 +179,7 @@ export async function waitOutLimit(error: unknown, sleep: Sleep = pause): Promis
  * For work that runs again by itself when a call fails, such as a Workflow step: a call that was told when to come back
  * fails only then, so the next try isn't refused too. Never where someone is waiting.
  */
-export function waitingOutLimits(runner: WorkersAiRunner, sleep?: Sleep): WorkersAiRunner {
+export function waitingOutLimits(runner: ModelRunner, sleep?: Sleep): ModelRunner {
   return {
     run: async (model, input, options) => {
       try {

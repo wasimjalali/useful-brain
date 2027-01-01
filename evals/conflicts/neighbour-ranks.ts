@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import { EMBEDDING_MODEL, embeddingPayload } from "../../src/lib/embeddings/instructions";
-import { parseEmbeddingVectors } from "../../src/lib/embeddings/workers-ai-embed";
+import { parseEmbeddingVectors } from "../../src/lib/embeddings/embed";
 import { chunkDocument } from "../../src/lib/ingest/chunker";
 import { matchingPairs, type FlagSide } from "./score";
 import { loadSet } from "./sets";

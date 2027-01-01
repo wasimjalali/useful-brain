@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { executeTurn, type ExecuteTurnInput } from "../../../src/lib/brain/execute-turn";
 import { runViewAsTurn } from "../../../src/lib/brain/view-as-turn";
 import { turnChannelName, type TurnEvent, type TurnEventStep } from "../../../src/lib/cf/turn-events";
-import type { WorkersAiRunner } from "../../../src/lib/embeddings/workers-ai-embed";
+import type { ModelRunner } from "../../../src/lib/embeddings/embed";
 import { aborted } from "./aborted";
 import { MAYA, call, seedChatCorpus } from "./chat-helpers";
 import { seedPersonas, seedPrincipals, type PersonaId } from "./seed";
@@ -54,7 +54,7 @@ function deps(requestId: string, earlyParagraphs: ExecuteTurnInput["earlyParagra
 type Reply = { call?: string; text?: string; breakOff?: boolean; before?: (signal?: AbortSignal) => Promise<void> };
 
 /** A model runner: chat replies in order, streamed when asked to; no vectors; a reranker that keeps everything. */
-function binding(replies: Reply[], onEvidence?: (text: string) => void): WorkersAiRunner {
+function binding(replies: Reply[], onEvidence?: (text: string) => void): ModelRunner {
   let next = 0;
   return {
     run: async (_model, input, options) => {

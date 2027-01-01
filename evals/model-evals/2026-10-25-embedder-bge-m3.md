@@ -62,6 +62,8 @@ Stage 1 embedded about 808 chunks and 120 questions twice: under one cent. Stage
 
 ## Reproduce
 
+Both stages ran on Workers AI, which the app left on 1 January 2027. Commit f4d05969 is the last where they run, and it has the Stage 1 harness (`evals/embedder-bakeoff/`).
+
 ```bash
 # Stage 1: dense retrieval only
 npx wrangler dev -c evals/embedder-bakeoff/wrangler.jsonc --port 8791 --ip 127.0.0.1

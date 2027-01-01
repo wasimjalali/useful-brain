@@ -38,7 +38,7 @@ const REPLIES = {
 
 async function turn(root: string, reply: object) {
   const { runKnowledgeAgent } = await import(`${root}/src/lib/agent/run`);
-  const { createWorkersAiCitationRepair, createWorkersAiCoveragePass } = await import(`${root}/src/lib/models/workers-ai-citation-repair`);
+  const { createCitationRepair, createCoveragePass } = await import(`${root}/src/lib/models/citation-repair`);
   const { answerFromEvidence } = await import(`${root}/src/lib/answer/contract`);
   const { structuredJsonFromGroundedProse } = await import(`${root}/src/lib/answer/prose-to-structured`);
   const requests: string[] = [];
@@ -71,8 +71,8 @@ async function turn(root: string, reply: object) {
         requests.push(JSON.stringify(context, (key, value) => (key === "timestamp" ? undefined : value)));
         return faux.provider.streamSimple(model, context as never, options);
       },
-      repairGroundedAnswer: createWorkersAiCitationRepair(ai),
-      coverAnswerParts: createWorkersAiCoveragePass(ai),
+      repairGroundedAnswer: createCitationRepair(ai),
+      coverAnswerParts: createCoveragePass(ai),
     },
   });
   if (result.aborted) throw new Error(result.errorMessage);

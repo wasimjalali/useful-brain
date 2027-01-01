@@ -46,17 +46,6 @@
       "jurisdiction": "eu"
     }
   ],
-  "vectorize": [
-    {
-      "binding": "VECTORIZE",
-      "index_name": "useful-brain-development-bge-m3",
-      "remote": true
-    }
-  ],
-  "ai": {
-    "binding": "AI",
-    "remote": true
-  },
   "queues": {
     "producers": [
       {
@@ -149,14 +138,6 @@
           "jurisdiction": "eu"
         }
       ],
-      "vectorize": [
-        {
-          "binding": "VECTORIZE",
-          "index_name": "useful-brain-development-bge-m3",
-          "remote": true
-        }
-      ],
-      "ai": { "binding": "AI", "remote": true },
       "queues": {
         "producers": [
           { "binding": "INGEST_QUEUE", "queue": "useful-brain-ingest-development" },
@@ -247,7 +228,6 @@
       ],
       "vectorize": [{ "binding": "VECTORIZE", "index_name": "useful-brain-staging-bge-m3" }],
       "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "2be0e45cd59942718ce1e38d0087fca9" }],
-      "ai": { "binding": "AI" },
       "queues": {
         "producers": [
           { "binding": "INGEST_QUEUE", "queue": "useful-brain-ingest-staging" },
@@ -333,8 +313,7 @@
           "jurisdiction": "eu"
         }
       ],
-      "vectorize": [{ "binding": "VECTORIZE", "index_name": "useful-brain-preview-bge-m3" }],
-      "ai": { "binding": "AI" },
+      "vectorize": [{ "binding": "VECTORIZE", "index_name": "useful-brain-preview" }],
       "queues": {
         "producers": [
           { "binding": "INGEST_QUEUE", "queue": "useful-brain-ingest-preview" },
@@ -471,8 +450,7 @@
           "jurisdiction": "eu"
         }
       ],
-      "vectorize": [{ "binding": "VECTORIZE", "index_name": "useful-brain-production-bge-m3" }],
-      "ai": { "binding": "AI" },
+      "vectorize": [{ "binding": "VECTORIZE", "index_name": "useful-brain-production" }],
       "queues": {
         "producers": [
           { "binding": "INGEST_QUEUE", "queue": "useful-brain-ingest-production" },

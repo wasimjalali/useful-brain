@@ -28,7 +28,7 @@ Chat: ask a question and get a cited answer
             workers/brain/test/follow-up.test.ts,
             src/lib/answer/contract.test.ts, src/lib/answer/in-force.test.ts, workers/brain/test/table-continuation.test.ts,
             src/lib/answer/flat-tables.test.ts,
-            src/lib/models/workers-ai-citation-repair.test.ts,
+            src/lib/models/citation-repair.test.ts,
             src/lib/agent/early-paragraphs.test.ts, src/lib/models/streamed-chat.test.ts,
             workers/brain/test/early-paragraphs.test.ts,
             e2e/workspace-member-flows.spec.ts, e2e/visual.spec.ts
@@ -214,7 +214,7 @@ Chat: an answer beside the person's own file
             Once the file is removed or its 24 hours are over, its quotes are gone. The company's side stays, under "This question also used a file of yours. It's deleted, so what it said isn't shown any more." Deleting the chat deletes both.
             A file that can't be used any more, isn't read yet or is someone else's stops the question before it's saved, always in the same words. View as and connected apps never use a file.
   Covered:  workers/brain/test/chat-file-answers.test.ts, workers/brain/test/chat-files.test.ts, src/lib/answer/file-quotes.test.ts,
-            src/lib/models/workers-ai-file-quotes.test.ts, src/components/chat/chat-view.test.tsx, src/components/chat/answer-copy.test.tsx, src/components/chat/chat-files.test.tsx
+            src/lib/models/file-quotes.test.ts, src/components/chat/chat-view.test.tsx, src/components/chat/answer-copy.test.tsx, src/components/chat/chat-files.test.tsx
 
 Chat: retry, cancel and unavailable
   Path:     a turn that fails or is stopped

@@ -11,7 +11,7 @@ import { previousChunkPassages, quotesFactLine, type CitedRetrievalResult } from
 import { brightwellSeedDocuments } from "../../../src/lib/eval/brightwell-seed";
 import { chunkDocument } from "../../../src/lib/ingest/chunker";
 
-type Repair = typeof import("../../../src/lib/models/workers-ai-citation-repair").createWorkersAiCitationRepair;
+type Repair = typeof import("../../../src/lib/models/citation-repair").createCitationRepair;
 type Trace = { question: string; evidence: [string, string, string][] };
 
 const chunks = new Map(
@@ -29,7 +29,7 @@ const accepted = async (create: Repair, raw: string, evidence: CitedRetrievalRes
 
 async function main() {
   const load = async (root: string): Promise<Repair> =>
-    (await import(`${root}/src/lib/models/workers-ai-citation-repair`)).createWorkersAiCitationRepair;
+    (await import(`${root}/src/lib/models/citation-repair`)).createCitationRepair;
   const [before, now] = [await load(path.resolve(process.argv[2])), await load(process.cwd())];
   const found = new Map<string, number>();
   let replies = 0;

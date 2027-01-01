@@ -17,9 +17,9 @@ import { mapConcurrent } from "../../src/lib/conflicts/concurrency";
 import { CONFLICT_DETECTOR, type ConflictDetectorConfig } from "../../src/lib/conflicts/config";
 import { dedupePairs, quoteSpan } from "../../src/lib/conflicts/quotes";
 import type { CandidatePair, ConflictPassage, ConflictSide } from "../../src/lib/conflicts/types";
-import { createWorkersAiConflictModel } from "../../src/lib/conflicts/workers-ai";
+import { createConflictModel } from "../../src/lib/conflicts/model";
 import { EMBEDDING_MODEL } from "../../src/lib/embeddings/instructions";
-import { embedWithWorkersAi, type WorkersAiRunner } from "../../src/lib/embeddings/workers-ai-embed";
+import { embedWithModel, type ModelRunner } from "../../src/lib/embeddings/embed";
 import { chunkDocument, CHUNKING_VERSION } from "../../src/lib/ingest/chunker";
 import { CHAT_MODEL_ID } from "../../src/lib/models/selection";
 import { callUsage, type CallUsage } from "./meter";
@@ -59,7 +59,7 @@ type LoggedCall = { stage: string; cached: boolean; usage: CallUsage };
  * Sends model calls to the eval Worker, answers a repeated call from disk and stops at the cap. The ledger adds up
  * every run on this checkout, so tuning can't spend past the cap one run at a time.
  */
-class MeteredRunner implements WorkersAiRunner {
+class MeteredRunner implements ModelRunner {
   stage = "";
   readonly transcript: Array<{ stage: string; user: string; reply: unknown }> = [];
   /** The system prompt each stage ran with. */
@@ -182,7 +182,7 @@ async function embeddedLookup(ai: MeteredRunner, passages: ConflictPassage[]): P
   const vectors = new Map<string, number[]>();
   for (let index = 0; index < passages.length; index += EMBED_BATCH) {
     const slice = passages.slice(index, index + EMBED_BATCH);
-    const embedded = await embedWithWorkersAi(ai, EMBEDDING_MODEL, {
+    const embedded = await embedWithModel(ai, EMBEDDING_MODEL, {
       kind: "documents",
       texts: slice.map((passage) => passage.content),
     });
@@ -247,7 +247,7 @@ async function main() {
       charStart: chunk.charStart,
     })),
   );
-  const model = createWorkersAiConflictModel(ai);
+  const model = createConflictModel(ai);
   const verifyLabelled = process.argv.includes("--verify-labelled");
   let scan: CandidateScan;
   if (verifyLabelled) {
