@@ -67,6 +67,21 @@ describe("framing", () => {
   });
 });
 
+describe("robots.txt", () => {
+  const robots = async (env: Record<string, string>) => {
+    vars = env;
+    const { proxy } = await import("./proxy");
+    const response = await proxy(new NextRequest("https://brain.brightwell.example/robots.txt"));
+    expect([response.status, response.headers.has("x-middleware-next")]).toEqual([200, false]);
+    return response.text();
+  };
+
+  it("blocks every crawler on a company's install and lets them into the demo", async () => {
+    expect(await robots({})).toBe("User-agent: *\nDisallow: /\n");
+    expect(await robots({ DEMO_MODE: "true" })).toContain("Sitemap: https://brain.brightwell.example/sitemap.xml");
+  });
+});
+
 describe("page isolation, for dictation's threads", () => {
   const headersOf = async (path: string) => {
     vars = {};
