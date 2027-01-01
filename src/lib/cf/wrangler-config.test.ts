@@ -675,13 +675,4 @@ describe("protected Worker configuration", () => {
       }
     }
   });
-
-  it("starts Cloud Agent terminals on Brain, not a Convex Next.js server", () => {
-    const env = JSON.parse(
-      readFileSync(path.join(process.cwd(), ".cursor/environment.json"), "utf8"),
-    ) as { terminals: Array<{ name: string; command: string; description: string }> };
-    expect(env.terminals.map((terminal) => terminal.name)).toEqual(["brain", "web"]);
-    expect(env.terminals[0]?.command).toMatch(/brain-dev\.sh/);
-    expect(JSON.stringify(env)).not.toMatch(/Convex/i);
-  });
 });

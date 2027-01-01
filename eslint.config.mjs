@@ -12,7 +12,6 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
-    ".remember/**",
     "workers/**",
     ".open-next/**",
     // ONNX Runtime's own minified loader, copied in by the build.
