@@ -1,6 +1,6 @@
 import { UploadFailure } from "./error-codes";
 
-/** D8 budgets for the package-free zip reader behind DOCX and XLSX. */
+/** Budgets for the package-free zip reader behind DOCX and XLSX. */
 export const ZIP_MAX_ENTRIES = 2_000;
 const ZIP_MAX_UNCOMPRESSED_BYTES = 64 * 1024 * 1024;
 /**

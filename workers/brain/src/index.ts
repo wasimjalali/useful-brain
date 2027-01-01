@@ -1506,7 +1506,7 @@ const brainWorker = {
       }
     }
     // Self-heal legacy active generations that predate the document catalog.
-    // Idempotent and paged; never on a request path (see plan D19).
+    // Idempotent and paged; never on a request path.
     if (env.CORPUS_DB) {
       try {
         const corpus = env.CORPUS_DB as SqlExecutor;

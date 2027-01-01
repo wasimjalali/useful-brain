@@ -1,6 +1,5 @@
 /**
- * The `sync` job: one GitHub sync into a draft it opens itself (plan
- * docs/plans/2026-12-10-github-connector.md §3 and §5).
+ * The `sync` job: one GitHub sync into a draft it opens itself.
  *
  * list -> open (base check, atomic link) -> fetch pages -> wait for files ->
  * stale removal -> succeed -> finalize. Every step re-reads the sync and the

@@ -1,5 +1,5 @@
 /**
- * The read-only GitHub client (plan §2). It sends only `GET` to five path
+ * The read-only GitHub client. It sends only `GET` to five path
  * shapes on the public API host, never follows a redirect and checks the
  * parsed URL it's about to send, not the template, so a value URL parsing
  * collapses can't reach a sixth shape. Every failure is a `GithubClientError`

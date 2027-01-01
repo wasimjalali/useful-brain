@@ -58,7 +58,7 @@ async function startDraftJob(host: SyncDraftHost, generationId: string): Promise
 }
 
 /**
- * Opens a draft and links the sync to it (GitHub connector plan §3 step 4).
+ * Opens a draft and links the sync to it.
  * Nothing is written unless the base is still the generation the listing was
  * compared with and this sync created the draft.
  */

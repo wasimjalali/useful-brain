@@ -17,7 +17,7 @@ export function cosineSimilarity(left: number[], right: number[]): number {
 
 export class FakeEmbeddingProvider {
   readonly providerName = "fake";
-  readonly modelName = "sanad-fake-embed";
+  readonly modelName = "fake-embed";
 
   constructor(readonly dimensions = 64) {}
 

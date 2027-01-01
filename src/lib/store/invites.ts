@@ -66,7 +66,7 @@ export async function createInvite(
     }
     throw error;
   }
-  // Read roles only: admin is never granted by invite (D11).
+  // Read roles only: admin is never granted by invite.
   if (!isReadRole(input.role)) {
     throw new InviteRequestError("invalid_role", "Choose a valid role.");
   }

@@ -18,7 +18,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * Invite people: email, role and department, then the single-use link. Roles are read roles only: admin is granted
- * after someone joins (D11).
+ * after someone joins.
  */
 export function InviteDialog({
   state,
