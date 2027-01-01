@@ -119,8 +119,6 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - run: npm ci
-        env:
-          RCLONE_EXECUTABLE: /usr/bin/true
       # deploy.yml tags each version with its commit, so every Worker's version is found by that and never by its place in
       # a list: a deploy that ran twice, or stopped partway, leaves the Workers' lists out of step. All are found before
       # one is changed.
@@ -223,8 +221,6 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - run: npm ci
-        env:
-          RCLONE_EXECUTABLE: /usr/bin/true
       - name: Preflight (both databases exist, neither ahead of this commit)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

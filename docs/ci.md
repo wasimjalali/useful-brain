@@ -100,7 +100,6 @@ One job, `pr-gates`, on pull requests only:
 - Every action is pinned to a commit SHA with its tag in a comment. Every checkout sets `persist-credentials: false`.
 - Node comes from `.nvmrc` (22, matching `engines`), and npm 10 comes with it.
 - Write the lockfile with npm 10: `npx npm@10.9.9 install --package-lock-only --ignore-scripts` (the version in `packageManager`). npm 11 can leave out entries npm 10 needs, and then `npm ci` fails here. On another npm, `engines` makes an install print an `EBADENGINE` warning and carry on. Nothing on a laptop blocks a bad lockfile, CI's `npm ci` does.
-- `npm ci` sets `RCLONE_EXECUTABLE` so the `rclone.js` postinstall doesn't download a binary.
 - A guide's byte budget is its size when it was adopted. It grows only through a rules PR that raises the number in `ci.yml`.
 
 ## Local hooks

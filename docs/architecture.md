@@ -77,9 +77,8 @@ Uploads stream to R2 and land in one open draft generation. The draft passes rec
 Pre-approved for this repo. Anything else is a dependency change (Lane 4, `REVIEW.md`).
 
 - Root production: `@earendil-works/pi-agent-core@0.84.3`, `@earendil-works/pi-ai@0.84.3` (minimum provider imports only) and `typebox@1.3.7`.
-- Root development: `@cloudflare/vitest-plugin@1.1.0` and `esbuild@0.28.2` (the OpenNext build and `seed:demo` use it without declaring it). Use `wrangler types`. Don't install `@cloudflare/workers-types` or `@cloudflare/vitest-pool-workers`.
+- Root development: `@cloudflare/vitest-plugin@1.1.0`, `esbuild@0.28.2` (the OpenNext build, `seed:demo` and `admin:link`), `jiti@2.7.0` (runs the corpus scripts and the evals) and `@modelcontextprotocol/sdk@1.32.2` (the client the connected-apps tests call `/mcp` with). Use `wrangler types`. Don't install `@cloudflare/workers-types` or `@cloudflare/vitest-pool-workers`.
 - UI suite (development only, decision 0004): `@playwright/test@1.65.1` and `@axe-core/playwright@4.14.1`. The CI image tag (`mcr.microsoft.com/playwright:v1.65.1-noble`) matches `@playwright/test`; bump them together.
-- Connectors: `@modelcontextprotocol/sdk@1.32.2`.
 - Connected apps (decision 0023): `@cloudflare/workers-oauth-provider@1.5.0`.
 - Markdown (decision 0011): `streamdown@2.8.2` and `remark-breaks@4.0.0`, set up as the in-house agent runs them.
 - Dictation (decision 0025): `onnxruntime-web@1.31.1`, the CPU WebAssembly build only. The build copies its two files to `/dictation/<version>/`; the WebGPU ones are over the 25 MiB a static asset may be.

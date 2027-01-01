@@ -150,8 +150,6 @@ jobs:
           HAS_OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY != '' }} # never the key itself
         run: node scripts/production-config.mjs
       - run: npm ci
-        env:
-          RCLONE_EXECUTABLE: /usr/bin/true
       # Built once; the build reads no per-environment values. Brain and Ingestion bundle at deploy.
       - run: npx opennextjs-cloudflare build
       - name: Preflight (every bound resource exists, no database ahead of this commit)
