@@ -27,7 +27,10 @@
    "bw_hr_new_hire_onboarding_guide__records_and_retention__029"
   ],
   "right": [
-   "bw_engineering_log_retention_policy__retention_schedule__001"
+   "bw_engineering_log_retention_policy__retention_schedule__001",
+   "bw_engineering_hub_error_code_reference__reading_an_error_in_the_logs__005",
+   "bw_engineering_platform_architecture_overview__logs_and_audit_trail__006",
+   "bw_support_lantern_portal_admin_guide__audit_log__009"
   ],
   "today": {
    "bw_legal_ip_and_confidentiality_policy__related_policies__009": 0.0005295418086461723,

@@ -31,8 +31,8 @@ export type AnswerCase = {
   /** The model's own first search in the stored run. */
   search: string;
   evidence: Array<{ key: string; label: string; source: string; section: string; text: string; score: number }>;
-  /** The two stored runs on Workers AI: the draft the model wrote and how long each call took. */
-  today: Array<{ text: string; answerMs: number; searchCallMs: number; jsonMs: number | null }>;
+  /** The two stored runs on Workers AI: the draft the model wrote, how long each call took and whether a cache held the passages. */
+  today: Array<{ text: string; answerMs: number; searchCallMs: number; jsonMs: number | null; cached: boolean }>;
 };
 export type Picture = {
   name: string;
@@ -44,6 +44,10 @@ export type Picture = {
   rows: string[][];
   /** Who reports to whom. */
   links: Array<[string, string]>;
+  /** Fields of a form with nothing in them, by their label. */
+  blanks: string[];
+  /** Boxes to tick, by their label, and whether they are. */
+  boxes: Array<[string, boolean]>;
 };
 
 const read = (...name: string[]) => readFileSync(path.join(__dirname, ...name));

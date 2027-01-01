@@ -1,5 +1,5 @@
 import { loadPassages, loadRerank, type Passage, type RerankCase } from "./cases";
-import { CallFailed, sideBySide } from "./client";
+import { CallFailed, oneFirst } from "./client";
 import { count, dollars, orFailure, percentile, seconds, sum, table, verdict, type Step } from "./report";
 import { BARS, RERANKERS } from "./shortlist";
 
@@ -66,7 +66,7 @@ export const rerankStep: Step = async ({ client, log, keep }) => {
   const passages = loadPassages();
   const cases = loadRerank();
   const jobs = Array.from({ length: ROUNDS }, (_, round) => RERANKERS.flatMap((model) => cases.map((test) => ({ model, test, round })))).flat();
-  const { done, stopped } = await sideBySide(jobs, RERANKERS.length * SIDE_BY_SIDE, async ({ model, test, round }) => {
+  const { done, stopped } = await oneFirst(jobs, RERANKERS.length * SIDE_BY_SIDE, ({ model }) => model.id, async ({ model, test, round }) => {
     const documents = test.passages.map((key) => written(passages[key]));
     const reply = await orFailure(
       client.json({ candidate: model, path: "/rerank", body: { query: test.query, documents } }).then(({ value, ...rest }) => ({ ...rest, scores: scoresOf(test, value.results) })),

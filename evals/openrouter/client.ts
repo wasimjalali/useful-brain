@@ -32,6 +32,14 @@ export class CallFailed extends Error {
     super(status === null ? code : `${code} (HTTP ${status})`);
     this.name = "CallFailed";
   }
+  /** Turned away before a model ran, so nothing is billed: https://openrouter.ai/docs/api/reference/errors-and-debugging */
+  get isFree(): boolean {
+    return this.status !== null && this.status >= 400 && this.status < 500 && this.status !== 408;
+  }
+  /** The same request would be refused again: a wrong parameter, or no endpoint that can do it. */
+  get isRefusal(): boolean {
+    return this.code === "REQUEST_REFUSED" || this.status === 404;
+  }
 }
 /** Ends the whole run, with a sentence of ours that is safe to print. */
 export class Stopped extends Error {}
@@ -61,7 +69,7 @@ export class Meter {
     if (!(worstUsd > 0)) throw new Stopped("a call without a worst price isn't sent");
     if (this.spentUsd + worstUsd > this.capUsd) throw new Stopped(`the cap of $${this.capUsd.toFixed(2)} is reached: $${this.spentUsd.toFixed(4)} is spent or booked`);
     this.open += worstUsd;
-    // A call that failed, or whose reply names no price, stays booked at its worst: it may have been billed.
+    // A call that may have been billed, and a reply that names no price, stay booked at their worst.
     return (realUsd) => {
       this.open -= worstUsd;
       this.settled += realUsd ?? worstUsd;
@@ -207,11 +215,11 @@ export function createClient(input: {
       try {
         reply = await request(path, full, true, (response) => read(response, since));
       } catch (error) {
-        settle(null);
         const failed = error as CallFailed;
+        settle(failed.isFree ? 0 : null);
         failedTries.push(failed.message);
         if (ENDS_THE_RUN.has(failed.code)) throw new Stopped(`OpenRouter answered ${failed.message}`);
-        if (failedTries.length >= TRIES || failed.code === "REQUEST_REFUSED") throw failed;
+        if (failedTries.length >= TRIES || failed.isRefusal) throw failed;
         await sleep(Math.min(failed.retryAfterMs ?? 2_000, MAX_WAIT_MS));
         continue;
       }
@@ -289,4 +297,26 @@ export async function sideBySide<In, Out>(jobs: In[], limit: number, run: (job: 
   };
   await Promise.all(Array.from({ length: limit }, work));
   return { done, stopped };
+}
+
+/**
+ * The same, but each candidate starts with one call. Whoever is refused on it gets no more, so an endpoint that can't
+ * take pictures costs one call and not a whole round.
+ */
+export async function oneFirst<In, Out extends object>(
+  jobs: In[],
+  limit: number,
+  candidateOf: (job: In) => string,
+  run: (job: In) => Promise<Out>,
+): Promise<{ done: Out[]; stopped: Stopped | null }> {
+  const firsts = jobs.filter((job, index) => jobs.findIndex((other) => candidateOf(other) === candidateOf(job)) === index);
+  const refused = new Set<string>();
+  const start = await sideBySide(firsts, limit, async (job) => {
+    const out = await run(job);
+    if ("refused" in out && out.refused) refused.add(candidateOf(job));
+    return out;
+  });
+  if (start.stopped) return start;
+  const rest = await sideBySide(jobs.filter((job) => !firsts.includes(job) && !refused.has(candidateOf(job))), limit, run);
+  return { done: [...start.done, ...rest.done], stopped: rest.stopped };
 }

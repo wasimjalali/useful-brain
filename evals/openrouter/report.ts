@@ -36,11 +36,11 @@ export const verdict = (bars: Array<[name: string, met: boolean]>) => {
 };
 
 /** A call that failed for good is a result too: it's counted against its model. What ends the run passes through. */
-export async function orFailure<T>(call: Promise<T>): Promise<T | { failed: string }> {
+export async function orFailure<T>(call: Promise<T>): Promise<T | { failed: string; refused: boolean }> {
   try {
     return await call;
   } catch (error) {
-    if (error instanceof CallFailed) return { failed: error.message };
+    if (error instanceof CallFailed) return { failed: error.message, refused: error.isRefusal };
     throw error;
   }
 }

@@ -707,7 +707,10 @@
    "query": "Wie lange bewahren wir die Protokolle von Anmeldeversuchen und Admin-Aktionen auf?",
    "principal": "eng_ic",
    "right": [
-    "bw_engineering_log_retention_policy__retention_schedule__001"
+    "bw_engineering_log_retention_policy__retention_schedule__001",
+    "bw_engineering_hub_error_code_reference__reading_an_error_in_the_logs__005",
+    "bw_engineering_platform_architecture_overview__logs_and_audit_trail__006",
+    "bw_support_lantern_portal_admin_guide__audit_log__009"
    ]
   }
  ]

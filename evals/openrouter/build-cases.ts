@@ -14,6 +14,7 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { filterChunks } from "../../src/lib/acl/access";
 import { EVAL_PRINCIPALS } from "../../src/lib/eval/eval-principals";
 import type { ChunkRecord } from "../../src/lib/retrieve/types";
+import { passagesCached } from "./answers";
 import type { AnswerCase, EmbeddingCases, Passage, RerankCase } from "./cases";
 
 const { DatabaseSync } = createRequire(__filename)("node:sqlite") as {
@@ -52,6 +53,14 @@ const tuning = questionsOf("tuning-questions.json");
 const flat = (text: string) => text.replace(/\s+/g, " ");
 /** Two quotes come from a table the corpus stores another way, one `Name: value` line a row. */
 const STORED_AS: Record<string, string> = { bt041: "Product: Lantern Plus;", bt042: "Department: Engineering;" };
+/** Passages that state the whole answer as well, though the question's quote is from another one. Read by hand. */
+const ALSO_RIGHT: Record<string, string[]> = {
+  bt025: [
+    "bw_engineering_hub_error_code_reference__reading_an_error_in_the_logs__005",
+    "bw_engineering_platform_architecture_overview__logs_and_audit_trail__006",
+    "bw_support_lantern_portal_admin_guide__audit_log__009",
+  ],
+};
 /** The passages that hold one of the question's quotes. Each question here asks one thing, so any of them is right. */
 function rightPassages(question: Question): string[] {
   const quotes = question.evidence ?? [];
@@ -59,7 +68,9 @@ function rightPassages(question: Question): string[] {
     quotes.some(({ document_id, quote }) => passages[key].documentId === document_id && flat(passages[key].content).includes(flat(STORED_AS[question.id] ?? quote))),
   );
   if (right.length === 0) throw new Error(`${question.id}: no passage holds its quote`);
-  return right;
+  const also = ALSO_RIGHT[question.id] ?? [];
+  if (!also.every((key) => passages[key])) throw new Error(`${question.id}: a passage that is right as well is gone`);
+  return [...right, ...also];
 }
 
 // ---- re-ranker ----
@@ -144,7 +155,7 @@ type StoredTurn = {
   step: string;
   run: number;
   id: string;
-  calls: Array<{ pass: string; ms: number; finish: string; text: string | null; tools: Array<{ name: string; args: string }> }>;
+  calls: Array<{ pass: string; ms: number; input: number; output: number; cached: number; finish: string; text: string | null; tools: Array<{ name: string; args: string }> }>;
   response: { retrieval: { results: Array<{ chunkId: string; citationLabel: string; source: string; section: string; text: string; score: number }> } };
 };
 const stored = jsonLines<StoredTurn>(ANSWERS).filter(({ kind, arm, step }) => kind === "asked" && arm === "host" && step.startsWith("pairs"));
@@ -167,6 +178,7 @@ function answerCase(question: Question): AnswerCase | null {
       answerMs: drafts[index]!.ms,
       searchCallMs: calls[0].ms,
       jsonMs: calls.find(({ pass }) => pass === "coverage")?.ms ?? null,
+      cached: passagesCached(drafts[index]!, calls[0]),
     })),
   };
 }

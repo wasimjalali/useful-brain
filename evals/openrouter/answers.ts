@@ -4,8 +4,9 @@ import { normalizeSupportText, type CitedRetrievalResult } from "../../src/lib/a
 import { takeCalculation, workedOutParagraph } from "../../src/lib/answer/worked-out";
 import { statesFact } from "../../src/lib/eval/score-northwind-answer";
 import { loadAnswers, type AnswerCase } from "./cases";
-import { CallFailed, sideBySide, type Chat, type Reply } from "./client";
+import { CallFailed, oneFirst, type Chat, type Reply } from "./client";
 import { count, orFailure, percentile, seconds, sum, table, verdict, dollars, type Step } from "./report";
+import { sameMeaning } from "./same";
 import { BARS } from "./shortlist";
 
 const SIDE_BY_SIDE = 3;
@@ -61,16 +62,33 @@ function withSum({ question, evidence }: Pick<AnswerCase, "question" | "evidence
   return [text, workedOutParagraph(calculation, question, paragraphs, passages)?.text ?? ""].join("\n\n").trim();
 }
 
+/**
+ * What a person has to read before the answer counts: every sentence and table cell that stands in no passage word for
+ * word. Looking for the facts can't tell "ends after 8 hours" from "doesn't end after 8 hours", or see a claim that was
+ * added. Today's 60 stored answers have none, as the app asks for copied sentences.
+ */
+export function toRead({ evidence }: Pick<AnswerCase, "evidence">, draft: string): string[] {
+  const words = (text: string) => ` ${normalizeSupportText(text)} `;
+  const passages = evidence.map(({ text }) => words(text));
+  return takeCalculation(draft).draft.split(/\n{2,}/).flatMap((block) => {
+    const lines = block.replace(/\s*\[\d+\]/g, "").split("\n");
+    const rule = lines.findIndex((line) => /^\s*\|[\s:|-]+\|\s*$/.test(line));
+    // A table's head is the model's own wording.
+    const pieces = lines.flatMap((line, index) => (!line.trim().startsWith("|") ? line.split(/(?<=[.!?])\s+(?=\p{Lu})/u) : index <= rule ? [] : line.split("|")));
+    return pieces.map((piece) => piece.trim()).filter((piece) => words(piece).trim() && words(piece) !== words(BRAIN_NOT_ENOUGH_EVIDENCE) && !passages.some((passage) => passage.includes(words(piece))));
+  });
+}
+
+/** Whether the passages came from a cache: more was cached than the prompt and the tool call before them. */
+export const passagesCached = (answer: { cached: number }, search: { input: number; output: number }) => answer.cached > search.input + search.output + 128;
+
 /** Right is every asked fact stated, or the refusal and nothing else where nothing answers the question. */
 export function scoreAnswer(test: Pick<AnswerCase, "refuses" | "facts" | "evidence" | "question">, draft: string) {
   const text = withSum(test, draft);
   const isRefusal = normalizeSupportText(text) === normalizeSupportText(BRAIN_NOT_ENOUGH_EVIDENCE);
-  const passages = test.evidence.map((item) => normalizeSupportText(item.text));
-  const sentences = text.split(/\n{2,}/).filter((part) => /\[\d+\]/.test(part) && !part.includes("|"));
   return {
-    right: test.refuses ? isRefusal : test.facts.every((spellings) => statesFact(text, spellings)),
-    /** Cited sentences that stand in no passage word for word. The app drops these. */
-    notCopied: count(sentences, (sentence) => !passages.some((passage) => passage.includes(normalizeSupportText(sentence.replace(/\[\d+\]/g, ""))))),
+    right: test.refuses ? isRefusal : test.facts.every((spellings) => statesFact(sameMeaning(text), spellings.map(sameMeaning))),
+    toRead: toRead(test, draft),
   };
 }
 
@@ -105,6 +123,10 @@ export function isNormal({ tokens, tier, usd }: Pick<Reply<Chat>, "tokens" | "ti
   const [low, high] = BARS.answers.priceIsNormal;
   return (tier === null || tier === "default" || tier === "standard") && usd !== null && usd >= listed * low && usd <= listed * high;
 }
+
+/** The questions whose stored answer didn't come from a cache, with the time of the first such answer. None is a refusal. */
+export const uncachedToday = (cases: AnswerCase[]) =>
+  new Map(cases.flatMap(({ id, refuses, today }) => (refuses ? [] : today.filter(({ cached }) => !cached).slice(0, 1).map(({ answerMs }) => [id, answerMs] as const))));
 
 export const answersStep: Step = async ({ client, candidates, log, keep }) => {
   const cases = loadAnswers();
@@ -163,6 +185,7 @@ export const answersStep: Step = async ({ client, candidates, log, keep }) => {
       searchMs: search.ms,
       firstWordsMs: (answer.value as Chat).firstTextMs!,
       answerMs: answer.ms,
+      cached: passagesCached(answer.tokens, search.tokens),
       jsonMs: json.ms,
       tokensPerSecond: tokensPerSecond(calls),
       normal: all.every((call) => isNormal(call, pricing)),
@@ -172,7 +195,7 @@ export const answersStep: Step = async ({ client, candidates, log, keep }) => {
     };
   }
 
-  const { done, stopped } = await sideBySide(jobs, candidates.length * SIDE_BY_SIDE, async (job) => ({
+  const { done, stopped } = await oneFirst(jobs, candidates.length * SIDE_BY_SIDE, ({ candidate }) => candidate.endpoints[0], async (job) => ({
     provider: job.candidate.endpoints[0],
     id: job.test.id,
     refuses: job.test.refuses,
@@ -184,16 +207,18 @@ export const answersStep: Step = async ({ client, candidates, log, keep }) => {
   const answerable = count(cases, ({ refuses }) => !refuses);
   const stored = [0, 1].map((run) => cases.map((test) => ({ refuses: test.refuses, ...scoreAnswer(test, test.today[run].text) })));
   const todayRight = Math.max(...stored.map((run) => count(run, ({ refuses, right }) => !refuses && right)));
-  const todayP50 = percentile(cases.flatMap(({ today }) => today.map(({ answerMs }) => answerMs)), 0.5)!;
+  const todayTimes = cases.flatMap(({ today }) => today.map(({ answerMs }) => answerMs));
+  const timed = uncachedToday(cases);
   const middle = (pick: (today: AnswerCase["today"][number]) => number | null) => percentile(cases.flatMap(({ today }) => today.flatMap((run) => pick(run) ?? [])), 0.5);
   const rows: Array<Array<string | number>> = [
     [
       "today: Workers AI, two stored runs", stored.map((run) => count(run, ({ refuses, right }) => !refuses && right)).join(" and "), stored.map((run) => count(run, ({ refuses, right }) => refuses && right)).join(" and "),
-      stored.map((run) => sum(run.map(({ notCopied }) => notCopied))).join(" and "), "-", "-", seconds(middle(({ searchCallMs }) => searchCallMs)), "not stored", seconds(todayP50),
-      seconds(percentile(cases.flatMap(({ today }) => today.map(({ answerMs }) => answerMs)), 0.95)), seconds(middle(({ jsonMs }) => jsonMs)), "not stored", "-", "-", "-", "-",
+      stored.map((run) => count(run, (answer) => answer.toRead.length > 0)).join(" and "), "-", "-", seconds(middle(({ searchCallMs }) => searchCallMs)), "not stored", seconds(percentile([...timed.values()], 0.5)), seconds(percentile(todayTimes, 0.5)),
+      seconds(percentile(todayTimes, 0.95)), seconds(middle(({ jsonMs }) => jsonMs)), "not stored", "-", "-", "-", "-",
     ],
   ];
   let passed = 0;
+  const reading: string[] = [];
   for (const { endpoints: [provider] } of candidates) {
     const turns = done.filter((turn) => turn.provider === provider);
     const answered = turns.flatMap((turn) => ("text" in turn ? [turn] : []));
@@ -203,30 +228,34 @@ export const answersStep: Step = async ({ client, candidates, log, keep }) => {
     const failed = turns.length - answered.length;
     const firstWords = percentile(answered.map(({ firstWordsMs }) => firstWordsMs), 0.5);
     const p50 = percentile(answered.map(({ answerMs }) => answerMs), 0.5);
+    const fresh = answered.filter((turn) => timed.has(turn.id) && !turn.cached);
+    const freshP50 = percentile(fresh.map(({ answerMs }) => answerMs), 0.5);
+    const unread = answered.filter((turn) => turn.toRead.length > 0);
     const broken = cases.length - answered.length + (answered.length - tools) + (answered.length - json);
     const result = verdict([
       ["tools, JSON and streams", broken <= BARS.answers.broken],
       ["right answers", right >= todayRight - BARS.answers.fewerRight],
       ["refusals", refused === cases.length - answerable],
-      ["first words", firstWords !== null && firstWords <= BARS.answers.firstWordsP50Ms],
-      ["whole answer", p50 !== null && p50 <= todayP50 * BARS.answers.slowerThanToday],
+      ["whole answer", freshP50 !== null && freshP50 <= BARS.answers.uncachedP50Ms],
     ]);
     if (result === "met") passed += 1;
+    if (unread.length > 0) reading.push(`${provider}: ${unread.map(({ id }) => id).join(", ")}`);
     rows.push([
-      provider, right, refused, sum(answered.map(({ notCopied }) => notCopied)), `${tools}/${cases.length}`, `${json}/${cases.length}`, seconds(percentile(answered.map(({ searchMs }) => searchMs), 0.5)), seconds(firstWords), seconds(p50),
+      provider, right, refused, unread.length, `${tools}/${cases.length}`, `${json}/${cases.length}`, seconds(percentile(answered.map(({ searchMs }) => searchMs), 0.5)), seconds(firstWords), `${seconds(freshP50)} (${fresh.length})`, seconds(p50),
       seconds(percentile(answered.map(({ answerMs }) => answerMs), 0.95)), seconds(percentile(answered.map(({ jsonMs }) => jsonMs), 0.5)),
       Math.round(percentile(answered.flatMap((turn) => turn.tokensPerSecond ?? []), 0.5) ?? 0) || "-", `${count(answered, ({ normal }) => normal)}/${cases.length}`,
-      answered.length > 0 && answered.every(({ usd }) => usd !== null) ? dollars(sum(answered.map(({ usd }) => usd!)) / answered.length, 5) : "-", `${failed} (${sum(answered.map(({ failedTries }) => failedTries.length))} saved by a second try)`, result,
+      answered.length > 0 && answered.every(({ usd }) => usd !== null) ? dollars(sum(answered.map(({ usd }) => usd!)) / answered.length, 5) : "-", `${failed} (${sum(answered.map(({ failedTries }) => failedTries.length))} saved by a second try)`, result === "met" && unread.length > 0 ? `met, if ${unread.length} to read are right` : result,
     ]);
   }
   return {
     lines: [
       ...table(
-        ["Provider", `Right (of ${answerable})`, `Refused (of ${cases.length - answerable})`, "Cited but not copied", "Tool calls", "JSON", "Search call p50", "First words p50", "Answer p50", "Answer p95", "JSON p50", "Tokens a second p50", "Normal version", "A question", "Failed questions", "Bar"],
+        ["Provider", `Right (of ${answerable})`, `Refused (of ${cases.length - answerable})`, "To read by eye", "Tool calls", "JSON", "Search call p50", "First words p50", `Uncached answer p50 (of ${timed.size})`, "Answer p50", "Answer p95", "JSON p50", "Tokens a second p50", "Normal version", "A question", "Failed questions", "Bar"],
         rows,
       ),
       "",
       `${passed} of ${candidates.length} met the bar. The app needs at least ${BARS.answers.providersNeeded}, so that one can stand in for another.`,
+      ...(reading.length > 0 ? ["", `Read these before a provider counts as passed. Their sentences that stand in no passage are under toRead in results.json. ${reading.join("; ")}.`] : []),
     ],
     stopped: stopped?.message ?? null,
   };

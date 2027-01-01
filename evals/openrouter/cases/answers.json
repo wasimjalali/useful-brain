@@ -99,13 +99,15 @@
     "text": "Break-glass access ends automatically after 8 hours. [1]\n\nThe retention job removes application logs older than 30 days, debug logs older than 7 days, access logs older than 1 year and security logs older than 6 years. [5]",
     "answerMs": 2666,
     "searchCallMs": 797,
-    "jsonMs": 320
+    "jsonMs": 320,
+    "cached": true
    },
    {
     "text": "Break-glass access ends automatically after 8 hours. [1]\n\nThe retention job removes application logs older than 30 days, debug logs older than 7 days, access logs older than 1 year and security logs older than 6 years. [5]",
     "answerMs": 1792,
     "searchCallMs": 812,
-    "jsonMs": 313
+    "jsonMs": 313,
+    "cached": true
    }
   ]
  },
@@ -217,13 +219,15 @@
     "text": "On-call engineers receive a stipend of **$400 a week** (€370 in Dublin, CA$540 in Toronto) for each week they are on call, primary or secondary, paid with the normal payroll. [1]\n\nA SEV-2 that is still open after 4 hours is reviewed by the VP Engineering, who decides whether it needs the SEV-1 process. [5]",
     "answerMs": 698,
     "searchCallMs": 1081,
-    "jsonMs": 439
+    "jsonMs": 439,
+    "cached": true
    },
    {
     "text": "On-call engineers receive a stipend of **$400 a week** (€370 in Dublin, CA$540 in Toronto) for each week they are on call, primary or secondary, paid with the normal payroll. [1]\n\nA SEV-2 that is still open after 4 hours is reviewed by the VP Engineering, who decides whether it needs the SEV-1 process. [5]",
     "answerMs": 591,
     "searchCallMs": 795,
-    "jsonMs": 325
+    "jsonMs": 325,
+    "cached": true
    }
   ]
  },
@@ -327,13 +331,15 @@
     "text": "New code must have at least **80% test coverage**. [1]\n\nEmergency maintenance needs approval from the COO. If the COO cannot be reached, the CTO approves it. [3]",
     "answerMs": 1877,
     "searchCallMs": 732,
-    "jsonMs": 623
+    "jsonMs": 623,
+    "cached": false
    },
    {
     "text": "New code must have at least **80% test coverage**. [1]\n\nEmergency maintenance needs approval from the COO. [3]\n\nIf the COO cannot be reached, the CTO approves it. [3]",
     "answerMs": 4209,
     "searchCallMs": 738,
-    "jsonMs": 357
+    "jsonMs": 357,
+    "cached": true
    }
   ]
  },
@@ -405,13 +411,15 @@
     "text": "A rollback is triggered automatically if the error rate rises by more than **1 percentage point** above the baseline at any stage. [1]\n\nAn external penetration test runs every **October**. [5]",
     "answerMs": 581,
     "searchCallMs": 975,
-    "jsonMs": 371
+    "jsonMs": 371,
+    "cached": true
    },
    {
     "text": "A rollback is triggered automatically if the error rate rises by more than **1 percentage point** above the baseline at any stage. [1]\n\nAn external penetration test runs every **October**. [5]",
     "answerMs": 464,
     "searchCallMs": 796,
-    "jsonMs": 330
+    "jsonMs": 330,
+    "cached": true
    }
   ]
  },
@@ -483,13 +491,15 @@
     "text": "Access tokens expire after **60 minutes**, so integrations must request a new token before the old one expires instead of waiting for a 401 response. [2]\n\nCopyleft licenses, including GPL and AGPL, need Legal approval before use, because they can require Brightwell to publish its own code. [6]",
     "answerMs": 922,
     "searchCallMs": 1122,
-    "jsonMs": 393
+    "jsonMs": 393,
+    "cached": true
    },
    {
     "text": "Access tokens expire after **60 minutes**, so integrations must request a new token before the old one expires instead of waiting for a 401 response. [2]\n\nCopyleft licenses, including GPL and AGPL, need Legal approval before use, because they can require Brightwell to publish its own code. [6]",
     "answerMs": 631,
     "searchCallMs": 1119,
-    "jsonMs": 305
+    "jsonMs": 305,
+    "cached": true
    }
   ]
  },
@@ -585,13 +595,15 @@
     "text": "For the first 4 weeks back, you can work a 60% schedule and still receive full pay. [1]\n\nRequests of 3 or more days must be submitted at least 10 business days before the first day of leave. [8]",
     "answerMs": 685,
     "searchCallMs": 919,
-    "jsonMs": 415
+    "jsonMs": 415,
+    "cached": true
    },
    {
     "text": "For the first 4 weeks back, you can work a 60% schedule and still receive full pay. [1]\n\nSubmit annual leave requests in PeopleDesk. Requests of 3 or more days must be submitted at least 10 business days before the first day of leave. [8]",
     "answerMs": 1168,
     "searchCallMs": 1036,
-    "jsonMs": 406
+    "jsonMs": 406,
+    "cached": true
    }
   ]
  },
@@ -671,13 +683,15 @@
     "text": "The bonus for a referred hire is $3,000 for an engineering hire and $2,000 for any other hire. [1]\n\nUp to $600 of unused budget rolls over to the next year only. [5]",
     "answerMs": 550,
     "searchCallMs": 931,
-    "jsonMs": 868
+    "jsonMs": 868,
+    "cached": false
    },
    {
     "text": "The bonus for a referred hire is $3,000 for an engineering hire and $2,000 for any other hire. [1]\n\nUp to $600 of unused budget rolls over to the next year only. [5]",
     "answerMs": 583,
     "searchCallMs": 864,
-    "jsonMs": 604
+    "jsonMs": 604,
+    "cached": true
    }
   ]
  },
@@ -773,13 +787,15 @@
     "text": "A Performance Improvement Plan lasts 60 days. [1]\n\nThe notice period in Denver is 3 weeks. [4]",
     "answerMs": 743,
     "searchCallMs": 796,
-    "jsonMs": 373
+    "jsonMs": 373,
+    "cached": true
    },
    {
     "text": "A Performance Improvement Plan lasts 60 days. [1]\n\nThe notice period in Denver is 3 weeks. [4]",
     "answerMs": 435,
     "searchCallMs": 893,
-    "jsonMs": 346
+    "jsonMs": 346,
+    "cached": false
    }
   ]
  },
@@ -899,13 +915,15 @@
     "text": "Once the grace period ends, a late fee of 1.25% a month applies to the overdue balance. [1]\n\nVendor payments are made in a single payment run every Thursday. [5]",
     "answerMs": 616,
     "searchCallMs": 794,
-    "jsonMs": 393
+    "jsonMs": 393,
+    "cached": true
    },
    {
     "text": "Once the grace period ends, a late fee of 1.25% a month applies to the overdue balance. [1]\n\nVendor payments are made in a single payment run every Thursday. [5]",
     "answerMs": 468,
     "searchCallMs": 848,
-    "jsonMs": 338
+    "jsonMs": 338,
+    "cached": true
    }
   ]
  },
@@ -1001,13 +1019,15 @@
     "text": "Cardholders must upload receipts within 10 days of the purchase. [1]\n\nSubmit each expense report within 45 days of the expense date. [5]",
     "answerMs": 467,
     "searchCallMs": 1074,
-    "jsonMs": 414
+    "jsonMs": 414,
+    "cached": true
    },
    {
     "text": "Cardholders must upload receipts within 10 days of the purchase. [1]\n\nSubmit each expense report within 45 days of the expense date. [5]",
     "answerMs": 496,
     "searchCallMs": 835,
-    "jsonMs": 341
+    "jsonMs": 341,
+    "cached": false
    }
   ]
  },
@@ -1095,13 +1115,15 @@
     "text": "Department heads must write a variance explanation for any line that differs from budget by more than 10%. [1]\n\nSecurity deposit: CAD 184,200 (three months' base rent) [5]",
     "answerMs": 559,
     "searchCallMs": 761,
-    "jsonMs": 326
+    "jsonMs": 326,
+    "cached": true
    },
    {
     "text": "Department heads must write a variance explanation for any line that differs from budget by more than 10%. [1]\n\nSecurity deposit: CAD 184,200 (three months' base rent) [5]",
     "answerMs": 451,
     "searchCallMs": 930,
-    "jsonMs": 326
+    "jsonMs": 326,
+    "cached": true
    }
   ]
  },
@@ -1159,13 +1181,15 @@
     "text": "Parking: 20 reserved stalls in the building garage [1]\n\nA host must pre-register each visitor in the visitor system **at least 24 hours** before the visit. [3]",
     "answerMs": 786,
     "searchCallMs": 1094,
-    "jsonMs": 467
+    "jsonMs": 467,
+    "cached": true
    },
    {
     "text": "Parking: 20 reserved stalls in the building garage [1]\n\nA host must pre-register each visitor in the visitor system **at least 24 hours** before the visit. [3]",
     "answerMs": 889,
     "searchCallMs": 877,
-    "jsonMs": 340
+    "jsonMs": 340,
+    "cached": false
    }
   ]
  },
@@ -1262,13 +1286,15 @@
     "text": "**Canary at 5% for 2 hours.** Five per cent of production traffic goes to the new version. [1]\n\n**25% of traffic.** The rollout moves to a quarter of traffic for a further 2 hours. [1]\n\nCALC: 2 hours [1] + 2 hours [1]\n\nA Friday deployment needs the CTO's written approval and is logged as an exception. [3]",
     "answerMs": 1967,
     "searchCallMs": 1025,
-    "jsonMs": 338
+    "jsonMs": 338,
+    "cached": false
    },
    {
     "text": "Canary at 5% for 2 hours. [1]\n\nThe rollout moves to a quarter of traffic for a further 2 hours. [1]\n\nCALC: 2 hours [1] + 2 hours [1]\n\nA Friday deployment needs the CTO's written approval and is logged as an exception. [4]",
     "answerMs": 2958,
     "searchCallMs": 868,
-    "jsonMs": 511
+    "jsonMs": 511,
+    "cached": false
    }
   ]
  },
@@ -1413,13 +1439,15 @@
     "text": "A page that is not acknowledged is sent to the secondary after 10 minutes. [2]\n\nIf the secondary does not acknowledge within a further 10 minutes, the page goes to the engineering manager of the owning team. [2]\n\nCALC: 10 minutes [2] + 10 minutes [2]\n\nIf that still gets no response, it goes to the VP Engineering. [2]",
     "answerMs": 3239,
     "searchCallMs": 868,
-    "jsonMs": 345
+    "jsonMs": 345,
+    "cached": false
    },
    {
     "text": "A page that is not acknowledged is sent to the secondary after 10 minutes. [2]\n\nIf the secondary does not acknowledge within a further 10 minutes, the page goes to the engineering manager of the owning team. [2]\n\nCALC: 10 minutes [2] + 10 minutes [2]\n\nIf that still gets no response, it goes to the VP Engineering. [2]",
     "answerMs": 4093,
     "searchCallMs": 1145,
-    "jsonMs": 422
+    "jsonMs": 422,
+    "cached": true
    }
   ]
  },
@@ -1507,13 +1535,15 @@
     "text": "You can earn at most 5 referral payouts in a calendar year. [1]\n\nReferrals earn a flat payout of $2,500 for each new customer. [2]\n\nCALC: $2,500 [2] x 5 referral payouts [1]\n\nRegister the referral in the CRM before the prospect is in an active sales conversation with Brightwell. [3]",
     "answerMs": 4152,
     "searchCallMs": 1201,
-    "jsonMs": 352
+    "jsonMs": 352,
+    "cached": true
    },
    {
     "text": "You can earn at most 5 referral payouts in a calendar year. [1]\n\nReferrals earn a flat payout of $2,500 for each new customer. [2]\n\nRegister the referral in the CRM before the prospect is in an active sales conversation with Brightwell. [3]\n\nCALC: 5 referral payouts [1] x $2,500 [2]",
     "answerMs": 5312,
     "searchCallMs": 1297,
-    "jsonMs": 356
+    "jsonMs": 356,
+    "cached": true
    }
   ]
  },
@@ -1625,13 +1655,15 @@
     "text": "Each eligible parent receives 18 weeks of parental leave at full base pay. [1]\n\nFor the first 4 weeks back, you can work a 60% schedule and still receive full pay. [7]\n\nCALC: 18 weeks [1] + 4 weeks [7]\n\nFor the first 4 weeks back, you can work a 60% schedule and still receive full pay. [7]",
     "answerMs": 4290,
     "searchCallMs": 896,
-    "jsonMs": 403
+    "jsonMs": 403,
+    "cached": true
    },
    {
     "text": "Each eligible parent receives 18 weeks of parental leave at full base pay. [3]\n\nFor the first 4 weeks back, you can work a 60% schedule and still receive full pay. [2]\n\nCALC: 18 weeks [3] + 4 weeks [2]",
     "answerMs": 1926,
     "searchCallMs": 1681,
-    "jsonMs": 653
+    "jsonMs": 653,
+    "cached": true
    }
   ]
  },
@@ -1730,13 +1762,15 @@
     "text": "Payment is due 30 days after the invoice date. [1]\n\nAn invoice that is not paid by its due date enters a 15-day grace period. [2]\n\nCALC: 30 days [1] + 15 days [2]\n\nOnce the grace period ends, a late fee of 1.25% a month applies to the overdue balance. [2]",
     "answerMs": 2039,
     "searchCallMs": 1006,
-    "jsonMs": 354
+    "jsonMs": 354,
+    "cached": false
    },
    {
     "text": "Brightwell invoices customers on net 30 terms as standard. Payment is due 30 days after the invoice date. [1]\n\nAn invoice that is not paid by its due date enters a 15-day grace period. [2]\n\nCALC: 30 days [1] + 15 days [2]\n\nOnce the grace period ends, a late fee of 1.25% a month applies to the overdue balance. [2]",
     "answerMs": 2921,
     "searchCallMs": 791,
-    "jsonMs": 403
+    "jsonMs": 403,
+    "cached": true
    }
   ]
  },
@@ -1840,13 +1874,15 @@
     "text": "A quote is valid for 30 days from its issue date. [1]\n\nA rep cannot extend the validity period on their own. A sales manager can approve a written extension, and an extension is limited to a short, stated period. [1]\n\nI do not have enough retrieved evidence to answer that question.",
     "answerMs": 620,
     "searchCallMs": 894,
-    "jsonMs": 486
+    "jsonMs": 486,
+    "cached": true
    },
    {
     "text": "A quote is valid for 30 days from its issue date. [1]\n\nA rep cannot extend the validity period on their own. A sales manager can approve a written extension, and an extension is limited to a short, stated period. [1]\n\nI do not have enough retrieved evidence to answer that question.",
     "answerMs": 927,
     "searchCallMs": 998,
-    "jsonMs": 404
+    "jsonMs": 404,
+    "cached": true
    }
   ]
  },
@@ -1894,13 +1930,15 @@
     "text": "Managers review their team's production access **every quarter**. [1]\n\nThe CISO's team checks that the reviews were completed. [1]\n\nI do not have enough retrieved evidence to answer that question.",
     "answerMs": 493,
     "searchCallMs": 877,
-    "jsonMs": 456
+    "jsonMs": 456,
+    "cached": true
    },
    {
     "text": "Managers review their team's production access **every quarter**. [1]\n\nThe CISO's team checks that the reviews were completed. [1]\n\nI do not have enough retrieved evidence to answer that question.",
     "answerMs": 1147,
     "searchCallMs": 1328,
-    "jsonMs": 398
+    "jsonMs": 398,
+    "cached": true
    }
   ]
  },
@@ -1937,13 +1975,15 @@
     "text": "Finance confirms the error within 5 business days. [1]\n\nI do not have enough retrieved evidence to answer that question.",
     "answerMs": 396,
     "searchCallMs": 944,
-    "jsonMs": null
+    "jsonMs": null,
+    "cached": true
    },
    {
     "text": "Finance confirms the error within 5 business days. [1]\n\nI do not have enough retrieved evidence to answer that question.",
     "answerMs": 410,
     "searchCallMs": 1152,
-    "jsonMs": null
+    "jsonMs": null,
+    "cached": true
    }
   ]
  },
@@ -2065,13 +2105,15 @@
     "text": "Submit travel expenses in SpendTrack, as one report per trip, attached to the approved TripLane booking. [3]\n\n| Flight time | Class |\n|---|---|\n| Under 5 hours | Economy |\n| 5 to 9 hours | Premium economy |\n| Over 9 hours | Business class |\n[10]\n\nA business class fare above $2,000 needs VP approval before booking. [10]\n\n| Location | Nightly cap |\n|---|---|\n| United States | $260 |\n| Dublin and Ireland | €320 |\n| Toronto and Canada | CA$330 |\n[9]\n\n| Location | Daily per-diem |\n|---|---|\n| United States | $70 |\n| Dublin and Europe | €80 |\n| Toronto and Canada | CA$90 |\n[9]",
     "answerMs": 4780,
     "searchCallMs": 1115,
-    "jsonMs": 1332
+    "jsonMs": 1332,
+    "cached": true
    },
    {
     "text": "The Travel Policy sets the rules for per-diem meals, hotels and flights. [5]\n\nSubmit travel expenses in SpendTrack, as one report per trip, attached to the approved TripLane booking. [3]\n\n| Location | Nightly cap |\n|---|---|\n| United States | $260 |\n| Dublin and Ireland | €320 |\n| Toronto and Canada | CA$330 |\n[9]\n\n| Location | Daily per-diem |\n|---|---|\n| United States | $70 |\n| Dublin and Europe | €80 |\n| Toronto and Canada | CA$90 |\n[9]\n\nA business class fare above $2,000 needs VP approval before booking. [9]\n\nBusiness class is used only for flights over 9 hours, so a 7-hour flight does not qualify for it, whatever the fare. [9]",
     "answerMs": 5423,
     "searchCallMs": 878,
-    "jsonMs": 1997
+    "jsonMs": 1997,
+    "cached": true
    }
   ]
  },
@@ -2209,13 +2251,15 @@
     "text": "| Purchase value | Approval | Other requirements |\n| --- | --- | --- |\n| Up to $2,500 | Manager, by company card or purchase order | None |\n| Over $2,500, up to $25,000 | Director | F-110 |\n| Over $25,000, up to $100,000 | VP, plus Finance | F-110, 2 quotes |\n| Over $100,000 | CFO | F-110, 3 quotes |\n[1]",
     "answerMs": 2123,
     "searchCallMs": 742,
-    "jsonMs": 1212
+    "jsonMs": 1212,
+    "cached": true
    },
    {
     "text": "| Purchase value | Approval | Other requirements |\n| --- | --- | --- |\n| Up to $2,500 | Manager, by company card or purchase order | None |\n| Over $2,500, up to $25,000 | Director | F-110 |\n| Over $25,000, up to $100,000 | VP, plus Finance | F-110, 2 quotes |\n| Over $100,000 | CFO | F-110, 3 quotes |\n[1]",
     "answerMs": 2162,
     "searchCallMs": 913,
-    "jsonMs": 1045
+    "jsonMs": 1045,
+    "cached": false
    }
   ]
  },
@@ -2259,13 +2303,15 @@
     "text": "| Offer position | Approval |\n| --- | --- |\n| At or below the band midpoint | Hiring manager and recruiter |\n| Above the band midpoint | A director |\n| Above the band maximum by up to 5% | CPO and CFO (the 5% exception rule) |\n[1]",
     "answerMs": 615,
     "searchCallMs": 777,
-    "jsonMs": null
+    "jsonMs": null,
+    "cached": false
    },
    {
     "text": "| Offer position | Approval |\n| --- | --- |\n| At or below the band midpoint | Hiring manager and recruiter |\n| Above the band midpoint | A director |\n| Above the band maximum by up to 5% | CPO and CFO (the 5% exception rule) |\n[1]",
     "answerMs": 547,
     "searchCallMs": 800,
-    "jsonMs": null
+    "jsonMs": null,
+    "cached": true
    }
   ]
  },
@@ -2367,13 +2413,15 @@
     "text": "| Template | When it is used |\n| --- | --- |\n| Mutual NDA, version 4 | Prospects, where both sides share information |\n| One-way NDA | Vendors, where Brightwell discloses information and the vendor does not share its own |\n[1]",
     "answerMs": 1281,
     "searchCallMs": 753,
-    "jsonMs": 415
+    "jsonMs": 415,
+    "cached": false
    },
    {
     "text": "| Template | When it is used |\n| --- | --- |\n| Mutual NDA, version 4 | Prospects, where both sides share information |\n| One-way NDA | Vendors, where Brightwell discloses information and the vendor does not share its own |\n[1]",
     "answerMs": 784,
     "searchCallMs": 756,
-    "jsonMs": 348
+    "jsonMs": 348,
+    "cached": false
    }
   ]
  },
@@ -2430,13 +2478,15 @@
     "text": "I do not have enough retrieved evidence to answer that question.",
     "answerMs": 451,
     "searchCallMs": 508,
-    "jsonMs": null
+    "jsonMs": null,
+    "cached": true
    },
    {
     "text": "I do not have enough retrieved evidence to answer that question.",
     "answerMs": 486,
     "searchCallMs": 511,
-    "jsonMs": null
+    "jsonMs": null,
+    "cached": true
    }
   ]
  },
@@ -2533,13 +2583,15 @@
     "text": "I do not have enough retrieved evidence to answer that question.",
     "answerMs": 517,
     "searchCallMs": 865,
-    "jsonMs": null
+    "jsonMs": null,
+    "cached": true
    },
    {
     "text": "I do not have enough retrieved evidence to answer that question.",
     "answerMs": 602,
     "searchCallMs": 910,
-    "jsonMs": null
+    "jsonMs": null,
+    "cached": true
    }
   ]
  },
@@ -2628,13 +2680,15 @@
     "text": "I do not have enough retrieved evidence to answer that question.",
     "answerMs": 454,
     "searchCallMs": 822,
-    "jsonMs": null
+    "jsonMs": null,
+    "cached": true
    },
    {
     "text": "I do not have enough retrieved evidence to answer that question.",
     "answerMs": 497,
     "searchCallMs": 721,
-    "jsonMs": null
+    "jsonMs": null,
+    "cached": true
    }
   ]
  },
@@ -2691,13 +2745,15 @@
     "text": "I do not have enough retrieved evidence to answer that question.",
     "answerMs": 523,
     "searchCallMs": 560,
-    "jsonMs": null
+    "jsonMs": null,
+    "cached": true
    },
    {
     "text": "I do not have enough retrieved evidence to answer that question.",
     "answerMs": 591,
     "searchCallMs": 544,
-    "jsonMs": null
+    "jsonMs": null,
+    "cached": true
    }
   ]
  },
@@ -2722,13 +2778,15 @@
     "text": "I do not have enough retrieved evidence to answer that question.",
     "answerMs": 331,
     "searchCallMs": 910,
-    "jsonMs": null
+    "jsonMs": null,
+    "cached": true
    },
    {
     "text": "I do not have enough retrieved evidence to answer that question.",
     "answerMs": 507,
     "searchCallMs": 942,
-    "jsonMs": null
+    "jsonMs": null,
+    "cached": true
    }
   ]
  },
@@ -2753,13 +2811,15 @@
     "text": "I do not have enough retrieved evidence to answer that question.",
     "answerMs": 736,
     "searchCallMs": 1199,
-    "jsonMs": null
+    "jsonMs": null,
+    "cached": true
    },
    {
     "text": "I do not have enough retrieved evidence to answer that question.",
     "answerMs": 585,
     "searchCallMs": 1046,
-    "jsonMs": null
+    "jsonMs": null,
+    "cached": true
    }
   ]
  }

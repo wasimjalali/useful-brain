@@ -5,6 +5,7 @@
   "made": false,
   "kind": "table",
   "lines": [
+   "peopledesk.brightwell.example/calendar/closures-2027",
    "2027 Office Closure Calendar",
    "Closed days are paid company holidays. Support coverage on closed days follows the Support Channels and Hours policy."
   ],
@@ -218,7 +219,9 @@
     "Closed"
    ]
   ],
-  "links": []
+  "links": [],
+  "blanks": [],
+  "boxes": []
  },
  {
   "name": "org-chart",
@@ -373,7 +376,9 @@
     "Kenji Watanabe",
     "Marcus Fennimore"
    ]
-  ]
+  ],
+  "blanks": [],
+  "boxes": []
  },
  {
   "name": "whiteboard",
@@ -392,7 +397,9 @@
    "priority #1"
   ],
   "rows": [],
-  "links": []
+  "links": [],
+  "blanks": [],
+  "boxes": []
  },
  {
   "name": "vendor-exception",
@@ -412,15 +419,17 @@
    "Quotes: 1 quote obtained; 2 required for USD 25,000 to 100,000",
    "Approvals",
    "Chief Financial Officer",
-   "Priya Natarajan",
-   "2026-10-14",
+   "Signed: Priya Natarajan",
+   "Date: 2026-10-14",
    "General Counsel",
-   "Ingrid Solberg",
-   "2026-10-16",
+   "Signed: Ingrid Solberg",
+   "Date: 2026-10-16",
    "PROCUREMENT RECEIVED"
   ],
   "rows": [],
-  "links": []
+  "links": [],
+  "blanks": [],
+  "boxes": []
  },
  {
   "name": "lease-1",
@@ -428,7 +437,8 @@
   "made": false,
   "kind": "scan",
   "lines": [
-   "Toronto Office Lease Summary",
+   "LEASE ABSTRACT - TORONTO OFFICE",
+   "Prepared by Brightwell Facilities for internal reference",
    "Premises: 88 Larkspur Avenue, Floor 14, Toronto, Ontario",
    "Landlord: Harborview Properties Inc.",
    "Tenant: Brightwell Software, Inc.",
@@ -438,7 +448,9 @@
    "Page 1 of 2"
   ],
   "rows": [],
-  "links": []
+  "links": [],
+  "blanks": [],
+  "boxes": []
  },
  {
   "name": "lease-2",
@@ -446,15 +458,21 @@
   "made": false,
   "kind": "scan",
   "lines": [
+   "LEASE ABSTRACT - TORONTO OFFICE",
+   "Prepared by Brightwell Facilities for internal reference",
    "Escalation: 2.5% on each September 1",
    "Renewal option: One 5-year option; written notice by 2028-08-31",
    "Parking: 20 reserved stalls in the building garage",
    "Security deposit: CAD 184,200 (three months' base rent)",
    "Signed for tenant: Owen Castellano, Chief Operating Officer",
-   "Page 2 of 2"
+   "Page 2 of 2",
+   "Owen Castellano",
+   "Owen Castellano, COO"
   ],
   "rows": [],
-  "links": []
+  "links": [],
+  "blanks": [],
+  "boxes": []
  },
  {
   "name": "tilted-delivery-note",
@@ -506,7 +524,9 @@
     "100"
    ]
   ],
-  "links": []
+  "links": [],
+  "blanks": [],
+  "boxes": []
  },
  {
   "name": "stamped-invoice",
@@ -551,7 +571,9 @@
     "$570.00"
    ]
   ],
-  "links": []
+  "links": [],
+  "blanks": [],
+  "boxes": []
  },
  {
   "name": "german-letter",
@@ -576,7 +598,9 @@
    "Jörg Weiß, Geschäftsführer"
   ],
   "rows": [],
-  "links": []
+  "links": [],
+  "blanks": [],
+  "boxes": []
  },
  {
   "name": "handwritten-note",
@@ -593,7 +617,9 @@
    "Call Kestrel re. signs 555-0142"
   ],
   "rows": [],
-  "links": []
+  "links": [],
+  "blanks": [],
+  "boxes": []
  },
  {
   "name": "wide-table",
@@ -781,7 +807,9 @@
     "505"
    ]
   ],
-  "links": []
+  "links": [],
+  "blanks": [],
+  "boxes": []
  },
  {
   "name": "half-empty-form",
@@ -803,7 +831,27 @@
    "Escort needed"
   ],
   "rows": [],
-  "links": []
+  "links": [],
+  "blanks": [
+   "Vehicle registration",
+   "Badge number",
+   "Time out",
+   "Host signature"
+  ],
+  "boxes": [
+   [
+    "NDA signed",
+    true
+   ],
+   [
+    "Safety briefing",
+    false
+   ],
+   [
+    "Escort needed",
+    true
+   ]
+  ]
  },
  {
   "name": "crossing-org-chart",
@@ -858,7 +906,9 @@
     "Hugo Lindqvist",
     "Kofi Mensah"
    ]
-  ]
+  ],
+  "blanks": [],
+  "boxes": []
  },
  {
   "name": "faded-fax",
@@ -876,6 +926,8 @@
    "Please confirm by 16:00 on 2026-10-22."
   ],
   "rows": [],
-  "links": []
+  "links": [],
+  "blanks": [],
+  "boxes": []
  }
 ]

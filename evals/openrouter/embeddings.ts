@@ -1,5 +1,5 @@
 import { loadEmbeddings, loadOurVectors, loadPassages } from "./cases";
-import { CallFailed, sideBySide } from "./client";
+import { CallFailed, oneFirst } from "./client";
 import { count, dollars, orFailure, percentile, seconds, table, verdict, type Step } from "./report";
 import { BARS, DIMENSIONS, EMBEDDERS, type Embedder } from "./shortlist";
 
@@ -57,12 +57,10 @@ export const embeddingsStep: Step = async ({ client, log, keep }) => {
     // One at a time, as a search asks.
     ...questions.map((question) => ({ model, batch: null, question })),
   ]);
-  const { done, stopped } = await sideBySide(jobs, EMBEDDERS.length * SIDE_BY_SIDE, async ({ model, batch, question }) => ({
-    model: model.name,
-    batch,
-    question,
-    reply: question ? await ask(model, "question", [question.query]) : await ask(model, "passage", batch.map((key) => passages[key].content)),
-  }));
+  const { done, stopped } = await oneFirst(jobs, EMBEDDERS.length * SIDE_BY_SIDE, ({ model }) => model.name, async ({ model, batch, question }) => {
+    const reply = question ? await ask(model, "question", [question.query]) : await ask(model, "passage", batch.map((key) => passages[key].content));
+    return { model: model.name, batch, question, reply, refused: "refused" in reply && reply.refused };
+  });
   log(`embeddings: ${done.length} of ${jobs.length} calls done`);
 
   const results = EMBEDDERS.map((model) => {

@@ -3,7 +3,8 @@
 Run: python3 evals/openrouter/pictures/make_pictures.py   (Pillow as in scripts/corpus/requirements.txt, macOS fonts)
 
 Everything is invented for Brightwell, the made-up company of content/brightwell. The Brightwell images and scans are not
-drawn here: their true text comes from content/brightwell-source/rendered-text.
+drawn here: their true text comes from content/brightwell-source/rendered-text, and from the pages themselves where
+they print more or something else.
 """
 
 import json
@@ -52,11 +53,11 @@ def lines(draw, left, top, texts, size=28, step=48, name="Arial.ttf", fill=INK):
 truth = []
 
 
-def add(name, image, kind, text, rows=None, links=None, quality=82):
+def add(name, image, kind, text, rows=None, links=None, blanks=None, boxes=None, quality=82):
     file = f"{name}.jpg"
     image.save(HERE / file, "JPEG", quality=quality)
     truth.append({"name": name, "file": f"evals/openrouter/pictures/{file}", "made": True, "kind": kind,
-                  "lines": text, "rows": rows or [], "links": links or []})
+                  "lines": text, "rows": rows or [], "links": links or [], "blanks": blanks or [], "boxes": boxes or []})
 
 
 def tilted_delivery_note():
@@ -156,7 +157,8 @@ def half_empty_form():
         if on:
             draw.line((x + 6, 848, x + 16, 860, x + 31, 836), fill=INK, width=5)
         draw.text((x + 52, 832), label, fill=INK, font=font(28))
-    add("half-empty-form", noisy(image, 8, 0.07, 0.5), "form with blank fields", filled + blank + checks)
+    add("half-empty-form", noisy(image, 8, 0.07, 0.5), "form with blank fields", filled + blank + checks,
+        blanks=[label.rstrip(":") for label in blank], boxes=[["NDA signed", True], ["Safety briefing", False], ["Escort needed", True]])
 
 
 def crossing_org_chart():
@@ -187,11 +189,13 @@ def faded_fax():
     add("faded-fax", noisy(image, 9, 0.22, 0.7), "faded low-resolution fax", text, quality=60)
 
 
-def brightwell(name, file, rendered, kind, start=0, end=None, table=False, chart=False):
+def brightwell(name, file, rendered, kind, start=0, end=None, table=False, chart=False, head=(), foot=()):
+    """`head` and `foot` are printed on the page and missing in its rendered text."""
     text = [line for line in (RENDERED / f"{rendered}.txt").read_text().splitlines() if line.strip()][start:end]
-    # The form prints a signature, its name and its date apart, not as the rendered text's one sentence.
-    text = [part for line in text for part in (line.replace(": signed by ", ", date ").split(", date ") if ": signed by " in line else [line])]
-    entry = {"name": name, "file": file, "made": False, "kind": kind, "lines": text, "rows": [], "links": []}
+    # The form prints a role, a signature with its name and a date apart, not as the rendered text's one sentence.
+    text = [part for line in text for part in (line.replace(": signed by ", "\nSigned: ").replace(", date ", "\nDate: ").split("\n") if ": signed by " in line else [line])]
+    text = [*head, *text, *foot]
+    entry = {"name": name, "file": file, "made": False, "kind": kind, "lines": text, "rows": [], "links": [], "blanks": [], "boxes": []}
     if table:
         entry["rows"] = [[cell.strip() for cell in line.split(" | ")] for line in text if " | " in line]
         entry["lines"] = [line for line in text if " | " not in line]
@@ -208,12 +212,15 @@ def brightwell(name, file, rendered, kind, start=0, end=None, table=False, chart
     truth.append(entry)
 
 
-brightwell("closure-calendar", "content/brightwell/hr/office-closure-calendar-2027.png", "bw_hr_office_closure_calendar_2027", "table", table=True)
+brightwell("closure-calendar", "content/brightwell/hr/office-closure-calendar-2027.png", "bw_hr_office_closure_calendar_2027", "table", table=True,
+           head=["peopledesk.brightwell.example/calendar/closures-2027"])
 brightwell("org-chart", "content/brightwell/hr/org-chart.png", "bw_hr_org_chart", "org chart", chart=True)
 brightwell("whiteboard", "content/brightwell/engineering/relay-5-launch-whiteboard.jpg", "bw_engineering_relay_5_launch_whiteboard", "whiteboard")
 brightwell("vendor-exception", "evals/openrouter/pictures/vendor-exception.png", "bw_finance_vendor_exception_ex_2026_0147", "scanned form")
-brightwell("lease-1", "evals/openrouter/pictures/lease-1.png", "bw_operations_toronto_lease_summary", "scan", 0, 8)
-brightwell("lease-2", "evals/openrouter/pictures/lease-2.png", "bw_operations_toronto_lease_summary", "scan", 8)
+# The rendered text's title, "Toronto Office Lease Summary", is on neither page.
+LEASE = ["LEASE ABSTRACT - TORONTO OFFICE", "Prepared by Brightwell Facilities for internal reference"]
+brightwell("lease-1", "evals/openrouter/pictures/lease-1.png", "bw_operations_toronto_lease_summary", "scan", 1, 8, head=LEASE)
+brightwell("lease-2", "evals/openrouter/pictures/lease-2.png", "bw_operations_toronto_lease_summary", "scan", 8, head=LEASE, foot=["Owen Castellano", "Owen Castellano, COO"])
 for draw_one in (tilted_delivery_note, stamped_invoice, german_letter, handwritten_note, wide_table, half_empty_form, crossing_org_chart, faded_fax):
     draw_one()
 (HERE / "truth.json").write_text(json.dumps(truth, ensure_ascii=False, indent=1) + "\n")

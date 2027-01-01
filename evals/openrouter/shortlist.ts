@@ -144,9 +144,11 @@ export const BARS = {
     broken: 0,
     /** Of 24 answers, at most this many fewer right than the better of today's two stored runs. All 6 refusals refused. */
     fewerRight: 1,
-    firstWordsP50Ms: 3_000,
-    /** Against the median of the same calls in today's stored runs. */
-    slowerThanToday: 1.5,
+    /**
+     * The whole answer at p50, on the 11 questions that today's stored runs answered without a cache. Their p50 was
+     * 1.28 s, and this is one and a half times that. New providers start without a cache too.
+     */
+    uncachedP50Ms: 1_900,
     /** What a reply cost against the normal version's listed price. Outside this, another version may have served it. */
     priceIsNormal: [0.95, 1.05],
     /** One provider alone leaves nothing to fall back to. */

@@ -19,7 +19,7 @@ Nobody runs it on a laptop: the key never leaves GitHub. `npx vitest run evals/o
 | `reserve` | The same on the reserve provider, only if one of the three fails | about 90 | $0.05 | 0.25 |
 | | | | **about $0.75** | |
 
-Calls run side by side, 3 or 4 a model. A call stops after 2 minutes and is tried once more; failures are counted. A call's worst price is booked before it's sent, so the cap can't be passed. All runs together stop at **$5**, counted from the key's own usage, which is read before and after each step. A run can be given up to $10 for all of them (`-f total=8 -f reason="..."`), and its report repeats the reason. Staging uses the same key, so its spending counts too.
+Each candidate starts with one call. One that's refused on it, such as a host that takes no pictures, is out and gets no more. The others then run 3 or 4 calls side by side. A call stops after 2 minutes and is tried once more; failures are counted. A call's worst price is booked before it's sent, so the cap can't be passed. A refused call costs nothing. Any other failed one stays booked, as it may have been billed. All runs together stop at **$5**, counted from the key's own usage, which is read before and after each step. A run can be given up to $10 for all of them (`-f total=8 -f reason="..."`), and its report repeats the reason. Staging uses the same key, so its spending counts too.
 
 **Workers AI: $0.** Today's side comes from stored results (below), and today's picture model is also on OpenRouter.
 
@@ -89,13 +89,13 @@ Not chosen: tenstorrent/fp8 (0.37 s, 283), morph/fp8 (0.35 s, 252), primeintelle
 | `pictures` | Brightwell's 3 pictures and 3 scanned pages, and 8 harder ones: tilted, stamped, German, handwritten, a wide table with gaps, a form with blank fields, crossing reporting lines, a faded fax | Today's model on the same pages |
 | `answers` | 24 tuning questions and 6 nothing answers, each with the passages of its stored turn, so every provider reads the same | Two stored runs: [31 December](../results/2026-12-31-whole-multi-part/) |
 
-`build-cases.ts` picks them by rule, never by their result. `pictures/make_pictures.py` draws the 8 pictures and writes the true text. The three scanned pages are the pictures the app's own reader takes from Brightwell's two scanned PDFs.
+`build-cases.ts` picks them by rule, never by their result. `pictures/make_pictures.py` draws the 8 pictures and writes the true text. The true text of Brightwell's is what the pages print: the calendar's address bar and the lease pages' headers are in it. The three scanned pages are the pictures the app's own reader takes from Brightwell's two scanned PDFs.
 
 ## The bars
 
-**Re-ranker.** Today: the right passage first in 14 of 17, in the top 8 in 17 of 17. At today's floor 16 are kept, and 4 of 8 questions nothing answers are left empty.
+**Re-ranker.** Today: the right passage first in 15 of 17, in the top 8 in 17 of 17. At today's floor 16 are kept, and 4 of 8 questions nothing answers are left empty.
 
-- First in at least 13, in the top 8 in all 17, and in all 4 German ones.
+- First in at least 14, in the top 8 in all 17, and in all 4 German ones.
 - At its own floor: at least 16 kept and 4 left empty. The floor is the highest that keeps 16.
 - p95 at most 1.5 s, at most $0.001 a search, no failed call.
 - Of those that pass, the most left empty wins, then the most first, then price.
@@ -110,6 +110,7 @@ Not chosen: tenstorrent/fp8 (0.37 s, 283), morph/fp8 (0.35 s, 252), primeintelle
 
 - No invented figure on Brightwell's pages, and not more than today's on the harder ones.
 - Not fewer values, exact cells or reporting lines, not more wrong lines, and the closure table exact both times.
+- Not fewer right boxes and blank fields on the form, and not more wrong ones: a blank field filled in, or a box read the other way.
 - p95 at most 30 s, at most $0.003 a page, every page read.
 - Of those that pass: the fewest invented figures and words, then the most cells and names, then price and speed. At equal quality DeepSeek wins.
 
@@ -117,7 +118,8 @@ Not chosen: tenstorrent/fp8 (0.37 s, 283), morph/fp8 (0.35 s, 252), primeintelle
 
 - Every tool call and JSON reply usable, every stream whole.
 - At least 21 right and all 6 refused.
-- First words within 3 s and the whole answer within 1.5 times today's, both at p50.
+- **The whole answer within 1.9 s at p50**, on 11 set questions. Most of today's stored answers read their passages from a cache, which a new provider doesn't have. These 11 (b2003, b2007, b2008, b2010, b2012, bs011, bs012, bs015, cq002, cq003, cq004) were answered without one, at 1.28 s in the middle. The bar is one and a half times that. An answer of a candidate that did come from a cache isn't counted either. First words are shown, without a bar.
+- Every sentence and table cell that stands in no passage word for word is listed for a person, who reads it before the provider counts. Finding the facts can't tell "ends after 8 hours" from "doesn't end after 8 hours", or see a claim that was added. Today's 60 stored answers have none.
 - The best 2 or 3 stay. If one of the three fails on quality or errors, the reserve runs. At least 2 have to pass, so that one can stand in for another.
 - The app asks them in a fixed order: the fastest whole answer at p50 first, and within 10% the cheaper one. DeepSeek thinks before it answers, so tokens a second should matter more than the first token. The report shows both.
 - A reply that wasn't clearly the normal version (another tier, or a cost more than 5% off its price) is looked into before that provider is used.
@@ -126,9 +128,13 @@ Then everything together runs on the tuning set on the app's own client, and the
 
 ## What these tests can't say
 
+- **No picture is a real scan, and no handwriting is real.** All 14 are drawn by a computer, and the handwriting is a font. People's handwriting and paper can be much harder.
+- **German is thinly covered:** one letter, and 15 questions over English passages.
 - The cases are few: one or two more right is within the noise. They can rule a model out, not prove a small gain.
 - A new floor is picked on the same 25 questions it's judged on, and today's wasn't. The tuning set tests it again.
 - Today's answer times were taken from a Mac, these from GitHub's machines. The bar leaves room for that. Today's first words and re-ranker times aren't stored.
+- What a reader makes up from words that are on the page is only seen in the form's fields, the tables and the reporting lines. The words a reader needs to describe a page, such as "signed" or "stamp", never count as made up.
+- Spaces, signs and numbers in words that mean the same count as right ("19%" for "19 %", "×4" for "x4", "four weeks" for "4 weeks"). Another spelling may still count as wrong, so the failed cases are read before a bar rules a model out.
 - A passage that answers a question but isn't in its answer key counts as wrong, for every model alike.
 - OpenRouter's speeds are one reading, of everyone's requests and not ours. The times in `answers` are our own. Its sorting by speed isn't tested against the fixed order.
 - Friendli and Crusoe had 20% and 27% off on 1 January. `shortlist.ts` allows for the full price.

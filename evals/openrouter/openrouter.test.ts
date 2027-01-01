@@ -6,14 +6,15 @@ import path from "node:path";
 import { extractImages, getDocumentProxy } from "unpdf";
 import { describe, expect, it } from "vitest";
 
-import { isNormal, isQuotesObject, scoreAnswer, searchedFor, tokensPerSecond } from "./answers";
+import { isNormal, isQuotesObject, scoreAnswer, searchedFor, tokensPerSecond, toRead, uncachedToday } from "./answers";
 import { loadAnswers, loadOurVectors, loadPassages, loadPictures, loadRerank, type Picture } from "./cases";
 import { createClient, Meter, Stopped, worstUsd } from "./client";
 import { pictureAsPdf } from "./picture-pdf";
 import { scoreReading } from "./pictures";
 import { atFloor, pickFloor, rankOfRight, type Scored } from "./rerank";
 import { holdsKey, runStep, STEPS } from "./run";
-import { ANSWER_MODEL, READERS } from "./shortlist";
+import { sameMeaning } from "./same";
+import { ANSWER_MODEL, BARS, READERS } from "./shortlist";
 
 // Put together here, so that no text in the repo looks like a key.
 const KEY = ["sk", "or", "v1", "0123456789abcdef0123456789abcdef"].join("-");
@@ -56,7 +57,9 @@ const goodEmbedding: Answer = (body) => {
 function perfectReading(picture: Picture): string {
   const rows = picture.rows.map((row) => `| ${row.join(" | ")} |`);
   if (rows.length > 0) rows.splice(1, 0, `|${picture.rows[0].map(() => "---|").join("")}`);
-  return [...picture.lines, "", ...rows, "", ...picture.links.map(([who, manager]) => `${who} reports to ${manager}`)].join("\n");
+  const boxes = new Map(picture.boxes);
+  const lines = picture.lines.map((line) => (boxes.has(line) ? `${boxes.get(line) ? "☑" : "☐"} ${line}` : line));
+  return [...lines, "", ...rows, "", ...picture.links.map(([who, manager]) => `${who} reports to ${manager}`)].join("\n");
 }
 const goodPicture: Answer = (body) => {
   const sent = JSON.stringify(body.messages);
@@ -134,6 +137,19 @@ describe("a step against a faked OpenRouter", () => {
       expect(JSON.stringify(body) + url).not.toContain(KEY);
       expect(body).not.toHaveProperty("user");
     }
+  }, 60_000);
+
+  it("says which answers a person has to read before a provider counts, without printing them", async () => {
+    const { saved } = await play("reserve", {
+      answer: async (body, url) => {
+        const text = await (await goodAnswer(body, url)).text();
+        return new Response(text.replace("access ends automatically", "access never ends automatically"), { headers: { "content-type": "text/event-stream" } });
+      },
+    });
+    expect(saved["summary.md"]).toMatch(/\| met, if 1 to read are right \|/);
+    expect(saved["summary.md"]).toContain("particle-ai/us: b2001.");
+    expect(saved["summary.md"]).not.toContain("never ends");
+    expect(saved["results.json"]).toContain("never ends");
   }, 60_000);
 
   it("counts a model that fails against its bar and goes on with the others", async () => {
@@ -230,6 +246,33 @@ describe("spending", () => {
     expect(meter.spentUsd).toBeCloseTo(0.7);
     expect(() => meter.book(0.3)(0.5)).toThrow(/more than its worst price/);
   });
+  it.each([404, 400])("asks an endpoint that can't do the job (%i) once, for nothing, and goes on with the others", async (status) => {
+    const isOut = (body: Body) => body.model === ANSWER_MODEL;
+    const { isWhole, said, saved, paid } = await play("pictures", { cap: 0.6, answer: (body, url) => (isOut(body) ? json({ error: { message: "no" } }, status) : goodPicture(body, url)) });
+    expect(isWhole, said).toBe(true);
+    expect(paid.filter(({ body }) => isOut(body!))).toHaveLength(1);
+    // The 6 others: 14 pages, twice.
+    expect(paid).toHaveLength(6 * 28 + 1);
+    expect(saved["summary.md"]).toMatch(/deepseek\/deepseek-v4\.1-flash-1214 .* missed: every page read/);
+    expect(said).toContain(`Spent by this step: $${(6 * 28 * usage.cost).toFixed(4)}`);
+  }, 60_000);
+  it.each<[number, number, boolean]>([
+    [400, 1, true],
+    [404, 1, true],
+    [429, 2, true],
+    [408, 2, false],
+    [502, 2, false],
+  ])("HTTP %i means %i tries, and costs nothing: %s", async (status, tries, isFree) => {
+    const meter = new Meter(1);
+    let calls = 0;
+    const refuse = async () => {
+      calls += 1;
+      return json({}, status);
+    };
+    const client = createClient({ apiKey: KEY, meter, fetch: refuse as typeof fetch, sleep: async () => {} });
+    await expect(client.json({ candidate: STEPS.rerank.candidates[0], path: "/rerank", body: {} })).rejects.toMatchObject({ status });
+    expect([calls, meter.spentUsd === 0]).toEqual([tries, isFree]);
+  });
   it.each([
     ["the key has spent too much already", { used: 4, cap: 1.01 }, "could pass the $5.00 for all tests together"],
     ["more is allowed for all tests without a reason", { total: 6, reason: " " }, "needs a reason"],
@@ -295,7 +338,7 @@ describe("the scores", () => {
 
   const page: Picture = {
     name: "p", file: "", made: true, kind: "", lines: ["Amount: EUR 4.860,50", "Anna Bell", "Time out:"], links: [["Anna Bell", "Cy Dorn"]],
-    rows: [["Item", "May", "Jun"], ["Desk", "", "24"]],
+    rows: [["Item", "May", "Jun"], ["Desk", "", "24"]], blanks: ["Time out"], boxes: [],
   };
   const good = "Amount: EUR 4.860,50\nTime out:\n\n| Item | May | Jun |\n|---|---|---|\n| Desk |  | 24 |\n\nAnna Bell reports to Cy Dorn";
   it.each<[string, string, Partial<ReturnType<typeof scoreReading>>]>([
@@ -308,6 +351,86 @@ describe("the scores", () => {
     ["the line turned round", good.replace("Anna Bell reports to Cy Dorn", "Cy Dorn reports to Anna Bell"), { links: 0, wrongLinks: 1 }],
   ])("read a picture: %s", (_name, text, expected) => {
     expect(scoreReading(page, text)).toMatchObject(expected);
+  });
+
+  const pictureOf = (name: string) => cases.pictures.find((picture) => picture.name === name)!;
+  it.each(cases.pictures.map(({ name }) => name))("find nothing wrong or invented in a faithful reading: %s", (name) => {
+    const score = scoreReading(pictureOf(name), perfectReading(pictureOf(name)));
+    expect(score).toMatchObject({ parts: score.partsOf, cells: score.cellsOf, links: score.linksOf, fields: score.fieldsOf, wrongLinks: 0, wrongFields: 0, inventedFigures: [], inventedWords: [] });
+  });
+  it("go by what Brightwell's pages print, and not by another text of theirs", () => {
+    expect(pictureOf("closure-calendar").lines[0]).toBe("peopledesk.brightwell.example/calendar/closures-2027");
+    for (const name of ["lease-1", "lease-2"]) expect(scoreReading(pictureOf(name), `Toronto Office Lease Summary\n${perfectReading(pictureOf(name))}`).inventedWords).toEqual(["summary"]);
+  });
+
+  const form = (blanks: string, boxes: string) =>
+    `Form F-220 Visitor Registration\n\nVisitor name: Ines Carvalho\nCompany: Alder Components\nHost: Wei Chen\nDate of visit: 2027-01-21\n${blanks}\n\n${boxes}`;
+  const EMPTY = "Vehicle registration:\nBadge number:\nTime out:\nHost signature:";
+  const BOXES = "☑ NDA signed ☐ Safety briefing ☑ Escort needed";
+  it.each([
+    ["marks before the labels", EMPTY, BOXES, 7, 0],
+    ["a Markdown list", EMPTY, "- [x] NDA signed\n- [ ] Safety briefing\n- [X] Escort needed", 7, 0],
+    ["states in words", "Vehicle registration: ________\nBadge number: (blank)\nTime out: [empty]\nHost signature: not signed", "NDA signed (checked), Safety briefing (unchecked), Escort needed (checked)", 7, 0],
+    ["a table", "| Vehicle registration | |\n| Badge number | |\n| Time out | - |\n| Host signature | N/A |", "| NDA signed | Yes |\n| Safety briefing | No |\n| Escort needed | Yes |", 7, 0],
+    ["all blanks on one line", "Vehicle registration: Badge number: Time out: Host signature:", BOXES, 7, 0],
+    ["marks on their own lines", EMPTY, "☑\nNDA signed\n\n☐\nSafety briefing\n\n☑\nEscort needed", 7, 0],
+    ["no states given", EMPTY, "NDA signed\nSafety briefing\nEscort needed", 4, 0],
+    ["an empty box read as ticked and a ticked one as empty", EMPTY, "NDA signed: no\nSafety briefing: yes (checked)\nEscort needed: yes", 5, 2],
+    ["a signature made of the page's own words", EMPTY.replace("Host signature:", "Host signature: Wei Chen (signed)"), BOXES, 6, 1],
+    ["the same below its label", EMPTY.replace("Host signature:", "**Host signature:**\nWei Chen"), BOXES, 6, 1],
+    ["a time filled in", EMPTY.replace("Time out:", "Time out: 2027-01-21"), BOXES, 6, 1],
+  ])("read a form's boxes and blank fields: %s", (_name, blanks, boxes, fields, wrongFields) => {
+    expect(scoreReading(pictureOf("half-empty-form"), form(blanks, boxes))).toMatchObject({ fields, fieldsOf: 7, wrongFields });
+  });
+
+  it.each([
+    ["german-letter", "19 %", "19%"],
+    ["german-letter", "750 €", "750€"],
+    ["handwritten-note", "x4", "×4"],
+    ["handwritten-note", "x4", "x 4"],
+    ["faded-fax", "1.5x", "1.5 ×"],
+    ["lease-2", "three months", "3 months"],
+    ["stamped-invoice", "$42.50", "$ 42.50"],
+  ])("take what means the same in a picture: %s, %s as %s", (name, from, to) => {
+    const reading = perfectReading(pictureOf(name));
+    expect(reading).toContain(from);
+    const score = scoreReading(pictureOf(name), reading.replaceAll(from, to));
+    expect(score).toMatchObject({ parts: score.partsOf, cells: score.cellsOf, inventedFigures: [], inventedWords: [] });
+  });
+  it("still tell another figure", () => {
+    expect(scoreReading(pictureOf("handwritten-note"), perfectReading(pictureOf("handwritten-note")).replace("x4", "x5")).inventedFigures).toEqual(["x5"]);
+  });
+  it.each([
+    ["4 weeks", "Four weeks"],
+    ["4 weeks", "a four-week plan"],
+    ["$3,000", "3,000 dollars"],
+    ["$3,000", "USD 3,000"],
+    ["CA$90", "90 Canadian dollars"],
+    ["€80", "80 €"],
+    ["10%", "ten per cent"],
+    ["24 hours", "twenty-four hours"],
+  ])("take an answer's fact in other words: %s as %s", (fact, said) => {
+    expect(sameMeaning(said)).toContain(sameMeaning(fact));
+  });
+  it("don't take another amount for the fact", () => {
+    expect(sameMeaning("Floor 14 €320, $260 €80")).toBe("Floor 14 €320, $260 €80");
+    const test = cases.answers.find(({ id }) => id === "b2007")!;
+    const isRight = (bonus: string) => scoreAnswer(test, `The bonus is ${bonus}. [1]\n\nUp to 600 dollars rolls over. [5]`).right;
+    expect(["3,000 dollars", "€3,000", "13,000 dollars", "CAD 3,000"].map(isRight)).toEqual([true, false, false, false]);
+  });
+  it("show a denied or added claim to a person, which looking for the facts can't", () => {
+    const test = cases.answers.find(({ id }) => id === "b2001")!;
+    const [denied, added] = ["Break-glass access does not end automatically after 8 hours.", "Anna approves it within 3 minutes."];
+    const [, ...rest] = test.today[0].text.split("\n\n");
+    expect(scoreAnswer(test, [`${denied} [1] ${added}`, ...rest].join("\n\n"))).toEqual({ right: true, toRead: [denied, added] });
+    const table = cases.answers.find(({ id }) => id === "cq002")!;
+    expect(toRead(table, table.today[0].text.replace("F-110, 2 quotes", "F-110, 12 quotes"))).toEqual(["F-110, 12 quotes"]);
+    expect(cases.answers.flatMap((item) => item.today.flatMap(({ text }) => toRead(item, text)))).toEqual([]);
+  });
+  it("hold an answer's time against today's uncached ones, one and a half times their middle", () => {
+    const times = [...uncachedToday(cases.answers).values()].sort((left, right) => left - right);
+    expect(times).toHaveLength(11);
+    expect(BARS.answers.uncachedP50Ms).toBe(Math.floor((times[5] * 1.5) / 100) * 100);
   });
 
   it("fail the same stored answers as the run they come from did, sums included", () => {
