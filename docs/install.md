@@ -16,7 +16,7 @@ The examples use the address `https://brain.example.com`, the GitHub owner `acme
 | What | Price | Notes |
 |---|---|---|
 | Cloudflare Workers Paid | [$5 a month](https://developers.cloudflare.com/workers/platform/pricing/) | Needed. A free database stops at 500 MB |
-| Answers | about $0.0022 each | What the answer model cost in [our last test](../evals/system-evals/2026-12-31-whole-multi-part.md) of 120 questions, on made-up documents, at what the dearest of today's three providers asks. 100 questions a day is about $7 a month. The daily limit of 2,000 is about $4.40 a day. **Overview** shows what your answers really cost. Indexing, scans and checks are only on OpenRouter's own bill |
+| Answers | about $0.0022 each | What the answer model cost in [our test of 31 December](../evals/system-evals/2026-12-31-whole-multi-part.md) of 120 questions, on made-up documents, at what the dearest of today's three providers asks. 100 questions a day is about $7 a month. The daily limit of 2,000 is about $4.40 a day. **Overview** shows what your answers really cost. Indexing, scans and checks are only on OpenRouter's own bill |
 | OpenRouter, where the AI models run | [5.5% of each card payment, at least $0.80](https://openrouter.ai/docs/faq#pricing-and-fees) | You buy credits up front. It adds nothing to the models' own prices |
 | Reading documents | cents | Indexing 91 documents costs about a cent. Scans and pictures cost more, since a model reads each one |
 | Storage | usually nothing extra | Workers Paid includes [5 GB of database](https://developers.cloudflare.com/d1/platform/pricing/), and the [first 10 GB of files](https://developers.cloudflare.com/r2/pricing/) are free. See how large a library can get, below |

@@ -1,4 +1,4 @@
-import { utcDayLabel } from "@/lib/format";
+import { plural, utcDayLabel } from "@/lib/format";
 import { isReviewOverdue } from "@/lib/document-dates";
 import { driveSyncErrorMessage } from "@/lib/contracts/drive-connector";
 import { driveHref } from "@/lib/drive-href";
@@ -63,8 +63,8 @@ function missedTitles(search: { searched: number; missed: number } | null): stri
 }
 
 /** What the draft changes, in words: "2 documents, 14 chunks", "1 deleted", "1 with new readers or dates". */
-function draftSize(draft: SourcesDraft, chunks = `, ${draft.totalChunks} chunks`): string {
-  const documents = `${draft.documents} ${draft.documents === 1 ? "document" : "documents"}${chunks}`;
+function draftSize(draft: SourcesDraft, chunks = `, ${plural(draft.totalChunks, "chunk")}`): string {
+  const documents = `${plural(draft.documents, "document")}${chunks}`;
   const parts = [
     ...(draft.removed > 0 ? [`${draft.removed} deleted`] : []),
     ...(draft.changed > 0 ? [`${draft.changed} with new readers or dates`] : []),
@@ -86,7 +86,7 @@ function mapDraft(draft: SourcesDraft): DraftGenerationView {
       embeddedChunks: draft.embeddedChunks,
       totalChunks: draft.totalChunks,
       summary: [
-        ...(draft.totalChunks > 0 ? [`Embedding ${draft.embeddedChunks} of ${draft.totalChunks} chunks`] : []),
+        ...(draft.totalChunks > 0 ? [`Embedding ${draft.embeddedChunks} of ${plural(draft.totalChunks, "chunk")}`] : []),
         draftSize(draft, ""),
         ...(draft.failedFiles > 0 ? [`${draft.failedFiles} failed`] : []),
       ].join(DOT),

@@ -182,13 +182,13 @@ export function OpenLanding() {
             </h2>
             <div className="flex flex-col gap-4">
               <p className={LEAD}>
-                We put the same {BRIGHTWELL_SCORE.questions} questions about Brightwell to the full product, with its AI
-                model. Some can&apos;t be answered from the documents the person asking may read, and there the only right answer is
-                to say so.
+                We put the same {BRIGHTWELL_SCORE.questions} questions about Brightwell to the product, with its real AI
+                models and a stand-in for its search index. Some can&apos;t be answered from the documents the person asking may
+                read, and there the only right answer is to say so.
               </p>
               <p className={LEAD}>
-                This run missed {BRIGHTWELL_SCORE.questions - BRIGHTWELL_SCORE.passed}: it answered one question it had to refuse with a related fact,
-                refused 2 it could have answered and left out part of a job title. Nobody was shown a document they may not read.
+                This run missed {BRIGHTWELL_SCORE.questions - BRIGHTWELL_SCORE.passed}: it refused one question it could have answered and left
+                a needed fact out of 2 answers. Nobody was shown a document they may not read.
               </p>
               <p className="text-base text-foreground-3">
                 Measured on {BRIGHTWELL_SCORE.measuredOn}. We corrected the answer key on 29 December, so scores from before

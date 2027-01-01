@@ -90,7 +90,7 @@ All 120 locked questions once, on `937ce3b6` exactly, with the settings and the 
 
 **So the run passes by its rule, with 118. It isn't a clean pass:** one must-refuse question got a related fact. `main` shows it too when the model writes that draft, and bw101 was also answered in the combined eval's other locked run.
 
-**116 of 120 is the current score**: it's what this run gave on the code that ships, and what the Evals page and /open show. The 118 above is only how the bar was judged.
+**116 of 120** was the score until [the OpenRouter run](../results/2027-01-01-openrouter-models.md#the-locked-run) of 1 January 2027: it's what this run gave on the code that shipped then. The 118 above is only how the bar was judged.
 
 After the search limit the second look wasn't asked once in these 120. So the run shows no harm from the change here, and no gain either. Nothing was changed after it, and nothing learned from it goes into the code.
 
