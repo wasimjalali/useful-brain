@@ -80,7 +80,7 @@ const NO_QUESTIONS: OverviewTotals = {
 const zeros = <K extends string>(keys: readonly K[]) => Object.fromEntries(keys.map((key) => [key, 0])) as Record<K, number>;
 
 const CONFIG: BrainConfig = {
-  models: { answer: "deepseek/deepseek-v4.1-flash-1214", embedding: "baai/bge-m3", reranker: "cohere/rerank-5-fast" },
+  models: { answer: "deepseek/deepseek-v4.1-flash-1214", embedding: "cohere/embed-5-fast", reranker: "cohere/rerank-5-fast" },
   retrieval: { mode: "hybrid", passages: 8, rerankFloor: 0.05, configVersion: "real-stack" },
   activeGenerationId: null,
   connectors: [

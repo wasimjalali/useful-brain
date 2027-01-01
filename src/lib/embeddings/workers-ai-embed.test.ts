@@ -31,8 +31,17 @@ describe("Workers AI embedding parser", () => {
       /returned 1 vectors for 2/,
     );
     expect(() => parseEmbeddingVectors({ data: [{ index: 0, embedding: [1, 2, 3] }] }, 1)).toThrow(
-      /does not match 1024/,
+      /is below 1024/,
     );
+    expect(() => parseEmbeddingVectors({ data: [{ index: 0, embedding: Array(2_048).fill(0) }] }, 1)).toThrow("all zeros");
+  });
+
+  it("cuts a longer vector to the index's size and scales it back to length 1, as the eval did", () => {
+    const long = Array.from({ length: 2_048 }, (_, index) => (index < EMBEDDING_DIMENSIONS ? index % 5 : 9));
+    const [cut] = parseEmbeddingVectors({ data: [{ index: 0, embedding: long }] }, 1);
+    expect(cut).toHaveLength(EMBEDDING_DIMENSIONS);
+    expect(Math.hypot(...cut!)).toBeCloseTo(1, 9);
+    expect(cut![4]! / cut![1]!).toBeCloseTo(4, 9);
   });
 });
 

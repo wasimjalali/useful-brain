@@ -114,9 +114,9 @@ const STOPS_SYNC = new Set(["SYNC_CLOSED", "PAUSED", "DISCONNECTED", "TIMED_OUT"
 
 /**
  * What a file's index job ends with when that file, not the sync, may be the trouble. INDEX_UNAVAILABLE (search is
- * down), MODELS_UNAVAILABLE and DRAFT_CLOSED are about the whole sync.
+ * down) and DRAFT_CLOSED are about the whole sync, and so is MODELS_UNAVAILABLE the first time a file ends with it.
  */
-const SKIPPABLE = new Set(["TIMED_OUT", "READ_FAILED", "NOT_RECEIVED", "INTERNAL"]);
+const SKIPPABLE = new Set(["TIMED_OUT", "READ_FAILED", "NOT_RECEIVED", "INTERNAL", "MODELS_UNAVAILABLE"]);
 
 /** The step that failed and its code. Never a file's name or anything in it. */
 function logFileFailure(operation: string, errorCode: string, cause?: string) {
@@ -626,6 +626,17 @@ export async function runDriveSyncJob(host: DriveSyncHost, step: WorkflowStep, s
       }
     }
     const outcomes = new Map(settled.outcomes.map((outcome) => [outcome.path, outcome]));
+    // No model answered: the sync stops and the next one takes these files again. One it happens to twice in a row is left
+    // out of that sync instead, or a picture that no model can take would hold up the folder for good.
+    const unanswered = plan.fetch.filter(({ file }) => {
+      const outcome = outcomes.get(file.fileId);
+      return outcome?.status === "failed" && outcome.code === "MODELS_UNAVAILABLE" && !listed.skippedBefore?.includes(file.fileId);
+    });
+    if (unanswered.length > 0) {
+      await recordOutage(plan.fetch, new Map(unanswered.map(({ file }) => [file.fileId, "MODELS_UNAVAILABLE"])));
+      errorItem = unanswered[0].file.name;
+      throw new SyncStop("MODELS_UNAVAILABLE");
+    }
     const failures = new Map<string, DriveIssueCode>();
     const skipped: Array<{ fileId: string; name: string; code: DriveIssueCode }> = [];
     for (const { file } of plan.fetch) {

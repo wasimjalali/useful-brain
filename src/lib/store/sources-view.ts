@@ -9,6 +9,7 @@ import type {
   SourcesSummaryResponse,
   SyncHistoryEntry,
 } from "../contracts/sources";
+import { makesCurrentVectors } from "../embeddings/instructions";
 import { uploadErrorMessage } from "../ingest/error-codes";
 import { activeGenerationId, type SqlExecutor } from "./corpus-d1";
 import { datesOf, type DatesRow } from "./document-catalog";
@@ -110,9 +111,9 @@ function draftState(generationState: string, check: CheckRow | null): DraftState
 async function loadActive(db: SqlExecutor, activeId: string): Promise<SourcesActive | null> {
   const [generation, counts] = await Promise.all([
     db
-      .prepare(`SELECT COALESCE(promoted_at, updated_at) AS promoted_at FROM corpus_generations WHERE id = ?`)
+      .prepare(`SELECT COALESCE(promoted_at, updated_at) AS promoted_at, embedding_model FROM corpus_generations WHERE id = ?`)
       .bind(activeId)
-      .first<{ promoted_at: number }>(),
+      .first<{ promoted_at: number; embedding_model: string | null }>(),
     db
       .prepare(
       `SELECT (SELECT COUNT(*) FROM document_catalog WHERE generation_id = ?) AS documents,
@@ -131,7 +132,7 @@ async function loadActive(db: SqlExecutor, activeId: string): Promise<SourcesAct
     promotedAt: generation.promoted_at,
     documents: counts?.documents ?? 0,
     chunks: counts?.chunks ?? 0,
-    retrieval: (counts?.mutations ?? 0) > 0 ? "hybrid" : "keyword",
+    retrieval: (counts?.mutations ?? 0) > 0 && makesCurrentVectors(generation.embedding_model) ? "hybrid" : "keyword",
   };
 }
 

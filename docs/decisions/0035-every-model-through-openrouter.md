@@ -17,7 +17,8 @@ Answers, embeddings, re-ranking and picture reading ran on Workers AI. It allows
 - **Errors become our own codes** before anything is logged or stored: key refused, credits used up, request refused, no provider, rate limited, timed out. OpenRouter's message and the platform's error are dropped, since either can hold a header or a piece of text. People read one plain sentence.
 - **No retry in the client.** OpenRouter already tries the next provider. Only the work that repeated itself before still does, and Ingestion waits out a `Retry-After` of up to a minute.
 - **A key for each install**, as `OPENROUTER_API_KEY` in its own GitHub Environment. Without it a deploy stops before it changes anything, and Brain and Ingestion refuse to start. The demo never gets one.
-- **Vectors of two setups never mix.** A generation keeps the id of the model that embedded it. One that isn't today's is searched by keyword until a Reindex, unless an eval found both make the same vectors (`sameVectorsAs`). It did for BGE-M3 on Workers AI, so an existing install needs no Re-index.
+- **Vectors of two setups never mix.** A generation keeps the id of the model that embedded it. One that isn't today's is searched by keyword until a Reindex, unless an eval found both make the same vectors (`sameVectorsAs`). None does for Cohere Embed 5 Fast, so an existing install needs one Re-index.
+- **Cohere Embed 5 Fast for search, by Wasim's choice.** The test's own bar for leaving BGE-M3 was 3 more right passages in the top 8 of 25 questions, and it found 1 more, 25 against 24. So by the test alone BGE-M3 would have stayed. Wasim chose it for the better first hits (22 against 18), the speed (a p95 of 0.27 s against 1.24 s) and a model that's kept up to date, and now, because after 1.0.0 every install would have to index again. Cohere is its only host.
 - **Admins see what it costs and who served it:** the cost on Overview, the provider in Activity's trace. Members see neither.
 
 Vectorize, D1, R2 and Queues stay on Cloudflare. Dictation stays in the browser.
@@ -31,6 +32,7 @@ Vectorize, D1, R2 and Queues stay on Cloudflare. Dictation stays in the browser.
 
 ## What follows
 
-- The models and their providers come from [small tests on 1 January 2027](../../evals/results/2027-01-01-openrouter-models.md). DeepSeek V4.1 Flash answers and reads pictures. BGE-M3 and Cohere Rerank 5 Fast search. The re-ranker's floor, 0.354, was set after the run on few cases, so the tuning questions through the app have to confirm it. Then the locked 120 decide whether this ships.
+- The models and their providers come from [small tests on 1 January 2027](../../evals/results/2027-01-01-openrouter-models.md). DeepSeek V4.1 Flash answers and reads pictures. Cohere Embed 5 Fast and Cohere Rerank 5 Fast search. The re-ranker's floor, 0.354, was set after the run on few cases, so the tuning questions through the app have to confirm it. Then the locked 120 decide whether this ships.
 - We can't check that a provider keeps nothing. We rely on OpenRouter's list, and [data-handling.md](../data-handling.md#what-goes-to-the-ai-models) says so.
+- Cohere down means no answers too: it runs both search models, and a search without the re-ranker fails rather than guess. With only the embedding model down, search goes by words.
 - OpenRouter down means no answers. Before, Workers AI down meant the same.

@@ -14,10 +14,11 @@ Nobody runs it on a laptop: the key never leaves GitHub. `npx vitest run evals/o
 | --- | --- | --- | --- | --- |
 | `rerank` | 30 cases, 4 models, 3 rounds | 360 | $0.09 | 0.30 |
 | `embeddings` | 988 passages and 25 questions, 3 models, one on two providers | 224 | $0.02 | 0.15 |
+| `conflicts` | 1,226 passages, 2 models | 78 | $0.02 | 0.15 |
 | `pictures` | 14 pages, 6 models and Mistral OCR, 2 rounds | 196 | $0.23 | 0.60 |
 | `answers` | 30 questions, 3 providers, 3 or more calls each | about 270 | $0.36 | 0.80 |
 | `reserve` | The same on the reserve provider, only if one of the three fails | about 90 | $0.05 | 0.25 |
-| | | | **about $0.75** | |
+| | | | **about $0.77** | |
 
 Each candidate starts with one call. One that's refused on it, such as a host that takes no pictures, is out and gets no more. The others then run 3 or 4 calls side by side. A call stops after 2 minutes and is tried once more; failures are counted. A call's worst price is booked before it's sent, so the cap can't be passed. A refused call costs nothing. Any other failed one stays booked, as it may have been billed. All runs together stop at **$5**, counted from the key's own usage, which is read before and after each step. A run can be given up to $10 for all of them (`-f total=8 -f reason="..."`), and its report repeats the reason. Staging uses the same key, so its spending counts too.
 
@@ -116,6 +117,7 @@ Not chosen: tenstorrent/fp8 (0.37 s, 283), morph/fp8 (0.35 s, 252), primeintelle
 | --- | --- | --- |
 | `rerank` | The 20 passages today's search sent. All 17 tuning questions on look-alikes, tables, pictures and scans, the 4 nothing answers in two wordings each, and 5 of them in German | Stored scores: [770 recorded searches](../results/2026-12-29-trademark-guide/) |
 | `embeddings` | The first 25 tuning questions, 10 of them in German, over the 988 passages each person may read | 50 of our own vectors, read from the development index for free |
+| `conflicts` | The 24 contradictions of the [conflict detector's](../results/2026-12-23-conflict-detector.md) tuning set, and the 8 its run on Brightwell found that its write-up calls real or debatable. The held-out set isn't opened | bge-m3 at a similarity of 0.5, measured again in the same run |
 | `pictures` | Brightwell's 3 pictures and 3 scanned pages, and 8 harder ones: tilted, stamped, German, handwritten, a wide table with gaps, a form with blank fields, crossing reporting lines, a faded fax | Today's model on the same pages |
 | `answers` | 24 tuning questions and 6 nothing answers, each with the passages of its stored turn, so every provider reads the same | Two stored runs: [31 December](../results/2026-12-31-whole-multi-part/) |
 
@@ -135,6 +137,14 @@ Not chosen: tenstorrent/fp8 (0.37 s, 283), morph/fp8 (0.35 s, 252), primeintelle
 - bge-m3 is the same model when all 50 cosines are at least 0.999. Then it stays and nothing is indexed again.
 - Another one replaces it only with at least 3 more right passages in the top 8, not fewer in either language, and a p95 of at most 1 s.
 - If bge-m3 isn't the same, a Reindex is due anyway and the best one wins.
+
+**Conflicts.** Added later the same day, before this step's first run, as search moved to cohere/embed-5-fast. The app looks for contradictions among each passage's 4 closest in other documents, from a similarity of 0.5 on (`similarityFloor`). That was set for bge-m3. The step counts what each floor from 0.20 to 0.70 keeps, in steps of 0.05. Against bge-m3 at 0.5, in the tuning set and in Brightwell alike:
+
+- No known pair lost that bge-m3 keeps.
+- At most the same number of pairs to read plus a quarter. The pairs are counted before the limit of 1,600 a scan, which would hide the difference. A known pair the limit cuts off counts as lost.
+- The floor is one step below the highest that meets both, if that one meets them too. The known pairs are few, so this leaves room.
+
+As a check, bge-m3 at 0.5 should come to about 692 pairs in the tuning set and 3,039 in Brightwell, as recorded on 23 December.
 
 **Pictures.** Against today's model on the same pages:
 
@@ -165,6 +175,7 @@ Then everything together runs on the tuning set on the app's own client, and the
 - Today's answer times were taken from a Mac, these from GitHub's machines. The bar leaves room for that. Today's first words and re-ranker times aren't stored.
 - What a reader makes up from words that are on the page is only seen in the form's fields, the tables and the reporting lines. The words a reader needs to describe a page, such as "signed" or "stamp", never count as made up.
 - Spaces, signs and numbers in words that mean the same count as right ("19%" for "19 %", "×4" for "x4", "four weeks" for "4 weeks"). Another spelling may still count as wrong, so the failed cases are read before a bar rules a model out.
+- Brightwell's 8 known contradictions were found with bge-m3, so one that only Cohere would find isn't among them. How the answer model judges the pairs isn't tested again.
 - A passage that answers a question but isn't in its answer key counts as wrong, for every model alike.
 - OpenRouter's speeds are one reading, of everyone's requests and not ours. The times in `answers` are our own. Its sorting by speed isn't tested against the fixed order.
 - Friendli and Crusoe had 20% and 27% off on 1 January. `shortlist.ts` allows for the full price.

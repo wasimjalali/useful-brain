@@ -84,7 +84,7 @@ describe("the money stop", () => {
   it("prices every model the eval calls at no less than it can cost, and calls no other", async () => {
     const usd = (model: string, input: Record<string, unknown>) => worstPrice(model, input).usd * 1e6;
     expect(usd(CHAT_MODEL_ID, { messages, max_completion_tokens: 100 })).toBeGreaterThanOrEqual(5 * 0.3 + 100 * 1.2);
-    expect(usd(EMBEDDING_MODEL, { input: ["é".repeat(500)] })).toBeGreaterThanOrEqual(1_000 * 0.012);
+    expect(usd(EMBEDDING_MODEL, { input: ["é".repeat(500)] })).toBeGreaterThanOrEqual(1_000 * 0.08);
     expect(usd(RERANKER_MODEL, { query: "q".repeat(100), documents: Array(20).fill("t") })).toBeGreaterThanOrEqual(20 * 100 * 0.003);
     const picture = { messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: "data:..." } }] }], max_completion_tokens: 4_096 };
     expect(usd(VISION_MODEL, picture)).toBeGreaterThanOrEqual(5_000 * 0.3 + 4_096 * 1.2);

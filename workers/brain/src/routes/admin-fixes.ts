@@ -49,13 +49,12 @@ import type { OperationsDatabase } from "../../../../src/lib/store/conversations
 import { activeGenerationId, type SqlExecutor } from "../../../../src/lib/store/corpus-d1";
 import { normalizeRequestQuestion } from "../../../../src/lib/store/document-requests";
 import { checkViewOf, draftTarget, finishConflictScan, pairIdOf, startConflictScan, type ScanTarget } from "../../../../src/lib/store/conflicts";
-import { getOpenDraft } from "../../../../src/lib/store/drafts";
+import { DraftRefusedError, getOpenDraft } from "../../../../src/lib/store/drafts";
 import { loadRecentChanges, markQuestionFixed } from "../../../../src/lib/store/recent-changes";
 import { dismissConflict, loadAskers, loadConflictItems, loadReasons, recordQuestionFix } from "../../../../src/lib/store/to-fix";
 import { UploadDocumentInDraftError, UploadNameTakenError } from "../../../../src/lib/store/uploads";
 import {
   DOCUMENT_CHANGED,
-  DraftRefusedError,
   enqueueJob,
   openDraftFile,
   publishPendingJobs,

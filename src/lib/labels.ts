@@ -48,6 +48,7 @@ const MODEL_NAMES: Record<string, string> = {
   "@cf/zai-org/glm-5.3": "GLM 5.3",
   // The public demo answers from a script (src/lib/demo/demo-runtime.ts).
   "useful-brain-demo-script": "A script, no AI model",
+  "baai/bge-m3": "BGE-M3",
   "@cf/baai/bge-m3": "BGE-M3",
   "@cf/qwen/qwen3-embedding-0.6b": "Qwen3 Embedding 0.6B",
   "@cf/baai/bge-reranker-base": "BGE Reranker Base",

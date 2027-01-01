@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 
 import { isNormal, isQuotesObject, scoreAnswer, searchedFor, tokensPerSecond, toRead, uncachedToday } from "./answers";
 import { loadAnswers, loadOurVectors, loadPassages, loadPictures, loadRerank, type Picture } from "./cases";
+import { loadConflictSets, measure } from "./conflicts";
 import { createClient, Meter, Stopped, worstUsd } from "./client";
 import { pictureAsPdf } from "./picture-pdf";
 import { scoreReading } from "./pictures";
@@ -89,7 +90,17 @@ const goodAnswer: Answer = (body) => {
   }
   return said([{ choices: [{ delta: { content: cases.answers.find(({ question }) => question === messages[1].content)!.today[0].text } }] }]);
 };
-const GOOD: Record<string, Answer> = { rerank: goodRerank, embeddings: goodEmbedding, pictures: goodPicture, answers: goodAnswer, reserve: goodAnswer };
+/** Texts that share words are close. `raised` lifts every similarity towards 1 and keeps their order, as another model's scale would. */
+const byWords = (body: Body, raised = 0) => {
+  const embedding = (text: string) => {
+    const vector = Array<number>(1_023).fill(0);
+    for (const word of new Set(text.toLowerCase().match(/[a-z0-9$]{3,}/g))) vector[[...word].reduce((total, letter) => (total * 31 + letter.charCodeAt(0)) % 1_023, 7)] += 1;
+    const length = Math.hypot(...vector);
+    return [...vector.map((value) => (value / length) * Math.sqrt(1 - raised)), Math.sqrt(raised)];
+  };
+  return json({ data: body.input!.map((text, index) => ({ index, embedding: embedding(text) })), usage });
+};
+const GOOD: Record<string, Answer> = { rerank: goodRerank, embeddings: goodEmbedding, conflicts: (body) => byWords(body), pictures: goodPicture, answers: goodAnswer, reserve: goodAnswer };
 
 /** One step against the fake. `used` is what the key has spent before. */
 async function play(step: string, { answer, used = 0, cap = 2, zdr, total, reason }: { answer?: Answer; used?: number; cap?: number; zdr?: unknown[]; total?: number; reason?: string } = {}) {
@@ -119,8 +130,21 @@ async function play(step: string, { answer, used = 0, cap = 2, zdr, total, reaso
   return { isWhole, said: said.join("\n"), saved, requests, paid: requests.filter(({ body }) => body !== null) };
 }
 
+/** Every request asks for the same promises, and names nobody. */
+function asksForThePromises(step: string, paid: Awaited<ReturnType<typeof play>>["paid"]) {
+  for (const { url, headers, body } of paid) {
+    const endpoints = STEPS[step].candidates.filter(({ id }) => id === body!.model).map(({ endpoints: only }) => only);
+    const provider = body!.provider as { only: string[]; zdr: boolean; data_collection: string };
+    expect(endpoints).toContainEqual(provider.only);
+    expect(provider).toMatchObject({ zdr: true, data_collection: "deny" });
+    expect(Object.keys(headers).sort()).toEqual(["authorization", "content-type"]);
+    expect(JSON.stringify(body) + url).not.toContain(KEY);
+    expect(body).not.toHaveProperty("user");
+  }
+}
+
 describe("a step against a faked OpenRouter", () => {
-  it.each(Object.keys(STEPS))("%s: answers that are as good as can be meet every bar", async (step) => {
+  it.each(Object.keys(STEPS).filter((step) => step !== "conflicts"))("%s: answers that are as good as can be meet every bar", async (step) => {
     const { isWhole, said, saved, paid } = await play(step);
     expect(isWhole, said).toBe(true);
     const rows = saved["summary.md"].split("\n").filter((line) => line.startsWith("| ") && !/^\| (?:---|Re-ranker|Embeddings|Reader|Provider|today)/.test(line));
@@ -128,17 +152,33 @@ describe("a step against a faked OpenRouter", () => {
     // Another embedding model has to beat bge-m3, and here both read the same vectors.
     for (const row of rows) expect(row).toMatch(/\| (?:met|reference|missed: clear gain) \|$/);
     expect(JSON.parse(saved["results.json"])).not.toHaveLength(0);
-    // Every request asks for the same promises, and names nobody.
-    for (const { url, headers, body } of paid) {
-      const endpoints = STEPS[step].candidates.filter(({ id }) => id === body!.model).map(({ endpoints: only }) => only);
-      const provider = body!.provider as { only: string[]; zdr: boolean; data_collection: string };
-      expect(endpoints).toContainEqual(provider.only);
-      expect(provider).toMatchObject({ zdr: true, data_collection: "deny" });
-      expect(Object.keys(headers).sort()).toEqual(["authorization", "content-type"]);
-      expect(JSON.stringify(body) + url).not.toContain(KEY);
-      expect(body).not.toHaveProperty("user");
-    }
+    asksForThePromises(step, paid);
   }, 60_000);
+
+  it("conflicts: finds the floor that keeps what bge-m3 keeps at 0.5, for the same work", async () => {
+    // Raised by a third, a similarity of 0.25 becomes 0.5: the two floors pick the same pairs.
+    const { isWhole, saved, paid } = await play("conflicts", { answer: (body) => byWords(body, body.model === "baai/bge-m3" ? 1 / 3 : 0) });
+    expect(isWhole).toBe(true);
+    const row = (floor: string) => saved["summary.md"].split("\n").find((line) => line.startsWith(`| ${floor} |`));
+    expect(row("0.25")).toMatch(/\| met \|$/);
+    expect(row("0.30")).toMatch(/\| missed: \d+ lost in Tuning/);
+    expect(saved["summary.md"]).toContain("Floor to set: 0.20. The highest that meets the bar is 0.25.");
+    expect(saved["results.json"]).not.toContain("embedding\"");
+    asksForThePromises("conflicts", paid);
+    // Cohere gets the passages the way the app indexes them.
+    for (const { body } of paid) expect((body as Record<string, unknown>).input_type).toBe(body!.model === "baai/bge-m3" ? undefined : "search_document");
+  }, 60_000);
+
+  it("conflicts: turns down a floor that gives the answer model much more to read", async () => {
+    const { saved } = await play("conflicts", { answer: (body) => byWords(body, body.model === "baai/bge-m3" ? 0 : 1 / 3) });
+    expect(saved["summary.md"]).toMatch(/\| 0\.50 \|.*\| missed: too many pairs in Tuning, too many pairs in Brightwell \|/);
+  }, 60_000);
+
+  it("conflicts: is no result without every vector", async () => {
+    const { isWhole, saved } = await play("conflicts", { answer: (body) => (body.model === "baai/bge-m3" ? byWords(body) : json({ error: { message: "down" } }, 502)) });
+    expect(isWhole).toBe(false);
+    expect(saved["summary.md"]).toContain("this isn't a result: not every passage has a vector from both models");
+  });
 
   it("says which answers a person has to read before a provider counts, without printing them", async () => {
     const { saved } = await play("reserve", {
@@ -457,6 +497,31 @@ it("wraps a picture in a PDF that shows the same picture", async () => {
     const [image] = await extractImages(pdf, 1);
     expect([pdf.numPages, image.width, image.height]).toEqual([1, width, height]);
   }
+});
+
+describe("the known contradictions", () => {
+  const sets = loadConflictSets();
+  it("are the tuning set's 24 and the 8 of Brightwell that weren't read as wrong, all in the passages", () => {
+    expect(sets.map(({ chunks, known }) => [chunks.length, known.length])).toEqual([[238, 24], [988, 8]]);
+    for (const { chunks, known } of sets) {
+      const ids = new Set(chunks.map(({ chunkId }) => chunkId));
+      for (const { chunks: holding } of known) {
+        expect(holding.size).toBeGreaterThan(0);
+        for (const key of holding) for (const id of key.split("|")) expect(ids).toContain(id);
+      }
+    }
+    expect([...sets[1].known.at(-1)!.chunks][0]).toContain("bw_support_support_sla_policy");
+  });
+  it("are lost below the floor or past the 4th neighbour, and a passage's own document doesn't count", () => {
+    const at = (angle: number) => [Math.cos(angle), Math.sin(angle)];
+    const chunks = [0, 0.01, 0.5, 1, 1.05, 1.1, 1.15, 1.2].map((angle, index) => ({ chunkId: `c${index}`, documentId: index < 2 ? "d0" : `d${index}`, content: "", angle }));
+    const known = [["c0", "c2"], ["c0", "c7"]].map((pair) => ({ id: pair[1], reading: "", chunks: new Set([pair.join("|")]) }));
+    const { places, floors } = measure({ name: "", chunks, known }, chunks.map(({ angle }) => at(angle)));
+    expect(places.map(({ id, rank }) => [id, rank])).toEqual([["c2", 1], ["c7", 6]]);
+    expect(places[0].similarity).toBeCloseTo(Math.cos(0.5));
+    expect(floors.every(({ kept }) => kept.join() === "c2")).toBe(true);
+    expect(floors[0].pairs).toBeGreaterThan(floors.at(-1)!.pairs);
+  });
 });
 
 it("asks the locked questions only when the words are typed", async () => {

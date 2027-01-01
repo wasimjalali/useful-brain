@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import worker from "../src";
 import { holdForArrival } from "../src/memory";
-import { IndexFailure } from "../../../src/lib/ingest/error-codes";
+import { IndexFailure, ModelFailure } from "../../../src/lib/ingest/error-codes";
 import { OpenRouterError } from "../../../src/lib/models/openrouter";
 import { readersToAcl } from "../../../src/lib/ingest/upload-validation";
 import { activeGenerationId, rollbackGeneration } from "../../../src/lib/store/corpus-d1";
@@ -481,6 +481,14 @@ describe("why a file failed", () => {
     ["embedding, in the index", "embed-0", new IndexFailure(new Error("VECTOR_UPSERT_ERROR (code = 40041): slow down")), "INDEX_UNAVAILABLE", "VECTOR_UPSERT_ERROR 40041"],
     ["reading, when no model answers", null, new OpenRouterError("credits_used_up", 402), "MODELS_UNAVAILABLE", "openrouter credits_used_up (HTTP 402)"],
     ["embedding, when no model answers", "embed-0", new OpenRouterError("key_refused", 401), "MODELS_UNAVAILABLE", "openrouter key_refused (HTTP 401)"],
+    ...[500, 502, 504, 529].flatMap((status): Array<[string, string | null, Error, string, string]> => {
+      const error = new OpenRouterError(status === 504 ? "timeout" : "last_call_failed", status);
+      return [
+        [`reading, when the model's host answers ${status}`, null, error, "MODELS_UNAVAILABLE", `(HTTP ${status})`],
+        [`embedding, when the model's host answers ${status}`, "embed-0", error, "MODELS_UNAVAILABLE", `(HTTP ${status})`],
+      ];
+    }),
+    ["embedding, by a model's broken reply", "embed-0", new ModelFailure(new OpenRouterError("last_call_failed", null)), "MODELS_UNAVAILABLE", "openrouter last_call_failed"],
     ["reading, by a model's broken reply", null, new OpenRouterError("last_call_failed", null), "READ_FAILED", "openrouter last_call_failed"],
     ["embedding, outside the index", "embed-0", new TypeError("the model stopped"), "INTERNAL", "TypeError"],
   ])("a failure in %s has its own code, and the log says which error it was", async (_, step, error, code, logged) => {

@@ -48,9 +48,11 @@ import {
   closeDraft,
   discardedDraftsToPurge,
   draftAcceptsWrites,
+  DraftRefusedError,
   draftAtRevision,
   draftRevision,
   ensureOpenDraft,
+  OLD_MODEL_DRAFT,
   failDraft,
   getDraft,
   getOpenDraft,
@@ -439,14 +441,27 @@ async function withAdminNames(view: SourcesResponse, env: SourcesEnv): Promise<S
  * before dispatch and every handler here asserts it again. Returns null for
  * paths it does not own.
  */
-export async function handleAdminSourcesRoute(input: {
+export async function handleAdminSourcesRoute(input: RouteInput): Promise<Response | null> {
+  try {
+    return await routeAdminSources(input);
+  } catch (error) {
+    if (error instanceof DraftRefusedError) {
+      return refuse(error.message, input.requestId);
+    }
+    throw error;
+  }
+}
+
+type RouteInput = {
   request: Request;
   path: string;
   env: SourcesEnv;
   principal: DirectoryRecord;
   requestId: string;
   started: number;
-}): Promise<Response | null> {
+};
+
+async function routeAdminSources(input: RouteInput): Promise<Response | null> {
   const { request, path, env, principal, requestId, started } = input;
   const method = request.method;
   const putFile = path.match(/^\/admin\/uploads\/([^/]+)\/files\/([^/]+)$/);
@@ -727,6 +742,10 @@ export async function handleAdminSourcesRoute(input: {
   if (draftAction![2] === "recheck") {
     const queue = requireQueue(env);
     const now = Date.now();
+    // Its search check can't pass, however often it runs.
+    if (!(await generationHasCurrentVectors(corpus, generationId))) {
+      return refuse(OLD_MODEL_DRAFT, requestId);
+    }
     const outcome = await requestRecheck(corpus, {
       generationId,
       by,
@@ -774,7 +793,7 @@ export async function handleAdminSourcesRoute(input: {
       throw new WorkerValidationError("This draft hasn't passed its checks.");
     }
     if (!(await generationHasCurrentVectors(corpus, generationId))) {
-      return refuse("This draft was started before the app's search model changed, so it can't go live. Discard it and start again.", requestId);
+      return refuse(OLD_MODEL_DRAFT, requestId);
     }
     try {
       await promoteGeneration(corpus, generationId, Date.now(), by, null, draftAtRevision(generationId, revision));

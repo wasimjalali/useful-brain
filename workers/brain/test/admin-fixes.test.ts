@@ -1,5 +1,6 @@
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
+import { EMBEDDING_MODEL } from "../../../src/lib/embeddings/instructions";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import worker from "../src";
@@ -328,7 +329,7 @@ describe("adding the answer", () => {
 
   it("says why when a re-index holds the draft", async () => {
     await env.CORPUS_DB.batch([
-      env.CORPUS_DB.prepare("INSERT OR IGNORE INTO corpus_generations (id, state, created_at, updated_at) VALUES ('g-fx', 'indexing', 1, 1)"),
+      env.CORPUS_DB.prepare("INSERT OR IGNORE INTO corpus_generations (id, state, embedding_model, created_at, updated_at) VALUES ('g-fx', 'indexing', ?, 1, 1)").bind(EMBEDDING_MODEL),
       env.CORPUS_DB.prepare("INSERT INTO drafts (generation_id, kind, created_by, created_at) VALUES ('g-fx', 'reindex', 'member-jordan', 1)"),
     ]);
     const response = await post("/admin/to-fix/answer", answerBody());
@@ -570,7 +571,7 @@ describe("adding a fix", () => {
     await storeAs(old);
     // It changed after it was read: the draft that opened next starts from another generation.
     await env.CORPUS_DB.batch([
-      env.CORPUS_DB.prepare("INSERT OR IGNORE INTO corpus_generations (id, state, created_at, updated_at) VALUES ('g-fx-new', 'indexing', 1, 1)"),
+      env.CORPUS_DB.prepare("INSERT OR IGNORE INTO corpus_generations (id, state, embedding_model, created_at, updated_at) VALUES ('g-fx-new', 'indexing', ?, 1, 1)").bind(EMBEDDING_MODEL),
       env.CORPUS_DB.prepare("INSERT INTO drafts (generation_id, kind, base_generation_id, created_by, created_at) VALUES ('g-fx-new', 'upload', 'g-other', 'member-jordan', 1)"),
     ]);
     await refused();

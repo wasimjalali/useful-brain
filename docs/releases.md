@@ -49,7 +49,7 @@ The first version. It answers questions from a company's own documents, and a co
 
 **To do by hand:** nothing on a new install. Follow the install guide.
 
-If you already ran the app from `main` before this version, add `OPENROUTER_API_KEY` ([install.md](install.md#4-turnstile-and-the-key-for-the-ai-models), step 4) before you deploy. Your documents stay as they are.
+If you already ran the app from `main` before this version, the search model changed. Promote or discard the open draft in Sources, make the OpenRouter key ([install.md](install.md#4-turnstile-and-the-key-for-the-ai-models), step 4) and store it as `OPENROUTER_API_KEY` ([step 7](install.md#7-your-values)), deploy, then **Re-index** and **Promote draft** in Sources ([updating.md](updating.md#update), steps 3 to 5).
 
 **Going back:** there's no earlier version to go back to.
 

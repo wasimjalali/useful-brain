@@ -4,6 +4,8 @@ import { BudgetTracker } from "../agent/budgets";
 import { createLedger } from "../agent/host-grounding";
 import { createSearchKnowledgeTool } from "../agent/search-knowledge";
 import { CloudflareKnowledgePipeline, type CorpusSql } from "./cloudflare-pipeline";
+import { AGENT_BUDGETS } from "../agent/budgets";
+import { EMBEDDING_MODEL } from "../embeddings/instructions";
 import { REAL_STACK_FINGERPRINT } from "./fingerprint";
 
 const chunkRow = {
@@ -21,7 +23,7 @@ const chunkRow = {
   path: "refund.md",
 };
 
-function keywordDatabase(embeddingModel = "baai/bge-m3", metadata = "{}"): CorpusSql {
+function keywordDatabase(embeddingModel: string = EMBEDDING_MODEL, metadata = "{}"): CorpusSql {
   return {
     prepare(sql) {
       return {
@@ -101,6 +103,35 @@ describe("CloudflareKnowledgePipeline failures", () => {
     const result = await pipeline.search({ query: "refund window", principal });
     expect(result.trace.vectorChannelError).toBe(true);
     expect(result.hits[0]?.chunkId).toBe(chunkRow.chunk_id);
+  });
+
+  it("goes on by words when the query embedding hangs, well before the search's own deadline", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const real = AbortSignal.timeout;
+    AbortSignal.timeout = (ms) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new DOMException("timed out", "TimeoutError")), ms);
+      return controller.signal;
+    };
+    try {
+      const query = vi.fn();
+      const pipeline = new CloudflareKnowledgePipeline({
+        db: keywordDatabase(),
+        vectorize: { query },
+        ai: { run: (_model, _input, options) => new Promise((_, reject) => options!.signal!.addEventListener("abort", () => reject(options!.signal!.reason))) },
+        reranker: { rerank: async (_query, passages) => passages.map(() => 0.9) },
+        generationId: "g-1",
+      });
+      const search = pipeline.search({ query: "refund window", principal, signal: new AbortController().signal });
+      await vi.advanceTimersByTimeAsync(AGENT_BUDGETS.readToolTimeoutMs / 2);
+      const result = await search;
+      expect(result.trace.vectorChannelError).toBe(true);
+      expect(result.hits[0]?.chunkId).toBe(chunkRow.chunk_id);
+      expect(query).not.toHaveBeenCalled();
+    } finally {
+      AbortSignal.timeout = real;
+      vi.useRealTimers();
+    }
   });
 
   it("skips the vector channel and records it when the generation was embedded by another model", async () => {
@@ -274,7 +305,7 @@ describe("CloudflareKnowledgePipeline titles and effective dates", () => {
     ["2026-01-01\nStatus: in effect", null],
   ])("reads metadata effective_date %j as %j, beside the title", async (stored, expected) => {
     const pipeline = new CloudflareKnowledgePipeline({
-      db: keywordDatabase("baai/bge-m3", JSON.stringify({ effective_date: stored, title: "Refund Policy v2" })),
+      db: keywordDatabase(EMBEDDING_MODEL, JSON.stringify({ effective_date: stored, title: "Refund Policy v2" })),
       vectorize: null,
       ai: { run: async () => ({ data: [] }) },
       reranker: { rerank: async (_query, passages) => passages.map(() => 0.9) },
@@ -519,7 +550,7 @@ describe("CloudflareKnowledgePipeline cancellation", () => {
 
 describe("CloudflareKnowledgePipeline channel start order", () => {
   /** keywordDatabase, with the ACL-shape scan held until `release` is called (or failed with `fail`). */
-  function heldShapeScan(embeddingModel = "baai/bge-m3") {
+  function heldShapeScan(embeddingModel: string = EMBEDDING_MODEL) {
     const base = keywordDatabase(embeddingModel);
     const started: string[] = [];
     let release!: () => void;
@@ -573,6 +604,7 @@ describe("CloudflareKnowledgePipeline channel start order", () => {
     const result = await search;
     expect(result.trace.vectorChannelError).not.toBe(true);
     expect(aiRun).toHaveBeenCalledTimes(1);
+    expect(aiRun).toHaveBeenCalledWith(EMBEDDING_MODEL, expect.objectContaining({ input: ["refund window"], input_type: "search_query" }), expect.anything());
     expect(result.hits[0]?.chunkId).toBe(chunkRow.chunk_id);
   });
 

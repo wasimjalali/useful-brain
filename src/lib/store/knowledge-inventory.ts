@@ -1,8 +1,9 @@
 import type { DocumentChunk, KnowledgeDocument } from "../rag/types";
 import { emptyEmbeddingStorageStatus, type EmbeddingStorageStatus } from "../rag/storage-records";
 import type { SqlExecutor } from "./corpus-d1";
-import { activeGenerationId, getGeneration } from "./corpus-d1";
+import { activeGenerationId, generationHasCurrentVectors, getGeneration } from "./corpus-d1";
 import { canAccessChunk, type Principal } from "../acl/access";
+import { makesCurrentVectors } from "../embeddings/instructions";
 
 type DocumentRow = {
   id: string;
@@ -57,7 +58,8 @@ function parseMetadata(value: string): Record<string, unknown> {
 /**
  * The status half of `loadKnowledgeInventory` (the same numbers it reports) without loading a document or chunk:
  * one statement, so the shell's setup notice costs one round trip. Both describe the live generation when there is one:
- * a draft waiting to be promoted never makes the workspace look not set up.
+ * a draft waiting to be promoted never makes the workspace look not set up. `retrievalMode` is what this install can do:
+ * a generation with another model's vectors is searched by words only, so both say "keyword" for it.
  */
 export async function loadCorpusStatus(
   db: SqlExecutor,
@@ -71,6 +73,7 @@ export async function loadCorpusStatus(
        ), target AS (SELECT active_id, ready_id, COALESCE(active_id, ready_id) AS generation_id FROM ids)
        SELECT t.active_id, t.ready_id, t.generation_id,
               (SELECT state FROM corpus_generations WHERE id = t.generation_id) AS state,
+              (SELECT embedding_model FROM corpus_generations WHERE id = t.generation_id) AS embedding_model,
               (SELECT COUNT(DISTINCT d.id) FROM documents d JOIN chunks c ON c.document_id = d.id
                 WHERE c.generation_id = t.generation_id) AS documents,
               (SELECT COUNT(*) FROM chunks WHERE generation_id = t.generation_id) AS chunks
@@ -81,6 +84,7 @@ export async function loadCorpusStatus(
       ready_id: string | null;
       generation_id: string | null;
       state: string | null;
+      embedding_model: string | null;
       documents: number;
       chunks: number;
     }>();
@@ -103,7 +107,7 @@ export async function loadCorpusStatus(
       readyVersionId: row.ready_id,
       corpusStatus: row.state === "active" ? "active" : row.state === "ready" ? "ready" : "processing",
     },
-    retrievalMode,
+    retrievalMode: makesCurrentVectors(row.embedding_model) ? retrievalMode : "keyword",
   };
 }
 
@@ -207,6 +211,6 @@ export async function loadKnowledgeInventory(
       corpusStatus:
         generation?.state === "active" ? "active" : generation?.state === "ready" ? "ready" : "processing",
     },
-    retrievalMode,
+    retrievalMode: (await generationHasCurrentVectors(db, generationId)) ? retrievalMode : "keyword",
   };
 }

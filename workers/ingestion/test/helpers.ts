@@ -91,8 +91,10 @@ export const FAKE_DIMENSIONS = 1024;
 /** Deterministic embeddings, re-ranking and picture reading. Counts every document text it is asked to embed. */
 export function fakeAi() {
   const embedded: string[] = [];
+  const inputTypes: unknown[] = [];
   return {
     embedded,
+    inputTypes,
     run: async (_model: string, input: Record<string, unknown>) => {
       if (typeof input.query === "string") {
         const scored = input.documents as unknown[];
@@ -101,6 +103,7 @@ export function fakeAi() {
       if ("messages" in input) return { choices: [{ finish_reason: "stop", message: { content: "Words in a picture." } }] };
       const texts = input.input as string[];
       embedded.push(...texts);
+      inputTypes.push(input.input_type);
       return { data: texts.map((text, index) => ({ index, embedding: vectorFor(text) })) };
     },
   };

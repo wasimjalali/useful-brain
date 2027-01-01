@@ -19,7 +19,7 @@ on:
       step:
         description: What to compare. `key` is free and only checks the key. `stack-locked` may run once
         type: choice
-        options: [key, rerank, embeddings, pictures, answers, reserve, stack-tuning, stack-follow-up, stack-locked]
+        options: [key, rerank, embeddings, conflicts, pictures, answers, reserve, stack-tuning, stack-follow-up, stack-locked]
         default: key
       cap:
         description: The most this run may spend, in dollars

@@ -165,6 +165,23 @@ describe("GET /config", () => {
     expect(JSON.stringify(body)).not.toMatch(/doc-|secret|token/i);
   });
 
+  it("says words only while another model made the library's vectors, in Settings and in the shell", async () => {
+    const withIndex = { ...sessionEnv, VECTORIZE: {} } as typeof env;
+    const modes = async () => {
+      const read = async (path: string) => (await call(path, cookies["member-jordan"], withIndex)).json();
+      const [config, shell, knowledge] = (await Promise.all(["/config", "/shell", "/knowledge"].map(read))) as [BrainConfig, { corpus: { retrievalMode: string } }, { retrievalMode: string }];
+      return [config.retrieval.mode, shell.corpus.retrievalMode, knowledge.retrievalMode];
+    };
+    const relabel = (model: string) => env.CORPUS_DB.prepare("UPDATE corpus_generations SET embedding_model = ? WHERE id = ?").bind(model, generationId).run();
+    expect(await modes()).toEqual(["hybrid", "hybrid", "hybrid"]);
+    await relabel("some/older-model");
+    try {
+      expect(await modes()).toEqual(["keyword", "keyword", "keyword"]);
+    } finally {
+      await relabel(MODELS.embedding.id);
+    }
+  });
+
   it("reports Support desk revoked from its live state, and connected again once restored", async () => {
     const desk = async () =>
       ((await (await call("/config", cookies["member-jordan"])).json()) as BrainConfig).connectors.find(

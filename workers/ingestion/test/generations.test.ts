@@ -22,7 +22,7 @@ describe("embedder guard", () => {
     await ensureDraftGeneration(env.CORPUS_DB, "gen-qwen-ready", 1);
     await setGenerationState(env.CORPUS_DB, "gen-qwen-ready", "ready", 2);
     await relabel("gen-qwen-ready", QWEN);
-    await expect(promoteGeneration(env.CORPUS_DB, "gen-qwen-ready", 3)).rejects.toThrow(/qwen3-embedding.*not baai\/bge-m3/);
+    await expect(promoteGeneration(env.CORPUS_DB, "gen-qwen-ready", 3)).rejects.toThrow(/qwen3-embedding.*not cohere\/embed-5-fast/);
     expect(await activeGenerationId(env.CORPUS_DB)).not.toBe("gen-qwen-ready");
 
     await ensureDraftGeneration(env.CORPUS_DB, "gen-bge-now", 4);

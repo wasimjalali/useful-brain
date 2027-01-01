@@ -671,6 +671,45 @@ describe("files that may come in next time", () => {
     expect(await activeGenerationId(db())).toBe(live);
   });
 
+  it("takes files again at the next sync, unchanged, when no model answered for them", async () => {
+    await synced();
+    await editBoth();
+    failIndexing({ "Leave policy.docx": "MODELS_UNAVAILABLE", "Engineering/Deploys.md": "MODELS_UNAVAILABLE" });
+    const first = await queue();
+    expect(await run(first)).toBe("failed");
+    expect(Object.values(await issueCodes())).toEqual(["MODELS_UNAVAILABLE", "MODELS_UNAVAILABLE"]);
+    await claimDiscard(db(), (await syncRow(first)).generation_id!);
+
+    vi.mocked(env.INGESTION_WORKFLOW.create).mockRestore();
+    const second = await queue();
+    expect(await run(second)).toBe("succeeded");
+    const rows = await documents((await syncRow(second)).generation_id!);
+    expect(rows[0]!.body).toContain("Thursdays");
+    expect(rows[1]!.body).toContain("thirty days");
+    expect(await issueCodes()).toEqual({});
+  });
+
+  it("goes on without a file no model could take twice in a row, and takes it again after that", async () => {
+    await synced();
+    await editBoth();
+    failIndexing({ "Leave policy.docx": "MODELS_UNAVAILABLE" });
+    const first = await queue();
+    expect(await run(first)).toBe("failed");
+    await claimDiscard(db(), (await syncRow(first)).generation_id!);
+    const second = await queue();
+    expect(await run(second)).toBe("succeeded");
+    const { generation_id: draft, changes } = await syncRow(second);
+    expect(changes.map(({ kind, name }) => `${kind} ${name}`)).toEqual(["changed Engineering/Deploys.md"]);
+    expect(await issueCodes()).toEqual({ "Leave policy.docx": "MODELS_UNAVAILABLE" });
+    await promote(draft!);
+
+    vi.mocked(env.INGESTION_WORKFLOW.create).mockRestore();
+    const third = await queue();
+    expect(await run(third)).toBe("succeeded");
+    expect((await documents((await syncRow(third)).generation_id!))[1]!.body).toContain("thirty days");
+    expect(await issueCodes()).toEqual({});
+  });
+
   const ONBOARDING = "1OnboardingMarkdown";
 
   it.each<[string, string, () => unknown]>([

@@ -18,7 +18,7 @@ const UPLOAD_ERROR_MESSAGES: Record<UploadErrorCode, string> = {
   TIMED_OUT: "Reading this file took too long.",
   INDEX_UNAVAILABLE: "The search index couldn't be reached. Try again in a few minutes.",
   MODELS_UNAVAILABLE:
-    "The AI service isn't available, so this file couldn't be finished. Nothing's wrong with the file. Look in Overview for the reason, then add the file again.",
+    "The AI service isn't available right now, so this file couldn't be finished. Nothing's wrong with the file. Look in Overview for the reason, then add the file again.",
   DRAFT_CLOSED: "The draft was discarded before this file finished.",
   NOT_RECEIVED: "This file never finished uploading. Add it again.",
   READ_FAILED: "We couldn't read this file. Use another file, or save this one as a new file and add that. If that fails too, try again later.",
@@ -51,6 +51,13 @@ export class IndexFailure extends CodedError {
   }
 }
 
+/** A failed call for the vectors of text that was already read. Whatever went wrong, it isn't the file. */
+export class ModelFailure extends CodedError {
+  constructor(error: unknown) {
+    super("MODELS_UNAVAILABLE", error);
+  }
+}
+
 /** An error nobody planned for while a file was read. */
 export class ReadFailure extends CodedError {
   constructor(error: unknown) {
@@ -58,8 +65,8 @@ export class ReadFailure extends CodedError {
   }
 }
 
-/** What `OpenRouterError` says when the models can't be used at all. A reply that broke or took too long may be the file's own doing. */
-const MODELS_DOWN = /^openrouter (?:key_refused|credits_used_up|request_refused|no_provider|rate_limited)(?: \(HTTP \d{3}\))?$/;
+/** What `OpenRouterError` says when the models can't be used at all, or their host answers 5xx. A reply that broke or took too long for us may be the file's own doing. */
+const MODELS_DOWN = /^openrouter (?:(?:key_refused|credits_used_up|request_refused|no_provider|rate_limited)(?: \(HTTP \d{3}\))?|[a-z_]{1,40} \(HTTP 5\d\d\))$/;
 
 /** The code at the start of an error's message, also when a failed step folded the error's name into it. */
 export function codeOf(error: unknown): UploadErrorCode | null {

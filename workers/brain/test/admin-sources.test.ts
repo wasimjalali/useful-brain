@@ -22,7 +22,7 @@ import { generationNamespace } from "../../../src/lib/ingest/digests";
 import { readersToAcl, uploadDocumentId } from "../../../src/lib/ingest/upload-validation";
 import { MODELS } from "../../../src/lib/models/models";
 import { activeGenerationId, ensureDraftGeneration, promoteGeneration } from "../../../src/lib/store/corpus-d1";
-import { claimDiscard, draftRevision, ensureOpenDraft, failDraft, markJobPublished } from "../../../src/lib/store/drafts";
+import { claimDiscard, draftRevision, ensureOpenDraft, failDraft, markJobPublished, OLD_MODEL_DRAFT } from "../../../src/lib/store/drafts";
 import { finishSync } from "../../../src/lib/store/connector-syncs";
 import { createUploadBatch, UploadDatesNeededError } from "../../../src/lib/store/uploads";
 import { DISCARD_GRACE_MS, finalizeDocument, UPLOADS_SOURCE_ID, writeDocumentChunks } from "../../../src/lib/ingest/draft-index";
@@ -817,6 +817,20 @@ describe("GET /admin/sources", () => {
     expect(summary).toEqual({ active: view.active });
   });
 
+  it("says the live library is searched by words while another model made its vectors", async () => {
+    const retrieval = async () => ((await (await call("/admin/sources", admin())).json()) as SourcesResponse).active!.retrieval;
+    const relabel = (model: string) => env.CORPUS_DB.prepare("UPDATE corpus_generations SET embedding_model = ? WHERE id = ?").bind(model, activeId).run();
+    await env.CORPUS_DB.prepare("INSERT INTO vector_mutations (generation_id, mutation_id, recorded_at) VALUES (?, 'm-retrieval-test', 1)").bind(activeId).run();
+    try {
+      expect(await retrieval()).toBe("hybrid");
+      await relabel("some/older-model");
+      expect(await retrieval()).toBe("keyword");
+    } finally {
+      await relabel(MODELS.embedding.id);
+      await env.CORPUS_DB.prepare("DELETE FROM vector_mutations WHERE mutation_id = 'm-retrieval-test'").run();
+    }
+  });
+
   it("summarizes the active generation and hides private-owner titles", async () => {
     const view = (await (await call("/admin/sources", admin())).json()) as SourcesResponse;
     expect(view.active).toMatchObject({ id: activeId, documents: CORPUS_DOCUMENT_IDS.length, retrieval: "keyword" });
@@ -966,6 +980,23 @@ describe("draft promote and discard", () => {
     expect(response.status).toBe(409);
     expect(JSON.stringify(await response.json())).toContain("Discard it and start again.");
     expect(await activeGenerationId(env.CORPUS_DB as never)).toBe(activeId);
+  });
+
+  it("takes nothing more into a draft from before the search model changed, and says to discard it", async () => {
+    const id = await draftId();
+    await env.CORPUS_DB.prepare("UPDATE corpus_generations SET embedding_model = 'some/older-model' WHERE id = ?").bind(id).run();
+    const before = await env.CORPUS_DB.prepare("SELECT COUNT(*) AS n FROM upload_files").first();
+    for (const refused of [
+      await call("/admin/uploads", admin(), { json: baseBody({ files: [{ name: "later.md", size: 4 }] }) }),
+      await call(`/admin/documents/${CORPUS_DOCUMENT_IDS[0]}/remove`, admin(), { method: "POST" }),
+      await call("/admin/reindex", admin(), { method: "POST" }),
+      await call(`/admin/drafts/${id}/recheck`, admin(), { method: "POST" }),
+    ]) {
+      expect(refused.status).toBe(409);
+      expect(((await refused.json()) as { message: string }).message).toBe(OLD_MODEL_DRAFT);
+    }
+    expect(await env.CORPUS_DB.prepare("SELECT COUNT(*) AS n FROM upload_files").first()).toEqual(before);
+    expect((await discard(id)).status).toBe(200);
   });
 
   it("promotes a ready draft whose checks passed with zero leaks, then is idempotent", async () => {

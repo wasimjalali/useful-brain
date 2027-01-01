@@ -21,7 +21,7 @@ const member: WorkspaceIdentity = {
 const config: BrainConfig = {
   models: {
     answer: "deepseek/deepseek-v4.1-flash-1214",
-    embedding: "baai/bge-m3",
+    embedding: "cohere/embed-5-fast",
     reranker: "cohere/rerank-5-fast",
   },
   retrieval: { mode: "hybrid", passages: 8, rerankFloor: 0.05, configVersion: "real-stack|300/30|top8" },
