@@ -32,7 +32,7 @@ Vectorize, D1, R2 and Queues stay on Cloudflare. Dictation stays in the browser.
 
 ## What follows
 
-- The models and their providers come from [small tests on 1 January 2027](../../evals/results/2027-01-01-openrouter-models.md). DeepSeek V4.1 Flash answers and reads pictures. Cohere Embed 5 Fast and Cohere Rerank 5 Fast search. The re-ranker's floor, 0.354, was set after the run on few cases, so the tuning questions through the app have to confirm it. Then the locked 120 decide whether this ships.
+- The models and their providers come from [small tests on 1 January 2027](../../evals/results/2027-01-01-openrouter-models.md). DeepSeek V4.1 Flash answers and reads pictures. Cohere Embed 5 Fast and Cohere Rerank 5 Fast search. The re-ranker's floor, 0.354, was set after the run on few cases. Through the whole app it held: 48 of 50 tuning questions and 0 leaks, the same with BGE-M3 and with Cohere. The locked 120 decide whether this ships.
 - We can't check that a provider keeps nothing. We rely on OpenRouter's list, and [data-handling.md](../data-handling.md#what-goes-to-the-ai-models) says so.
 - Cohere down means no answers too: it runs both search models, and a search without the re-ranker fails rather than guess. With only the embedding model down, search goes by words.
 - OpenRouter down means no answers. Before, Workers AI down meant the same.

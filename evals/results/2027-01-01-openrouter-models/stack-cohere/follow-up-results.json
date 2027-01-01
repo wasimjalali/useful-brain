@@ -1,0 +1,3769 @@
+{
+ "findings": {
+  "corpus": "brightwell",
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "questionsFile": "content/brightwell/follow-up-questions.json",
+  "harnessGitSha": "05a3604dbff5822df2bb4d97ff6e5ffbde4275b3",
+  "harnessDirty": false,
+  "seedDigest": "037a0745570dd13968872caf74297bc020c98d79557473af96ab34ad1a7d213a",
+  "questionSetDigest": "791acca7b012026e60bf2753adcf7dc7",
+  "pipelineVersion": "grounded-answer.v19|real-stack|300/30|0.70/0.30|emb-cohere/embed-5-fast|kw6|kr3|cb0.05|rr20|cohere/rerank-5-fast|floor0.354|top8|tc4|fts-stopword-or-v1|effort-high",
+  "generationId": "g-de7c7682-0851-4d4e-8fe1-32d4e96c9fd5",
+  "latency": {
+   "count": 20,
+   "total": 20,
+   "unavailable": 0,
+   "partial": false,
+   "meanMs": 1316,
+   "p50Ms": 1322,
+   "p95Ms": 1827
+  },
+  "live": {
+   "total": 20,
+   "scored": 20,
+   "passed": 20,
+   "failed": 0,
+   "passRate": 1,
+   "byCategory": {
+    "single_doc": {
+     "scored": 16,
+     "passed": 16,
+     "citedOther": 2
+    },
+    "cross_doc": {
+     "scored": 0,
+     "passed": 0,
+     "citedOther": 0
+    },
+    "trap": {
+     "scored": 0,
+     "passed": 0,
+     "citedOther": 0
+    },
+    "table": {
+     "scored": 0,
+     "passed": 0,
+     "citedOther": 0
+    },
+    "image": {
+     "scored": 0,
+     "passed": 0,
+     "citedOther": 0
+    },
+    "scan": {
+     "scored": 3,
+     "passed": 3,
+     "citedOther": 0
+    },
+    "unanswerable": {
+     "scored": 1,
+     "passed": 1,
+     "citedOther": 0
+    },
+    "permission": {
+     "scored": 0,
+     "passed": 0,
+     "citedOther": 0
+    }
+   },
+   "retrievedRecall": 1,
+   "unavailable": 0,
+   "refusedWithEvidence": 1,
+   "goldRetrievedUncitedCount": 5,
+   "citedOtherCount": 2,
+   "vectorDegradedTurns": 0,
+   "hybridComparable": true,
+   "failures": [],
+   "followUps": {
+    "scored": 12,
+    "passed": 12
+   },
+   "byKind": {
+    "opening": {
+     "scored": 8,
+     "passed": 8
+    },
+    "pronoun": {
+     "scored": 5,
+     "passed": 5
+    },
+    "place": {
+     "scored": 2,
+     "passed": 2
+    },
+    "topic_switch": {
+     "scored": 2,
+     "passed": 2
+    },
+    "correction": {
+     "scored": 2,
+     "passed": 2
+    },
+    "unanswerable": {
+     "scored": 1,
+     "passed": 1
+    }
+   },
+   "conversations": {
+    "total": 8,
+    "passed": 8
+   }
+  }
+ },
+ "run": {
+  "corpus": "brightwell",
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "questionsFile": "content/brightwell/follow-up-questions.json",
+  "harnessGitSha": "05a3604dbff5822df2bb4d97ff6e5ffbde4275b3",
+  "harnessDirty": false,
+  "seedDigest": "037a0745570dd13968872caf74297bc020c98d79557473af96ab34ad1a7d213a",
+  "questionSetDigest": "791acca7b012026e60bf2753adcf7dc7",
+  "pipelineVersion": "grounded-answer.v19|real-stack|300/30|0.70/0.30|emb-cohere/embed-5-fast|kw6|kr3|cb0.05|rr20|cohere/rerank-5-fast|floor0.354|top8|tc4|fts-stopword-or-v1|effort-high",
+  "generationId": "g-de7c7682-0851-4d4e-8fe1-32d4e96c9fd5",
+  "latency": {
+   "count": 20,
+   "total": 20,
+   "unavailable": 0,
+   "partial": false,
+   "meanMs": 1316,
+   "p50Ms": 1322,
+   "p95Ms": 1827
+  },
+  "results": [
+   {
+    "questionId": "fu01-t1",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_hr_leave_and_time_off_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_hr_leave_and_time_off_policy",
+     "bw_hr_employee_handbook"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [
+     "bw_hr_employee_handbook"
+    ],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_hr_leave_and_time_off_policy.",
+    "conversationId": "fu01",
+    "kind": "opening",
+    "query": "How many days of annual leave do employees in the Denver office get?",
+    "answer": "| Office | Annual leave days |\n|---|---|\n| Denver, Colorado (USD) | 18 |\n\n[1]",
+    "latencyMs": 1409
+   },
+   {
+    "questionId": "fu01-t2",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_hr_leave_and_time_off_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_hr_leave_and_time_off_policy",
+     "bw_hr_employee_handbook"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [
+     "bw_hr_employee_handbook"
+    ],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_hr_leave_and_time_off_policy.",
+    "conversationId": "fu01",
+    "kind": "place",
+    "query": "And for Dublin?",
+    "answer": "| Office | Annual leave days |\n|---|---|\n| Dublin, Ireland (EUR) | 24 |\n\n[1]",
+    "latencyMs": 1395
+   },
+   {
+    "questionId": "fu01-t3",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_hr_leave_and_time_off_policy",
+     "bw_hr_employee_handbook"
+    ],
+    "retrievedDocumentIds": [
+     "bw_hr_leave_and_time_off_policy",
+     "bw_hr_employee_handbook"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_hr_leave_and_time_off_policy, bw_hr_employee_handbook.",
+    "conversationId": "fu01",
+    "kind": "place",
+    "query": "What about Toronto?",
+    "answer": "| Office | Annual leave days |\n|---|---|\n| Toronto, Canada (CAD) | 20 |\n\n[1]\n\nToronto employees receive 20 days. [2] [3]",
+    "latencyMs": 1590
+   },
+   {
+    "questionId": "fu02-t1",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_finance_corporate_card_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_finance_corporate_card_policy"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_finance_corporate_card_policy.",
+    "conversationId": "fu02",
+    "kind": "opening",
+    "query": "What's the monthly limit on a director's corporate card?",
+    "answer": "| Role | Monthly limit |\n|---|---|\n| Director | $15,000 |\n\n[1]",
+    "latencyMs": 1116
+   },
+   {
+    "questionId": "fu02-t2",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_finance_corporate_card_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_finance_corporate_card_policy",
+     "bw_finance_procurement_forms_guide"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_finance_corporate_card_policy.",
+    "conversationId": "fu02",
+    "kind": "pronoun",
+    "query": "How long do they have to upload a receipt after a purchase?",
+    "answer": "Cardholders must upload receipts within 10 days of the purchase. [1]",
+    "latencyMs": 1452
+   },
+   {
+    "questionId": "fu03-t1",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_operations_laptop_and_device_standards"
+    ],
+    "retrievedDocumentIds": [
+     "bw_operations_laptop_and_device_standards",
+     "bw_operations_equipment_return_policy",
+     "bw_hr_termination_and_offboarding_policy"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [
+     "bw_operations_equipment_return_policy"
+    ],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_operations_laptop_and_device_standards.",
+    "conversationId": "fu03",
+    "kind": "opening",
+    "query": "How long can I keep a loaner laptop?",
+    "answer": "A loaner can be issued for up to **45 days**, and it must be returned within that period. [4]",
+    "latencyMs": 1663
+   },
+   {
+    "questionId": "fu03-t2",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_operations_equipment_return_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_operations_equipment_return_policy",
+     "bw_operations_laptop_and_device_standards",
+     "bw_hr_termination_and_offboarding_policy"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_operations_equipment_return_policy.",
+    "conversationId": "fu03",
+    "kind": "pronoun",
+    "query": "On which days does IT remind me to bring it back?",
+    "answer": "IT tracks loaners separately and sends a reminder at 30 days and again at 40 days. [1]",
+    "latencyMs": 1274
+   },
+   {
+    "questionId": "fu03-t3",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_operations_laptop_and_device_standards",
+     "bw_operations_equipment_return_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_operations_equipment_return_policy",
+     "bw_operations_laptop_and_device_standards",
+     "bw_hr_termination_and_offboarding_policy"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_operations_laptop_and_device_standards, bw_operations_equipment_return_policy.",
+    "conversationId": "fu03",
+    "kind": "pronoun",
+    "query": "What does IT do to it before it can be lent to someone else?",
+    "answer": "A loaner is wiped before it is issued and again when it is returned. [2]\n\nNo device is reissued, resold or recycled without a logged wipe. [1]",
+    "latencyMs": 1827
+   },
+   {
+    "questionId": "fu04-t1",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_finance_customer_refund_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_finance_customer_refund_policy",
+     "bw_sales_proposal_and_quote_process",
+     "bw_support_support_macros_library",
+     "bw_support_customer_onboarding_checklist",
+     "bw_sales_sales_kickoff_2027_notes"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_finance_customer_refund_policy.",
+    "conversationId": "fu04",
+    "kind": "opening",
+    "query": "How many days does a customer on an annual plan have to ask for a full refund?",
+    "answer": "**Annual plans:** a full refund can be requested within 21 calendar days of the subscription start date. [1]",
+    "latencyMs": 1082
+   },
+   {
+    "questionId": "fu04-t2",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_finance_travel_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_finance_travel_policy"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_finance_travel_policy.",
+    "conversationId": "fu04",
+    "kind": "topic_switch",
+    "query": "Different question: what's the nightly hotel cap in Toronto?",
+    "answer": "Location Nightly cap\nToronto and Canada CA$330 [1]",
+    "latencyMs": 1139
+   },
+   {
+    "questionId": "fu04-t3",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_finance_customer_refund_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_finance_customer_refund_policy",
+     "bw_finance_employee_expense_policy"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_finance_customer_refund_policy.",
+    "conversationId": "fu04",
+    "kind": "topic_switch",
+    "query": "Back to the refund: who has to approve one of $12,000?",
+    "answer": "| Refund amount | Approver |\n|---|---|\n| Up to $20,000 | VP Customer Support |\n\n[1]",
+    "latencyMs": 1328
+   },
+   {
+    "questionId": "fu05-t1",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_legal_data_retention_policy",
+     "bw_hr_termination_and_offboarding_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_legal_data_retention_policy",
+     "bw_hr_termination_and_offboarding_policy",
+     "bw_hr_new_hire_onboarding_guide",
+     "bw_finance_payroll_and_tax_withholding",
+     "bw_legal_ip_and_confidentiality_policy"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_legal_data_retention_policy.",
+    "conversationId": "fu05",
+    "kind": "opening",
+    "query": "How long do we keep HR records after someone leaves?",
+    "answer": "HR records are kept for 7 years after employment ends. [1]\n\nWhen the employment record is closed, HR keeps the HR records for 7 years after employment ends. [2]",
+    "latencyMs": 1435
+   },
+   {
+    "questionId": "fu05-t2",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_legal_data_retention_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_legal_data_retention_policy",
+     "bw_hr_recruiting_and_interview_policy"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [
+     "bw_hr_recruiting_and_interview_policy"
+    ],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_legal_data_retention_policy.",
+    "conversationId": "fu05",
+    "kind": "correction",
+    "query": "Sorry, I meant the data on candidates for open roles.",
+    "answer": "Data about candidates for open roles is kept for 12 months from the candidate's last activity in recruiting. [2]",
+    "latencyMs": 1677
+   },
+   {
+    "questionId": "fu06-t1",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_support_support_sla_policy"
+    ],
+    "retrievedDocumentIds": [
+     "bw_support_support_sla_policy",
+     "bw_support_support_channels_and_hours",
+     "bw_hr_new_hire_onboarding_guide",
+     "bw_support_agent_performance_scorecard",
+     "bw_support_support_macros_library"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [
+     "bw_support_support_channels_and_hours"
+    ],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_support_support_sla_policy.",
+    "conversationId": "fu06",
+    "kind": "opening",
+    "query": "What's the first response target for a P1 ticket?",
+    "answer": "A P1 has a first response target of 2 hours and a resolution target of 1 business day, around the clock. [1]",
+    "latencyMs": 1322
+   },
+   {
+    "questionId": "fu06-t2",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_support_support_sla_policy",
+     "bw_support_support_channels_and_hours",
+     "bw_hr_new_hire_onboarding_guide"
+    ],
+    "retrievedDocumentIds": [
+     "bw_support_support_sla_policy",
+     "bw_support_support_channels_and_hours",
+     "bw_support_agent_performance_scorecard",
+     "bw_hr_new_hire_onboarding_guide",
+     "bw_support_ticket_priority_policy",
+     "bw_engineering_api_and_integration_standards"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_support_support_sla_policy, bw_support_support_channels_and_hours.",
+    "conversationId": "fu06",
+    "kind": "correction",
+    "query": "No, I meant P2.",
+    "answer": "A P2 has a first response target of 8 business hours and a resolution target of 5 business days. [1]\n\n- P2: first response within 8 business hours, resolution target 5 business days. [2]\n\n| Priority | Meaning | Response / resolution target |\n| --- | --- | --- |\n| P2 | Partial impact or a workaround exists | 8 business hours / 5 business days |\n\n[5]",
+    "latencyMs": 1137
+   },
+   {
+    "questionId": "fu07-t1",
+    "category": "single_doc",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_sales_customer_referral_program"
+    ],
+    "retrievedDocumentIds": [
+     "bw_sales_customer_referral_program",
+     "bw_sales_partner_program_policy",
+     "bw_hr_recruiting_and_interview_policy",
+     "bw_sales_commission_plan",
+     "bw_hr_new_hire_onboarding_guide"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_sales_customer_referral_program.",
+    "conversationId": "fu07",
+    "kind": "opening",
+    "query": "What do I earn for referring a new customer if I am not in sales?",
+    "answer": "Referrals earn a flat payout of $2,500 for each new customer. [1]",
+    "latencyMs": 1249
+   },
+   {
+    "questionId": "fu07-t2",
+    "category": "unanswerable",
+    "answerType": "insufficient_evidence",
+    "citedDocumentIds": [],
+    "retrievedDocumentIds": [
+     "bw_sales_customer_referral_program",
+     "bw_hr_recruiting_and_interview_policy",
+     "bw_hr_new_hire_onboarding_guide"
+    ],
+    "sectionHit": null,
+    "liveRecall": null,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "refusalReason": "model_abstained_with_evidence",
+    "status": "pass",
+    "detail": "Correct abstention for unanswerable.",
+    "conversationId": "fu07",
+    "kind": "unanswerable",
+    "query": "How many of those payouts did we make last year?",
+    "answer": "I do not have enough retrieved evidence to answer that question.",
+    "latencyMs": 1171
+   },
+   {
+    "questionId": "fu08-t1",
+    "category": "scan",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_operations_toronto_lease_summary"
+    ],
+    "retrievedDocumentIds": [
+     "bw_operations_toronto_lease_summary"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_operations_toronto_lease_summary.",
+    "conversationId": "fu08",
+    "kind": "opening",
+    "query": "Who is the landlord of our Toronto office?",
+    "answer": "Landlord: Harborview Properties Inc. [1]",
+    "latencyMs": 835
+   },
+   {
+    "questionId": "fu08-t2",
+    "category": "scan",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_operations_toronto_lease_summary"
+    ],
+    "retrievedDocumentIds": [
+     "bw_operations_toronto_lease_summary"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_operations_toronto_lease_summary.",
+    "conversationId": "fu08",
+    "kind": "pronoun",
+    "query": "When does the lease with them end?",
+    "answer": "Term: 2022-09-01 to 2029-08-31 (7 years) [1]",
+    "latencyMs": 1278
+   },
+   {
+    "questionId": "fu08-t3",
+    "category": "scan",
+    "answerType": "grounded",
+    "citedDocumentIds": [
+     "bw_operations_toronto_lease_summary"
+    ],
+    "retrievedDocumentIds": [
+     "bw_operations_toronto_lease_summary"
+    ],
+    "sectionHit": null,
+    "liveRecall": 1,
+    "goldRetrievedUncited": [],
+    "vectorDegradedCount": 0,
+    "missingFacts": [],
+    "status": "pass",
+    "detail": "Grounded answer cited bw_operations_toronto_lease_summary.",
+    "conversationId": "fu08",
+    "kind": "pronoun",
+    "query": "How many parking stalls come with it?",
+    "answer": "Parking: 20 reserved stalls in the building garage [1]",
+    "latencyMs": 946
+   }
+  ]
+ },
+ "code": "41e97d8099f12e1daea81e0b28eb5853f38994b0 6f596673507f9292c8defb97d912e6a8c4fef95a ea28ed5a95b64ac75d4612bb16612719ac7937e3",
+ "calls": [
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 448,
+   "usd": 0.00008752,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1094,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 412,
+   "usd": 0.00010096,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1262,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 430,
+   "usd": 0.00007032,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 879,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 395,
+   "usd": 0.0000536,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 670,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 392,
+   "usd": 0.00009728,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1216,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 426,
+   "usd": 0.00007088,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 886,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 393,
+   "usd": 0.00007576,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 947,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 387,
+   "usd": 0.0000752,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 940,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 397,
+   "usd": 0.00007328,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 916,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 536,
+   "usd": 0.0001004,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1255,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 359,
+   "usd": 0.0000852,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1065,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 416,
+   "usd": 0.00008432,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1054,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 416,
+   "usd": 0.00006584,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 823,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 398,
+   "usd": 0.00010576,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1322,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 1140,
+   "usd": 0.00017832,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 2229,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 471,
+   "usd": 0.00018184,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 2273,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 430,
+   "usd": 0.00007072,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 884,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 425,
+   "usd": 0.0000632,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 790,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 391,
+   "usd": 0.0000648,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 810,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 410,
+   "usd": 0.00008528,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1066,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 386,
+   "usd": 0.0000892,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1115,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 409,
+   "usd": 0.00008616,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1077,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 383,
+   "usd": 0.0000668,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 835,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 377,
+   "usd": 0.00009016,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1127,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 445,
+   "usd": 0.0001284,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1605,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 363,
+   "usd": 0.00006992,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 874,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 373,
+   "usd": 0.00009528,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1191,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 366,
+   "usd": 0.0001232,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1540,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 371,
+   "usd": 0.00007968,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 996,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 388,
+   "usd": 0.00006944,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 868,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 392,
+   "usd": 0.00005768,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 721,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 401,
+   "usd": 0.0000552,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 690,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 379,
+   "usd": 0.00005128,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 641,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 365,
+   "usd": 0.00003848,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 481,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 391,
+   "usd": 0.00010368,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1296,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 372,
+   "usd": 0.00007456,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 932,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 396,
+   "usd": 0.00011432,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1429,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 489,
+   "usd": 0.00007648,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 956,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 391,
+   "usd": 0.00006888,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 861,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 346,
+   "usd": 0.00004568,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 571,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 387,
+   "usd": 0.0000792,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 990,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 385,
+   "usd": 0.00007848,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 981,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 382,
+   "usd": 0.00006704,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 838,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 388,
+   "usd": 0.0001256,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1570,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 407,
+   "usd": 0.00007888,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 986,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 386,
+   "usd": 0.00010024,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1253,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 386,
+   "usd": 0.00014048,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1756,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 407,
+   "usd": 0.00013768,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1721,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 376,
+   "usd": 0.00007872,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 984,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 378,
+   "usd": 0.00006032,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 754,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 391,
+   "usd": 0.00005816,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 727,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 388,
+   "usd": 0.00005968,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 746,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 335,
+   "usd": 0.00005928,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 741,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 378,
+   "usd": 0.00004496,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 562,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 364,
+   "usd": 0.00005152,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 644,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 383,
+   "usd": 0.0000596,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 745,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 373,
+   "usd": 0.00005032,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 629,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 375,
+   "usd": 0.00005344,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 668,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 400,
+   "usd": 0.00004848,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 606,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 384,
+   "usd": 0.00004968,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 621,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 417,
+   "usd": 0.00005656,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 707,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 390,
+   "usd": 0.00003176,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 397,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 376,
+   "usd": 0.00006152,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 769,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 369,
+   "usd": 0.00008624,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1078,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 348,
+   "usd": 0.0001636,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 2045,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 377,
+   "usd": 0.00017688,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 2211,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 449,
+   "usd": 0.00014624,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1828,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 382,
+   "usd": 0.00006432,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 804,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 384,
+   "usd": 0.0000712,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 890,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 382,
+   "usd": 0.00007232,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 904,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 373,
+   "usd": 0.00005736,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 717,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 349,
+   "usd": 0.00009288,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1161,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 527,
+   "usd": 0.00007992,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 999,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 376,
+   "usd": 0.00006528,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 816,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 406,
+   "usd": 0.00008224,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1028,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 379,
+   "usd": 0.00007208,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 901,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 382,
+   "usd": 0.00007096,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 887,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 299,
+   "usd": 0.00007904,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 988,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 384,
+   "usd": 0.00008264,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1033,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 594,
+   "usd": 0.00008984,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1123,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 381,
+   "usd": 0.00011304,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1413,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 383,
+   "usd": 0.00009528,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1191,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 385,
+   "usd": 0.0001016,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1270,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 385,
+   "usd": 0.00008688,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1086,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 368,
+   "usd": 0.0000836,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1045,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 373,
+   "usd": 0.00005608,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 701,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 380,
+   "usd": 0.00009144,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1143,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 391,
+   "usd": 0.0000788,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 985,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 365,
+   "usd": 0.00007856,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 982,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 392,
+   "usd": 0.0001028,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1285,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 391,
+   "usd": 0.0001,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1250,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 383,
+   "usd": 0.00007088,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 886,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 335,
+   "usd": 0.00004336,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 542,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 392,
+   "usd": 0.0001188,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1485,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 381,
+   "usd": 0.00007864,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 983,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 396,
+   "usd": 0.00009528,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1191,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 389,
+   "usd": 0.00011528,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1441,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 393,
+   "usd": 0.00007008,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 876,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 386,
+   "usd": 0.00009216,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1152,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 368,
+   "usd": 0.00006312,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 789,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 372,
+   "usd": 0.00006968,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 871,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 373,
+   "usd": 0.000098,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1225,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 385,
+   "usd": 0.00015464,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1933,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 377,
+   "usd": 0.00010064,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1258,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 412,
+   "usd": 0.00010456,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1307,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 306,
+   "usd": 0.00013496,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1687,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 372,
+   "usd": 0.00010752,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1344,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 336,
+   "usd": 0.00010984,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1373,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 384,
+   "usd": 0.00008448,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1056,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 401,
+   "usd": 0.00009592,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1199,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 379,
+   "usd": 0.00007816,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 977,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 381,
+   "usd": 0.00008848,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1106,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 369,
+   "usd": 0.00007168,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 896,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 401,
+   "usd": 0.00009616,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1202,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 414,
+   "usd": 0.00013544,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1693,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 389,
+   "usd": 0.00010888,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1361,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 379,
+   "usd": 0.00008168,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1021,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 365,
+   "usd": 0.0000964,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1205,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 380,
+   "usd": 0.00008824,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1103,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 406,
+   "usd": 0.00008184,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1023,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 353,
+   "usd": 0.00005568,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 696,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 382,
+   "usd": 0.00014896,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 1862,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 373,
+   "usd": 0.00018024,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 2253,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 333,
+   "usd": 0.00005216,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 652,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 233,
+   "usd": 0.000071344,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1674,
+    "cached": 1536,
+    "output": 47,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 234,
+   "usd": 5.6e-7,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 7,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 311,
+   "usd": 0.000057,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 335,
+   "usd": 0.000298256,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2722,
+    "cached": 1664,
+    "output": 100,
+    "thinking": 75
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 273,
+   "usd": 0.000105744,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1706,
+    "cached": 1536,
+    "output": 82,
+    "thinking": 36
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 233,
+   "usd": 4.8e-7,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 6,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 298,
+   "usd": 0.00005794,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 313,
+   "usd": 0.000358344,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2753,
+    "cached": 1536,
+    "output": 136,
+    "thinking": 111
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 170,
+   "usd": 0.000168912,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 922,
+    "cached": 128,
+    "output": 12,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 281,
+   "usd": 0.000141744,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1738,
+    "cached": 1536,
+    "output": 119,
+    "thinking": 74
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 243,
+   "usd": 4.8e-7,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 6,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 277,
+   "usd": 0.0000645,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 374,
+   "usd": 0.000442944,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 3332,
+    "cached": 1536,
+    "output": 97,
+    "thinking": 72
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 202,
+   "usd": 0.000252624,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1402,
+    "cached": 256,
+    "output": 28,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 172,
+   "usd": 0.000070144,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1672,
+    "cached": 1536,
+    "output": 46,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 240,
+   "usd": 4e-7,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 5,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 313,
+   "usd": 0.0000552,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 232,
+   "usd": 0.000194544,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2190,
+    "cached": 1536,
+    "output": 72,
+    "thinking": 51
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 340,
+   "usd": 0.000137544,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1709,
+    "cached": 1536,
+    "output": 121,
+    "thinking": 37
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 235,
+   "usd": 6.4e-7,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 8,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 327,
+   "usd": 7.2e-7,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 9,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 281,
+   "usd": 0.00005482,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 300,
+   "usd": 0.00004508,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 271,
+   "usd": 0.000478344,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 3825,
+    "cached": 1536,
+    "output": 18,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 329,
+   "usd": 0.000105232,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1670,
+    "cached": 1408,
+    "output": 59,
+    "thinking": 13
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 247,
+   "usd": 4.8e-7,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 6,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 279,
+   "usd": 0.00006082,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 285,
+   "usd": 0.000525144,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 3903,
+    "cached": 1536,
+    "output": 57,
+    "thinking": 30
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 341,
+   "usd": 0.000094144,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1712,
+    "cached": 1536,
+    "output": 66,
+    "thinking": 19
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 238,
+   "usd": 5.6e-7,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 7,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 293,
+   "usd": 0.00006266,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 254,
+   "usd": 0.000715344,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 4714,
+    "cached": 1536,
+    "output": 92,
+    "thinking": 67
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 336,
+   "usd": 0.000157144,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1755,
+    "cached": 1536,
+    "output": 134,
+    "thinking": 46
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 230,
+   "usd": 9.6e-7,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 12,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 268,
+   "usd": 5.6e-7,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 7,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 286,
+   "usd": 0.00006264,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 325,
+   "usd": 0.00005942,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 649,
+   "usd": 0.001608944,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 8230,
+    "cached": 1536,
+    "output": 330,
+    "thinking": 291
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 242,
+   "usd": 0.000087344,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1678,
+    "cached": 1536,
+    "output": 66,
+    "thinking": 17
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 246,
+   "usd": 8e-7,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 10,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 270,
+   "usd": 0.0000566,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 228,
+   "usd": 0.000514656,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 4032,
+    "cached": 1664,
+    "output": 43,
+    "thinking": 17
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 162,
+   "usd": 0.000092344,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1719,
+    "cached": 1536,
+    "output": 62,
+    "thinking": 15
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 219,
+   "usd": 6.4e-7,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 8,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 278,
+   "usd": 0.00006156,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 388,
+   "usd": 0.000279256,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2367,
+    "cached": 1664,
+    "output": 165,
+    "thinking": 139
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 322,
+   "usd": 0.000143344,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1754,
+    "cached": 1536,
+    "output": 117,
+    "thinking": 29
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 241,
+   "usd": 6.4e-7,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 8,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 243,
+   "usd": 0.00000112,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 14,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 269,
+   "usd": 0.00006794,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 294,
+   "usd": 0.00006856,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 373,
+   "usd": 0.000583656,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 3917,
+    "cached": 1664,
+    "output": 158,
+    "thinking": 131
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 326,
+   "usd": 0.000082744,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1671,
+    "cached": 1536,
+    "output": 62,
+    "thinking": 16
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 232,
+   "usd": 4.8e-7,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 6,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 256,
+   "usd": 0.0000377,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 175,
+   "usd": 0.000658144,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 4656,
+    "cached": 1536,
+    "output": 35,
+    "thinking": 18
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 155,
+   "usd": 0.000362512,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1774,
+    "cached": 128,
+    "output": 41,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 346,
+   "usd": 0.000159632,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1726,
+    "cached": 1408,
+    "output": 113,
+    "thinking": 25
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 216,
+   "usd": 6.4e-7,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 8,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 240,
+   "usd": 8.8e-7,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 11,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 273,
+   "usd": 0.0000427,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 289,
+   "usd": 0.00004386,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 401,
+   "usd": 0.000921944,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 5575,
+    "cached": 1536,
+    "output": 135,
+    "thinking": 109
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 173,
+   "usd": 0.000295112,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1553,
+    "cached": 128,
+    "output": 12,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 186,
+   "usd": 0.000083744,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1672,
+    "cached": 1536,
+    "output": 63,
+    "thinking": 17
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 241,
+   "usd": 4.8e-7,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 6,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 264,
+   "usd": 0.00006162,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 354,
+   "usd": 0.000922944,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 5400,
+    "cached": 1536,
+    "output": 180,
+    "thinking": 149
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 201,
+   "usd": 0.000507112,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2613,
+    "cached": 128,
+    "output": 12,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 159,
+   "usd": 0.000091144,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1713,
+    "cached": 1536,
+    "output": 62,
+    "thinking": 16
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 227,
+   "usd": 4.8e-7,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 6,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 268,
+   "usd": 0.00006498,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 235,
+   "usd": 0.000843256,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 5511,
+    "cached": 1664,
+    "output": 84,
+    "thinking": 56
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 178,
+   "usd": 0.000554912,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2616,
+    "cached": 128,
+    "output": 71,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 247,
+   "usd": 0.000133344,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1676,
+    "cached": 1536,
+    "output": 124,
+    "thinking": 38
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 213,
+   "usd": 9.6e-7,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 12,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 256,
+   "usd": 4.8e-7,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 6,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 264,
+   "usd": 0.00005798,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 271,
+   "usd": 0.00004896,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 222,
+   "usd": 0.001023144,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 6537,
+    "cached": 1536,
+    "output": 21,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 165,
+   "usd": 0.000470712,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2431,
+    "cached": 128,
+    "output": 12,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 260,
+   "usd": 0.000139744,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1712,
+    "cached": 1536,
+    "output": 123,
+    "thinking": 37
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 214,
+   "usd": 9.6e-7,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 12,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 249,
+   "usd": 5.6e-7,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 7,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 255,
+   "usd": 0.00005416,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 294,
+   "usd": 0.00005888,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 305,
+   "usd": 0.000444544,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 3320,
+    "cached": 1536,
+    "output": 102,
+    "thinking": 88
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 159,
+   "usd": 0.000079144,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1669,
+    "cached": 1536,
+    "output": 58,
+    "thinking": 14
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 231,
+   "usd": 4.8e-7,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 6,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 272,
+   "usd": 0.00007338,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 108,
+   "usd": 0.000147744,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2192,
+    "cached": 1536,
+    "output": 13,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 448,
+   "usd": 0.000106344,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1693,
+    "cached": 1536,
+    "output": 86,
+    "thinking": 38
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 221,
+   "usd": 7.2e-7,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 9,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 272,
+   "usd": 0.00008158,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 233,
+   "usd": 0.000163744,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2220,
+    "cached": 1536,
+    "output": 26,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 216,
+   "usd": 0.000116944,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 1730,
+    "cached": 1536,
+    "output": 90,
+    "thinking": 45
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/embed-5-fast",
+   "ms": 235,
+   "usd": 5.6e-7,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 7,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "cohere/rerank-5-fast",
+   "ms": 265,
+   "usd": 0.0000794,
+   "provider": "Cohere",
+   "tier": null,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "thinking": 0
+   },
+   "failed": null
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "ms": 171,
+   "usd": 0.000162544,
+   "provider": "Friendli",
+   "tier": null,
+   "tokens": {
+    "input": 2254,
+    "cached": 1536,
+    "output": 16,
+    "thinking": 0
+   },
+   "failed": null
+  }
+ ]
+}

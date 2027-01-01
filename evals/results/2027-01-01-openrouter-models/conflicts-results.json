@@ -1,0 +1,1337 @@
+[
+ {
+  "model": "baai/bge-m3 on DeepInfra",
+  "usd": 0.0015979999999999998,
+  "failures": [],
+  "sets": [
+   {
+    "set": "Tuning",
+    "places": [
+     {
+      "id": "ct001",
+      "rank": 1,
+      "similarity": 0.8912767512717544
+     },
+     {
+      "id": "ct002",
+      "rank": 1,
+      "similarity": 0.8311820526072906
+     },
+     {
+      "id": "ct003",
+      "rank": 1,
+      "similarity": 0.7887451342679939
+     },
+     {
+      "id": "ct004",
+      "rank": 1,
+      "similarity": 0.8249726123342892
+     },
+     {
+      "id": "ct005",
+      "rank": 1,
+      "similarity": 0.762010692684763
+     },
+     {
+      "id": "ct006",
+      "rank": 1,
+      "similarity": 0.8794165526259083
+     },
+     {
+      "id": "ct007",
+      "rank": 1,
+      "similarity": 0.7952646343270356
+     },
+     {
+      "id": "ct008",
+      "rank": 1,
+      "similarity": 0.8183266363254221
+     },
+     {
+      "id": "ct009",
+      "rank": 1,
+      "similarity": 0.8039538237505399
+     },
+     {
+      "id": "ct010",
+      "rank": 1,
+      "similarity": 0.83517451264126
+     },
+     {
+      "id": "ct011",
+      "rank": 1,
+      "similarity": 0.8384547132870931
+     },
+     {
+      "id": "ct012",
+      "rank": 1,
+      "similarity": 0.7158168389394036
+     },
+     {
+      "id": "ct013",
+      "rank": 1,
+      "similarity": 0.7447987361264302
+     },
+     {
+      "id": "ct014",
+      "rank": 1,
+      "similarity": 0.8374737973271321
+     },
+     {
+      "id": "ct015",
+      "rank": 1,
+      "similarity": 0.7107768184737662
+     },
+     {
+      "id": "ct016",
+      "rank": 1,
+      "similarity": 0.656514463472352
+     },
+     {
+      "id": "ct017",
+      "rank": 1,
+      "similarity": 0.7539868711015327
+     },
+     {
+      "id": "ct018",
+      "rank": 1,
+      "similarity": 0.6657457005172606
+     },
+     {
+      "id": "ct019",
+      "rank": 1,
+      "similarity": 0.6584285390397301
+     },
+     {
+      "id": "ct020",
+      "rank": 1,
+      "similarity": 0.7675764540698731
+     },
+     {
+      "id": "ct021",
+      "rank": 1,
+      "similarity": 0.6733466209049936
+     },
+     {
+      "id": "ct022",
+      "rank": 1,
+      "similarity": 0.7683378961074394
+     },
+     {
+      "id": "ct023",
+      "rank": 1,
+      "similarity": 0.7257507589326
+     },
+     {
+      "id": "ct024",
+      "rank": 1,
+      "similarity": 0.8297767824214308
+     }
+    ],
+    "floors": [
+     {
+      "floor": 0.2,
+      "kept": [
+       "ct001",
+       "ct002",
+       "ct003",
+       "ct004",
+       "ct005",
+       "ct006",
+       "ct007",
+       "ct008",
+       "ct009",
+       "ct010",
+       "ct011",
+       "ct012",
+       "ct013",
+       "ct014",
+       "ct015",
+       "ct016",
+       "ct017",
+       "ct018",
+       "ct019",
+       "ct020",
+       "ct021",
+       "ct022",
+       "ct023",
+       "ct024"
+      ],
+      "pairs": 693,
+      "overLimit": 0
+     },
+     {
+      "floor": 0.25,
+      "kept": [
+       "ct001",
+       "ct002",
+       "ct003",
+       "ct004",
+       "ct005",
+       "ct006",
+       "ct007",
+       "ct008",
+       "ct009",
+       "ct010",
+       "ct011",
+       "ct012",
+       "ct013",
+       "ct014",
+       "ct015",
+       "ct016",
+       "ct017",
+       "ct018",
+       "ct019",
+       "ct020",
+       "ct021",
+       "ct022",
+       "ct023",
+       "ct024"
+      ],
+      "pairs": 693,
+      "overLimit": 0
+     },
+     {
+      "floor": 0.3,
+      "kept": [
+       "ct001",
+       "ct002",
+       "ct003",
+       "ct004",
+       "ct005",
+       "ct006",
+       "ct007",
+       "ct008",
+       "ct009",
+       "ct010",
+       "ct011",
+       "ct012",
+       "ct013",
+       "ct014",
+       "ct015",
+       "ct016",
+       "ct017",
+       "ct018",
+       "ct019",
+       "ct020",
+       "ct021",
+       "ct022",
+       "ct023",
+       "ct024"
+      ],
+      "pairs": 693,
+      "overLimit": 0
+     },
+     {
+      "floor": 0.35,
+      "kept": [
+       "ct001",
+       "ct002",
+       "ct003",
+       "ct004",
+       "ct005",
+       "ct006",
+       "ct007",
+       "ct008",
+       "ct009",
+       "ct010",
+       "ct011",
+       "ct012",
+       "ct013",
+       "ct014",
+       "ct015",
+       "ct016",
+       "ct017",
+       "ct018",
+       "ct019",
+       "ct020",
+       "ct021",
+       "ct022",
+       "ct023",
+       "ct024"
+      ],
+      "pairs": 693,
+      "overLimit": 0
+     },
+     {
+      "floor": 0.4,
+      "kept": [
+       "ct001",
+       "ct002",
+       "ct003",
+       "ct004",
+       "ct005",
+       "ct006",
+       "ct007",
+       "ct008",
+       "ct009",
+       "ct010",
+       "ct011",
+       "ct012",
+       "ct013",
+       "ct014",
+       "ct015",
+       "ct016",
+       "ct017",
+       "ct018",
+       "ct019",
+       "ct020",
+       "ct021",
+       "ct022",
+       "ct023",
+       "ct024"
+      ],
+      "pairs": 693,
+      "overLimit": 0
+     },
+     {
+      "floor": 0.45,
+      "kept": [
+       "ct001",
+       "ct002",
+       "ct003",
+       "ct004",
+       "ct005",
+       "ct006",
+       "ct007",
+       "ct008",
+       "ct009",
+       "ct010",
+       "ct011",
+       "ct012",
+       "ct013",
+       "ct014",
+       "ct015",
+       "ct016",
+       "ct017",
+       "ct018",
+       "ct019",
+       "ct020",
+       "ct021",
+       "ct022",
+       "ct023",
+       "ct024"
+      ],
+      "pairs": 693,
+      "overLimit": 0
+     },
+     {
+      "floor": 0.5,
+      "kept": [
+       "ct001",
+       "ct002",
+       "ct003",
+       "ct004",
+       "ct005",
+       "ct006",
+       "ct007",
+       "ct008",
+       "ct009",
+       "ct010",
+       "ct011",
+       "ct012",
+       "ct013",
+       "ct014",
+       "ct015",
+       "ct016",
+       "ct017",
+       "ct018",
+       "ct019",
+       "ct020",
+       "ct021",
+       "ct022",
+       "ct023",
+       "ct024"
+      ],
+      "pairs": 692,
+      "overLimit": 0
+     },
+     {
+      "floor": 0.55,
+      "kept": [
+       "ct001",
+       "ct002",
+       "ct003",
+       "ct004",
+       "ct005",
+       "ct006",
+       "ct007",
+       "ct008",
+       "ct009",
+       "ct010",
+       "ct011",
+       "ct012",
+       "ct013",
+       "ct014",
+       "ct015",
+       "ct016",
+       "ct017",
+       "ct018",
+       "ct019",
+       "ct020",
+       "ct021",
+       "ct022",
+       "ct023",
+       "ct024"
+      ],
+      "pairs": 674,
+      "overLimit": 0
+     },
+     {
+      "floor": 0.6,
+      "kept": [
+       "ct001",
+       "ct002",
+       "ct003",
+       "ct004",
+       "ct005",
+       "ct006",
+       "ct007",
+       "ct008",
+       "ct009",
+       "ct010",
+       "ct011",
+       "ct012",
+       "ct013",
+       "ct014",
+       "ct015",
+       "ct016",
+       "ct017",
+       "ct018",
+       "ct019",
+       "ct020",
+       "ct021",
+       "ct022",
+       "ct023",
+       "ct024"
+      ],
+      "pairs": 585,
+      "overLimit": 0
+     },
+     {
+      "floor": 0.65,
+      "kept": [
+       "ct001",
+       "ct002",
+       "ct003",
+       "ct004",
+       "ct005",
+       "ct006",
+       "ct007",
+       "ct008",
+       "ct009",
+       "ct010",
+       "ct011",
+       "ct012",
+       "ct013",
+       "ct014",
+       "ct015",
+       "ct016",
+       "ct017",
+       "ct018",
+       "ct019",
+       "ct020",
+       "ct021",
+       "ct022",
+       "ct023",
+       "ct024"
+      ],
+      "pairs": 346,
+      "overLimit": 0
+     },
+     {
+      "floor": 0.7,
+      "kept": [
+       "ct001",
+       "ct002",
+       "ct003",
+       "ct004",
+       "ct005",
+       "ct006",
+       "ct007",
+       "ct008",
+       "ct009",
+       "ct010",
+       "ct011",
+       "ct012",
+       "ct013",
+       "ct014",
+       "ct015",
+       "ct017",
+       "ct020",
+       "ct022",
+       "ct023",
+       "ct024"
+      ],
+      "pairs": 87,
+      "overLimit": 0
+     }
+    ]
+   },
+   {
+    "set": "Brightwell",
+    "places": [
+     {
+      "id": "Brightwell 1",
+      "rank": 1,
+      "similarity": 0.8614752867819302
+     },
+     {
+      "id": "Brightwell 2",
+      "rank": 1,
+      "similarity": 0.8292178275696683
+     },
+     {
+      "id": "Brightwell 3",
+      "rank": 1,
+      "similarity": 0.7803578491615308
+     },
+     {
+      "id": "Brightwell 4",
+      "rank": 1,
+      "similarity": 0.7968735922796982
+     },
+     {
+      "id": "Brightwell 5",
+      "rank": 2,
+      "similarity": 0.8065798837903352
+     },
+     {
+      "id": "Brightwell 6",
+      "rank": 2,
+      "similarity": 0.794629465970644
+     },
+     {
+      "id": "Brightwell 7",
+      "rank": 2,
+      "similarity": 0.7504955073887797
+     },
+     {
+      "id": "Brightwell 8",
+      "rank": 2,
+      "similarity": 0.747518908421977
+     }
+    ],
+    "floors": [
+     {
+      "floor": 0.2,
+      "kept": [
+       "Brightwell 1",
+       "Brightwell 2",
+       "Brightwell 3",
+       "Brightwell 4",
+       "Brightwell 5",
+       "Brightwell 6",
+       "Brightwell 7",
+       "Brightwell 8"
+      ],
+      "pairs": 3040,
+      "overLimit": 1440
+     },
+     {
+      "floor": 0.25,
+      "kept": [
+       "Brightwell 1",
+       "Brightwell 2",
+       "Brightwell 3",
+       "Brightwell 4",
+       "Brightwell 5",
+       "Brightwell 6",
+       "Brightwell 7",
+       "Brightwell 8"
+      ],
+      "pairs": 3040,
+      "overLimit": 1440
+     },
+     {
+      "floor": 0.3,
+      "kept": [
+       "Brightwell 1",
+       "Brightwell 2",
+       "Brightwell 3",
+       "Brightwell 4",
+       "Brightwell 5",
+       "Brightwell 6",
+       "Brightwell 7",
+       "Brightwell 8"
+      ],
+      "pairs": 3040,
+      "overLimit": 1440
+     },
+     {
+      "floor": 0.35,
+      "kept": [
+       "Brightwell 1",
+       "Brightwell 2",
+       "Brightwell 3",
+       "Brightwell 4",
+       "Brightwell 5",
+       "Brightwell 6",
+       "Brightwell 7",
+       "Brightwell 8"
+      ],
+      "pairs": 3040,
+      "overLimit": 1440
+     },
+     {
+      "floor": 0.4,
+      "kept": [
+       "Brightwell 1",
+       "Brightwell 2",
+       "Brightwell 3",
+       "Brightwell 4",
+       "Brightwell 5",
+       "Brightwell 6",
+       "Brightwell 7",
+       "Brightwell 8"
+      ],
+      "pairs": 3040,
+      "overLimit": 1440
+     },
+     {
+      "floor": 0.45,
+      "kept": [
+       "Brightwell 1",
+       "Brightwell 2",
+       "Brightwell 3",
+       "Brightwell 4",
+       "Brightwell 5",
+       "Brightwell 6",
+       "Brightwell 7",
+       "Brightwell 8"
+      ],
+      "pairs": 3040,
+      "overLimit": 1440
+     },
+     {
+      "floor": 0.5,
+      "kept": [
+       "Brightwell 1",
+       "Brightwell 2",
+       "Brightwell 3",
+       "Brightwell 4",
+       "Brightwell 5",
+       "Brightwell 6",
+       "Brightwell 7",
+       "Brightwell 8"
+      ],
+      "pairs": 3040,
+      "overLimit": 1440
+     },
+     {
+      "floor": 0.55,
+      "kept": [
+       "Brightwell 1",
+       "Brightwell 2",
+       "Brightwell 3",
+       "Brightwell 4",
+       "Brightwell 5",
+       "Brightwell 6",
+       "Brightwell 7",
+       "Brightwell 8"
+      ],
+      "pairs": 3036,
+      "overLimit": 1436
+     },
+     {
+      "floor": 0.6,
+      "kept": [
+       "Brightwell 1",
+       "Brightwell 2",
+       "Brightwell 3",
+       "Brightwell 4",
+       "Brightwell 5",
+       "Brightwell 6",
+       "Brightwell 7",
+       "Brightwell 8"
+      ],
+      "pairs": 2995,
+      "overLimit": 1395
+     },
+     {
+      "floor": 0.65,
+      "kept": [
+       "Brightwell 1",
+       "Brightwell 2",
+       "Brightwell 3",
+       "Brightwell 4",
+       "Brightwell 5",
+       "Brightwell 6",
+       "Brightwell 7",
+       "Brightwell 8"
+      ],
+      "pairs": 2701,
+      "overLimit": 1101
+     },
+     {
+      "floor": 0.7,
+      "kept": [
+       "Brightwell 1",
+       "Brightwell 2",
+       "Brightwell 3",
+       "Brightwell 4",
+       "Brightwell 5",
+       "Brightwell 6",
+       "Brightwell 7",
+       "Brightwell 8"
+      ],
+      "pairs": 1836,
+      "overLimit": 236
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "model": "cohere/embed-5-fast",
+  "usd": 0.011515840000000001,
+  "failures": [],
+  "sets": [
+   {
+    "set": "Tuning",
+    "places": [
+     {
+      "id": "ct001",
+      "rank": 1,
+      "similarity": 0.809560374934425
+     },
+     {
+      "id": "ct002",
+      "rank": 1,
+      "similarity": 0.7763871987811513
+     },
+     {
+      "id": "ct003",
+      "rank": 1,
+      "similarity": 0.633253295334654
+     },
+     {
+      "id": "ct004",
+      "rank": 1,
+      "similarity": 0.7659720431235605
+     },
+     {
+      "id": "ct005",
+      "rank": 1,
+      "similarity": 0.7331145650938111
+     },
+     {
+      "id": "ct006",
+      "rank": 1,
+      "similarity": 0.8155757122540812
+     },
+     {
+      "id": "ct007",
+      "rank": 1,
+      "similarity": 0.7221638177494963
+     },
+     {
+      "id": "ct008",
+      "rank": 1,
+      "similarity": 0.7269760377021528
+     },
+     {
+      "id": "ct009",
+      "rank": 1,
+      "similarity": 0.7942453332889454
+     },
+     {
+      "id": "ct010",
+      "rank": 1,
+      "similarity": 0.7511224027856266
+     },
+     {
+      "id": "ct011",
+      "rank": 1,
+      "similarity": 0.766458186080198
+     },
+     {
+      "id": "ct012",
+      "rank": 1,
+      "similarity": 0.6752001695154861
+     },
+     {
+      "id": "ct013",
+      "rank": 1,
+      "similarity": 0.7320194843488619
+     },
+     {
+      "id": "ct014",
+      "rank": 1,
+      "similarity": 0.8490757211643729
+     },
+     {
+      "id": "ct015",
+      "rank": 1,
+      "similarity": 0.6290069678145664
+     },
+     {
+      "id": "ct016",
+      "rank": 1,
+      "similarity": 0.6273742136778229
+     },
+     {
+      "id": "ct017",
+      "rank": 1,
+      "similarity": 0.7546285731036525
+     },
+     {
+      "id": "ct018",
+      "rank": 1,
+      "similarity": 0.5511918419031451
+     },
+     {
+      "id": "ct019",
+      "rank": 1,
+      "similarity": 0.6169246478637543
+     },
+     {
+      "id": "ct020",
+      "rank": 1,
+      "similarity": 0.696802006339954
+     },
+     {
+      "id": "ct021",
+      "rank": 1,
+      "similarity": 0.6469416310378163
+     },
+     {
+      "id": "ct022",
+      "rank": 1,
+      "similarity": 0.658683221357977
+     },
+     {
+      "id": "ct023",
+      "rank": 1,
+      "similarity": 0.6841377291733367
+     },
+     {
+      "id": "ct024",
+      "rank": 1,
+      "similarity": 0.728451602791927
+     }
+    ],
+    "floors": [
+     {
+      "floor": 0.2,
+      "kept": [
+       "ct001",
+       "ct002",
+       "ct003",
+       "ct004",
+       "ct005",
+       "ct006",
+       "ct007",
+       "ct008",
+       "ct009",
+       "ct010",
+       "ct011",
+       "ct012",
+       "ct013",
+       "ct014",
+       "ct015",
+       "ct016",
+       "ct017",
+       "ct018",
+       "ct019",
+       "ct020",
+       "ct021",
+       "ct022",
+       "ct023",
+       "ct024"
+      ],
+      "pairs": 683,
+      "overLimit": 0
+     },
+     {
+      "floor": 0.25,
+      "kept": [
+       "ct001",
+       "ct002",
+       "ct003",
+       "ct004",
+       "ct005",
+       "ct006",
+       "ct007",
+       "ct008",
+       "ct009",
+       "ct010",
+       "ct011",
+       "ct012",
+       "ct013",
+       "ct014",
+       "ct015",
+       "ct016",
+       "ct017",
+       "ct018",
+       "ct019",
+       "ct020",
+       "ct021",
+       "ct022",
+       "ct023",
+       "ct024"
+      ],
+      "pairs": 683,
+      "overLimit": 0
+     },
+     {
+      "floor": 0.3,
+      "kept": [
+       "ct001",
+       "ct002",
+       "ct003",
+       "ct004",
+       "ct005",
+       "ct006",
+       "ct007",
+       "ct008",
+       "ct009",
+       "ct010",
+       "ct011",
+       "ct012",
+       "ct013",
+       "ct014",
+       "ct015",
+       "ct016",
+       "ct017",
+       "ct018",
+       "ct019",
+       "ct020",
+       "ct021",
+       "ct022",
+       "ct023",
+       "ct024"
+      ],
+      "pairs": 683,
+      "overLimit": 0
+     },
+     {
+      "floor": 0.35,
+      "kept": [
+       "ct001",
+       "ct002",
+       "ct003",
+       "ct004",
+       "ct005",
+       "ct006",
+       "ct007",
+       "ct008",
+       "ct009",
+       "ct010",
+       "ct011",
+       "ct012",
+       "ct013",
+       "ct014",
+       "ct015",
+       "ct016",
+       "ct017",
+       "ct018",
+       "ct019",
+       "ct020",
+       "ct021",
+       "ct022",
+       "ct023",
+       "ct024"
+      ],
+      "pairs": 683,
+      "overLimit": 0
+     },
+     {
+      "floor": 0.4,
+      "kept": [
+       "ct001",
+       "ct002",
+       "ct003",
+       "ct004",
+       "ct005",
+       "ct006",
+       "ct007",
+       "ct008",
+       "ct009",
+       "ct010",
+       "ct011",
+       "ct012",
+       "ct013",
+       "ct014",
+       "ct015",
+       "ct016",
+       "ct017",
+       "ct018",
+       "ct019",
+       "ct020",
+       "ct021",
+       "ct022",
+       "ct023",
+       "ct024"
+      ],
+      "pairs": 666,
+      "overLimit": 0
+     },
+     {
+      "floor": 0.45,
+      "kept": [
+       "ct001",
+       "ct002",
+       "ct003",
+       "ct004",
+       "ct005",
+       "ct006",
+       "ct007",
+       "ct008",
+       "ct009",
+       "ct010",
+       "ct011",
+       "ct012",
+       "ct013",
+       "ct014",
+       "ct015",
+       "ct016",
+       "ct017",
+       "ct018",
+       "ct019",
+       "ct020",
+       "ct021",
+       "ct022",
+       "ct023",
+       "ct024"
+      ],
+      "pairs": 582,
+      "overLimit": 0
+     },
+     {
+      "floor": 0.5,
+      "kept": [
+       "ct001",
+       "ct002",
+       "ct003",
+       "ct004",
+       "ct005",
+       "ct006",
+       "ct007",
+       "ct008",
+       "ct009",
+       "ct010",
+       "ct011",
+       "ct012",
+       "ct013",
+       "ct014",
+       "ct015",
+       "ct016",
+       "ct017",
+       "ct018",
+       "ct019",
+       "ct020",
+       "ct021",
+       "ct022",
+       "ct023",
+       "ct024"
+      ],
+      "pairs": 385,
+      "overLimit": 0
+     },
+     {
+      "floor": 0.55,
+      "kept": [
+       "ct001",
+       "ct002",
+       "ct003",
+       "ct004",
+       "ct005",
+       "ct006",
+       "ct007",
+       "ct008",
+       "ct009",
+       "ct010",
+       "ct011",
+       "ct012",
+       "ct013",
+       "ct014",
+       "ct015",
+       "ct016",
+       "ct017",
+       "ct018",
+       "ct019",
+       "ct020",
+       "ct021",
+       "ct022",
+       "ct023",
+       "ct024"
+      ],
+      "pairs": 167,
+      "overLimit": 0
+     },
+     {
+      "floor": 0.6,
+      "kept": [
+       "ct001",
+       "ct002",
+       "ct003",
+       "ct004",
+       "ct005",
+       "ct006",
+       "ct007",
+       "ct008",
+       "ct009",
+       "ct010",
+       "ct011",
+       "ct012",
+       "ct013",
+       "ct014",
+       "ct015",
+       "ct016",
+       "ct017",
+       "ct019",
+       "ct020",
+       "ct021",
+       "ct022",
+       "ct023",
+       "ct024"
+      ],
+      "pairs": 83,
+      "overLimit": 0
+     },
+     {
+      "floor": 0.65,
+      "kept": [
+       "ct001",
+       "ct002",
+       "ct004",
+       "ct005",
+       "ct006",
+       "ct007",
+       "ct008",
+       "ct009",
+       "ct010",
+       "ct011",
+       "ct012",
+       "ct013",
+       "ct014",
+       "ct017",
+       "ct020",
+       "ct022",
+       "ct023",
+       "ct024"
+      ],
+      "pairs": 48,
+      "overLimit": 0
+     },
+     {
+      "floor": 0.7,
+      "kept": [
+       "ct001",
+       "ct002",
+       "ct004",
+       "ct005",
+       "ct006",
+       "ct007",
+       "ct008",
+       "ct009",
+       "ct010",
+       "ct011",
+       "ct013",
+       "ct014",
+       "ct017",
+       "ct024"
+      ],
+      "pairs": 32,
+      "overLimit": 0
+     }
+    ]
+   },
+   {
+    "set": "Brightwell",
+    "places": [
+     {
+      "id": "Brightwell 1",
+      "rank": 1,
+      "similarity": 0.8459832629291206
+     },
+     {
+      "id": "Brightwell 2",
+      "rank": 1,
+      "similarity": 0.8168590627184449
+     },
+     {
+      "id": "Brightwell 3",
+      "rank": 2,
+      "similarity": 0.6096963561950077
+     },
+     {
+      "id": "Brightwell 4",
+      "rank": 1,
+      "similarity": 0.7779903319039663
+     },
+     {
+      "id": "Brightwell 5",
+      "rank": 6,
+      "similarity": 0.634466889815908
+     },
+     {
+      "id": "Brightwell 6",
+      "rank": 2,
+      "similarity": 0.6178130146011949
+     },
+     {
+      "id": "Brightwell 7",
+      "rank": 1,
+      "similarity": 0.6945150535262319
+     },
+     {
+      "id": "Brightwell 8",
+      "rank": 2,
+      "similarity": 0.6093407936580334
+     }
+    ],
+    "floors": [
+     {
+      "floor": 0.2,
+      "kept": [
+       "Brightwell 1",
+       "Brightwell 2",
+       "Brightwell 3",
+       "Brightwell 4",
+       "Brightwell 6",
+       "Brightwell 7",
+       "Brightwell 8"
+      ],
+      "pairs": 3013,
+      "overLimit": 1413
+     },
+     {
+      "floor": 0.25,
+      "kept": [
+       "Brightwell 1",
+       "Brightwell 2",
+       "Brightwell 3",
+       "Brightwell 4",
+       "Brightwell 6",
+       "Brightwell 7",
+       "Brightwell 8"
+      ],
+      "pairs": 3013,
+      "overLimit": 1413
+     },
+     {
+      "floor": 0.3,
+      "kept": [
+       "Brightwell 1",
+       "Brightwell 2",
+       "Brightwell 3",
+       "Brightwell 4",
+       "Brightwell 6",
+       "Brightwell 7",
+       "Brightwell 8"
+      ],
+      "pairs": 3011,
+      "overLimit": 1411
+     },
+     {
+      "floor": 0.35,
+      "kept": [
+       "Brightwell 1",
+       "Brightwell 2",
+       "Brightwell 3",
+       "Brightwell 4",
+       "Brightwell 6",
+       "Brightwell 7",
+       "Brightwell 8"
+      ],
+      "pairs": 2989,
+      "overLimit": 1389
+     },
+     {
+      "floor": 0.4,
+      "kept": [
+       "Brightwell 1",
+       "Brightwell 2",
+       "Brightwell 3",
+       "Brightwell 4",
+       "Brightwell 6",
+       "Brightwell 7",
+       "Brightwell 8"
+      ],
+      "pairs": 2926,
+      "overLimit": 1326
+     },
+     {
+      "floor": 0.45,
+      "kept": [
+       "Brightwell 1",
+       "Brightwell 2",
+       "Brightwell 3",
+       "Brightwell 4",
+       "Brightwell 6",
+       "Brightwell 7",
+       "Brightwell 8"
+      ],
+      "pairs": 2738,
+      "overLimit": 1138
+     },
+     {
+      "floor": 0.5,
+      "kept": [
+       "Brightwell 1",
+       "Brightwell 2",
+       "Brightwell 3",
+       "Brightwell 4",
+       "Brightwell 6",
+       "Brightwell 7",
+       "Brightwell 8"
+      ],
+      "pairs": 2348,
+      "overLimit": 748
+     },
+     {
+      "floor": 0.55,
+      "kept": [
+       "Brightwell 1",
+       "Brightwell 2",
+       "Brightwell 3",
+       "Brightwell 4",
+       "Brightwell 6",
+       "Brightwell 7",
+       "Brightwell 8"
+      ],
+      "pairs": 1749,
+      "overLimit": 149
+     },
+     {
+      "floor": 0.6,
+      "kept": [
+       "Brightwell 1",
+       "Brightwell 2",
+       "Brightwell 3",
+       "Brightwell 4",
+       "Brightwell 6",
+       "Brightwell 7",
+       "Brightwell 8"
+      ],
+      "pairs": 1111,
+      "overLimit": 0
+     },
+     {
+      "floor": 0.65,
+      "kept": [
+       "Brightwell 1",
+       "Brightwell 2",
+       "Brightwell 4",
+       "Brightwell 7"
+      ],
+      "pairs": 645,
+      "overLimit": 0
+     },
+     {
+      "floor": 0.7,
+      "kept": [
+       "Brightwell 1",
+       "Brightwell 2",
+       "Brightwell 4"
+      ],
+      "pairs": 327,
+      "overLimit": 0
+     }
+    ]
+   }
+  ]
+ }
+]

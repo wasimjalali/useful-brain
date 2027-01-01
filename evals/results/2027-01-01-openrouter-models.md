@@ -2,7 +2,7 @@
 
 Issue #630. Every model moves from Workers AI to OpenRouter ([decision 0035](../../docs/decisions/0035-every-model-through-openrouter.md)).
 
-**Result.** DeepSeek V4.1 Flash answers as well on three providers as it did before, and about twice as fast on the two quickest. It also reads pictures better than today's picture model, so one model fewer runs. BGE-M3 is the same model there. Wasim still chose Cohere Embed 5 Fast for search, though it missed the test's own bar. Cohere Rerank 5 Fast replaces the re-ranker. All small tests: they rule models out, they don't prove small gains.
+**Result.** DeepSeek V4.1 Flash answers as well on three providers as it did before, and about twice as fast on the two quickest. It also reads pictures better than today's picture model, so one model fewer runs. BGE-M3 is the same model there. Wasim still chose Cohere Embed 5 Fast for search, though it missed the test's own bar. Cohere Rerank 5 Fast replaces the re-ranker. All small tests: they rule models out, they don't prove small gains. Through the whole app, both search models got the same 48 of 50 tuning questions, with 0 leaks.
 
 ## Question
 
@@ -75,7 +75,7 @@ A passage goes in as `search_document` and a question as `search_query`, each ve
 
 The lowest right passage scores 0.496 (bt030), and the highest passage for a question nothing answers 0.212. Anywhere between, all 21 keep their right passage. At 0.538, bt030 and the German bt044 lose it. The summary's "German top 8: 4" doesn't count the floor. The 9 include the one German question nothing answers, which the rule leaves out.
 
-**Chosen: 0.354, changed after the run.** The rule took the highest floor that still keeps 16, right at the edge of the covered questions, and two fell off it. 0.354 is the middle of the gap between 0.212 and 0.496. On these cases it gives up nothing: 21 of 21 kept and 9 of 9 left empty, against 19 of 21 and 9 of 9. But it was picked by looking at the scores, so this test can't prove it. The tuning questions through the whole app have to confirm it before the locked run.
+**Chosen: 0.354, changed after the run.** The rule took the highest floor that still keeps 16, right at the edge of the covered questions, and two fell off it. 0.354 is the middle of the gap between 0.212 and 0.496. On these cases it gives up nothing: 21 of 21 kept and 9 of 9 left empty, against 19 of 21 and 9 of 9. But it was picked by looking at the scores, so this test can't prove it. The tuning questions through the whole app passed with it afterwards ([below](#through-the-whole-app)).
 
 `firstSearchMinScore`, which says when a first search found too little, is set to the floor. No test measured it.
 
@@ -95,19 +95,59 @@ The lowest right passage scores 0.496 (bt030), and the highest passage for a que
 
 The app reads with the same prompt, no thinking, temperature 0 and at most 4,096 tokens. It asks **Friendli, then Crusoe**, the two that were tested: 20 pages and 8. Together wasn't asked to read a picture, so it isn't used for them.
 
+## Through the whole app
+
+The same day, the real Brain ran on GitHub with each search model in turn: the 50 tuning questions and the 20 turns of the tuning follow-ups. The answer model, the re-ranker and its floor of 0.354 were the same.
+
+| | BGE-M3 | Cohere Embed 5 Fast |
+| --- | --- | --- |
+| Tuning questions right (of 50) | 48 | 48 |
+| Must be refused, and were (of 4) | 4 | 4 |
+| Follow-up turns right (of 20) | 20 | 20 |
+| Leaks | 0 | 0 |
+| Whole answer, tuning, p50 and p95 | 1.35 s, 2.56 s | 1.19 s, 2.39 s |
+| Whole answer, follow-ups, p50 and p95 | 1.31 s, 1.73 s | 1.32 s, 1.83 s |
+| Cost of both by the replies | $0.07 | $0.09 |
+| GitHub runs | 53071718791, 53072071714 | 53073236557, 53073520275 |
+
+**A tie.** Both miss the same two. On bt037 the answer is right but cites another document that holds the same rule. On bt039 it gives the three rules and doesn't work out the month. So Cohere's better first hits didn't show in the answers here. Nothing speaks against the floor of 0.354 either: every question but those two passed with both.
+
+One run each. The code was a commit apart (#665, #666), and the vectors were searched exactly and in memory, not in Vectorize.
+
+## Passages that disagree
+
+The app looks for contradictions among each passage's 4 closest in other documents, from a similarity of 0.5 on. That was set for BGE-M3. The bar, written before the run: lose no known clash that BGE-M3 keeps at 0.5, and send at most a quarter more pairs to the model (GitHub run 53073033944, $0.01).
+
+**No floor met it**, from 0.20 to 0.70. At 0.5:
+
+| | BGE-M3 | Cohere Embed 5 Fast |
+| --- | --- | --- |
+| Known clashes kept, tuning (of 24) | 24 | 24 |
+| Known clashes kept, Brightwell (of 8) | 8 | 7 |
+| Pairs to read, tuning | 692 | 385 |
+| Pairs to read, Brightwell (a scan reads 1,600 at most) | 3,040 | 2,348 |
+
+The lost one is Brightwell 5. The two passages are 0.634 alike, well over the floor, but one is now only the other's 6th closest, and the app asks for 4. So no floor brings it back.
+
+**Chosen: nothing changes, 0.5 and 4 neighbours, against the bar.** The detector's write-up calls that clash debatable. All 24 of the tuning set and Brightwell's 5 real ones stay, with fewer pairs to read. Asking for 6 neighbours would make every scan read more for one debatable pair. The lowest known clash sits at 0.551, so 0.5 leaves a little room. The detector's version is now `conflicts-v4`, so the next check reads every pair once more.
+
+## The locked run
+
+Still to come. It decides: 116 or more of 120, 0 leaks.
+
 ## What this can't say
 
 - **The sets are small.** One or two more right is noise. BGE-M3's p95 rests on 25 questions, so its second slowest call decides it.
 - **The floor was picked on the cases it's judged on,** and changed after the run. Today's floor was tuned on 100 other questions.
 - **No picture is a real scan, and no handwriting is real.** A computer drew them all. Crusoe read only 8 pages, 7 different ones.
 - **German is thinly covered:** one letter, 5 re-ranker questions and 10 searches.
-- **Two settings were made for BGE-M3 and not tested with Cohere:** the weight of meaning against words in a search, and the similarity (0.5) from which two passages are checked for disagreeing.
+- **One setting was made for BGE-M3 and not tested with Cohere:** the weight of meaning against words in a search.
 - **Mistral OCR was only a reference.** It runs as a plugin, which the no-retention rule doesn't cover, so it couldn't win.
 - **Times are one run each,** from GitHub's machines. Today's answer times came from a Mac. The gap is far larger than that should explain, but it isn't a like-for-like measurement.
-- **None of it ran through the app.** The tests have their own small client. The 100 tuning questions through the app come next, then the one locked run decides: 116 or more, 0 leaks.
+- **The tests of each job didn't run through the app.** They have their own small client. Only the runs under "Through the whole app" did.
 
 ## What changed
 
-`src/lib/models/models.ts` names these models, providers and the floor (#664). An existing install needs one Re-index for the new search model. Both search models then run the 100 tuning questions through the whole app, to compare.
+`src/lib/models/models.ts` names these models, providers and the floor (#664). An existing install needs one Re-index for the new search model.
 
 Raw replies and each step's own table: [2027-01-01-openrouter-models/](2027-01-01-openrouter-models/).

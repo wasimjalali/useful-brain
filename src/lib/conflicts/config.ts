@@ -20,7 +20,10 @@ export type ConflictDetectorConfig = {
 };
 
 export const CONFLICT_DETECTOR: ConflictDetectorConfig = {
-  version: "conflicts-v3",
+  version: "conflicts-v4",
+  // v4 is v3's values, measured again with Cohere Embed 5 Fast (evals/results/2027-01-01-openrouter-models.md). Every floor
+  // missed the bar, which was to lose no known clash: one is now a passage's 6th neighbour, and no floor brings it back.
+  // Accepted, as our notes call that one debatable: all 24 of the tuning set and the other 7 of Brightwell's stay.
   neighbours: 4,
   similarityFloor: 0.5,
   maxPairs: 1600,
