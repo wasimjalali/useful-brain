@@ -7,15 +7,17 @@ import path from "node:path";
 
 import { answersStep } from "./answers";
 import { CallFailed, createClient, Meter, placeOf, Stopped, type Client, type KeyStatus } from "./client";
+import { conflictsStep } from "./conflicts";
 import { embeddingsStep } from "./embeddings";
 import { picturesStep } from "./pictures";
 import { dollars, type Step } from "./report";
 import { rerankStep } from "./rerank";
-import { ANSWER_PROVIDERS, ANSWER_RESERVE, EMBEDDERS, OCR, READERS, RERANKERS, TOTAL_CAP_USD, type Candidate } from "./shortlist";
+import { ANSWER_PROVIDERS, ANSWER_RESERVE, CONFLICT_EMBEDDERS, EMBEDDERS, OCR, READERS, RERANKERS, TOTAL_CAP_USD, type Candidate } from "./shortlist";
 
 export const STEPS: Record<string, { run: Step; candidates: Candidate[] }> = {
   rerank: { run: rerankStep, candidates: RERANKERS },
   embeddings: { run: embeddingsStep, candidates: EMBEDDERS },
+  conflicts: { run: conflictsStep, candidates: CONFLICT_EMBEDDERS },
   pictures: { run: picturesStep, candidates: [...READERS, OCR.carrier] },
   answers: { run: answersStep, candidates: ANSWER_PROVIDERS },
   /** Only if one of the three in `answers` fails. */

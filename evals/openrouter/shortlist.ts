@@ -51,6 +51,8 @@ export const EMBEDDERS: Embedder[] = [
     inputTypes: { question: "search_query", passage: "search_document" },
   },
 ];
+/** For the step `conflicts`: the model the floor was set for, then the one search moves to. */
+export const CONFLICT_EMBEDDERS = ["baai/bge-m3 on DeepInfra", "cohere/embed-5-fast"].map((name) => EMBEDDERS.find((model) => model.name === name)!);
 
 export type Reader = Candidate & { role: "today" | "candidate"; settings: Record<string, unknown> };
 const STEADY = { temperature: 0 };
@@ -130,6 +132,12 @@ export const BARS = {
     /** Another model replaces bge-m3 only with this many more right passages in the top 8, and not fewer in either language. */
     moreTop8: 3,
     p95Ms: 1_000,
+  },
+  /** Written before the step's first run. No known pair may be lost that bge-m3 keeps at today's floor. */
+  conflicts: {
+    todaysFloor: 0.5,
+    /** At most the same number of pairs to read plus a quarter, in each set. */
+    morePairs: 1.25,
   },
   pictures: {
     /** Brightwell's closure table, every cell, both times: what today's model did when it was chosen (decision 0009). */

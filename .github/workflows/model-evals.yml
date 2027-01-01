@@ -17,7 +17,7 @@ on:
       step:
         description: What to compare. `key` is free and only checks the key
         type: choice
-        options: [key, rerank, embeddings, pictures, answers, reserve]
+        options: [key, rerank, embeddings, conflicts, pictures, answers, reserve]
         default: key
       cap:
         description: The most this run may spend, in dollars

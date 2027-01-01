@@ -1,10 +1,10 @@
 import { loadEmbeddings, loadOurVectors, loadPassages } from "./cases";
-import { CallFailed, oneFirst } from "./client";
+import { CallFailed, oneFirst, type Client } from "./client";
 import { count, dollars, orFailure, percentile, seconds, table, verdict, type Step } from "./report";
 import { BARS, DIMENSIONS, EMBEDDERS, type Embedder } from "./shortlist";
 
 /** What the app embeds at once. */
-const BATCH = 32;
+export const BATCH = 32;
 const SIDE_BY_SIDE = 4;
 /** What the model reads, and what the search hands to the re-ranker's list. */
 const TOP = 8;
@@ -18,7 +18,11 @@ export function fitted(vector: unknown): number[] {
   if (length === 0) throw new CallFailed("BROKEN_REPLY", null);
   return cut.map((value) => value / length);
 }
-export const cosine = (left: number[], right: number[]) => left.reduce((total, value, index) => total + value * right[index], 0);
+export function cosine(left: number[], right: number[]): number {
+  let total = 0;
+  for (let index = 0; index < left.length; index += 1) total += left[index] * right[index];
+  return total;
+}
 
 /** The vectors of a reply, in the order of the texts. */
 export function vectorsOf(data: unknown, expected: number): number[][] {
@@ -30,26 +34,27 @@ export function vectorsOf(data: unknown, expected: number): number[][] {
   return vectors;
 }
 
+/** One call for some texts, as the app makes it. */
+export const embed = (client: Client, model: Embedder, kind: "question" | "passage", texts: string[]) =>
+  orFailure(
+    client
+      .json({
+        candidate: model,
+        path: "/embeddings",
+        body: {
+          input: kind === "question" && model.question ? texts.map(model.question) : texts,
+          encoding_format: "float",
+          ...(model.inputTypes ? { input_type: model.inputTypes[kind] } : {}),
+        },
+      })
+      .then(({ value, ...rest }) => ({ ...rest, vectors: vectorsOf(value.data, texts.length) })),
+  );
+
 export const embeddingsStep: Step = async ({ client, log, keep }) => {
   const passages = loadPassages();
   const keys = Object.keys(passages);
   const { questions, readable } = loadEmbeddings();
   const ours = Object.entries(loadOurVectors()).map(([key, vector]) => [key, fitted(vector)] as const);
-
-  const ask = (model: Embedder, kind: "question" | "passage", texts: string[]) =>
-    orFailure(
-      client
-        .json({
-          candidate: model,
-          path: "/embeddings",
-          body: {
-            input: kind === "question" && model.question ? texts.map(model.question) : texts,
-            encoding_format: "float",
-            ...(model.inputTypes ? { input_type: model.inputTypes[kind] } : {}),
-          },
-        })
-        .then(({ value, ...rest }) => ({ ...rest, vectors: vectorsOf(value.data, texts.length) })),
-    );
 
   const batches = Array.from({ length: Math.ceil(keys.length / BATCH) }, (_, index) => keys.slice(index * BATCH, (index + 1) * BATCH));
   const jobs = EMBEDDERS.flatMap((model) => [
@@ -58,7 +63,7 @@ export const embeddingsStep: Step = async ({ client, log, keep }) => {
     ...questions.map((question) => ({ model, batch: null, question })),
   ]);
   const { done, stopped } = await oneFirst(jobs, EMBEDDERS.length * SIDE_BY_SIDE, ({ model }) => model.name, async ({ model, batch, question }) => {
-    const reply = question ? await ask(model, "question", [question.query]) : await ask(model, "passage", batch.map((key) => passages[key].content));
+    const reply = question ? await embed(client, model, "question", [question.query]) : await embed(client, model, "passage", batch.map((key) => passages[key].content));
     return { model: model.name, batch, question, reply, refused: "refused" in reply && reply.refused };
   });
   log(`embeddings: ${done.length} of ${jobs.length} calls done`);
