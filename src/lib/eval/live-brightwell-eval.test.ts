@@ -14,7 +14,7 @@ import {
   toEvalQuestion,
   type BrightwellAnswerScore,
 } from "./live-brightwell-eval";
-import { outputPaths, runLiveLayer, type LiveLayerConfig } from "./live-northwind-eval";
+import { KEYWORDS_ONLY, outputPaths, runLiveLayer, TurnNotScored, type LiveLayerConfig } from "./live-northwind-eval";
 import { CHAT_MODEL_ID } from "../models/selection";
 
 const OTHER_MODEL = "google/gemini-3.8-flash";
@@ -293,6 +293,48 @@ describe("the live layer with Brightwell's config", () => {
   it("stops on a turn with a failed search instead of scoring the facts it kept", async () => {
     vi.stubGlobal("fetch", brain(OTHER_MODEL, () => ({ searchFailed: true })));
     await expect(run()).rejects.toThrow(/a search failed inside the turn.*--resume/);
+  });
+
+  it("stops on a turn that searched without its vectors instead of scoring it, and keeps the reason", async () => {
+    vi.stubGlobal("fetch", brain(OTHER_MODEL, () => ({ vectorDegradedCount: 1 })));
+    await expect(run()).rejects.toBeInstanceOf(TurnNotScored);
+    const saved = JSON.parse(readFileSync(paths.checkpoint, "utf8")) as { results: unknown[]; notScored: string[] };
+    expect(saved).toMatchObject({ results: [], notScored: [expect.stringContaining(KEYWORDS_ONLY)] });
+  });
+
+  describe("going on", () => {
+    const questions = ["a", "b", "c"].map((questionId) => ({ ...toEvalQuestion(question), questionId }));
+    const idOf = (body: Record<string, unknown>) => String(body.requestId).split("-")[2];
+    /** A run that answers `a` and stops on `b`. */
+    const stopped = async () => {
+      vi.stubGlobal("fetch", brain(OTHER_MODEL, (body) => (idOf(body) === "b" ? { failedModelCalls: 1 } : {})));
+      await expect(run({}, questions)).rejects.toThrow(/^b: /);
+    };
+    /** Another Brain, whose generation has another name. */
+    const another = (asked: string[]) => {
+      const answer = brain(OTHER_MODEL, (body) => (asked.push(idOf(body)), {}));
+      vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => (url.endsWith("/knowledge") ? Response.json({ embeddingStorageStatus: { activeVersionId: "another" } }) : answer(url, init)));
+    };
+
+    it("asks only the open questions, also on another Brain with the same documents", async () => {
+      await stopped();
+      const asked: string[] = [];
+      another(asked);
+      const live = await run({ goOn: true }, questions);
+      expect(asked).toEqual(["b", "c"]);
+      expect(live.results.map(({ questionId }) => questionId)).toEqual(["a", "b", "c"]);
+      expect(live.notScored).toEqual([expect.stringMatching(/^b: 1 model call/)]);
+    });
+
+    it("asks nothing when the answers are of another run, or aren't there", async () => {
+      await stopped();
+      const asked: string[] = [];
+      another(asked);
+      await expect(run({ goOn: true }, questions.slice(1))).rejects.toThrow(/of another run, it differs in questionSetDigest/);
+      rmSync(paths.checkpoint);
+      await expect(run({ goOn: true }, questions)).rejects.toThrow(/ENOENT/);
+      expect(asked).toEqual([]);
+    });
   });
 
   describe("side by side", () => {

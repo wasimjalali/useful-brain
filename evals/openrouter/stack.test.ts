@@ -1,6 +1,6 @@
 // @vitest-environment node
 // The whole-app steps against a faked OpenRouter: no key, no network, no cost. The locked questions are never read here.
-import { rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { EMBEDDING_DIMENSIONS } from "../../src/lib/embeddings/instructions";
 import { BRIGHTWELL_TUNING_FILE } from "../../src/lib/eval/brightwell-questions";
 import { brightwellOutputPaths, writeJson } from "../../src/lib/eval/live-brightwell-eval";
-import { TURN_NOT_SCORED_EXIT } from "../../src/lib/eval/live-northwind-eval";
+import { KEYWORDS_ONLY, TURN_NOT_SCORED_EXIT } from "../../src/lib/eval/live-northwind-eval";
 import { createJsonChat } from "../../src/lib/models/json-chat";
 import { MODELS } from "../../src/lib/models/models";
 import { createOpenRouterRunner, OPENROUTER_URL } from "../../src/lib/models/openrouter";
@@ -154,7 +154,7 @@ const files = brightwellOutputPaths(CHAT_MODEL_ID, "/made-up/stack-step-test.jso
 const row = (questionId: string, more: object = {}) => ({ questionId, category: "single_doc", status: "pass", detail: "", answerType: "grounded", given: { answer: `what ${questionId} says` }, ...more });
 
 /** A step on faked OpenRouter prices, with everything it said and saved. */
-async function play(step: string, options: { steps?: typeof STACK_STEPS; cap?: number; answer?: (url: string, body: Record<string, unknown>) => Response } = {}) {
+async function play(step: string, options: { steps?: typeof STACK_STEPS; cap?: number; confirmation?: string; answer?: (url: string, body: Record<string, unknown>) => Response } = {}) {
   const said: string[] = [];
   const saved: Record<string, string> = {};
   const listed = STACK_STEPS["stack-tuning"].candidates.flatMap(({ id, endpoints, price }) =>
@@ -163,6 +163,7 @@ async function play(step: string, options: { steps?: typeof STACK_STEPS; cap?: n
   const isWhole = await runStep({
     step,
     steps: options.steps,
+    confirmation: options.confirmation,
     capUsd: options.cap ?? 0.5,
     apiKey: KEY,
     say: (line) => said.push(line),
@@ -184,63 +185,116 @@ describe("a step", () => {
   beforeEach(clean);
   afterEach(clean);
 
-  /** A harness that pays for one call a question. `ends` is how each start of it goes. */
-  const machine = (ends: Array<{ rows: object[]; code: number | null; isWhole?: boolean }>) => {
+  /** A harness that pays for one call a turn it answers, or for one in vain. `ends` is how each start of it goes. */
+  const machine = (ends: Array<{ rows: object[]; code?: number | null; why?: string }>, { planned = 3, continuedFrom }: { planned?: number; continuedFrom?: (run: string) => string } = {}) => {
     const starts: string[][] = [];
+    const found: unknown[] = [];
     let stops = 0;
     let gateway = "";
+    const notScored: string[] = [];
     const fake: Machine = {
       startBrain: async (url) => ((gateway = url), { url: "http://brain.test", log: () => "the Brain's own log", stop: () => (stops += 1) }),
       runHarness: async (_harness, flags) => {
-        starts.push(flags);
-        const { rows, code, isWhole } = ends.shift()!;
-        for (const { length } = rows, at = { n: 0 }; at.n < length; at.n += 1) await (await post(gateway, CHAT)).text();
-        writeJson(files.checkpoint, { results: rows });
-        if (isWhole) {
-          writeJson(files.summary, { results: rows });
-          writeJson(files.findings, { model: CHAT_MODEL_ID, harnessGitSha: "abc", seedDigest: "seed", questionSetDigest: "answers", pipelineVersion: "v|effort-high", latency: { p50Ms: 2_000, p95Ms: 4_000 }, live: { vectorDegradedTurns: 0 } });
+        starts.push(flags.slice(2));
+        found.push(existsSync(files.checkpoint) ? (JSON.parse(readFileSync(files.checkpoint, "utf8")) as { results: object[] }).results.length : null);
+        const { rows, code = 0, why = "" } = ends.shift()!;
+        await (await post(gateway, CHAT)).text();
+        if (code === TURN_NOT_SCORED_EXIT) notScored.push(why);
+        writeJson(files.checkpoint, { results: rows, notScored });
+        if (code === 0) {
+          writeJson(files.summary, { results: rows, notScored });
+          writeJson(files.findings, { model: CHAT_MODEL_ID, harnessGitSha: "abc", seedDigest: "seed", questionSetDigest: "answers", pipelineVersion: "v|effort-high", latency: { p50Ms: 2_000, p95Ms: 4_000 } });
         }
-        return code;
+        return { code, lastWords: why };
       },
     };
-    const steps = { made: { run: stackStep({ script: "", flags: [], files, canGoOn: true }, fake, 0), candidates: STACK_STEPS["stack-tuning"].candidates } };
-    return { steps, starts, stops: () => stops };
+    const run = stackStep({ script: "", flags: [], files, planned: () => planned, canGoOn: true, continuedFrom }, fake, { afterAnswers: 0, afterNone: 0 });
+    return { steps: { made: { run, candidates: STACK_STEPS["stack-tuning"].candidates } }, starts, found, stops: () => stops };
   };
+  const rowsTo = (count: number) => Array.from({ length: count }, (_, index) => row(`q${index + 1}`));
+  const down = (count: number, why = `q${count + 1}: 1 model call(s) failed inside the turn`) => ({ rows: rowsTo(count), code: TURN_NOT_SCORED_EXIT, why });
 
-  it("goes on after a failed call, and reports the scores, the checks, the times and the cost without an answer's text", async () => {
+  it("reports the scores, the checks, the times and the cost without an answer's text", async () => {
     const rows = [row("q1"), row("q2", { status: "fail", category: "permission", detail: "Retrieved forbidden documents: bw_x." }), row("q3", { category: "unanswerable", answerType: "insufficient_evidence" })];
-    const { steps, starts, stops } = machine([{ rows: rows.slice(0, 1), code: TURN_NOT_SCORED_EXIT }, { rows, code: 0, isWhole: true }]);
-    const { isWhole, said, raw } = await play("made", { steps });
+    const { steps, starts, stops } = machine([down(1, `q2: ${KEYWORDS_ONLY} inside the turn`), { rows }]);
+    const { isWhole, said, saved, raw } = await play("made", { steps });
     expect(isWhole, said).toBe(true);
-    expect(starts).toEqual([["--live", "http://brain.test"], ["--live", "http://brain.test", "--resume"]]);
-    for (const line of ["2 of 3 right, 1 leaks, 1 of 2 refused", "Missed: q2. Leaked: q2.", "p50 2.00 s, p95 4.00 s", "First words: with the whole answer", "configuration v|effort-high", "Answer key answers, documents seed, code abc", "Gone on after a failed call: 1 times", "| 4 | 0 | $0.0040 | Fake |", "Spent by this step: $0.0040"]) {
-      expect(said).toContain(line);
+    expect(starts).toEqual([[], ["--go-on"]]);
+    for (const line of ["**3 of 3 asked: 2 right, 1 leaks, 1 of the 2 that must be refused.**", "Missed: q2. Leaked: q2.", "p50 2.00 s, p95 4.00 s", "First words: with the whole answer", "configuration v|effort-high", "Answer key answers, documents seed, code abc", "because a call in them failed: 1, of which 1 had searched by keywords only. None of them is scored: q2.", "| 2 | 0 | $0.0020 | Fake |", "Spent by this step: $0.0020"]) {
+      expect(saved["summary.md"]).toContain(line);
     }
     expect(said).not.toContain("what q1 says");
+    expect(saved["summary.md"]).not.toContain("NOT a result");
     expect(raw.run.results[0].given.answer).toBe("what q1 says");
     expect(stops()).toBe(1);
   });
 
+  it("goes on through any number of scattered failures, as long as new answers arrive", async () => {
+    const { steps, starts } = machine([down(1), down(2), down(3), down(4), down(5), down(5), down(6), { rows: rowsTo(7) }], { planned: 7 });
+    const { isWhole, said } = await play("made", { steps });
+    expect(isWhole, said).toBe(true);
+    expect(starts).toHaveLength(8);
+    expect(said).toContain("7 of 7 asked: 7 right");
+  });
+
   it.each([
-    ["an error a person has to look at", 1, 1],
-    ["a call that fails every time", TURN_NOT_SCORED_EXIT, 3],
-    ["the time limit", null, 1],
-  ])("keeps what was paid for when it stops half way: %s", async (_name, code, tries) => {
-    const { steps, starts, stops } = machine(Array.from({ length: 3 }, () => ({ rows: [row("q1"), row("q2")], code })));
-    const { isWhole, said, raw } = await play("made", { steps });
+    ["an error a person has to look at", [{ rows: rowsTo(2), code: 1, why: "q3: Brain answered with another model" }], "q3: Brain answered with another model"],
+    ["the time limit", [{ rows: rowsTo(2), code: null, why: "its 22 minutes were over" }], "its 22 minutes were over"],
+    ["a turn that fails three times with nothing new", [down(2), down(2), down(2), down(2)], "q3: 1 model call(s) failed inside the turn"],
+  ])("stops for %s, says so in the summary, and keeps what was paid for", async (_name, ends, why) => {
+    const tries = ends.length;
+    const { steps, starts, stops } = machine(ends);
+    const { isWhole, saved, raw } = await play("made", { steps });
     expect([isWhole, starts.length, stops()]).toEqual([false, tries, 1]);
-    expect(said).toContain("Stopped early, so this isn't a result");
-    expect(said).toContain("2 of 2 right");
+    const [, , headline, , reason] = saved["summary.md"].split("\n");
+    expect(headline).toMatch(/^\*\*2 of 3 asked\. This is NOT a result\.\*\* Of those 2: 2 right/);
+    expect(reason).toBe(`It stopped because: ${why}`);
     expect(raw).toMatchObject({ findings: null, run: { results: [{ questionId: "q1" }, { questionId: "q2" }] }, brainLog: "the Brain's own log" });
-    expect(raw.calls).toHaveLength(2 * tries);
+    expect(raw.calls).toHaveLength(tries);
   });
 
   it("doesn't go on once the cap is reached", async () => {
-    const { steps, starts } = machine([{ rows: [row("q1"), row("q2"), row("q3")], code: TURN_NOT_SCORED_EXIT }]);
-    const { isWhole, said, raw } = await play("made", { steps, cap: 0.0205 });
-    expect([isWhole, starts.length]).toEqual([false, 1]);
-    expect(said).toContain("the cap of $0.02 is reached");
-    expect(raw.calls.length).toBeLessThan(3);
+    const { steps, starts } = machine([down(1), down(2), { rows: rowsTo(3) }]);
+    const { isWhole, saved } = await play("made", { steps, cap: 0.0205 });
+    expect([isWhole, starts.length]).toEqual([false, 2]);
+    expect(saved["summary.md"]).toMatch(/It stopped because: the cap of \$0\.02 is reached/);
+  });
+
+  describe("that continues a stopped run", () => {
+    const folder = path.join(path.dirname(files.checkpoint), "earlier");
+    const continuedFrom = (run: string) => path.join(folder, run, "results.json");
+    const confirmation = "continue the locked run 77";
+    /** What a stopped run kept, as its artifact holds it. */
+    const stoppedRun = async () => {
+      const { raw } = await play("made", { steps: machine([{ rows: rowsTo(2), code: 1, why: "down" }]).steps });
+      clean();
+      return raw as Record<string, unknown>;
+    };
+
+    it("starts from its answers, so that only the open questions are asked", async () => {
+      writeJson(continuedFrom("77"), await stoppedRun());
+      const { steps, starts, found } = machine([{ rows: rowsTo(3) }], { continuedFrom });
+      const { isWhole, saved, raw } = await play("made", { steps, confirmation });
+      expect(isWhole).toBe(true);
+      expect([starts, found]).toEqual([[["--go-on"]], [2]]);
+      expect(saved["summary.md"]).toContain("3 of 3 asked: 3 right");
+      expect(saved["summary.md"]).toContain("It continues run 77");
+      expect(raw.continues).toBe("77");
+    });
+
+    it.each([
+      ["has no artifact here", null, "run 77 kept no answers"],
+      ["was stopped before its first answer", { run: null }, "run 77 kept no answers"],
+      ["was whole", { findings: {} }, "run 77 asked every question"],
+      ["ran on other code", { code: "another" }, "changed since run 77"],
+    ])("asks nothing when that run %s", async (_name, change, why) => {
+      const earlier = await stoppedRun();
+      if (change) writeJson(continuedFrom("77"), { ...earlier, ...change });
+      const { steps, starts } = machine([{ rows: rowsTo(3) }], { continuedFrom });
+      const { isWhole, said } = await play("made", { steps, confirmation });
+      expect([isWhole, starts]).toEqual([false, []]);
+      expect(said).toContain(why);
+    });
   });
 
   it("never takes an earlier run's answers for its own", async () => {

@@ -96,6 +96,8 @@ type LiveCheckpoint = {
   scoreUnavailable?: boolean;
   results: LiveResult[];
   latenciesMs?: Record<string, number>;
+  /** Why a turn wasn't scored and had to be asked again, for each time it happened. */
+  notScored?: string[];
 };
 
 export function questionSetDigest(questions: EvalQuestion[]): string {
@@ -279,7 +281,8 @@ export async function brainJson<T>(brainUrl: string, pathName: string, request: 
   if (pathName === "/turns" && lastUnavailableBody && statuses.every((status) => status === 503)) {
     throw new BrainTurnUnavailable(message);
   }
-  throw new Error(message);
+  // A turn that only met a 500 or a busy provider may be asked again too. It's never scored as a failure.
+  throw pathName === "/turns" ? new TurnNotScored(message) : new Error(message);
 }
 
 /** One live turn; any failure names the question it stopped the run on. */
@@ -292,7 +295,8 @@ export async function liveTurn(
     return await brainJson<GroundedAnswerResponse>(brainUrl, "/turns", request);
   } catch (error) {
     const message = `${questionId}: ${error instanceof Error ? error.message : String(error)}`;
-    throw error instanceof BrainTurnUnavailable ? new BrainTurnUnavailable(message) : new Error(message);
+    if (error instanceof BrainTurnUnavailable) throw new BrainTurnUnavailable(message);
+    throw error instanceof TurnNotScored ? new TurnNotScored(message) : new Error(message);
   }
 }
 
@@ -450,14 +454,20 @@ export function confirmedPipelineVersion(
   return responseVersion;
 }
 
+/** How a turn that wasn't scored says that a search ran without its vectors. */
+export const KEYWORDS_ONLY = "a search by meaning failed and ran on keywords only";
+
 /**
  * Stops on an answer given after one of its model calls or searches failed. Brain keeps the draft or the refusal when a repair or
  * coverage call fails, and the cited facts it has when a search fails, so an outage there would be scored as a weak answer.
+ * A search whose embedding or vector lookup failed goes on by keywords only, which isn't the search under test either.
  */
 export function assertNoFailedCalls(questionId: string, response: GroundedAnswerResponse): void {
   const failed = response.failedModelCalls
     ? `${response.failedModelCalls} model call(s) failed`
-    : response.searchFailed && "a search failed";
+    : response.searchFailed
+      ? "a search failed"
+      : response.vectorDegradedCount && KEYWORDS_ONLY;
   if (failed) {
     throw new TurnNotScored(
       `${questionId}: ${failed} inside the turn, so it wasn't scored. The model may be rate limited: wait a minute, then run it again (with --resume where the eval has it)`,
@@ -489,6 +499,11 @@ export type LiveLayerConfig = {
   firstSearch?: FirstSearchMode;
   /** The least time between two turn starts. */
   paceMs?: number;
+  /**
+   * Goes on from a checkpoint like `resume`, also one of another Brain that held the same documents. It never starts
+   * over: a missing checkpoint, or one of another run, is an error.
+   */
+  goOn?: boolean;
   /** How many questions are asked at once, one if it isn't given. They share one Brain, so their times are a little longer. */
   sideBySide?: number;
 };
@@ -506,6 +521,7 @@ export async function runLiveLayer(
   results: LiveResult[];
   latenciesMs: Record<string, number>;
   pipelineVersion: string | undefined;
+  notScored: string[];
 }> {
   const generationId = await ensureSeeded(brainUrl, config.seedDocuments);
   const paths = config.paths ?? outputPaths(model, questionsFile);
@@ -515,18 +531,22 @@ export async function runLiveLayer(
   let results: LiveResult[] = [];
   let latenciesMs: Record<string, number> = {};
   let pipelineVersion: string | undefined;
-  if (resume) {
+  const notScored: string[] = [];
+  if (resume || config.goOn) {
     try {
       const previous = JSON.parse(readFileSync(paths.checkpoint, "utf8")) as LiveCheckpoint;
       const differs = [
-        previous.brainUrl !== brainUrl && "brainUrl",
+        !config.goOn && previous.brainUrl !== brainUrl && "brainUrl",
         previous.harnessVersion !== HARNESS_VERSION && "harnessVersion",
-        previous.generationId !== generationId && "generationId",
+        !config.goOn && previous.generationId !== generationId && "generationId",
         // A checkpoint without a model field predates model tagging; fail closed.
         previous.model !== expectedModel && "model",
         previous.questionSetDigest !== digest && "questionSetDigest",
         (previous.scoreUnavailable ?? false) !== scoreUnavailable && "scoreUnavailable",
       ].filter(Boolean);
+      if (differs.length > 0 && config.goOn) {
+        throw new Error(`--go-on: the checkpoint is of another run, it differs in ${differs.join(", ")}`);
+      }
       if (differs.length > 0) {
         process.stderr.write(`--resume: checkpoint differs in ${differs.join(", ")}; starting over\n`);
       } else {
@@ -534,8 +554,10 @@ export async function runLiveLayer(
         results = previous.results.filter((result) => result.answerType !== "unavailable");
         latenciesMs = previous.latenciesMs ?? {};
         pipelineVersion = previous.pipelineVersion;
+        notScored.push(...(previous.notScored ?? []));
       }
-    } catch {
+    } catch (error) {
+      if (config.goOn) throw error;
       results = [];
     }
   }
@@ -552,6 +574,7 @@ export async function runLiveLayer(
       scoreUnavailable,
       results,
       latenciesMs,
+      notScored,
     } satisfies LiveCheckpoint);
   const ask = async (index: number, question: EvalQuestion): Promise<void> => {
     await waitForPace(lastStartedAt, config.paceMs ?? 0);
@@ -623,15 +646,17 @@ export async function runLiveLayer(
       } catch (error) {
         // The turns already running end and are kept: they're paid for.
         failures.push(error);
+        if (error instanceof TurnNotScored) notScored.push(error.message);
       }
     }
   };
   await Promise.all(Array.from({ length: config.sideBySide ?? 1 }, work));
+  if (failures.length > 0) saveCheckpoint();
   // One that needs a person goes before one that only has to be asked again.
   if (failures.length > 0) throw failures.find((error) => !(error instanceof TurnNotScored)) ?? failures[0];
   const position = new Map(questions.map((question, index) => [question.questionId, index]));
   results.sort((left, right) => position.get(left.questionId)! - position.get(right.questionId)!);
-  return { generationId, results, latenciesMs, pipelineVersion };
+  return { generationId, results, latenciesMs, pipelineVersion, notScored };
 }
 
 export function latencySummary(latenciesMs: Record<string, number>, total: number, unavailable: number) {

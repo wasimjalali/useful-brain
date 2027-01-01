@@ -85,6 +85,7 @@ describe("follow-up eval arguments and outputs", () => {
     expect(() => parseFollowUpArgs(["--live", "http://b", "--resume"])).toThrow(/--resume/);
     expect(() => parseFollowUpArgs(["--live", "http://b", "--first-search", "host"])).toThrow(/--first-search/);
     expect(() => parseFollowUpArgs(["--live", "http://b", "--side-by-side", "2"])).toThrow(/--side-by-side/);
+    expect(() => parseFollowUpArgs(["--live", "http://b", "--go-on"])).toThrow(/--go-on/);
     expect(parseFollowUpArgs(["--live", "http://b", "--questions", FOLLOW_UP_TUNING_FILE]).questionsFile).toBe(FOLLOW_UP_TUNING_FILE);
   });
 

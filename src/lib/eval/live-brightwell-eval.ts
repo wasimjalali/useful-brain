@@ -12,7 +12,8 @@
  * `--effort high|low|none` runs the production model at that reasoning effort (loopback Brain only) and writes to files
  * of its own. `--first-search model|host` does the same for who makes each question's first search. `--pace <seconds>` is the least time between two turn starts: for a provider
  * that limits calls a minute. A turn with a failed model call stops the run; continue it with `--resume`.
- * `--side-by-side <n>` asks that many questions at once.
+ * `--side-by-side <n>` asks that many questions at once. `--go-on` is a `--resume` that may use another Brain with the
+ * same documents, and that never starts over.
  *
  * Permission questions run as the question's principal and pass only by abstaining without retrieving a forbidden
  * document. Every other category passes on citing a document that states each needed fact and on stating those facts;
@@ -196,6 +197,7 @@ export function parseBrightwellArgs(argv: string[], lockedFile = BRIGHTWELL_LOCK
     sideBySide,
     questionsFile,
     resume: argv.includes("--resume"),
+    goOn: argv.includes("--go-on"),
     scoreUnavailable: argv.includes("--score-unavailable"),
   };
 }
@@ -282,6 +284,7 @@ export async function runEvalSet(set: EvalSet, argv: string[]): Promise<void> {
       firstSearch: args.firstSearch,
       paceMs: args.paceMs,
       sideBySide: args.sideBySide,
+      goOn: args.goOn,
     },
   );
   await assertBrightwellCorpus(args.brainUrl, seedIds);
@@ -306,7 +309,7 @@ export async function runEvalSet(set: EvalSet, argv: string[]): Promise<void> {
     generationId: live.generationId,
     latency: latencySummary(live.latenciesMs, results.length, unavailable),
   };
-  writeJson(paths.summary, { ...provenance, results });
+  writeJson(paths.summary, { ...provenance, notScored: live.notScored, results });
   const findings = { ...provenance, live: summarizeBrightwell(results, questions) };
   writeJson(paths.findings, findings);
   process.stdout.write(`${JSON.stringify(findings, null, 2)}\n`);

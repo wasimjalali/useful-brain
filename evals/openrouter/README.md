@@ -31,7 +31,7 @@ Three more steps run the live Brightwell evals ([evals/README.md](../README.md#r
 | --- | --- | --- | --- | --- |
 | `stack-tuning` | The 50 questions of `tuning-questions.json` | $0.12 | 0.40 | 4 min |
 | `stack-follow-up` | The 8 follow-up conversations, one turn after another | $0.05 | 0.25 | 4 min |
-| `stack-locked` | The locked 120. It may run once, and only with `-f confirm="ask the locked 120 once"`. Re-run jobs is refused | $0.28 | 0.60 | 6 min |
+| `stack-locked` | The locked 120. It may run once, and only with `-f confirm="ask the locked 120 once"`. GitHub's "Re-run jobs" is refused | $0.28 | 0.60 | 6 min |
 
 The costs come from the last locked run ($0.0022 an answer) and the times are estimates. A cap has to leave room: each running call is booked at its worst price, about $0.03, and four run at once. The app's requests go out unchanged, and its answers have no length limit. They're booked at 16,384 tokens, where the longest of 2,638 recorded calls had 2,645. A longer one ends the run, and only such a call could pass the cap.
 
@@ -45,7 +45,11 @@ The costs come from the last locked run ($0.0022 an answer) and the times are es
 - Four questions run at once, so a time can be a little longer than for one person alone. The follow-ups run one by one.
 - The Brain runs on GitHub's machine in place of Cloudflare's network.
 
-**When it stops.** A turn in which a call failed isn't scored. The harness waits a minute and goes on where it was, at most twice, and the report says how often. The follow-ups can't go on. At the cap, or after 22 minutes, the run ends and keeps every answer it paid for. First words are reported when the app shows paragraphs early (`EARLY_PARAGRAPHS`). That's off today, so they come with the whole answer.
+**When it stops.** A turn in which a call failed isn't scored, and neither is one whose search fell back to keywords. The harness asks it again and goes on where it was, for as long as new answers arrive. After three tries in a row with nothing new it stops. The follow-ups can't go on. At the cap, or after 22 minutes, the run ends too. It keeps every answer it paid for, and its summary starts with how many were asked, that it's no result, and why it stopped.
+
+**To continue a locked run that stopped,** start `stack-locked` with `-f confirm="continue the locked run <its number>"`. It takes the answers from that run's artifact and asks only the open questions. It refuses when `src/`, `workers/` or the lockfile changed since, so merge nothing there in between. Always continue the latest one: nothing stops a second run from an older one.
+
+First words are reported when the app shows paragraphs early (`EARLY_PARAGRAPHS`). That's off today, so they come with the whole answer.
 
 `stack.test.ts` runs all of it against a fake. In CI it also starts the real Brain, with only OpenRouter made up.
 

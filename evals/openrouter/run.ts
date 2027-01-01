@@ -12,9 +12,9 @@ import { picturesStep } from "./pictures";
 import { dollars, type Step } from "./report";
 import { rerankStep } from "./rerank";
 import { ANSWER_PROVIDERS, ANSWER_RESERVE, EMBEDDERS, OCR, READERS, RERANKERS, TOTAL_CAP_USD, type Candidate } from "./shortlist";
-import { STACK_STEPS } from "./stack";
+import { LOCKED_WORDS, STACK_STEPS } from "./stack";
 
-type Steps = Record<string, { run: Step; candidates: Candidate[]; confirmation?: string }>;
+type Steps = Record<string, { run: Step; candidates: Candidate[]; confirmation?: RegExp }>;
 export const STEPS: Steps = {
   rerank: { run: rerankStep, candidates: RERANKERS },
   embeddings: { run: embeddingsStep, candidates: EMBEDDERS },
@@ -88,7 +88,7 @@ export async function runStep(input: {
     const steps: Steps = input.steps ?? { ...STEPS, ...STACK_STEPS };
     const chosen = Object.hasOwn(steps, step) ? steps[step] : undefined;
     if (!chosen) throw new Stopped("there's no such step");
-    if (chosen.confirmation && input.confirmation !== chosen.confirmation) throw new Stopped(`this step runs once, so it has to be confirmed with the words "${chosen.confirmation}"`);
+    if (chosen.confirmation && !chosen.confirmation.test(input.confirmation ?? "")) throw new Stopped(`this step runs once, so it has to be confirmed in words: ${LOCKED_WORDS}`);
     if (chosen.confirmation && input.attempt !== "1") throw new Stopped("this step runs once, so it can't be started again with Re-run jobs");
     if (!(capUsd > 0)) throw new Stopped("the cap has to be a number of dollars above 0");
     if (!(totalUsd > 0 && totalUsd <= TOTAL_CAP_USD.most)) throw new Stopped(`the cap for all tests together has to be above 0 and at most ${dollars(TOTAL_CAP_USD.most, 2)}`);
@@ -97,7 +97,7 @@ export async function runStep(input: {
       throw new Stopped(`the key has spent ${dollars(before.usedUsd, 2)} so far, so a cap of ${dollars(capUsd, 2)} could pass the ${dollars(totalUsd, 2)} for all tests together`);
     }
     await checkEndpoints(client, chosen.candidates);
-    const { lines, stopped } = await chosen.run({ client, candidates: chosen.candidates, log: say, keep: (value) => (raw = value) });
+    const { lines, stopped } = await chosen.run({ client, candidates: chosen.candidates, log: say, confirmation: input.confirmation, keep: (value) => (raw = value) });
     report.push(`# ${step}, ${new Date().toISOString().slice(0, 10)}`, "", ...lines);
     if (stopped) throw new Stopped(stopped);
     isWhole = true;
