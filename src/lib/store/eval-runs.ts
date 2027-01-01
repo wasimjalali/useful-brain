@@ -68,7 +68,7 @@ const RUN_COLUMNS = `r.id AS id, r.owner_principal_id AS owner_principal_id,
   LEFT JOIN auth_users u ON u.id = r.owner_principal_id`;
 
 /** Stored results are this app's own writes: anything else is a corrupt row and fails loud. */
-export function parseStoredCases(value: string): StoredEvalCase[] {
+function parseStoredCases(value: string): StoredEvalCase[] {
   const parsed: unknown = JSON.parse(value);
   if (!Array.isArray(parsed)) {
     throw new Error("eval run results are not a list");
@@ -184,7 +184,7 @@ export function evalRunView({ row, cases: answered, previousId }: StoredEvalRun,
 }
 
 /** Pure: case ids whose result flipped between the previous run and this one. Cases in only one run are left out. */
-export function diffRuns(
+function diffRuns(
   previous: Pick<StoredEvalCase, "id" | "status">[],
   current: Pick<StoredEvalCase, "id" | "status">[],
 ): { newlyFailing: string[]; newlyPassing: string[] } {

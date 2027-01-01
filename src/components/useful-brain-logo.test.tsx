@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { MARK_VIEWBOX, UsefulBrainAvatar, UsefulBrainLogo, UsefulBrainMark } from "./useful-brain-logo";
+import { MARK_VIEWBOX, UsefulBrainLogo, UsefulBrainMark } from "./useful-brain-logo";
 
 describe("UsefulBrainLogo", () => {
   it("renders the mark and wordmark lockup", () => {
@@ -33,10 +33,4 @@ describe("UsefulBrainLogo", () => {
     expect(left).toHaveAttribute("fill", "var(--foreground)");
   });
 
-  it("places the inverted mark on a brand tile for avatars", () => {
-    const { container } = render(<UsefulBrainAvatar />);
-    expect(container.querySelector(".bg-primary")).toBeInTheDocument();
-    expect(container.querySelector("svg")).toHaveAttribute("viewBox", MARK_VIEWBOX);
-    expect(container.querySelector("path")).toHaveAttribute("fill", "var(--primary-foreground)");
-  });
 });

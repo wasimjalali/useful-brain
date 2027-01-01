@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { GENERATION_NAMESPACE_WIDTH } from "../ingest/digests";
 import { buildVectorizeQuery, RetrievalQueryError } from "./cloudflare-query";
 
 describe("Cloudflare retrieval query", () => {
@@ -12,7 +11,7 @@ describe("Cloudflare retrieval query", () => {
       generationId: "gen-fts",
       aclGroupKeys: ["a".repeat(32), "b".repeat(32)],
     });
-    expect(query.namespace).toHaveLength(GENERATION_NAMESPACE_WIDTH);
+    expect(query.namespace).toHaveLength(32);
     expect(query.filter.acl_group.$in).toHaveLength(2);
   });
 

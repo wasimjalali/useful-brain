@@ -5,7 +5,7 @@ import { parseChatMessage, readChoice, runUntilAborted, type ChatModelRunner } f
 export type JsonChat = (input: { system: string; user: string; maxTokens: number; signal?: AbortSignal }) => Promise<string>;
 
 /** The model ran out of room before it finished: a failed call, never a short answer. */
-export class JsonChatTruncatedError extends Error {
+class JsonChatTruncatedError extends Error {
   constructor() {
     super("the model's answer was cut off");
     this.name = "JsonChatTruncatedError";

@@ -18,7 +18,7 @@ import { fileExtension, MAX_UPLOAD_BYTES, type UploadAcl, type UploadExtension }
 import { DriveClientError, FOLDER_MIME, SHORTCUT_MIME, type DriveClient, type DriveEntry } from "./drive-client";
 import { isPermanentFileFailure, isRetracted, sameAcl } from "./github-tree";
 
-export const DRIVE_LIMITS = { maxFiles: 500, maxFolders: 200 };
+const DRIVE_LIMITS = { maxFiles: 500, maxFolders: 200 };
 /** PDFs an older reader read that one sync reads again. Each can take 20 calls to the vision model. */
 export const MAX_REREADS = 10;
 /** Syncs that try one PDF again when it keeps failing for a reason that may pass. */

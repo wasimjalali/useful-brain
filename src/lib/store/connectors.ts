@@ -66,7 +66,7 @@ type ConnectorRow = {
   updated_at: number;
 };
 
-export class ConnectorNotFoundError extends Error {
+class ConnectorNotFoundError extends Error {
   constructor() {
     super("Connector not found.");
     this.name = "ConnectorNotFoundError";

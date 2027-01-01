@@ -2,7 +2,6 @@ import { MODELS } from "../models/models";
 
 export const EMBEDDING_MODEL = MODELS.embedding.id;
 export const EMBEDDING_DIMENSIONS = MODELS.embedding.dimensions;
-export const EMBEDDING_METRIC = MODELS.embedding.metric;
 
 export type EmbeddingRequest =
   | { kind: "documents"; texts: string[] }

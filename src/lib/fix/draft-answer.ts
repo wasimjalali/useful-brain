@@ -4,7 +4,7 @@ import { jsonObjectIn, type JsonChat } from "../models/json-chat";
 import { blank, blanksIn, withoutBlanks } from "./blanks";
 import { blankUnbackedFigures } from "./figures";
 
-export const DRAFT_TITLE_MAX = 90;
+const DRAFT_TITLE_MAX = 90;
 const DRAFT_MAX_TOKENS = 1400;
 const MAX_PARAGRAPHS = 8;
 

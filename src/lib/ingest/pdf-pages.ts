@@ -65,7 +65,7 @@ function placeOf([a, b, c, d, e, f]: Matrix): Pick<PaintedImage, "box" | "direct
  * plus height; larger ones come through the first two. The grouped and repeated variants exist only in lists built for
  * rendering, never in `getOperatorList()`.
  */
-export async function paintedImages(page: PdfPage, ops: PageOps): Promise<PaintedImage[]> {
+async function paintedImages(page: PdfPage, ops: PageOps): Promise<PaintedImage[]> {
   const { fnArray, argsArray } = await page.getOperatorList();
   const images: PaintedImage[] = [];
   const saved: Matrix[] = [];
@@ -133,7 +133,7 @@ async function decodingEnds(page: PdfPage, ops: PageOps): Promise<void> {
 }
 
 /** Each image once, however often the page paints it. */
-export function distinctImages(painted: PaintedImage[]): PaintedImage[] {
+function distinctImages(painted: PaintedImage[]): PaintedImage[] {
   const seen = new Set<string>();
   return painted.filter(({ key }) => key === null || (!seen.has(key) && seen.add(key)));
 }

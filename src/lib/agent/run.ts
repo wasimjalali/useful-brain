@@ -215,7 +215,7 @@ export function identifierTokens(question: string): string[] {
   ];
 }
 
-export type RecordedToolCall = StoredToolCall;
+type RecordedToolCall = StoredToolCall;
 
 function isRegisteredReadTool(name: string): boolean {
   try {

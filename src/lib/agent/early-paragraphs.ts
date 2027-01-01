@@ -15,11 +15,11 @@ import { SEARCH_KNOWLEDGE_TOOL, sentenceSignalsInsufficientEvidence } from "./ho
  * Whether the asker sees a paragraph as soon as it passes the answer's checks (Brain's EARLY_PARAGRAPHS var), or the
  * whole answer at the end. Decision 0015.
  */
-export const EARLY_PARAGRAPHS_MODES = ["off", "on"] as const;
+const EARLY_PARAGRAPHS_MODES = ["off", "on"] as const;
 export type EarlyParagraphsMode = (typeof EARLY_PARAGRAPHS_MODES)[number];
 
 /** An unset EARLY_PARAGRAPHS. */
-export const DEFAULT_EARLY_PARAGRAPHS: EarlyParagraphsMode = "off";
+const DEFAULT_EARLY_PARAGRAPHS: EarlyParagraphsMode = "off";
 
 export class EarlyParagraphsConfigError extends StartupConfigError {
   readonly code = "EARLY_PARAGRAPHS_MISCONFIGURED";

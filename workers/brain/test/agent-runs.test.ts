@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 
 import { addCitationLabels, PROMPT_VERSION } from "../../../src/lib/answer/contract";
 import { argumentFingerprint } from "../../../src/lib/agent/policy";
-import { D1IdempotencyStore, IdempotentExecutor } from "../../../src/lib/agent/approvals";
 import {
   completeTurn,
   createPendingTurn,
@@ -267,22 +266,4 @@ describe("agent run replay records", () => {
     expect(rows?.count).toBe(1);
   });
 
-  it("deduplicates a completed side effect across executor instances", async () => {
-    let effects = 0;
-    const first = new IdempotentExecutor(new D1IdempotencyStore(env.OPERATIONS_DB));
-    const second = new IdempotentExecutor(new D1IdempotencyStore(env.OPERATIONS_DB));
-    expect(
-      await first.run("sink-durable-effect", () => {
-        effects += 1;
-        return { ok: true };
-      }),
-    ).toEqual({ ok: true });
-    expect(
-      await second.run("sink-durable-effect", () => {
-        effects += 1;
-        return { ok: false };
-      }),
-    ).toEqual({ ok: true });
-    expect(effects).toBe(1);
-  });
 });

@@ -511,24 +511,6 @@ const brainWorker = {
         return response;
       }
 
-      if (path === "/admin/catalog/backfill" && request.method === "POST") {
-        operation = "catalog-backfill";
-        if (!env.CORPUS_DB) {
-          throw new WorkerValidationError();
-        }
-        const corpus = env.CORPUS_DB as SqlExecutor;
-        const activeId = await activeGenerationId(corpus);
-        const added = activeId ? await backfillDocumentCatalog(corpus, activeId) : 0;
-        writeOperationalLog({
-          requestId,
-          principalKind: principal.kind,
-          operation,
-          status: "ok",
-          durationMs: Date.now() - started,
-        });
-        return json({ generationId: activeId, added }, requestId);
-      }
-
       const adminMetricsResponse = await handleAdminMetricsRoute({
         request,
         path,

@@ -159,7 +159,7 @@ type ReconcileAttempt = { outcome: ReconcileOutcome } | { pending: string };
  * Only the first round waits for the index too, so all rounds' waits come to about 2 hours, before health calls the draft
  * stuck (STUCK_AFTER_MS).
  */
-export const CHECK_AGAIN_WAITS_S = [5 * 60, 15 * 60, 60 * 60] as const;
+const CHECK_AGAIN_WAITS_S = [5 * 60, 15 * 60, 60 * 60] as const;
 
 type ChecksStep = Pick<WorkflowStep, "do" | "sleep">;
 

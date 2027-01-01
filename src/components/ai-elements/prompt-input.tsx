@@ -27,9 +27,9 @@ import { InputGroup, InputGroupButton, InputGroupTextarea } from "@/components/u
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
-export type ChatStatus = "ready" | "submitted" | "streaming" | "error";
+type ChatStatus = "ready" | "submitted" | "streaming" | "error";
 
-export interface PromptInputMessage {
+interface PromptInputMessage {
   text: string;
 }
 

@@ -35,7 +35,7 @@ import { Button } from "@/ui/button";
 import { InlineAlert } from "@/ui/inline-alert";
 
 const DRIVE_HOME = "https://drive.google.com/drive/my-drive";
-export const READERS_NOTE = "Only these people see the files here. Google Drive's own sharing isn't copied.";
+const READERS_NOTE = "Only these people see the files here. Google Drive's own sharing isn't copied.";
 const EDIT_NOTE = "Changes apply after the next sync is published.";
 
 /** The names an element answers to when a view closes and its opener takes focus back (usePanelFocus). */
@@ -46,7 +46,7 @@ export const FOCUS = {
 } as const;
 
 /** The address to share folders with. Copy says it worked only once the address reached the clipboard. */
-export function ShareAddress({ address }: { address: string }) {
+function ShareAddress({ address }: { address: string }) {
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
   useEffect(() => {
     if (copy !== "copied") return;

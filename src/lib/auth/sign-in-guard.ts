@@ -38,7 +38,7 @@ type GuardConfig = {
 /** What a request counts against, each per IP. */
 type Budget = "auth" | "link" | "app-register";
 
-export class SignInGuardConfigError extends Error {
+class SignInGuardConfigError extends Error {
   constructor(missing: string[]) {
     super(`sign-in guard is partly configured; missing ${missing.join(", ")}`);
     this.name = "SignInGuardConfigError";

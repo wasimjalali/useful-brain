@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { DOCX_MAX_ENTRIES, extractDocxText, MAX_EXTRACTED_TEXT_BYTES } from "../../../src/lib/ingest/docx";
+import { extractDocxText, MAX_EXTRACTED_TEXT_BYTES } from "../../../src/lib/ingest/docx";
 import { UploadFailure } from "../../../src/lib/ingest/error-codes";
 import { extractUploadText } from "../../../src/lib/ingest/extract";
+import { ZIP_MAX_ENTRIES } from "../../../src/lib/ingest/zip";
 import { imagePdf } from "../../../src/test/pdf-fixtures";
 import { buildZip, docxBytes } from "./helpers";
 
@@ -41,7 +42,7 @@ describe("upload text extraction failures", () => {
   });
 
   it("rejects a docx with too many entries", async () => {
-    const entries = Array.from({ length: DOCX_MAX_ENTRIES + 1 }, (_, index) => ({
+    const entries = Array.from({ length: ZIP_MAX_ENTRIES + 1 }, (_, index) => ({
       name: `f${index}.txt`,
       data: enc("x"),
       method: 0 as const,

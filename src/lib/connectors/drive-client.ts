@@ -96,7 +96,7 @@ async function signedAssertion(key: ServiceAccountKey, nowMs: number): Promise<s
   }
 }
 
-export function isDriveFileId(value: unknown): value is string {
+function isDriveFileId(value: unknown): value is string {
   return typeof value === "string" && FILE_ID.test(value);
 }
 

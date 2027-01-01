@@ -6,7 +6,7 @@ import { DOCUMENT_READER_ROLES, ACCESS_DEPARTMENTS } from "../contracts/people";
 import { EvalCorpusError, parseFrontmatter } from "./northwind-loader";
 
 /** How a Brightwell document is stored. `pdf-scan` is a PDF with page images and no text layer. */
-export const BRIGHTWELL_FORMATS = ["md", "pdf", "docx", "png", "jpg", "csv", "xlsx", "pdf-scan"] as const;
+const BRIGHTWELL_FORMATS = ["md", "pdf", "docx", "png", "jpg", "csv", "xlsx", "pdf-scan"] as const;
 export type BrightwellFormat = (typeof BRIGHTWELL_FORMATS)[number];
 
 export type BrightwellDocument = {
@@ -43,10 +43,10 @@ const NON_DOCUMENT_FILES = new Set(["manifest.json"]);
 const SCOPES = new Set<string>(["public", "role", "department", "private"]);
 
 export const BRIGHTWELL_ROOT = path.join(process.cwd(), "content/brightwell");
-export const BRIGHTWELL_TRUTH_ROOT = path.join(process.cwd(), "content/brightwell-source/rendered-text");
+const BRIGHTWELL_TRUTH_ROOT = path.join(process.cwd(), "content/brightwell-source/rendered-text");
 
 /** Every file under the corpus root except the manifest and question sets, as `dept/name.ext`. */
-export function corpusFiles(root = BRIGHTWELL_ROOT): string[] {
+function corpusFiles(root = BRIGHTWELL_ROOT): string[] {
   const files: string[] = [];
   const walk = (dir: string) => {
     for (const name of readdirSync(dir)) {

@@ -15,7 +15,7 @@ import {
 } from "./github-rate-limit";
 import type { GitHubTreePayload } from "./github-tree";
 
-export const GITHUB_API_ORIGIN = "https://api.github.com";
+const GITHUB_API_ORIGIN = "https://api.github.com";
 const REQUEST_DEADLINE_MS = 10_000;
 /** The master plan's raw external response budget. */
 const MAX_JSON_BYTES = 1024 * 1024;

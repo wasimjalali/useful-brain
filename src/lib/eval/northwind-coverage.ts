@@ -17,7 +17,7 @@ export const PRODUCTION_EVAL_AXES = [
   "trap_robustness",
 ] as const;
 
-export type ProductionEvalAxis = (typeof PRODUCTION_EVAL_AXES)[number];
+type ProductionEvalAxis = (typeof PRODUCTION_EVAL_AXES)[number];
 
 const NORTHWIND_CATEGORY_AXES: Record<EvalCategory, ProductionEvalAxis[]> = {
   factual: ["retrieval_quality", "answer_accuracy", "response_relevance", "citation_grounding", "structured_output"],

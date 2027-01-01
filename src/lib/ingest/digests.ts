@@ -15,7 +15,3 @@ export async function contentDigest(text: string): Promise<string> {
 export async function generationNamespace(generationId: string): Promise<string> {
   return (await sha256Hex(generationId)).slice(0, 32);
 }
-
-export const VECTOR_ID_MAX_BYTES = 64;
-export const ACL_GROUP_WIDTH = 32;
-export const GENERATION_NAMESPACE_WIDTH = 32;

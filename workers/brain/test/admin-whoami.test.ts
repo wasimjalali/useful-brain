@@ -239,7 +239,7 @@ describe("GET /config", () => {
   });
 });
 
-describe("catalog backfill route", () => {
+describe("catalog backfill", () => {
   const catalogCount = async () =>
     (
       await env.CORPUS_DB.prepare(`SELECT COUNT(*) AS n FROM document_catalog WHERE generation_id = ?`)
@@ -247,9 +247,16 @@ describe("catalog backfill route", () => {
         .first<{ n: number }>()
     )!.n;
 
-  it("is admin-only: 401 without a session, 403 for a member", async () => {
-    expect((await call("/admin/catalog/backfill", undefined, sessionEnv, "POST")).status).toBe(401);
-    expect((await call("/admin/catalog/backfill", cookies["member-maya"], sessionEnv, "POST")).status).toBe(403);
+  it("whoami never writes the missing rows", async () => {
+    await env.CORPUS_DB.batch([
+      env.CORPUS_DB.prepare(`DELETE FROM document_catalog WHERE generation_id = ?`).bind(generationId),
+      env.CORPUS_DB.prepare(`DELETE FROM document_bodies WHERE generation_id = ?`).bind(generationId),
+    ]);
+    expect(await catalogCount()).toBe(0);
+    const whoami = (await (await call("/whoami", cookies["member-jordan"])).json()) as Whoami;
+    // One predicate everywhere: without catalog rows nothing is readable (or listed) yet.
+    expect(whoami.readableDocumentCount).toBe(0);
+    expect(await catalogCount()).toBe(0);
   });
 
   it("the scheduled handler self-heals a missing catalog for the active generation", async () => {
@@ -264,28 +271,6 @@ describe("catalog backfill route", () => {
     expect(await catalogCount()).toBe(CORPUS_DOCUMENT_IDS.length);
     await worker.scheduled({}, env);
     expect(await catalogCount()).toBe(CORPUS_DOCUMENT_IDS.length);
-  });
-
-  it("whoami never writes; the admin repair fills the rows once and is idempotent", async () => {
-    await env.CORPUS_DB.batch([
-      env.CORPUS_DB.prepare(`DELETE FROM document_catalog WHERE generation_id = ?`).bind(generationId),
-      env.CORPUS_DB.prepare(`DELETE FROM document_bodies WHERE generation_id = ?`).bind(generationId),
-    ]);
-    expect(await catalogCount()).toBe(0);
-    const whoami = (await (await call("/whoami", cookies["member-jordan"])).json()) as Whoami;
-    // One predicate everywhere: without catalog rows nothing is readable (or listed) yet.
-    expect(whoami.readableDocumentCount).toBe(0);
-    expect(await catalogCount()).toBe(0);
-
-    const first = await call("/admin/catalog/backfill", cookies["member-jordan"], sessionEnv, "POST");
-    expect(first.status).toBe(200);
-    expect(await first.json()).toMatchObject({ generationId, added: CORPUS_DOCUMENT_IDS.length });
-    expect(await catalogCount()).toBe(CORPUS_DOCUMENT_IDS.length);
-    const second = await call("/admin/catalog/backfill", cookies["member-jordan"], sessionEnv, "POST");
-    expect(await second.json()).toMatchObject({ added: 0 });
-    expect(await catalogCount()).toBe(CORPUS_DOCUMENT_IDS.length);
-    const repaired = (await (await call("/whoami", cookies["member-jordan"])).json()) as Whoami;
-    expect(repaired.readableDocumentCount).toBe(EXPECTED_READABLE["member-jordan"]);
   });
 });
 

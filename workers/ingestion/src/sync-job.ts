@@ -63,7 +63,7 @@ import {
 } from "./sync-draft";
 
 /** One request at a time, 10 files a step. */
-export const FETCH_PAGE = 10;
+const FETCH_PAGE = 10;
 
 export type SyncHost = SyncDraftHost & { privateKey: unknown };
 

@@ -9,7 +9,6 @@ export const AGENT_BUDGETS = {
   readToolTimeoutMs: 10_000,
   approvalExpiryMs: 15 * 60 * 1000,
   maxRedactedToolResultBytes: 32 * 1024,
-  maxRawExternalBytes: 1024 * 1024,
 } as const;
 
 const BUDGET_MESSAGES = {

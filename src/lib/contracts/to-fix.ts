@@ -95,8 +95,7 @@ export type ConflictCheck = {
   partial: boolean;
 };
 
-/** POST /admin/to-fix/check: compares a draft's new documents with the rest, or the whole library (null). */
-export type StartCheckBody = { draftId: string | null };
+/** POST /admin/to-fix/check `{ draftId }`: compares a draft's new documents with the rest, or the whole library (null). */
 export type StartCheckResponse = { check: ConflictCheck };
 
 /** GET /admin/to-fix/draft-check?draft=...: what the check of an open draft found, before anyone promotes it. */
@@ -106,8 +105,7 @@ export type DraftCheckResponse = {
   conflicts: ToFixConflict[];
 };
 
-/** POST /admin/to-fix/not-a-conflict: puts the pair aside until either passage changes. */
-export type NotAConflictBody = { id: string };
+/** POST /admin/to-fix/not-a-conflict `{ id }`: puts the pair aside until either passage changes. */
 export type NotAConflictResponse = { ok: true };
 
 /** GET /admin/to-fix. Only what this admin can read is listed or counted. */
@@ -163,8 +161,7 @@ export type RecentChange = {
   readable: number;
 };
 
-/** POST /admin/to-fix/changes: the documents a question can be marked as fixed by, those in the draft first. */
-export type RecentChangesBody = { question: string };
+/** POST /admin/to-fix/changes `{ question }`: the documents a question can be marked as fixed by, those in the draft first. */
 export type RecentChangesResponse = { people: number; changes: RecentChange[] };
 
 /** POST /admin/to-fix/fixed: says one of them answers the question, wherever the fix was made. */

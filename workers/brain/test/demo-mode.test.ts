@@ -152,7 +152,6 @@ describe("demo read-only guard", () => {
     ["POST", "/admin/documents/doc-1/remove"],
     ["POST", "/admin/documents/doc-1/readers"],
     ["POST", "/admin/generations/g-1/rollback"],
-    ["POST", "/admin/catalog/backfill"],
     ["PATCH", "/admin/people/demo-maya-chen"],
     ["PUT", "/admin/uploads/u-1"],
   ])("refuses %s %s with the demo message", async (method, path) => {

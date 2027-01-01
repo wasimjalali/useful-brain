@@ -69,17 +69,6 @@ export function rollback(activeId: string | null, previous: GenerationRecord, dr
   return previous.id;
 }
 
-export function failGeneration(current: GenerationRecord, activeId: string | null): GenerationRecord {
-  if (current.state === "active" || current.state === "archived") {
-    throw new GenerationTransitionError("an active generation cannot fail in place");
-  }
-  if (current.id === activeId) {
-    throw new GenerationTransitionError("a failed build must not change the active generation pointer");
-  }
-  assertTransition(current.state, "failed");
-  return { ...current, state: "failed" };
-}
-
 export function canMarkReady(input: {
   auditStatus: "complete" | "partial" | "unsupported";
   auditClean: boolean;
@@ -119,8 +108,3 @@ ON CONFLICT(chunk_id) DO UPDATE SET
   allowed_roles = excluded.allowed_roles,
   allowed_departments = excluded.allowed_departments,
   metadata = excluded.metadata`;
-
-export const PROMOTE_SQL = `UPDATE corpus_state
-SET active_generation_id = ?
-WHERE singleton = 1
-  AND ? IN (SELECT id FROM corpus_generations WHERE id = ? AND state = 'ready')`;
