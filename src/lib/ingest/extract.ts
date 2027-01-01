@@ -1,4 +1,4 @@
-import type { WorkersAiRunner } from "../embeddings/workers-ai-embed";
+import type { ModelRunner } from "../embeddings/embed";
 import { extractDocxText, MAX_EXTRACTED_TEXT_BYTES } from "./docx";
 import { UploadFailure } from "./error-codes";
 import { csvRecords, extractXlsxText } from "./tabular";
@@ -155,7 +155,7 @@ async function pageImageLimit(
  * picture counts, and is read or fails the file.
  * The file is held once while its images are decoded, so `bytes` is handed over and empty afterwards.
  */
-async function extractPdfText(bytes: Uint8Array, ai: WorkersAiRunner | null, limits: ReadLimits): Promise<string> {
+async function extractPdfText(bytes: Uint8Array, ai: ModelRunner | null, limits: ReadLimits): Promise<string> {
   const maxPicturesRead = PICTURES_PER_PAGE * limits.scannedPages;
   const mod = (await import("unpdf")) as unknown as Partial<Unpdf>;
   if (
@@ -442,7 +442,7 @@ function titleFor(fileName: string, text: string): string {
 }
 
 /** An image's text, read by the vision model. The bytes must really be a PNG, JPEG or WebP. */
-async function extractImageText(bytes: Uint8Array, ai: WorkersAiRunner | null): Promise<string> {
+async function extractImageText(bytes: Uint8Array, ai: ModelRunner | null): Promise<string> {
   const mime = sniffImage(bytes);
   if (!mime) {
     throw new UploadFailure("CORRUPT_FILE");
@@ -466,7 +466,7 @@ async function extractImageText(bytes: Uint8Array, ai: WorkersAiRunner | null): 
 export async function extractUploadText(
   fileName: string,
   bytes: Uint8Array,
-  ai: WorkersAiRunner | null,
+  ai: ModelRunner | null,
   limits: ReadLimits = UPLOAD_LIMITS,
 ): Promise<ExtractedUpload> {
   const extension = fileExtension(fileName);

@@ -55,9 +55,9 @@ const reply = (content: string) => ({ choices: [{ message: { role: "assistant", 
 async function main() {
   const root = path.resolve(process.argv[2]);
   const { runKnowledgeAgent } = (await import(`${root}/src/lib/agent/run`)) as typeof import("../../../src/lib/agent/run");
-  const { createWorkersAiCoveragePass, createWorkersAiCitationRepair } = (await import(
-    `${root}/src/lib/models/workers-ai-citation-repair`
-  )) as typeof import("../../../src/lib/models/workers-ai-citation-repair");
+  const { createCoveragePass, createCitationRepair } = (await import(
+    `${root}/src/lib/models/citation-repair`
+  )) as typeof import("../../../src/lib/models/citation-repair");
   const { AGENT_BUDGETS } = await import(`${root}/src/lib/agent/budgets`);
   Object.assign(AGENT_BUDGETS, { maxInputTokens: 1e9, maxOutputTokens: 1e9 });
 
@@ -77,9 +77,9 @@ async function main() {
     let before: string | null = null;
     let coverage: { additions: string | null; missing: boolean } | null = null;
     const notRecorded: string[] = [];
-    const coverPass = createWorkersAiCoveragePass({ run: async () => reply(cover ?? '{"quotes":[],"unanswered":[]}') });
+    const coverPass = createCoveragePass({ run: async () => reply(cover ?? '{"quotes":[],"unanswered":[]}') });
     const queue = [...repairs];
-    const repairPass = createWorkersAiCitationRepair({ run: async () => reply(queue.shift() ?? '{"quotes":[]}') });
+    const repairPass = createCitationRepair({ run: async () => reply(queue.shift() ?? '{"quotes":[]}') });
     let searches = 0;
     const result = await runKnowledgeAgent({
       question: trace.question,

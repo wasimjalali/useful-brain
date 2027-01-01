@@ -5,7 +5,7 @@ import { deflateSync, inflateSync } from "node:zlib";
 
 import { describe, expect, it, vi } from "vitest";
 
-import type { WorkersAiRunner } from "../embeddings/workers-ai-embed";
+import type { ModelRunner } from "../embeddings/embed";
 import { UploadFailure } from "./error-codes";
 import { extractUploadText, MAX_IMAGE_BYTES, MAX_SCANNED_PAGES } from "./extract";
 import { checkDecodedSize, checkImageSizes, pdfImages, MAX_PDF_PAGES } from "./pdf-limits";
@@ -36,7 +36,7 @@ const wrote = (content: unknown, finish_reason = "stop") => ({ choices: [{ finis
 /** A stand-in vision model that records what it was sent. */
 function fakeVision(reply: unknown = wrote("TRANSCRIBED")) {
   const calls: Array<{ model: string; image: string }> = [];
-  const ai: WorkersAiRunner = {
+  const ai: ModelRunner = {
     async run(model, input) {
       const messages = input.messages as Array<{ content: Array<{ type: string; image_url?: { url: string } }> }>;
       calls.push({ model, image: messages[0]!.content.find((part) => part.type === "image_url")!.image_url!.url });
@@ -936,7 +936,7 @@ describe("images and scanned pages go through the vision model", () => {
     const calls: number[] = [];
     const answer = new Map<number, (error?: Error) => void>();
     let [active, most] = [0, 0];
-    const ai: WorkersAiRunner = {
+    const ai: ModelRunner = {
       async run(_, input) {
         const [{ content }] = input.messages as [{ content: Array<{ image_url?: { url: string } }> }];
         const [shade] = samplesSent(content[1]!.image_url!.url)(0);

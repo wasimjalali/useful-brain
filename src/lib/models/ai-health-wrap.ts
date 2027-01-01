@@ -1,4 +1,4 @@
-import type { WorkersAiRunner } from "../embeddings/workers-ai-embed";
+import type { ModelRunner } from "../embeddings/embed";
 import type { OperationsDatabase } from "../store/conversations";
 import { recordedAiRun } from "./ai-health";
 
@@ -6,7 +6,7 @@ import { recordedAiRun } from "./ai-health";
 const AI_HEALTH_SUCCESS_INTERVAL_MS = 60_000;
 
 /** Wrap a model runner so every call records its outcome. It returns or throws exactly what the inner one does. */
-export function withAiHealth(operations: OperationsDatabase, ai: WorkersAiRunner): WorkersAiRunner {
+export function withAiHealth(operations: OperationsDatabase, ai: ModelRunner): ModelRunner {
   return {
     run: (model, input, options) =>
       recordedAiRun(operations, () => ai.run(model, input, options), Date.now, {

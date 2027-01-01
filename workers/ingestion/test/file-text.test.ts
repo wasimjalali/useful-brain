@@ -1,7 +1,7 @@
 import { exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { WorkersAiRunner } from "../../../src/lib/embeddings/workers-ai-embed";
+import type { ModelRunner } from "../../../src/lib/embeddings/embed";
 import type { ChatFileType } from "../../../src/lib/contracts/chat-files";
 import type { FileTextPort } from "../../../src/lib/ingest/chat-file";
 import { OpenRouterError } from "../../../src/lib/models/openrouter";
@@ -15,7 +15,7 @@ const SECRET = "Zanzibarquartz";
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 let printed: string[];
 let asked: number;
-const vision: WorkersAiRunner = {
+const vision: ModelRunner = {
   async run() {
     asked += 1;
     return { choices: [{ finish_reason: "stop", message: { content: `Scan ${SECRET}` } }] };
@@ -91,7 +91,7 @@ describe("reading a chat's file", () => {
   });
 
   it("says a picture is too full when the model's reply was cut off", async () => {
-    const cut: WorkersAiRunner = { run: async () => ({ choices: [{ finish_reason: "length", message: { content: "partial" } }] }) };
+    const cut: ModelRunner = { run: async () => ({ choices: [{ finish_reason: "length", message: { content: "partial" } }] }) };
     expect(await read("png", PNG, { ai: cut })).toEqual({ ok: false, code: "PICTURE_TOO_FULL" });
     expect(await read("pdf", imagePdf(1), { ai: cut })).toEqual({ ok: false, code: "PICTURE_TOO_FULL" });
   });
@@ -111,9 +111,9 @@ describe("reading a chat's file", () => {
     for (const type of ["docx", "pdf", "png", "jpg", "webp"] as const) {
       expect([type, await read(type, junk)]).toEqual([type, { ok: false, code: "CORRUPT_FILE" }]);
     }
-    const broken: WorkersAiRunner = { run: async () => Promise.reject(new Error(`3030: ${SECRET}`)) };
+    const broken: ModelRunner = { run: async () => Promise.reject(new Error(`3030: ${SECRET}`)) };
     expect(await read("png", PNG, { ai: broken })).toEqual({ ok: false, code: "READ_FAILED" });
-    const unpaid: WorkersAiRunner = { run: async () => Promise.reject(new OpenRouterError("credits_used_up", 402)) };
+    const unpaid: ModelRunner = { run: async () => Promise.reject(new OpenRouterError("credits_used_up", 402)) };
     expect(await read("png", PNG, { ai: unpaid })).toEqual({ ok: false, code: "MODELS_UNAVAILABLE" });
     expect(printed.join("\n")).toContain("chat file failed");
     expect(printed.join("\n")).not.toContain(SECRET);
@@ -149,7 +149,7 @@ describe("reading a chat's file", () => {
     let finish = () => {};
     let begin = () => {};
     const begun = new Promise<void>((resolve) => (begin = resolve));
-    const ai: WorkersAiRunner = {
+    const ai: ModelRunner = {
       run: () => (begin(), new Promise((resolve) => (finish = () => resolve({ choices: [{ finish_reason: "stop", message: { content: "First" } }] })))),
     };
     return { ai, begun, finish: () => finish() };

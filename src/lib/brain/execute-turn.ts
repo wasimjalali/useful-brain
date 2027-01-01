@@ -52,15 +52,15 @@ import {
   WorkerValidationError,
 } from "../cf/worker-errors";
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL } from "../embeddings/instructions";
-import type { WorkersAiRunner } from "../embeddings/workers-ai-embed";
-import { createWorkersAiChatStream } from "../models/workers-ai-chat";
+import type { ModelRunner } from "../embeddings/embed";
+import { createChatStream } from "../models/chat-adapter";
 import { withStreamedChat } from "../models/streamed-chat";
 import {
-  createWorkersAiCitationRepair,
-  createWorkersAiCoveragePass,
-} from "../models/workers-ai-citation-repair";
+  createCitationRepair,
+  createCoveragePass,
+} from "../models/citation-repair";
 import { CHAT_MODEL_ID, CHAT_MODEL_PROVIDER, type ReasoningEffort } from "../models/selection";
-import { createFileQuotePass, type FileQuotePass } from "../models/workers-ai-file-quotes";
+import { createFileQuotePass, type FileQuotePass } from "../models/file-quotes";
 import type { EarlyParagraphsMode } from "../agent/early-paragraphs";
 import { firstSearchVersion, type FirstSearchMode } from "../agent/first-search";
 import { TokenMeter, watchedRunner } from "../models/token-usage";
@@ -68,7 +68,7 @@ import type { GroundedAnswerResponse } from "../rag/grounded-answer";
 import { CloudflareKnowledgePipeline, type CorpusSql, type VectorizeIndex } from "../retrieve/cloudflare-pipeline";
 import { NO_MODELS_FINGERPRINT, REAL_STACK_FINGERPRINT, fingerprintId } from "../retrieve/fingerprint";
 import { FakeReranker } from "../retrieve/rerank";
-import { WorkersAiReranker } from "../retrieve/workers-ai-reranker";
+import { ModelReranker } from "../retrieve/model-reranker";
 import type { KnowledgePipeline } from "../retrieve/pipeline";
 import { activeGenerationId, type SqlExecutor } from "../store/corpus-d1";
 import {
@@ -105,7 +105,7 @@ export type ExecuteTurnInput = {
   operations: OperationsDatabase;
   corpus?: CorpusSql;
   vectorize?: VectorizeIndex;
-  ai?: WorkersAiRunner;
+  ai?: ModelRunner;
   /** A meter the caller reads after the turn, answered or thrown: an eval asks a turn again on the service's failures, or on a failed search. */
   meter?: TokenMeter;
   lockFor(conversationId: string): ConversationLockStub;
@@ -1066,7 +1066,7 @@ type ScopableSearch = {
 function knowledgePipelineFor(
   input: ExecuteTurnInput,
   generationId: string | null,
-  ai: WorkersAiRunner | undefined,
+  ai: ModelRunner | undefined,
 ): ScopableSearch {
   if (!input.corpus || !generationId) {
     return emptyPipeline();
@@ -1075,7 +1075,7 @@ function knowledgePipelineFor(
     db: input.corpus,
     vectorize: input.vectorize ?? null,
     ai: ai ?? { run: async () => ({ data: [] }) },
-    reranker: ai ? new WorkersAiReranker(ai) : new FakeReranker(),
+    reranker: ai ? new ModelReranker(ai) : new FakeReranker(),
     generationId,
     fingerprint: ai ? REAL_STACK_FINGERPRINT : NO_MODELS_FINGERPRINT,
   });
@@ -1103,7 +1103,7 @@ function emptyPipeline(): ScopableSearch {
  * one model and one runner, so a turn never mixes models.
  */
 export function liveRuntime(
-  ai: WorkersAiRunner | undefined,
+  ai: ModelRunner | undefined,
   choice: AnswerModelChoice = {},
   meter?: TokenMeter,
   /** Stream the agent loop's text. `ai` must read `onText` (`withStreamedChat`). */
@@ -1115,13 +1115,13 @@ export function liveRuntime(
   const { model, runner } = answerModel({ ...choice, ai, meter });
   return {
     model,
-    stream: createWorkersAiChatStream(
+    stream: createChatStream(
       runner,
       streamText,
       answerReasoningEffort(choice),
     ),
-    repairGroundedAnswer: createWorkersAiCitationRepair(runner, model.id),
-    coverAnswerParts: createWorkersAiCoveragePass(runner, model.id),
+    repairGroundedAnswer: createCitationRepair(runner, model.id),
+    coverAnswerParts: createCoveragePass(runner, model.id),
     quoteFile: createFileQuotePass(runner, model.id),
     systemPrompt: LIVE_KNOWLEDGE_SYSTEM_PROMPT,
   };

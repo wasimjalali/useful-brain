@@ -1,5 +1,5 @@
 import { CHAT_FILE_MAX_CHARS, CHAT_FILE_MAX_SCANNED_PAGES } from "../../../src/lib/contracts/chat-files";
-import type { WorkersAiRunner } from "../../../src/lib/embeddings/workers-ai-embed";
+import type { ModelRunner } from "../../../src/lib/embeddings/embed";
 import type { FileTextAnswer, FileToRead } from "../../../src/lib/ingest/chat-file";
 import { codeOf, errorSummary, UploadFailure } from "../../../src/lib/ingest/error-codes";
 import { extractUploadText, type ReadLimits } from "../../../src/lib/ingest/extract";
@@ -23,7 +23,7 @@ const WAIT_MS = 20_000;
  * The text of a file someone added to a chat (decision 0028). The file is held in memory only and nothing is stored here.
  * Every failure is a fixed code, and the log never holds a word of the file.
  */
-export async function readFileText(ai: WorkersAiRunner | null, file: FileToRead): Promise<FileTextAnswer> {
+export async function readFileText(ai: ModelRunner | null, file: FileToRead): Promise<FileTextAnswer> {
   const leave = await holdForArrival(file.size, { waitMs: WAIT_MS, holdMs: ARRIVE_MS + WAIT_MS + READ_MS });
   if (!leave) return { ok: false, code: "BUSY" };
   let endTurn: (() => void) | null = null;

@@ -13,11 +13,11 @@ import { identifierTokens, type AnswerCoveragePass, type GroundedAnswerRepair } 
 import { ExtractionTruncatedError } from "../agent/extraction-truncated";
 import { documentTitleTokens, hintedPointerGroups, type PointerReason } from "../agent/pointer-completion";
 import {
-  parseWorkersAiChatMessage,
+  parseChatMessage,
   readChoice,
   runUntilAborted,
-  type WorkersAiChatRunner,
-} from "./workers-ai-chat";
+  type ChatModelRunner,
+} from "./chat-adapter";
 import { balancedJsonObject } from "./json-object";
 import { CHAT_MODEL_ID } from "./selection";
 
@@ -99,8 +99,8 @@ function finalQuotesObject(raw: string): { value: { quotes: unknown[] }; end: nu
   }
 }
 
-export function createWorkersAiCitationRepair(
-  ai: WorkersAiChatRunner,
+export function createCitationRepair(
+  ai: ChatModelRunner,
   modelId: string = CHAT_MODEL_ID,
 ): GroundedAnswerRepair {
   return async ({
@@ -153,7 +153,7 @@ export function createWorkersAiCitationRepair(
  * generations.
  */
 async function extractQuoteResponse(
-  ai: WorkersAiChatRunner,
+  ai: ChatModelRunner,
   modelId: string,
   question: string,
   evidence: CitedRetrievalResult[],
@@ -188,7 +188,7 @@ function validatedRepairText(
   modelId: string,
   strictTokens?: string[],
 ): string | null {
-  const message = parseWorkersAiChatMessage(response, modelId);
+  const message = parseChatMessage(response, modelId);
   const raw = message.content
     .filter((part) => part.type === "text")
     .map((part) => part.text)
@@ -361,8 +361,8 @@ const NO_FACT = /^\s*(?:none|n\/a|nothing)?\s*\.?\s*$/iu;
  * reply can't be read or one of its quotes was dropped as inexact, off topic
  * or a piece that stands in two lists. `missing` is either.
  */
-export function createWorkersAiCoveragePass(
-  ai: WorkersAiChatRunner,
+export function createCoveragePass(
+  ai: ChatModelRunner,
   modelId: string = CHAT_MODEL_ID,
 ): AnswerCoveragePass {
   return async ({ question, draft, evidence, signal }) => {
@@ -380,7 +380,7 @@ export function createWorkersAiCoveragePass(
     );
     signal?.throwIfAborted();
     assertNotTruncated(response, modelId, "coverage");
-    const message = parseWorkersAiChatMessage(response, modelId);
+    const message = parseChatMessage(response, modelId);
     const raw = message.content
       .filter((part) => part.type === "text")
       .map((part) => part.text)

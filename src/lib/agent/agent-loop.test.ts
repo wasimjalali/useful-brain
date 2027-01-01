@@ -27,7 +27,7 @@ import {
 import { createSearchKnowledgeTool } from "./search-knowledge";
 import { ExtractionTruncatedError } from "./extraction-truncated";
 import { redactToolResultForStorage } from "./redact-tool-result";
-import { createWorkersAiCitationRepair } from "../models/workers-ai-citation-repair";
+import { createCitationRepair } from "../models/citation-repair";
 import {
   BRAIN_KNOWLEDGE_UNAVAILABLE,
   BRAIN_MUST_RETRIEVE,
@@ -1142,7 +1142,7 @@ describe("abstention and citation discipline", () => {
         },
       ],
     });
-    const repair = createWorkersAiCitationRepair({ run });
+    const repair = createCitationRepair({ run });
     const repairGroundedAnswer = vi.fn(
       (input: Parameters<typeof repair>[0]) => repair(input),
     );
@@ -2593,7 +2593,7 @@ describe("retrieval availability", () => {
     it("counts a capped call whose id an ok result also carries", async () => {
       // One ok result shares the capped call's id, so the exclusion does not
       // apply and the cap result counts as a failed search. An adapter that
-      // omits ids (workers-ai-chat falls back to "tool-1") gets no soft-cap
+      // omits ids (chat-adapter falls back to "tool-1") gets no soft-cap
       // benefit and fails closed, by design.
       const call = (query: string, id: string) =>
         fauxAssistantMessage(
@@ -2666,7 +2666,7 @@ describe("retrieval availability", () => {
     }, 20_000);
 
     it("counts a real error that shares a tool-call id with the capped call", async () => {
-      // A model or adapter that reuses one id (workers-ai-chat falls back to
+      // A model or adapter that reuses one id (chat-adapter falls back to
       // "tool-1") must not let the cap exclusion hide a real tool failure.
       let executions = 0;
       const sharedId = (query: string) =>

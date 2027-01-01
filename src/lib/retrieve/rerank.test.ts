@@ -6,7 +6,7 @@ import {
   FakeReranker,
   rerankWithHeading,
 } from "./rerank";
-import { parseRerankResponse, RerankError } from "./workers-ai-reranker";
+import { parseRerankResponse, RerankError } from "./model-reranker";
 import type { ChunkRecord, ScoredChunk } from "./types";
 
 function scored(chunkId: string, rerankScore: number): ScoredChunk {

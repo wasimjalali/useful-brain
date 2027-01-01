@@ -1,4 +1,4 @@
-import type { WorkersAiRunner } from "../embeddings/workers-ai-embed";
+import type { ModelRunner } from "../embeddings/embed";
 import { logFailedCall, openRouterErrorIn } from "./openrouter";
 
 class StreamedChatError extends Error {
@@ -15,7 +15,7 @@ type ToolCallParts = { id?: string; name: string; arguments: string };
  * streaming returns: one choice with the whole message, its tool calls and the usage. Everything that wraps or reads
  * a chat call (health, token meter, message parsing) stays as it is. A call without `onText` passes straight through.
  */
-export function withStreamedChat(ai: WorkersAiRunner): WorkersAiRunner {
+export function withStreamedChat(ai: ModelRunner): ModelRunner {
   return {
     run: async (model, input, options) => {
       if (!options?.onText) {

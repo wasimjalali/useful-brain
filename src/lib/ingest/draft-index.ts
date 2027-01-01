@@ -1,7 +1,7 @@
 import type { AccessScope } from "../acl/acl-group";
 import { aclGroupKey } from "../acl/acl-group";
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, makesCurrentVectors } from "../embeddings/instructions";
-import { embedWithWorkersAi, type WorkersAiRunner } from "../embeddings/workers-ai-embed";
+import { embedWithModel, type ModelRunner } from "../embeddings/embed";
 import { REAL_STACK_FINGERPRINT } from "../retrieve/fingerprint";
 import type { DocumentDates } from "../contracts/library";
 import type { SqlExecutor } from "../store/corpus-d1";
@@ -88,7 +88,7 @@ export function indexPort(index: VectorPort): VectorPort {
 
 export type IndexContext = {
   db: SqlExecutor;
-  ai: WorkersAiRunner | null;
+  ai: ModelRunner | null;
   vectors: VectorPort | null;
 };
 
@@ -352,9 +352,9 @@ async function reusableVectors(
 }
 
 /** The passages' vectors. However the call fails, it's the model's trouble and not the file's. */
-async function embedPassages(ai: WorkersAiRunner, texts: string[]): Promise<number[][]> {
+async function embedPassages(ai: ModelRunner, texts: string[]): Promise<number[][]> {
   try {
-    return await embedWithWorkersAi(ai, EMBEDDING_MODEL, { kind: "documents", texts });
+    return await embedWithModel(ai, EMBEDDING_MODEL, { kind: "documents", texts });
   } catch (error) {
     throw new ModelFailure(error);
   }

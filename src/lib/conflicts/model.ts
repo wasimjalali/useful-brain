@@ -1,11 +1,11 @@
-import type { WorkersAiRunner } from "../embeddings/workers-ai-embed";
+import type { ModelRunner } from "../embeddings/embed";
 import { CHAT_MODEL_ID } from "../models/selection";
-import { readChoice, runUntilAborted } from "../models/workers-ai-chat";
-import { extractionDecoding } from "../models/workers-ai-citation-repair";
+import { readChoice, runUntilAborted } from "../models/chat-adapter";
+import { extractionDecoding } from "../models/citation-repair";
 import type { ConflictModel } from "./types";
 
 /** The detector's model, decoded like the quote extractor: no thinking, temperature 0, a pinned seed. */
-export function createWorkersAiConflictModel(ai: WorkersAiRunner): ConflictModel {
+export function createConflictModel(ai: ModelRunner): ConflictModel {
   return async ({ system, user, maxTokens }, signal) => {
     signal?.throwIfAborted();
     const response = await runUntilAborted(

@@ -5,7 +5,7 @@ import { MODELS, routeOf } from "./models";
 import { createOpenRouterRunner, OpenRouterError, waitingOutLimits } from "./openrouter";
 import { withStreamedChat } from "./streamed-chat";
 import { usageFromChatResponse } from "./token-usage";
-import { parseWorkersAiChatMessage } from "./workers-ai-chat";
+import { parseChatMessage } from "./chat-adapter";
 
 const KEY = "made-up-key-for-this-test";
 const QUESTION = "How long is Brightwell's parental leave?";
@@ -200,7 +200,7 @@ describe("a streamed answer", () => {
     expect(sent[0].body.stream).toBe(true);
     expect(body).toMatchObject({ provider: "DeepInfra" });
     expect(seen).toEqual(["16 ", "weeks."]);
-    expect(parseWorkersAiChatMessage(body, "m")).toMatchObject({ content: [{ type: "text", text: "16 weeks." }], stopReason: "stop" });
+    expect(parseChatMessage(body, "m")).toMatchObject({ content: [{ type: "text", text: "16 weeks." }], stopReason: "stop" });
     expect(usageFromChatResponse(body)).toMatchObject({ inputTokens: 900, outputTokens: 40, cachedTokens: 200, reasoningTokens: 25 });
   });
 
@@ -212,7 +212,7 @@ describe("a streamed answer", () => {
         call({ function: { arguments: ' leave"}' } }) +
         end("tool_calls"),
     );
-    expect(parseWorkersAiChatMessage(await reply, "m")).toMatchObject({
+    expect(parseChatMessage(await reply, "m")).toMatchObject({
       stopReason: "toolUse",
       content: [{ type: "toolCall", id: "call_1", name: "search_knowledge", arguments: { query: "parental leave" } }],
     });

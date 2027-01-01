@@ -13,7 +13,7 @@ import { claimChecker, paragraphClaims, type CitedRetrievalResult } from "../../
 import { brightwellSeedDocuments } from "../../../src/lib/eval/brightwell-seed";
 import { chunkDocument } from "../../../src/lib/ingest/chunker";
 import { askedTerms } from "../../../src/lib/answer/question-terms";
-import { createWorkersAiCoveragePass } from "../../../src/lib/models/workers-ai-citation-repair";
+import { createCoveragePass } from "../../../src/lib/models/citation-repair";
 
 const PRICE = { input: 0.3, cached: 0.006, output: 1.2 };
 const CAP_USD = 0.3;
@@ -111,7 +111,7 @@ async function main() {
       if (rows.some((row) => row.run === run && row.id === each.id && row.draft === each.draft)) continue;
       if (usd > CAP_USD) throw new Error(`stopped at $${usd.toFixed(3)}`);
       let raw = "";
-      const pass = createWorkersAiCoveragePass({
+      const pass = createCoveragePass({
         run: async (model: string, input: unknown) => {
           const response = await fetch(`${url}/run`, { method: "POST", body: JSON.stringify({ model, input }), signal: AbortSignal.timeout(60_000) });
           if (!response.ok) throw new Error(`${response.status} ${(await response.text()).slice(0, 200)}`);

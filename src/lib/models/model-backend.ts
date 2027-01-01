@@ -1,6 +1,6 @@
 import { StartupConfigError } from "../cf/startup";
 import { isDemoMode } from "../demo/demo-mode";
-import type { WorkersAiRunner } from "../embeddings/workers-ai-embed";
+import type { ModelRunner } from "../embeddings/embed";
 import { createOpenRouterRunner } from "./openrouter";
 
 export type ModelBackendEnv = {
@@ -8,7 +8,7 @@ export type ModelBackendEnv = {
   RUNTIME_ENV?: string;
   DEMO_MODE?: string;
   /** What answers instead: tests and evals pass their own. Code only, as a Worker's settings can't hold a function. */
-  MODELS?: WorkersAiRunner;
+  MODELS?: ModelRunner;
 };
 
 /** A deploy that can't reach a model. It names the setting, never its value. */
@@ -26,7 +26,7 @@ export class ModelConfigError extends StartupConfigError {
  * indexing then do without. Everywhere else a missing setting throws, for every request, health included, so a bad
  * deploy fails its health check.
  */
-export function modelRunner(env: ModelBackendEnv): WorkersAiRunner | undefined {
+export function modelRunner(env: ModelBackendEnv): ModelRunner | undefined {
   if (isDemoMode(env)) return undefined;
   if (env.MODELS) return env.MODELS;
   const apiKey = env.OPENROUTER_API_KEY?.trim();

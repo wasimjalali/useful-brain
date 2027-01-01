@@ -1,4 +1,4 @@
-import { runUntilAborted } from "./workers-ai-chat";
+import { runUntilAborted } from "./chat-adapter";
 
 /**
  * What one answer spent: its tokens across every chat call of its turn (the

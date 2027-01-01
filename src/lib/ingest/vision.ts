@@ -1,6 +1,6 @@
-import type { WorkersAiRunner } from "../embeddings/workers-ai-embed";
+import type { ModelRunner } from "../embeddings/embed";
 import { MODELS, routeTo } from "../models/models";
-import { readChoice } from "../models/workers-ai-chat";
+import { readChoice } from "../models/chat-adapter";
 import { UploadFailure } from "./error-codes";
 import { pipeTables } from "./pipe-tables";
 
@@ -50,7 +50,7 @@ export class PictureCutOff extends UploadFailure {
 }
 
 /** The model's transcription of one image. A malformed reply throws so the step retries. */
-export async function readImageText(ai: WorkersAiRunner, mime: ImageMime, bytes: Uint8Array): Promise<string> {
+export async function readImageText(ai: ModelRunner, mime: ImageMime, bytes: Uint8Array): Promise<string> {
   const choice = readChoice(await ai.run(VISION_MODEL, {
     messages: [
       {

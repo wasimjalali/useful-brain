@@ -1,7 +1,7 @@
 import { EMBEDDING_MODEL } from "../../src/lib/embeddings/instructions";
 import { CHAT_MODEL_ID } from "../../src/lib/models/selection";
 import { usageFromChatResponse } from "../../src/lib/models/token-usage";
-import { parseQuotesObject } from "../../src/lib/models/workers-ai-citation-repair";
+import { parseQuotesObject } from "../../src/lib/models/citation-repair";
 import { RERANKER_MODEL } from "../../src/lib/retrieve/rerank";
 
 /** The most this eval may ever spend on one checkout, all runs together. */

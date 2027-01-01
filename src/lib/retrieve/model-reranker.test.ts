@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { RERANKER_MODEL } from "./rerank";
-import { WorkersAiReranker } from "./workers-ai-reranker";
+import { ModelReranker } from "./model-reranker";
 
-describe("WorkersAiReranker", () => {
+describe("ModelReranker", () => {
   it("returns an empty list for no passages", async () => {
-    const reranker = new WorkersAiReranker({
+    const reranker = new ModelReranker({
       run: async () => {
         throw new Error("should not run");
       },
@@ -14,7 +14,7 @@ describe("WorkersAiReranker", () => {
   });
 
   it("sends the question with the passages and returns scores in passage order", async () => {
-    const reranker = new WorkersAiReranker({
+    const reranker = new ModelReranker({
       run: async (model, input) => {
         expect(model).toBe(RERANKER_MODEL);
         expect(input).toEqual({ query: "refund window", documents: ["first", "second"] });
@@ -27,7 +27,7 @@ describe("WorkersAiReranker", () => {
   it("forwards the abort signal into the ai.run options", async () => {
     const controller = new AbortController();
     const seen: Array<{ signal?: AbortSignal } | undefined> = [];
-    const reranker = new WorkersAiReranker({
+    const reranker = new ModelReranker({
       run: async (_model, _input, options) => {
         seen.push(options);
         return { results: [{ index: 0, relevance_score: 0.9 }] };
@@ -42,7 +42,7 @@ describe("WorkersAiReranker", () => {
     const controller = new AbortController();
     controller.abort();
     const run = vi.fn();
-    const reranker = new WorkersAiReranker({ run });
+    const reranker = new ModelReranker({ run });
 
     await expect(
       reranker.rerank("refund window", ["first"], controller.signal),
@@ -52,7 +52,7 @@ describe("WorkersAiReranker", () => {
 
   it("rejects and discards scores when the signal aborts during the call", async () => {
     const controller = new AbortController();
-    const reranker = new WorkersAiReranker({
+    const reranker = new ModelReranker({
       run: async () => {
         controller.abort();
         return { results: [{ index: 0, relevance_score: 0.9 }] };

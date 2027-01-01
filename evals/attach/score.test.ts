@@ -6,7 +6,7 @@ import { CHAT_FILE_MAX_CHARS } from "../../src/lib/contracts/chat-files";
 import { brightwellSeedDocuments } from "../../src/lib/eval/brightwell-seed";
 import { extractUploadText } from "../../src/lib/ingest/extract";
 import { besideFile } from "../../src/lib/agent/beside-file";
-import { createFileQuotePass } from "../../src/lib/models/workers-ai-file-quotes";
+import { createFileQuotePass } from "../../src/lib/models/file-quotes";
 import { ALL_FILES, ATTACH_CASES, ATTACH_FILES, FRESH_CASES, HELD_OUT_CASES, type AttachCase, type FileKey } from "./cases";
 import { bytesOf } from "./files";
 import { pageLines } from "./pdf";

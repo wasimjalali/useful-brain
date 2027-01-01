@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { withStreamedChat } from "./streamed-chat";
 import { usageFromChatResponse } from "./token-usage";
-import { createWorkersAiChatStream, parseWorkersAiChatMessage } from "./workers-ai-chat";
+import { createChatStream, parseChatMessage } from "./chat-adapter";
 import { chatModel } from "./selection";
 
 const chunk = (delta: unknown, finish: string | null = null) => ({ choices: [{ index: 0, delta, finish_reason: finish }] });
@@ -43,7 +43,7 @@ describe("withStreamedChat", () => {
     const seen: string[] = [];
     const response = await ai.run("m", { messages: [], stream: false }, { onText: (delta) => seen.push(delta) });
     expect(seen).toEqual(["Größe ", "zählt."]);
-    expect(parseWorkersAiChatMessage(response, "m")).toMatchObject({ content: [{ type: "text", text: "Größe zählt." }], stopReason: "stop" });
+    expect(parseChatMessage(response, "m")).toMatchObject({ content: [{ type: "text", text: "Größe zählt." }], stopReason: "stop" });
     expect(usageFromChatResponse(response)).toMatchObject({ inputTokens: 12, outputTokens: 5 });
     expect(calls[0].input).toMatchObject({ stream: true, stream_options: { include_usage: true } });
     expect(calls[0].options).toEqual({});
@@ -55,7 +55,7 @@ describe("withStreamedChat", () => {
     const { ai } = runner(
       body([part(0, "a", "search_knowledge", ""), part(0, undefined, undefined, '{"query":'), part(0, undefined, undefined, '"leave"}'), part(1, "b", "search_knowledge", '{"query":"pay"}'), chunk({}, "tool_calls")]),
     );
-    const message = parseWorkersAiChatMessage(await ai.run("m", {}, { onText: () => undefined }), "m");
+    const message = parseChatMessage(await ai.run("m", {}, { onText: () => undefined }), "m");
     expect(message.stopReason).toBe("toolUse");
     expect(message.content).toEqual([
       { type: "toolCall", id: "a", name: "search_knowledge", arguments: { query: "leave" } },
@@ -134,7 +134,7 @@ describe("withStreamedChat", () => {
 describe("a streamed chat model", () => {
   const events = async (streamText: boolean) => {
     const { ai, calls } = runner(streamText ? body([chunk({ content: "Leave " }), chunk({ content: "lasts." }, "stop")]) : { choices: [{ finish_reason: "stop", message: { content: "Leave lasts." } }] });
-    const stream = createWorkersAiChatStream(ai, streamText)(chatModel("m"), { messages: [] });
+    const stream = createChatStream(ai, streamText)(chatModel("m"), { messages: [] });
     const kinds: string[] = [];
     for await (const event of stream) kinds.push(event.type === "text_delta" ? event.delta : event.type);
     return { kinds, message: await stream.result(), calls };

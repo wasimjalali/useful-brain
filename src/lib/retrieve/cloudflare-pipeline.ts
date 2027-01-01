@@ -14,7 +14,7 @@ import { continuesTable, endsInTable } from "../answer/contract";
 import { toolDeadlineSignal } from "../agent/deadlines";
 import { calendarDay } from "../calendar-day";
 import { EMBEDDING_MODEL, makesCurrentVectors } from "../embeddings/instructions";
-import { embedWithWorkersAi, type WorkersAiRunner } from "../embeddings/workers-ai-embed";
+import { embedWithModel, type ModelRunner } from "../embeddings/embed";
 import { buildVectorizeQuery } from "./cloudflare-query";
 import { REAL_STACK_FINGERPRINT, fingerprintId, type RetrievalFingerprint } from "./fingerprint";
 import { fuseCandidates, selectRerankHead, simpleRerank } from "./fusion";
@@ -123,7 +123,7 @@ export class CloudflareKnowledgePipeline {
     private readonly input: {
       db: CorpusSql;
       vectorize: VectorizeIndex | null;
-      ai: WorkersAiRunner;
+      ai: ModelRunner;
       reranker: Reranker;
       generationId: string;
       fingerprint?: RetrievalFingerprint;
@@ -208,7 +208,7 @@ export class CloudflareKnowledgePipeline {
           .then(async (embedderMatches) => ({
             embedderMatches,
             queryEmbedding: embedderMatches
-              ? await embedWithWorkersAi(this.input.ai, EMBEDDING_MODEL, { kind: "query", text: query }, toolDeadlineSignal(QUERY_EMBEDDING_MS, input.signal))
+              ? await embedWithModel(this.input.ai, EMBEDDING_MODEL, { kind: "query", text: query }, toolDeadlineSignal(QUERY_EMBEDDING_MS, input.signal))
               : [],
           }))
           .catch((embeddingError: unknown) => ({ embeddingError }))

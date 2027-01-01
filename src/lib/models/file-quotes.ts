@@ -1,7 +1,7 @@
 import { MAX_FILE_QUOTES, quotesFromFile } from "../answer/file-quotes";
 import { CHAT_MODEL_ID } from "./selection";
-import { assertNotTruncated, extractionDecoding, parseQuotesObject } from "./workers-ai-citation-repair";
-import { parseWorkersAiChatMessage, runUntilAborted, type WorkersAiChatRunner } from "./workers-ai-chat";
+import { assertNotTruncated, extractionDecoding, parseQuotesObject } from "./citation-repair";
+import { parseChatMessage, runUntilAborted, type ChatModelRunner } from "./chat-adapter";
 
 /** Six whole clauses of a contract fit well within this. */
 const MAX_TOKENS = 2_048;
@@ -19,7 +19,7 @@ export type FileQuotePass = (input: {
   signal?: AbortSignal;
 }) => Promise<string[]>;
 
-export function createFileQuotePass(ai: WorkersAiChatRunner, modelId: string = CHAT_MODEL_ID): FileQuotePass {
+export function createFileQuotePass(ai: ChatModelRunner, modelId: string = CHAT_MODEL_ID): FileQuotePass {
   return async ({ text, question, earlierQuestions, signal }) => {
     signal?.throwIfAborted();
     const response = await runUntilAborted(
@@ -29,7 +29,7 @@ export function createFileQuotePass(ai: WorkersAiChatRunner, modelId: string = C
     signal?.throwIfAborted();
     assertNotTruncated(response, modelId, "file");
     const reply = parseQuotesObject(
-      parseWorkersAiChatMessage(response, modelId)
+      parseChatMessage(response, modelId)
         .content.map((part) => (part.type === "text" ? part.text : ""))
         .join(""),
     );

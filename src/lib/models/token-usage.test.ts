@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { toolDeadlineSignal } from "../agent/deadlines";
 import { meteredChatRunner, watchedRunner, TokenMeter, UNKNOWN_USAGE, usageFromChatResponse } from "./token-usage";
-import { runUntilAborted } from "./workers-ai-chat";
+import { runUntilAborted } from "./chat-adapter";
 
 describe("usageFromChatResponse", () => {
   it.each([
