@@ -37,6 +37,8 @@ async function filesOn(page: Page): Promise<Stand> {
   let made = 0;
   /** The answers that quote a file, with that file's id. */
   const quoting = new Map<string, string>();
+  /** Done once the question on its way, if any, has tied its file to the chat. */
+  let tied: Promise<void> = Promise.resolve();
   const quotesOf = (fileId: string) =>
     stand.file?.id === fileId ? { state: "quoted", name: stand.file.name, quotes: [QUOTE] } : { state: "deleted" };
   // The first page and what React reads beside it both say it. The plus button was drawn by the server.
@@ -85,21 +87,31 @@ async function filesOn(page: Page): Promise<Stand> {
       return route.fulfill({ json: { ok: true } });
     }
     const chat = new URL(request.url()).searchParams.get("conversationId");
-    if (chat) return route.fulfill({ json: { file: stand.file?.conversationId === chat ? shown(stand.file) : null } });
+    // Brain ties the file to the chat before it tells the page the chat's id. Here only the turn's result has that id.
+    if (chat) {
+      await tied;
+      return route.fulfill({ json: { file: stand.file?.conversationId === chat ? shown(stand.file) : null } });
+    }
     return stand.file ? route.fulfill({ json: shown(stand.file) }) : route.fulfill({ status: 404, json: { code: "NOT_FOUND" } });
   });
   await page.route("**/api/turns", async (route) => {
     const { chatFileId, ...question } = route.request().postDataJSON() as Record<string, unknown>;
     stand.asked.push({ ...question, chatFileId });
-    const response = await route.fetch({ postData: question });
-    const result = (await response.json()) as { ok: boolean; data?: Record<string, unknown> };
-    if (chatFileId && result.data) {
-      // As in Brain, the file is that chat's from its first question on.
-      stand.file!.conversationId = String(result.data.conversationId);
-      quoting.set(String(result.data.assistantMessageId), stand.file!.id);
-      result.data.file = quotesOf(stand.file!.id);
+    let done = () => {};
+    if (chatFileId) tied = new Promise((resolve) => (done = resolve));
+    try {
+      const response = await route.fetch({ postData: question });
+      const result = (await response.json()) as { ok: boolean; data?: Record<string, unknown> };
+      if (chatFileId && result.data) {
+        // As in Brain, the file is that chat's from its first question on.
+        stand.file!.conversationId = String(result.data.conversationId);
+        quoting.set(String(result.data.assistantMessageId), stand.file!.id);
+        result.data.file = quotesOf(stand.file!.id);
+      }
+      await route.fulfill({ response, json: result });
+    } finally {
+      done();
     }
-    await route.fulfill({ response, json: result });
   });
   return stand;
 }
