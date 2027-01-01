@@ -2,7 +2,7 @@
 
 One short record per decision that shaped this repo (`NNNN-<slug>.md`): its context, the decision and what follows. Ids are unique and never reused. A record is never deleted; a changed decision gets a new record that names the one it replaces.
 
-Decisions made before these records live in the master plan (`docs/useful-brain-master-plan.md` §14), `docs/model-selection-report.md` and `docs/history/`.
+Decisions made before these records live in the master plan (`docs/useful-brain-master-plan.md` §14), the [model selection report](https://github.com/wasimjalali/useful-brain/blob/c3c4efe17a6dd8f85cd34addeb69640fd1b62d2a/docs/model-selection-report.md) and [docs/history](https://github.com/wasimjalali/useful-brain/tree/c3c4efe17a6dd8f85cd34addeb69640fd1b62d2a/docs/history), both in git history.
 
 | Record | Decision |
 |---|---|

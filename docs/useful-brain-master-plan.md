@@ -335,7 +335,7 @@ If this fails, the agent milestone pauses. Knowledge-only RAG may ship first if 
 - Brain and Ingestion staging set `workers_dev: false` and `preview_urls: false`, receive no public routes, and are reachable only through Service Bindings and approved platform triggers.
 - The three identity modes are mutually exclusive: Access (optional), loopback local operator, or disabled. Staging may use disabled for skeleton smoke. Wrangler `access.dev` is forbidden on staging and production.
 - Starting agent execution budgets: 8 model turns, 8 total tool calls, 4 `search_knowledge` calls, 32,000 input tokens, 4,000 output tokens, 90s interactive wall time, 60s model timeout, 10s read-tool timeout, 15-minute approval expiry, 32 KiB persisted redacted tool results, 1 MiB raw external response before parsing. Mutating tools are sequential. High-risk actions are denied. Budgets may be tightened from evidence and must not be loosened beyond the approved cost, security or latency envelope without stopping.
-- Cloudflare-hosted `@cf/...` models are the only eligible default production models. Selection is evidence-based: enumerate the live catalog, shortlist against hard requirements, benchmark the qualified set, and write `docs/model-selection-report.md`. Third-party models through AI Gateway are not the default unless every suitable Cloudflare-hosted candidate fails a hard gate and Wasim later approves an exception.
+- Cloudflare-hosted `@cf/...` models are the only eligible default production models. Selection is evidence-based: enumerate the live catalog, shortlist against hard requirements, benchmark the qualified set, and write the [model selection report](https://github.com/wasimjalali/useful-brain/blob/c3c4efe17a6dd8f85cd34addeb69640fd1b62d2a/docs/model-selection-report.md). Third-party models through AI Gateway are not the default unless every suitable Cloudflare-hosted candidate fails a hard gate and Wasim later approves an exception.
 - Document authorization supports public, department, role and private-owner scopes. The resulting ACL group is indexed in Vectorize and expressed independently in D1 SQL.
 - Denied chunks never enter candidate normalization, reranking, model context, logs or traces.
 - Worker secrets or AI Gateway stored keys hold initial provider and connector service credentials. No secret value is stored in repository files or ordinary D1 rows. The GitHub connector token is the one envelope-encrypted exception ([decision 0006](decisions/0006-github-connector-token-storage.md)).
@@ -413,7 +413,7 @@ Two quality ratchets are required: deterministic fake-provider CI floors and rea
 
 - Complete the Useful Brain product, repository and local-directory rename.
 - Keep historical Nura design documents as historical records.
-- Run the external critical review prompt in `docs/history/useful-brain-critical-review-prompt.md`.
+- Run the external critical review prompt ([in git history](https://github.com/wasimjalali/useful-brain/blob/c3c4efe17a6dd8f85cd34addeb69640fd1b62d2a/docs/history/useful-brain-critical-review-prompt.md)).
 - Incorporate accepted gaps into this plan.
 - Prove Pi Worker compatibility and Next.js OpenNext compatibility in throwaway spikes.
 - Record baseline results from both current Nura and Burooj Sanad, including the exact Sanad commit and retrieval fingerprint.
@@ -589,7 +589,7 @@ Do not delete Burooj until all of the following are true:
 
 ## 13. Implementation coordination
 
-Decision 0007 replaced the execution tracker and its prompt, which are now history (`docs/history/`).
+Decision 0007 replaced the execution tracker and its prompt, which are now in [git history](https://github.com/wasimjalali/useful-brain/tree/c3c4efe17a6dd8f85cd34addeb69640fd1b62d2a/docs/history).
 
 - Work is planned as `theme` issues on GitHub, ordered in the pinned Roadmap issue (#87). Each theme has a "Done when" list and is built as separate PRs into `main` that each work alone, with one tracking issue that holds the plan (decision 0021).
 - How work lands (branches, commits, proof, plans and decisions) is `AGENTS.md` §5. Lanes, the limits on reviewers, the review cap and merging are `REVIEW.md` (decisions 0014 and 0021).

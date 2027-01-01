@@ -1,6 +1,6 @@
 # 0007: Coordinate work from roadmap themes, not the execution tracker
 
-Date: 2026-12-10. Status: proposed, accepted with Wasim's yes on its PR (Lane 4). Asked for in issues #82 and #83 and the backlog. Building a theme as a fleet was changed by [0021](0021-build-loop-then-ship-loop.md).
+Date: 2026-12-10. Status: proposed, accepted with Wasim's yes on its PR (Lane 4). Asked for in issues #82 and #83 and the backlog. Building a theme as a fleet was changed by [0021](0021-build-loop-then-ship-loop.md). The plans and history it names left the tree before 1.0.0 and stay in git.
 
 ## Context
 

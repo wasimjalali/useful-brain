@@ -17,8 +17,6 @@ const eslintConfig = defineConfig([
     ".open-next/**",
     // ONNX Runtime's own minified loader, copied in by the build.
     "public/dictation/**",
-    // Design handoff bundles are reference HTML and a vendored prototype runtime.
-    "docs/history/design/handoff-*/**",
     ".wrangler/**",
   ]),
 ]);

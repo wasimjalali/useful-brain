@@ -1,6 +1,6 @@
 # 0006: The GitHub connector token is stored envelope-encrypted in D1
 
-Date: 2026-12-10. Status: accepted with the [GitHub connector plan](../plans/2026-12-10-github-connector.md) (Wasim's yes on #102, 2026-12-10). Auth choice decided by Wasim on 2026-12-10. Revised after the decider review on PR #102 (findings M2 and M3).
+Date: 2026-12-10. Status: accepted with the [GitHub connector plan](https://github.com/wasimjalali/useful-brain/blob/c3c4efe17a6dd8f85cd34addeb69640fd1b62d2a/docs/plans/2026-12-10-github-connector.md) (Wasim's yes on #102, 2026-12-10). Auth choice decided by Wasim on 2026-12-10. Revised after the decider review on PR #102 (findings M2 and M3).
 
 ## Context
 
