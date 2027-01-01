@@ -87,8 +87,11 @@ const NO_PLUGINS = ["web", "file-parser", "response-healing", "context-compressi
 function requestBody(model: string, input: Record<string, unknown>): Record<string, unknown> {
   const provider = { ...routeOf(model), ...(isRecord(input.provider) ? input.provider : {}), zdr: true, data_collection: "deny" };
   if (!("messages" in input)) return { ...input, model, provider };
+  const { max_completion_tokens: limit, ...rest } = input;
   return {
-    ...input,
+    ...rest,
+    // The name every provider of ours lists, and the one the evals used. OpenRouter takes both for the same.
+    ...(limit === undefined ? {} : { max_tokens: limit }),
     model,
     provider,
     // A provider's fast tier, and its cheaper, slower queue, answer to the same name.

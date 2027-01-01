@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { readImageText } from "../ingest/vision";
 import { MODELS, routeOf } from "./models";
 import { createOpenRouterRunner, OpenRouterError, waitingOutLimits } from "./openrouter";
 import { withStreamedChat } from "./streamed-chat";
@@ -44,7 +45,6 @@ afterEach(() => {
 describe("a request to OpenRouter", () => {
   it.each([
     ["/chat/completions", MODELS.answer, CHAT],
-    ["/chat/completions", MODELS.pictures, CHAT],
     ["/embeddings", MODELS.embedding, { input: ["Leave policy"] }],
     ["/rerank", MODELS.rerank, { query: QUESTION, documents: ["Leave policy"] }],
   ])("to %s for %o may only go to our providers, and to none that keeps it", async (path, model, request) => {
@@ -53,6 +53,15 @@ describe("a request to OpenRouter", () => {
     expect(sent).toHaveLength(1);
     expect(sent[0].url).toBe(`https://openrouter.ai/api/v1${path}`);
     expect(sent[0].body).toMatchObject({ ...request, model: model.id, provider: { ...routeOf(model.id), only: model.providers, zdr: true, data_collection: "deny" } });
+  });
+
+  it("reads a picture as it was tested, and only where it was", async () => {
+    const { sent, runner } = openRouter(answered);
+    expect(await readImageText(runner, "image/png", new Uint8Array([1, 2, 3]))).toBe("16 weeks.");
+    const { body } = sent[0];
+    expect(body).toMatchObject({ model: MODELS.pictures.id, temperature: 0, max_tokens: 4_096, reasoning: { effort: "none" } });
+    expect(body).not.toHaveProperty("max_completion_tokens");
+    expect(body.provider).toMatchObject({ only: ["friendli", "crusoe/fp8"], order: ["friendli", "crusoe/fp8"], zdr: true, data_collection: "deny" });
   });
 
   it("turns every plugin off in a chat call, also when a caller asks for one", async () => {

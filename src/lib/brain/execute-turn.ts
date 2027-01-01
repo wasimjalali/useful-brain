@@ -66,7 +66,7 @@ import { firstSearchVersion, type FirstSearchMode } from "../agent/first-search"
 import { TokenMeter, watchedRunner } from "../models/token-usage";
 import type { GroundedAnswerResponse } from "../rag/grounded-answer";
 import { CloudflareKnowledgePipeline, type CorpusSql, type VectorizeIndex } from "../retrieve/cloudflare-pipeline";
-import { REAL_STACK_FINGERPRINT, fingerprintId } from "../retrieve/fingerprint";
+import { NO_MODELS_FINGERPRINT, REAL_STACK_FINGERPRINT, fingerprintId } from "../retrieve/fingerprint";
 import { FakeReranker } from "../retrieve/rerank";
 import { WorkersAiReranker } from "../retrieve/workers-ai-reranker";
 import type { KnowledgePipeline } from "../retrieve/pipeline";
@@ -1077,7 +1077,7 @@ function knowledgePipelineFor(
     ai: ai ?? { run: async () => ({ data: [] }) },
     reranker: ai ? new WorkersAiReranker(ai) : new FakeReranker(),
     generationId,
-    fingerprint: REAL_STACK_FINGERPRINT,
+    fingerprint: ai ? REAL_STACK_FINGERPRINT : NO_MODELS_FINGERPRINT,
   });
 }
 
@@ -1341,7 +1341,7 @@ async function recordTurnSideData(
         generationId: turn.generationId,
         sharedDocuments: turn.sharedDocuments,
         searches: turn.searches,
-        relevanceFloor: REAL_STACK_FINGERPRINT.relevanceFloor,
+        relevanceFloor: (input.ai ? REAL_STACK_FINGERPRINT : NO_MODELS_FINGERPRINT).relevanceFloor,
         model: turn.result.model,
         providers: turn.providers,
         citationCount: turn.citationCount,

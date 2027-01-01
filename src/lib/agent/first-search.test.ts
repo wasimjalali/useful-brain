@@ -461,6 +461,6 @@ describe("a thin host search", () => {
     expect(isThinFirstSearch([at("a", FIRST_SEARCH_MIN_SCORE)], false)).toBe(false);
     expect(isThinFirstSearch([at("a", 0.9), at("a", 0.8)], true)).toBe(true);
     expect(isThinFirstSearch([at("a", 0.9), at("b", null)], true)).toBe(true);
-    expect(isThinFirstSearch([at("a", 0.9), at("b", 0.06)], true)).toBe(false);
+    expect(isThinFirstSearch([at("a", 0.9), at("b", FIRST_SEARCH_MIN_SCORE)], true)).toBe(false);
   });
 });

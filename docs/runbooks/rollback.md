@@ -32,7 +32,7 @@ Proof: `src/lib/store/generations.test.ts`, `workers/ingestion/test/generations.
 - A revert PR for build loop 4 (#555) keeps `0028_request_scope_document.sql`: migrations only go forward, and the check for that stops a deploy with one removed.
 - Rolling web back alone past the old-chat sources release (#585): the older web shows a hidden source with a blank name. Roll web and Brain back together.
 - Rolling Brain back past migration 0016 of the corpus (old versions are deleted, decision 0034): the older Brain deletes none, so the database grows with every publish again. What was deleted stays deleted. It offers Roll back on such a version too, and the database refuses it with an error. Old chats hide the quotes that came from one.
-- Rolling Brain and Ingestion back past decision 0035 (every model through OpenRouter): the older ones run on Workers AI again. They don't know the model a library was indexed with since, so they search it by words only until it's indexed again. Roll both back together.
+- Rolling Brain and Ingestion back past decision 0035 (every model through OpenRouter): the older ones run on Workers AI again. They don't know the model's new name, so a library published since is searched by words only until it's indexed again. Roll both back together.
 - Do not delete staging D1/R2.
 
 ## Data

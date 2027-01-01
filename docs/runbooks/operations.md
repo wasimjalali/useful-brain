@@ -280,13 +280,13 @@ Without the key, every Brain and Ingestion request fails (health included) and t
 
 **A slow answer.** Admin, Activity shows who served it, in the trace's Write answer step. Take a provider that stays slow out of its list in `models.ts`.
 
-**Back to Workers AI, for now.** Until staging has answered through OpenRouter, one setting switches it back: set the variable `MODEL_BACKEND` to `workers-ai` in the environment (`gh variable set MODEL_BACKEND --env staging --body workers-ai`) and run its latest deploy again. Delete the variable and deploy again to return. Until an eval has shown that both make the same vectors (`sameVectorsAs` in `models.ts`), searches then run on keywords only, and **uploads, syncs and Re-index fail**: leave them until you've switched on again. Answers still record OpenRouter's model names. This goes, with the `ai` bindings, in the PR right after.
+**Back to Workers AI, for now.** Until staging has answered through OpenRouter, one setting switches it back: set the variable `MODEL_BACKEND` to `workers-ai` in the environment (`gh variable set MODEL_BACKEND --env staging --body workers-ai`) and run its latest deploy again. Delete the variable and deploy again to return. Search, uploads and Re-index go on working, as both make the same vectors. Pictures are read by Mistral Small 3.1 there, more slowly. Answers still record OpenRouter's model names. This goes, with the `ai` bindings, in the PR right after.
 
 ## Moving an environment to a new embedding model or index
 
 Vectors from different embedding models are never mixed. A generation records its embedding model, and draft building re-embeds every chunk unless the base generation used the current model. The retrieval configuration version includes the embedder, so runs before and after the change are distinguishable. Generations from before the switch keep the Qwen label (the migration default). Brain skips the vector channel for a generation whose label differs from the current model (recorded as a degraded vector channel), and promote and rollback refuse such a generation. Staging moved from Qwen3 to BGE-M3 on 2026-10-25. Models whose vectors an eval found to be the same are listed in `sameVectorsAs` (`src/lib/models/models.ts`), and generations labelled with one of those count as current.
 
-Preconditions: discard any open draft first (reopening a draft from before the switch fails), and change Brain and Ingestion in one PR so the CI deploy gives both the same index.
+Preconditions: discard any open draft first (one from before the switch can't be reopened or go live), and change Brain and Ingestion in one PR so the CI deploy gives both the same index.
 
 1. Create the index with the `acl_group` metadata index (name per `workers/brain/wrangler.jsonc`):
 

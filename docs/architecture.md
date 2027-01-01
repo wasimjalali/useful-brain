@@ -31,7 +31,7 @@ Storage and services:
 - **Operations D1**: principals, sessions, invites, conversations with evidence snapshots, agent runs, approvals, tickets, evals, audit.
 - **Vectorize**: a rebuildable projection of corpus chunks, filtered by generation and `acl_group`.
 - **R2**: uploaded source files and, under `dictation-model/`, the speech model the browser downloads for dictation (decision 0025). **Queues and Workflows**: ingestion and approval resume.
-- **OpenRouter** (decision 0035): every model call, from Brain and Ingestion, with one client (`src/lib/models/openrouter.ts`). `src/lib/models/models.ts` holds each model, its name, its two or three providers and the re-ranker's floor. Every request allows only providers that keep nothing. Evidence: `evals/`; older choices: [model-selection-report.md](model-selection-report.md).
+- **OpenRouter** (decision 0035): every model call, from Brain and Ingestion, with one client (`src/lib/models/openrouter.ts`). `src/lib/models/models.ts` holds each model, its name, its providers and the re-ranker's floor. Every request allows only providers that keep nothing. Evidence: `evals/`; older choices: [model-selection-report.md](model-selection-report.md).
 - **KV** (`OAUTH_KV`, bound on staging, and on a company's install that sets it up): sign-in codes, hashed tokens and app registrations for connected apps. It never decides access: D1 does, on every request.
 - **Pi Agent Core** (`@earendil-works/pi-agent-core`): owns the model and tool loop. Cloudflare services give it durability.
 
@@ -48,7 +48,7 @@ Migrations: `migrations/corpus/` and `migrations/operations/`, forward-only, one
 
 1. Web resolves the session and calls Brain `/turns` over the Service Binding.
 2. Brain resolves the principal and its grants from operations D1 (never from the browser), takes the conversation's run lock and rehydrates history from D1.
-3. The Pi loop calls `search_knowledge`. Retrieval filters by ACL in the store (D1 FTS5 and Vectorize), then fuses, rescores, reranks and applies the relevance floor (0.035) over allowed chunks only. Several searches in one model message run at the same time, and their results join the evidence ledger and the turn trace in the message's call order; a message with any tool that isn't a registered read runs one call at a time.
+3. The Pi loop calls `search_knowledge`. Retrieval filters by ACL in the store (D1 FTS5 and Vectorize), then fuses, rescores, reranks and applies the relevance floor (in `models.ts`) over allowed chunks only. Several searches in one model message run at the same time, and their results join the evidence ledger and the turn trace in the message's call order; a message with any tool that isn't a registered read runs one call at a time.
 4. The host grounding finalizer validates every paragraph against current-turn evidence. Unsupported answers become `insufficient_evidence`. A sum of two cited figures is worked out and written by the host (decision 0024).
 5. The answer and its exact evidence snapshot are stored before the lock is released.
 

@@ -28,10 +28,10 @@ They run at other companies. The app sends a request to [OpenRouter](https://ope
 | For | Model | Runs at | What it gets |
 |---|---|---|---|
 | Answers, drafts in To fix, tickets, checking documents that disagree | DeepSeek V4.1 Flash | Friendli, Crusoe or Together | the question, the chat so far, and passages the person asking may read. For the check: passages of the documents compared |
-| Search | BGE-M3 | DeepInfra | every document's text when it's indexed, and each question |
+| Search | BGE-M3 | DeepInfra or Parasail | every document's text when it's indexed, and each question |
 | Search, putting the best passages first | Cohere Rerank 5 Fast | Cohere | each question with the passages found for it |
-| Scans and pictures | Mistral Small 3.2 | DeepInfra or Parasail | the picture |
-| A file someone adds to a chat | DeepSeek V4.1 Flash, and Mistral Small 3.2 for a picture or scan | as above | the file's text or picture |
+| Scans and pictures | DeepSeek V4.1 Flash | Friendli or Crusoe | the picture |
+| A file someone adds to a chat | DeepSeek V4.1 Flash | as above | the file's text or picture |
 
 The list is in the code (`src/lib/models/models.ts`). The companies that made the models get nothing, except Cohere, which runs its own.
 

@@ -35,6 +35,12 @@ export const REAL_STACK_FINGERPRINT = {
   ftsMatchStrategy: "stopword-or-v1",
 } as const;
 
+/**
+ * The same where no model runs: the demo, and a developer's machine without a key. Passages are then scored by the words
+ * they share with the question, and a floor made for the re-ranker's scores would leave most of them out.
+ */
+export const NO_MODELS_FINGERPRINT = { ...REAL_STACK_FINGERPRINT, relevanceFloor: 0.035 } as const;
+
 export const FAKE_PROVIDER_FINGERPRINT = {
   name: "fake-provider",
   maxTokens: 500,

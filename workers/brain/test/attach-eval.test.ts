@@ -87,7 +87,7 @@ describe("the money stop", () => {
     expect(usd(EMBEDDING_MODEL, { input: ["é".repeat(500)] })).toBeGreaterThanOrEqual(1_000 * 0.012);
     expect(usd(RERANKER_MODEL, { query: "q".repeat(100), documents: Array(20).fill("t") })).toBeGreaterThanOrEqual(20 * 100 * 0.003);
     const picture = { messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: "data:..." } }] }], max_completion_tokens: 4_096 };
-    expect(usd(VISION_MODEL, picture)).toBeGreaterThanOrEqual(5_000 * 0.351 + 4_096 * 0.555);
+    expect(usd(VISION_MODEL, picture)).toBeGreaterThanOrEqual(5_000 * 0.3 + 4_096 * 1.2);
 
     const other = answers();
     await expect(meteredAi(other, ledger).run("some/other-model", { messages })).rejects.toThrow("no price for some/other-model");
@@ -115,6 +115,7 @@ describe("the money stop", () => {
 describe("a run", () => {
   let paid: string[];
   let filePass: unknown[];
+  let picturesRead: number;
   let isDown: boolean;
 
   const model: Ai = {
@@ -125,6 +126,7 @@ describe("a run", () => {
         return { data: (input.input as string[]).map((_, n) => ({ index: n, embedding: Array.from({ length: EMBEDDING_DIMENSIONS }, (_unused, index) => (index === n % 7 ? 1 : 0.01)) })) };
       }
       if (name === RERANKER_MODEL) return { results: (input.documents as unknown[]).map((_, index) => ({ index, relevance_score: 0.9 })) };
+      if (JSON.stringify(input.messages).includes('"image_url"')) picturesRead += 1;
       const sent = input.messages as Array<{ role: string; content: string }>;
       if (sent[0].content.startsWith("You find what a file says")) {
         filePass.push(sent);
@@ -192,6 +194,7 @@ describe("a run", () => {
   beforeEach(async () => {
     paid = [];
     filePass = [];
+    picturesRead = 0;
     isDown = false;
     for (const method of ["log", "error", "warn"] as const) vi.spyOn(console, method).mockImplementation(() => {});
     await send("/eval/prepare");
@@ -215,7 +218,7 @@ describe("a run", () => {
   it("adds a typed PDF, which needs no model to be read", async () => {
     const { rows } = await run(newRun(), ATTACH_CASES.filter(({ id }) => id === "at15"));
     expect(rows[0].turn.fileText).toContain("Hotel: the Marrowbone Quay, 3 nights at €410 a night, breakfast included.\nThe quote");
-    expect(paid).not.toContain(VISION_MODEL);
+    expect(picturesRead).toBe(0);
   });
 
   it("searches by meaning too, with vectors kept on this machine", async () => {

@@ -1,5 +1,4 @@
 import { EMBEDDING_MODEL } from "../../src/lib/embeddings/instructions";
-import { VISION_MODEL } from "../../src/lib/ingest/vision";
 import { CHAT_MODEL_ID } from "../../src/lib/models/selection";
 import { usageFromChatResponse } from "../../src/lib/models/token-usage";
 import { parseQuotesObject } from "../../src/lib/models/workers-ai-citation-repair";
@@ -13,8 +12,8 @@ export const ATTACH_CAP_USD = 1.5;
  * 2027-01-01). They only bound a call before it's sent: what it really cost is in its reply.
  */
 const PRICES: Record<string, { input: number; output: number }> = {
+  // It reads pictures too.
   [CHAT_MODEL_ID]: { input: 0.3, output: 1.2 },
-  [VISION_MODEL]: { input: 0.351, output: 0.555 },
   [EMBEDDING_MODEL]: { input: 0.012, output: 0 },
   [RERANKER_MODEL]: { input: 0.03, output: 0 },
 };
