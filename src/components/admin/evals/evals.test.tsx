@@ -32,15 +32,15 @@ describe("FullCheck", () => {
   it("is the page's answer until there's a run, and says what its score measures", () => {
     const { rerender } = render(<FullCheck lead />);
     const panel = screen.getByRole("region", { name: "Full check" });
-    expect(within(panel).getByRole("heading", { level: 2 })).toHaveTextContent("116 of 120 test questions right");
-    expect(panel).toHaveTextContent("31 Dec 2026 · DeepSeek V4.1 Flash");
+    expect(within(panel).getByRole("heading", { level: 2 })).toHaveTextContent("117 of 120 test questions right");
+    expect(panel).toHaveTextContent("1 Jan 2027 · DeepSeek V4.1 Flash");
     expect(panel).toHaveTextContent(/Right means the answer stated the facts and cited a document for each.+asked as 15 people with different access.+answer key changed on 29 Dec 2026/);
     expect(within(panel).getAllByRole("listitem")).toHaveLength(8);
 
     // Under a run it's the reference, so the run's own score keeps the headline.
     rerender(<FullCheck />);
     expect(within(panel).getByRole("heading", { level: 2 })).toHaveTextContent("Full check");
-    expect(panel).toHaveTextContent("116 of 120 test questions right");
+    expect(panel).toHaveTextContent("117 of 120 test questions right");
   });
 });
 
@@ -255,7 +255,7 @@ describe("RunReport", () => {
     expect(report).toHaveTextContent("The model changed between them.");
     expect(report).toHaveTextContent("Was 7 of 7");
     expect(report).toHaveTextContent("10 of the 120 test questions, asked with Jordan Ellis's access.");
-    expect(report).toHaveTextContent("Full check scored9 of 10Same questions, 31 Dec 2026");
+    expect(report).toHaveTextContent("Full check scored9 of 10Same questions, 1 Jan 2027");
     expect(within(report).queryByRole("link", { name: "Show the latest run" })).toBeNull();
   });
 

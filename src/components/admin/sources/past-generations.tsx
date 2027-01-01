@@ -1,10 +1,7 @@
 import { RotateCcwIcon } from "@/components/icons";
 import type { PastGenerationView } from "@/lib/contracts/admin-manage-view";
+import { plural } from "@/lib/format";
 import { Button } from "@/ui/button";
-
-function plural(count: number, word: string): string {
-  return `${count} ${word}${count === 1 ? "" : "s"}`;
-}
 
 /** Generations that were live before, newest first. The last ones are kept, each one a roll back away. */
 export function PastGenerations({
