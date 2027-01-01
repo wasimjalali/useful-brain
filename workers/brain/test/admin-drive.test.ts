@@ -488,11 +488,12 @@ describe("a week in which nobody publishes", () => {
   }
   const from = (hour: number) => Array.from({ length: 7 * 24 + 1 - hour }, (_, index) => hour + index);
 
+  // Runs the hourly maintenance 169 times, a whole week: 4,740 ms on a slow CI runner.
   it.each([
     [1, 1],
     [2, 3],
     [3, 3],
-  ])("with %i folders tells the owner from the second day on, and makes few drafts of the same changes", async (count, drafts) => {
+  ])("with %i folders tells the owner from the second day on, and makes few drafts of the same changes", { timeout: 20_000 }, async (count, drafts) => {
     const [changed] = await connectFolders(count);
     const result = await week(new Map([[changed!, "added"]]));
     expect(result.told).toEqual(from(49));

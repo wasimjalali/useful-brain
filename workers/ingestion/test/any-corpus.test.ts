@@ -120,7 +120,8 @@ describe("who may read every chunk of a draft", () => {
     expect(await wholeDraftAclCheck(db(), id, pageSize)).toEqual({ leaks: 0, parityErrors: 0, chunks: held!.n });
   });
 
-  it("finds nothing wrong with our own corpus, every kind of reader included", async () => {
+  // Writes, checks and searches all 91 documents, over 900 chunks: 4,986 ms on a slow CI runner.
+  it("finds nothing wrong with our own corpus, every kind of reader included", { timeout: 20_000 }, async () => {
     const id = await draftWith([], brightwellSeedDocuments());
     const result = await wholeDraftAclCheck(db(), id);
     expect(result).toMatchObject({ leaks: 0, parityErrors: 0 });
