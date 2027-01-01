@@ -37,7 +37,7 @@ let failQueue: boolean;
 
 const testEnv = {
   ...sessionEnv,
-  AI: {
+  MODELS: {
     run: async (_model: string, call: Record<string, unknown>) => {
       sent.push(JSON.stringify(call));
       return { choices: [{ finish_reason: "stop", message: { content: reply } }] };

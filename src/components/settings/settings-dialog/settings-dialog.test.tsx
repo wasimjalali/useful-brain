@@ -31,7 +31,7 @@ const DATA: AdminSettings = {
     { id: "support-desk", status: "connected" },
   ],
   chats: { months: 12, wouldDelete: { 12: { chats: 0, requests: 0 }, 6: { chats: 0, requests: 0 }, 3: { chats: 0, requests: 0 } } },
-  answers: { model: "@cf/deepseek-ai/deepseek-v4.1-flash-1214", search: "hybrid", passages: 8 },
+  answers: { model: "deepseek/deepseek-v4.1-flash-1214", search: "hybrid", passages: 8 },
   documents: { total: 65, uploaded: 53 },
   people: 148,
 };
@@ -133,7 +133,7 @@ describe("the sidebar", () => {
     expect(facts).toEqual(["Answers written by", "DeepSeek V4.1 Flash", "Search", "Words and meaning together", "Version", `Useful Brain ${packageJson.version}`]);
     // Said nowhere else.
     expect(body()).toHaveTextContent("Finds up to 8 passages");
-    expect(screen.queryByText(/rerank|generation|@cf/i)).toBeNull();
+    expect(screen.queryByText(/rerank|generation|deepseek\/|cohere\/|@cf/i)).toBeNull();
   });
 });
 

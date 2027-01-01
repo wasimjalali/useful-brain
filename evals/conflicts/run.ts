@@ -22,14 +22,14 @@ import { EMBEDDING_MODEL } from "../../src/lib/embeddings/instructions";
 import { embedWithWorkersAi, type WorkersAiRunner } from "../../src/lib/embeddings/workers-ai-embed";
 import { chunkDocument, CHUNKING_VERSION } from "../../src/lib/ingest/chunker";
 import { CHAT_MODEL_ID } from "../../src/lib/models/selection";
-import { callUsage, PRICES, type CallUsage } from "./meter";
+import { callUsage, type CallUsage } from "./meter";
 import { matchingPairs, scoreFlags, type Flag, type FlagSide } from "./score";
 import { loadSet, SETS, type LabelledPair, type LabelledSide, type SetName } from "./sets";
 
 const STATE = path.join(process.cwd(), "eval-output", "conflicts");
 const EMBED_BATCH = 20;
 const ATTEMPTS = 4;
-/** Workers AI's limit is per minute and shared by the whole account, so a refused call waits for a later minute. */
+/** A call refused for going over a limit per minute waits for a later minute. */
 const RATE_LIMIT_ATTEMPTS = 20;
 const RATE_LIMIT_WAIT_MS = 15_000;
 
@@ -88,7 +88,7 @@ class MeteredRunner implements WorkersAiRunner {
     const file = path.join(this.cache, `${createHash("sha256").update(request).digest("hex")}.json`);
     const cached = existsSync(file);
     const response: unknown = cached ? JSON.parse(readFileSync(file, "utf8")) : await this.send(request);
-    const usage = callUsage(model, input, response);
+    const usage = callUsage(model, response);
     this.calls.push({ stage, cached, usage });
     if (!cached) {
       writeFileSync(file, JSON.stringify(response));
@@ -290,7 +290,6 @@ async function main() {
     verifyLabelled,
     models: { chat: CHAT_MODEL_ID, embedding: EMBEDDING_MODEL, chunking: CHUNKING_VERSION },
     prompts: ai.prompts,
-    prices: PRICES,
     usage,
     counts: {
       documents: documents.length,

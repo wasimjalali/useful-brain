@@ -3,7 +3,9 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { errorCause, writeOperationalLog } from "../../../../src/lib/cf/operational-log";
 import { withRequestId } from "../../../../src/lib/cf/request-id";
 import { CHAT_RETENTION_MONTHS } from "../../../../src/lib/contracts/chat-retention";
-import { AI_GATEWAY_SERVICE, WORKERS_AI_SERVICE } from "../../../../src/lib/models/ai-health";
+import { MODELS_SERVICE } from "../../../../src/lib/models/ai-health";
+import type { ModelBackendEnv } from "../../../../src/lib/models/model-backend";
+import { openRouterAccountProblems, type OpenRouterAccountCode } from "../../../../src/lib/models/openrouter-account";
 import { retentionCutoff } from "../../../../src/lib/store/chat-retention";
 import { driveFailingSince, WAITING_DRIVE_SYNCS } from "../../../../src/lib/store/drive-folders";
 import { ERASE_UNFINISHED } from "../../../../src/lib/store/erase-person";
@@ -24,8 +26,8 @@ type HealthCode =
   | "ERASE_STUCK"
   | "OLD_CHATS_STUCK"
   | "QUESTIONS_FAILING"
-  | "WORKERS_AI_FAILING"
-  | "AI_GATEWAY_FAILING"
+  | "OPENROUTER_FAILING"
+  | OpenRouterAccountCode
   | "VECTORIZE_FAILING";
 
 type HealthDb = {
@@ -36,7 +38,7 @@ type HealthDb = {
   };
 };
 
-export type DeepHealthEnv = {
+export type DeepHealthEnv = Pick<ModelBackendEnv, "MODEL_BACKEND" | "OPENROUTER_API_KEY"> & {
   HEALTH_CHECK_TOKEN?: string;
   CORPUS_DB?: unknown;
   OPERATIONS_DB?: unknown;
@@ -105,18 +107,11 @@ const CORPUS_SQL = `SELECT
       SELECT 1 FROM drive_folders f WHERE f.state = 'connected' AND ${driveFailingSince("?5", "?1")} < ?5
     ) AS SYNC_FAILING`;
 
-/** True when a service's newest three calls since ?1 all failed. One bad call is no outage. */
-const lastCallsFailed = (service: string) => `(
-  SELECT COUNT(*) = 3 AND MIN(status = 'error') FROM (
-    SELECT status FROM service_health_events WHERE service = '${service}' AND at >= ?1 ORDER BY at DESC, seq DESC LIMIT 3
-  )
-)`;
-
 /**
  * An approval nobody decided on isn't stuck, an approved one that never ran is. Vectorize has no health events of its
  * own: a search it fails runs on keywords, and the turn's steps say so. Questions are read by how they ended, as one
- * failing model hides among another's good calls. Only failures of the app or its services count, and a question
- * that ended by what a person did is left out. An erase and the deleting of old chats are read by what they should have
+ * failing model hides among another's good calls. The models fail when the newest three calls did: one bad call is no
+ * outage. Only failures of the app or its services count, and a question that ended by what a person did is left out. An erase and the deleting of old chats are read by what they should have
  * deleted, so one failed run is no problem and a job that never runs is.
  * Binds: ?1 as above, ?2 what `oldChatsBinds` says.
  */
@@ -142,8 +137,11 @@ const OPERATIONS_SQL = `SELECT
       ORDER BY m.created_at DESC LIMIT 3
     )
   ) AS QUESTIONS_FAILING,
-  ${lastCallsFailed(WORKERS_AI_SERVICE)} AS WORKERS_AI_FAILING,
-  ${lastCallsFailed(AI_GATEWAY_SERVICE)} AS AI_GATEWAY_FAILING,
+  (
+    SELECT COUNT(*) = 3 AND MIN(status = 'error') FROM (
+      SELECT status FROM service_health_events WHERE service = '${MODELS_SERVICE}' AND at >= ?1 ORDER BY at DESC, seq DESC LIMIT 3
+    )
+  ) AS OPENROUTER_FAILING,
   (
     SELECT COUNT(*) = 3 AND MIN(mode = 'keyword_only') FROM (
       SELECT json_extract(s.detail_json, '$.mode') AS mode
@@ -219,7 +217,7 @@ export async function handleDeepHealthRoute(input: {
   }
   const now = Date.now();
   const stuckBefore = now - STUCK_AFTER_MS;
-  const [corpus, operations] = await Promise.all([
+  const [corpus, operations, account] = await Promise.all([
     databaseProblems(
       env.CORPUS_DB,
       CORPUS_SQL,
@@ -234,9 +232,11 @@ export async function handleDeepHealthRoute(input: {
       { down: "OPERATIONS_DB_DOWN", nearlyFull: "OPERATIONS_DB_NEARLY_FULL" },
       requestId,
     ),
+    // Not asked where OpenRouter isn't used: no key on a developer's machine, or switched back to Workers AI.
+    env.OPENROUTER_API_KEY && env.MODEL_BACKEND !== "workers-ai" ? openRouterAccountProblems({ apiKey: env.OPENROUTER_API_KEY, now }) : [],
   ]);
   // With no index bound, every search runs on keywords by design.
-  const codes = [...corpus, ...operations].filter((code) => code !== "VECTORIZE_FAILING" || env.VECTORIZE !== undefined);
+  const codes = [...corpus, ...operations, ...account].filter((code) => code !== "VECTORIZE_FAILING" || env.VECTORIZE !== undefined);
   writeOperationalLog({ requestId, operation: "health-deep", status: codes.length ? "error" : "ok", durationMs: Date.now() - now });
   return Response.json({ ok: codes.length === 0, codes }, { status: codes.length ? 503 : 200, headers });
 }

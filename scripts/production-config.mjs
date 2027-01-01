@@ -51,6 +51,8 @@ export function valueProblems(values) {
   // Cloudflare's test keys start with 1x, 2x or 3x. They let every bot through.
   else if (!/^0x[0-9A-Za-z_-]+$/.test(values.TURNSTILE_SITE_KEY)) problems.push("TURNSTILE_SITE_KEY isn't a real Turnstile site key: one starts with 0x.");
   if (!values.TURNSTILE_SECRET_KEY) problems.push("The TURNSTILE_SECRET_KEY secret is missing: the secret key of the same Turnstile widget.");
+  // Only whether it's set: the key goes to the step that hands it to the Workers and to no other.
+  if (values.HAS_OPENROUTER_API_KEY !== "true") problems.push("The OPENROUTER_API_KEY secret is missing: the company's OpenRouter key, which every model runs on.");
   if (values.OAUTH_KV_ID && !/^[0-9a-f]{32}$/.test(values.OAUTH_KV_ID)) problems.push("OAUTH_KV_ID isn't a KV namespace id: 32 characters, 0 to 9 and a to f.");
   const keyPair = keyPairProblem(values.CONNECTOR_TOKEN_PUBLIC_KEY, values.CONNECTOR_TOKEN_PRIVATE_KEY);
   if (keyPair) problems.push(keyPair);

@@ -263,7 +263,7 @@ describe("stale removal and permanent failures", () => {
 
   it("classifies every upload error code as permanent or transient", () => {
     const transient = UPLOAD_ERROR_CODES.filter((code) => !isPermanentFileFailure(code));
-    expect(transient).toEqual(["TIMED_OUT", "INDEX_UNAVAILABLE", "DRAFT_CLOSED", "NOT_RECEIVED", "READ_FAILED", "INTERNAL"]);
+    expect(transient).toEqual(["TIMED_OUT", "INDEX_UNAVAILABLE", "MODELS_UNAVAILABLE", "DRAFT_CLOSED", "NOT_RECEIVED", "READ_FAILED", "INTERNAL"]);
   });
 });
 

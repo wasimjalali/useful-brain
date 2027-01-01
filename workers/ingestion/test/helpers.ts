@@ -88,21 +88,20 @@ export async function docxBytes(paragraphs: Parameters<typeof documentXml>[0]): 
 
 export const FAKE_DIMENSIONS = 1024;
 
-/** Deterministic embeddings. Counts every document text it is asked to embed. */
+/** Deterministic embeddings, re-ranking and picture reading. Counts every document text it is asked to embed. */
 export function fakeAi() {
   const embedded: string[] = [];
   return {
     embedded,
     run: async (_model: string, input: Record<string, unknown>) => {
       if (typeof input.query === "string") {
-        // The reranker takes a `query` beside its contexts.
-        const scored = (input.contexts as unknown[] | undefined) ?? [];
-        return { response: scored.map((_, id) => ({ id, score: 0.9 - id * 0.01 })) };
+        const scored = input.documents as unknown[];
+        return { results: scored.map((_, index) => ({ index, relevance_score: 0.9 - index * 0.01 })) };
       }
-      const contexts = (input.contexts as Array<{ text: string }> | undefined) ?? [];
-      const documents = contexts.map((context) => context.text);
-      embedded.push(...documents);
-      return { data: documents.map((text) => vectorFor(text)) };
+      if ("messages" in input) return { choices: [{ finish_reason: "stop", message: { content: "Words in a picture." } }] };
+      const texts = input.input as string[];
+      embedded.push(...texts);
+      return { data: texts.map((text, index) => ({ index, embedding: vectorFor(text) })) };
     },
   };
 }

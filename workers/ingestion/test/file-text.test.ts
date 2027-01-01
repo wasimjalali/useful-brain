@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkersAiRunner } from "../../../src/lib/embeddings/workers-ai-embed";
 import type { ChatFileType } from "../../../src/lib/contracts/chat-files";
 import type { FileTextPort } from "../../../src/lib/ingest/chat-file";
+import { OpenRouterError } from "../../../src/lib/models/openrouter";
 import { imagePdf } from "../../../src/test/pdf-fixtures";
 import { seededRandom } from "../../../src/test/seeded-random";
 import { readFileText } from "../src/file-text";
@@ -17,7 +18,7 @@ let asked: number;
 const vision: WorkersAiRunner = {
   async run() {
     asked += 1;
-    return { response: `Scan ${SECRET}`, usage: { completion_tokens: 3 } };
+    return { choices: [{ finish_reason: "stop", message: { content: `Scan ${SECRET}` } }] };
   },
 };
 
@@ -90,7 +91,7 @@ describe("reading a chat's file", () => {
   });
 
   it("says a picture is too full when the model's reply was cut off", async () => {
-    const cut: WorkersAiRunner = { run: async () => ({ response: "partial", usage: { completion_tokens: 4_096 } }) };
+    const cut: WorkersAiRunner = { run: async () => ({ choices: [{ finish_reason: "length", message: { content: "partial" } }] }) };
     expect(await read("png", PNG, { ai: cut })).toEqual({ ok: false, code: "PICTURE_TOO_FULL" });
     expect(await read("pdf", imagePdf(1), { ai: cut })).toEqual({ ok: false, code: "PICTURE_TOO_FULL" });
   });
@@ -112,6 +113,8 @@ describe("reading a chat's file", () => {
     }
     const broken: WorkersAiRunner = { run: async () => Promise.reject(new Error(`3030: ${SECRET}`)) };
     expect(await read("png", PNG, { ai: broken })).toEqual({ ok: false, code: "READ_FAILED" });
+    const unpaid: WorkersAiRunner = { run: async () => Promise.reject(new OpenRouterError("credits_used_up", 402)) };
+    expect(await read("png", PNG, { ai: unpaid })).toEqual({ ok: false, code: "MODELS_UNAVAILABLE" });
     expect(printed.join("\n")).toContain("chat file failed");
     expect(printed.join("\n")).not.toContain(SECRET);
   });
@@ -147,7 +150,7 @@ describe("reading a chat's file", () => {
     let begin = () => {};
     const begun = new Promise<void>((resolve) => (begin = resolve));
     const ai: WorkersAiRunner = {
-      run: () => (begin(), new Promise((resolve) => (finish = () => resolve({ response: "First", usage: { completion_tokens: 1 } })))),
+      run: () => (begin(), new Promise((resolve) => (finish = () => resolve({ choices: [{ finish_reason: "stop", message: { content: "First" } }] })))),
     };
     return { ai, begun, finish: () => finish() };
   }

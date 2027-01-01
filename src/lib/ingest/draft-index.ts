@@ -1,6 +1,6 @@
 import type { AccessScope } from "../acl/acl-group";
 import { aclGroupKey } from "../acl/acl-group";
-import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL } from "../embeddings/instructions";
+import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, makesCurrentVectors } from "../embeddings/instructions";
 import { embedWithWorkersAi, type WorkersAiRunner } from "../embeddings/workers-ai-embed";
 import { REAL_STACK_FINGERPRINT } from "../retrieve/fingerprint";
 import type { DocumentDates } from "../contracts/library";
@@ -303,7 +303,7 @@ async function embeddingsReusableFrom(db: SqlExecutor, generationId: string): Pr
     .first<{ embedding_model: string; embedding_dimensions: number }>();
   return (
     source !== null &&
-    source.embedding_model === EMBEDDING_MODEL &&
+    makesCurrentVectors(source.embedding_model) &&
     source.embedding_dimensions === EMBEDDING_DIMENSIONS
   );
 }

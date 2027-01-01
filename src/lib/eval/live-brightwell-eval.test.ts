@@ -15,7 +15,9 @@ import {
   type BrightwellAnswerScore,
 } from "./live-brightwell-eval";
 import { outputPaths, runLiveLayer, type LiveLayerConfig } from "./live-northwind-eval";
-import { CHAT_MODEL_ID, VERTEX_CHAT_MODEL_ID } from "../models/selection";
+import { CHAT_MODEL_ID } from "../models/selection";
+
+const OTHER_MODEL = "google/gemini-3.8-flash";
 
 const { questions: locked } = loadBrightwellQuestions(BRIGHTWELL_LOCKED_FILE);
 
@@ -65,12 +67,12 @@ describe("Brightwell eval arguments and outputs", () => {
     expect(() => parseBrightwellArgs([])).toThrow(/--live/);
     expect(() => parseBrightwellArgs(["--live"])).toThrow(/--live needs a value/);
     expect(() =>
-      parseBrightwellArgs(["--live", "http://b", "--model", CHAT_MODEL_ID, "--expect-model", VERTEX_CHAT_MODEL_ID]),
+      parseBrightwellArgs(["--live", "http://b", "--model", CHAT_MODEL_ID, "--expect-model", OTHER_MODEL]),
     ).toThrow(/pick one/);
-    expect(parseBrightwellArgs(["--live", "http://b/", "--expect-model", VERTEX_CHAT_MODEL_ID])).toMatchObject({
+    expect(parseBrightwellArgs(["--live", "http://b/", "--expect-model", OTHER_MODEL])).toMatchObject({
       brainUrl: "http://b",
       model: undefined,
-      expectModel: VERTEX_CHAT_MODEL_ID,
+      expectModel: OTHER_MODEL,
     });
   });
 
@@ -79,7 +81,7 @@ describe("Brightwell eval arguments and outputs", () => {
     expect(parse("--effort", "low", "--pace", "12")).toMatchObject({ effort: "low", paceMs: 12_000 });
     expect(parse()).toMatchObject({ effort: undefined, paceMs: 0 });
     expect(() => parse("--effort", "max")).toThrow(/--effort must be one of/);
-    expect(() => parse("--effort", "low", "--expect-model", VERTEX_CHAT_MODEL_ID)).toThrow(/production model/);
+    expect(() => parse("--effort", "low", "--expect-model", OTHER_MODEL)).toThrow(/production model/);
     expect(() => parse("--effort", "low", "--model", "@cf/zai-org/glm-5.3")).toThrow(/production model/);
     for (const pace of ["0", "fast", "-3"]) {
       expect(() => parse("--pace", pace)).toThrow(/--pace/);
@@ -94,14 +96,14 @@ describe("Brightwell eval arguments and outputs", () => {
 
   it("writes each model and question set apart, and never on Northwind's paths", () => {
     const deepseek = brightwellOutputPaths(CHAT_MODEL_ID);
-    const gemini = brightwellOutputPaths(VERTEX_CHAT_MODEL_ID);
+    const gemini = brightwellOutputPaths(OTHER_MODEL);
     const tuning = brightwellOutputPaths(CHAT_MODEL_ID, BRIGHTWELL_TUNING_FILE);
     const namedLocked = brightwellOutputPaths(CHAT_MODEL_ID, "/somewhere/locked.json");
     const northwind = outputPaths(CHAT_MODEL_ID);
     const low = brightwellOutputPaths(CHAT_MODEL_ID, undefined, "locked", "low");
     const files = [low, deepseek, gemini, tuning, namedLocked, northwind].flatMap((paths) => [paths.checkpoint, paths.summary, paths.findings]);
     expect(new Set(files).size).toBe(files.length);
-    expect(deepseek.summary).toMatch(/brightwell\/locked\/live-summary\.deepseek-ai-deepseek-v4\.1-flash-1214\.json$/);
+    expect(deepseek.summary).toMatch(/brightwell\/locked\/live-summary\.deepseek-deepseek-v4\.1-flash-1214\.json$/);
     expect(gemini.summary).toMatch(/brightwell\/locked\/live-summary\.google-gemini-3\.8-flash\.json$/);
   });
 });
@@ -175,7 +177,7 @@ describe("the Brain's corpus check", () => {
 
 describe("the live layer with Brightwell's config", () => {
   const question = locked.find((candidate) => candidate.category === "single_doc")!;
-  const paths = brightwellOutputPaths(VERTEX_CHAT_MODEL_ID, "/tmp/brightwell-live-layer-test.json");
+  const paths = brightwellOutputPaths(OTHER_MODEL, "/tmp/brightwell-live-layer-test.json");
   const seeded: unknown[] = [];
 
   function brain(answerModel: string, turnResponse: (body: Record<string, unknown>) => object = () => ({})) {
@@ -214,7 +216,7 @@ describe("the live layer with Brightwell's config", () => {
       seedDocuments: async () => [{ id: "bw_seed" }],
       score: scoreBrightwellAnswer,
       paths,
-      expectedModel: VERTEX_CHAT_MODEL_ID,
+      expectedModel: OTHER_MODEL,
       ...config,
     });
   }
@@ -228,7 +230,7 @@ describe("the live layer with Brightwell's config", () => {
   });
 
   it("seeds Brightwell, sends no override and scores the backend's own model", async () => {
-    vi.stubGlobal("fetch", brain(VERTEX_CHAT_MODEL_ID));
+    vi.stubGlobal("fetch", brain(OTHER_MODEL));
     const live = await run();
     expect(seeded).toEqual([{ id: "bw_seed" }]);
     expect(live.results.map((result) => result.status)).toEqual(["pass"]);
@@ -277,12 +279,12 @@ describe("the live layer with Brightwell's config", () => {
   });
 
   it("stops on a turn with a failed model call instead of scoring it", async () => {
-    vi.stubGlobal("fetch", brain(VERTEX_CHAT_MODEL_ID, () => ({ failedModelCalls: 1 })));
+    vi.stubGlobal("fetch", brain(OTHER_MODEL, () => ({ failedModelCalls: 1 })));
     await expect(run()).rejects.toThrow(/1 model call\(s\) failed inside the turn.*--resume/);
   });
 
   it("stops on a turn with a failed search instead of scoring the facts it kept", async () => {
-    vi.stubGlobal("fetch", brain(VERTEX_CHAT_MODEL_ID, () => ({ searchFailed: true })));
+    vi.stubGlobal("fetch", brain(OTHER_MODEL, () => ({ searchFailed: true })));
     await expect(run()).rejects.toThrow(/a search failed inside the turn.*--resume/);
   });
 
@@ -296,7 +298,7 @@ describe("the live layer with Brightwell's config", () => {
 
     /** Every turn takes 3 s; `failFirst` answers the first attempt with an unavailable turn. */
     function timed(starts: number[], failFirst = false) {
-      const inner = brain(VERTEX_CHAT_MODEL_ID);
+      const inner = brain(OTHER_MODEL);
       return async (url: string, init?: RequestInit) => {
         if (!url.endsWith("/turns")) return inner(url, init);
         starts.push(now);

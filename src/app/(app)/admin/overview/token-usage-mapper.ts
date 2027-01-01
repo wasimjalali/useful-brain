@@ -5,8 +5,10 @@ import { modelDisplayName } from "@/lib/labels";
 
 const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 
-function inOut(totals: TokenTotals): string {
-  return `${compact.format(totals.inputTokens)} in · ${compact.format(totals.outputTokens)} out`;
+/** The cost is left out when no answer reported one, as answers from before OpenRouter didn't. */
+function spent({ inputTokens, outputTokens, costUsd }: TokenTotals): string {
+  const cost = costUsd === 0 ? "" : ` · ${costUsd < 0.01 ? "under $0.01" : `$${costUsd.toFixed(2)}`}`;
+  return `${compact.format(inputTokens)} in · ${compact.format(outputTokens)} out${cost}`;
 }
 
 /** Null (no section) with nothing to show: no answer this week recorded its usage and no daily limit holds, as on the demo. */
@@ -27,20 +29,24 @@ export function mapTokenUsage(usage: OverviewTokenUsage | undefined, questionsTo
     if (row) {
       row.inputTokens += model.inputTokens;
       row.outputTokens += model.outputTokens;
+      row.costUsd += model.costUsd;
     } else {
       byName.set(name, { ...model, id: model.model });
     }
   }
+  const notes = [
+    ...(usage.unreported > 0 ? [`${usage.unreported} ${usage.unreported === 1 ? "answer has" : "answers have"} no recorded usage.`] : []),
+    // Indexing, reading scans, drafts in To fix and the check for documents that disagree aren't answers.
+    ...(usage.byModel.some(({ costUsd }) => costUsd > 0) ? ["Costs are for answers only. OpenRouter shows the whole bill."] : []),
+  ];
   return {
     rows: [
       ...[...byName]
         .sort(([, left], [, right]) => right.inputTokens - left.inputTokens)
-        .map(([name, totals]) => ({ id: totals.id, name, detail: inOut(totals) })),
-      { id: "today", name: "Today", detail: inOut(today) },
+        .map(([name, totals]) => ({ id: totals.id, name, detail: spent(totals) })),
+      { id: "today", name: "Today", detail: spent(today) },
       ...questions,
     ],
-    ...(usage.unreported > 0
-      ? { note: `${usage.unreported} ${usage.unreported === 1 ? "answer has" : "answers have"} no recorded usage.` }
-      : {}),
+    ...(notes.length > 0 ? { note: notes.join(" ") } : {}),
   };
 }

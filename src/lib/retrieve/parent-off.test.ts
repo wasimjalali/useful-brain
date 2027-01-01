@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { CONFLICT_DETECTION, PARENT_EXPANSION, detectConflicts, expandParent } from "./parent-off";
-import { FAKE_PROVIDER_FINGERPRINT, REAL_STACK_FINGERPRINT, fingerprintId } from "./fingerprint";
+import { FAKE_PROVIDER_FINGERPRINT, NO_MODELS_FINGERPRINT, REAL_STACK_FINGERPRINT, fingerprintId } from "./fingerprint";
 
 describe("locked retrieval fingerprint", () => {
   it("keeps parent expansion and conflict detection off", () => {
@@ -22,8 +22,8 @@ describe("locked retrieval fingerprint", () => {
       keywordCandidates: 6,
       keywordRescue: 3,
       rerankCandidates: 20,
-      reranker: "@cf/baai/bge-reranker-base",
-      relevanceFloor: 0.035,
+      reranker: "cohere/rerank-5-fast",
+      relevanceFloor: 0.354,
       topK: 8,
       tableContinuation: 4,
       ftsMatchStrategy: "stopword-or-v1",
@@ -37,8 +37,10 @@ describe("locked retrieval fingerprint", () => {
     expect(fingerprintId(REAL_STACK_FINGERPRINT)).toContain("300/30");
     expect(fingerprintId(REAL_STACK_FINGERPRINT)).toContain("0.70/0.30");
     expect(fingerprintId(REAL_STACK_FINGERPRINT)).toContain("kr3");
-    expect(fingerprintId(REAL_STACK_FINGERPRINT)).toContain("floor0.035|top8|tc4");
-    expect(fingerprintId(REAL_STACK_FINGERPRINT)).toContain("emb-@cf/baai/bge-m3");
+    expect(fingerprintId(REAL_STACK_FINGERPRINT)).toContain("floor0.354|top8|tc4");
+    // Without a model, words shared with the question are scored, not by the re-ranker.
+    expect(fingerprintId(NO_MODELS_FINGERPRINT)).toContain("floor0.035|top8|tc4");
+    expect(fingerprintId(REAL_STACK_FINGERPRINT)).toContain("emb-baai/bge-m3");
     expect(fingerprintId(FAKE_PROVIDER_FINGERPRINT)).not.toContain("emb-");
     expect(fingerprintId(FAKE_PROVIDER_FINGERPRINT)).toContain("fts-stopword-or-v1");
     expect(fingerprintId(REAL_STACK_FINGERPRINT)).toContain("fts-stopword-or-v1");

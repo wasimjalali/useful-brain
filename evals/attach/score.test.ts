@@ -24,7 +24,7 @@ const READ = new Map(
     Object.entries(ALL_FILES).map(async ([key, file]) => {
       const written = "picture" in file ? [...PICTURES[file.picture].matchAll(/<text[^>]*>([^<]*)</g)].map(([, words]) => unescape(words)) : file.isScan ? pageLines(file.paragraphs)[0] : [];
       let pictures = 0;
-      const ai = { run: async () => ((pictures += 1), { response: written.join("\n"), usage: { completion_tokens: 1 } }) };
+      const ai = { run: async () => ((pictures += 1), { choices: [{ finish_reason: "stop", message: { content: written.join("\n") } }] }) };
       const { text } = await extractUploadText(file.name, await bytesOf(file), ai, LIMITS);
       return [key, { text, pictures }] as const;
     }),

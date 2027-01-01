@@ -41,7 +41,7 @@ const adminData: AdminSettings = {
     { id: "support-desk", status: "connected" },
   ],
   chats: null,
-  answers: { model: "@cf/deepseek-ai/deepseek-v4.1-flash-1214", search: "hybrid", passages: 8 },
+  answers: { model: "deepseek/deepseek-v4.1-flash-1214", search: "hybrid", passages: 8 },
   documents: { total: 62, uploaded: 55 },
   people: 3,
 };

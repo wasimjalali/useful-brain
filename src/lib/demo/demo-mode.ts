@@ -19,7 +19,7 @@ export function isDemoMode(env: { DEMO_MODE?: string }): boolean {
 /**
  * Fails closed on a demo that could reach a model, skip sign-in or run as
  * production: the demo runs only on session identity, never in production and
- * never with a Workers AI or Vectorize binding or an AI Gateway chat backend.
+ * never with a Workers AI or Vectorize binding or an OpenRouter key.
  */
 export function assertDemoConfiguration(env: {
   DEMO_MODE?: string;
@@ -27,8 +27,7 @@ export function assertDemoConfiguration(env: {
   RUNTIME_ENV?: string;
   AI?: unknown;
   VECTORIZE?: unknown;
-  CHAT_BACKEND?: string;
-  AI_GATEWAY_TOKEN?: string;
+  OPENROUTER_API_KEY?: string;
 }): void {
   if (env.DEMO_MODE !== undefined && env.DEMO_MODE !== "true" && env.DEMO_MODE !== "false") {
     throw new DemoConfigError("DEMO_MODE must be true or false");
@@ -48,8 +47,8 @@ export function assertDemoConfiguration(env: {
   if (env.VECTORIZE !== undefined) {
     throw new DemoConfigError("the demo must not bind Vectorize");
   }
-  if (env.CHAT_BACKEND !== undefined || env.AI_GATEWAY_TOKEN !== undefined) {
-    throw new DemoConfigError("the demo must not reach a model through AI Gateway");
+  if (env.OPENROUTER_API_KEY !== undefined) {
+    throw new DemoConfigError("the demo must not hold an OpenRouter key");
   }
 }
 

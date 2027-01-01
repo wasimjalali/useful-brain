@@ -34,6 +34,7 @@ The first version. It answers questions from a company's own documents, and a co
 
 **Privacy and security**
 
+- The AI models run through your own OpenRouter account, only at providers that keep nothing.
 - Erase what the app holds about someone who was removed.
 - Choose how long chats and document requests are kept: until deleted, or 12, 6 or 3 months.
 - Other sites can't show the app inside their own pages, and browsers are told never to guess a file's type.
@@ -46,7 +47,9 @@ The first version. It answers questions from a company's own documents, and a co
 - At most 200 questions a person and 2,000 for the company each day, so costs can't run away.
 - The version shows at the bottom of Settings.
 
-**To do by hand:** nothing, it's the first version. Follow the install guide.
+**To do by hand:** nothing on a new install. Follow the install guide.
+
+If you already ran the app from `main` before this version, add `OPENROUTER_API_KEY` ([install.md](install.md#4-turnstile-and-the-key-for-the-ai-models), step 4) before you deploy. Your documents stay as they are.
 
 **Going back:** there's no earlier version to go back to.
 

@@ -55,31 +55,23 @@ function readVectors(payload: unknown): number[][] {
   if (!payload || typeof payload !== "object") {
     throw new EmbeddingError("embedding response missing body");
   }
-  const body = payload as {
-    data?: unknown;
-    response?: unknown;
-    result?: { data?: unknown; shape?: unknown };
-    shape?: unknown;
-  };
-  const data = Array.isArray(body.data)
-    ? body.data
-    : Array.isArray(body.response)
-      ? body.response
-      : Array.isArray(body.result?.data)
-        ? body.result.data
-        : null;
-  if (!data) {
+  const { data } = payload as { data?: unknown };
+  if (!Array.isArray(data)) {
     throw new EmbeddingError("embedding response missing data[]");
   }
-  return data.map((entry, index) => {
-    if (Array.isArray(entry)) {
-      return asNumberVector(entry, index);
+  const vectors: number[][] = [];
+  data.forEach((entry: { index?: unknown; embedding?: unknown } | null, position) => {
+    if (!Array.isArray(entry?.embedding)) {
+      throw new EmbeddingError(`embedding entry ${position} is not a vector`);
     }
-    if (entry && typeof entry === "object" && Array.isArray((entry as { embedding?: unknown }).embedding)) {
-      return asNumberVector((entry as { embedding: unknown[] }).embedding, index);
+    // Each vector names the text it belongs to. Without that, or named twice, a passage would get another one's vector.
+    const index = entry.index;
+    if (typeof index !== "number" || !Number.isInteger(index) || index < 0 || index >= data.length || vectors[index]) {
+      throw new EmbeddingError(`embedding entry ${position} has the index ${String(index)}`);
     }
-    throw new EmbeddingError(`embedding entry ${index} is not a vector`);
+    vectors[index] = asNumberVector(entry.embedding, position);
   });
+  return vectors;
 }
 
 function asNumberVector(values: unknown[], index: number): number[] {

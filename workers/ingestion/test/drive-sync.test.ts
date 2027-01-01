@@ -382,7 +382,7 @@ describe("a draft that fails under its sync", () => {
     const vectors = fakeVectors();
     const down = async () => Promise.reject(new Error("Vectorize is down"));
     const settings = env as unknown as Record<string, unknown>;
-    Object.assign(settings, { AI: fakeAi(), VECTORIZE: { ...vectors.port, upsert: down, getByIds: down } });
+    Object.assign(settings, { MODELS: fakeAi(), VECTORIZE: { ...vectors.port, upsert: down, getByIds: down } });
     const create = env.INGESTION_WORKFLOW.create.bind(env.INGESTION_WORKFLOW);
     await using jobs = new AsyncDisposableStack();
     const spy = vi.spyOn(env.INGESTION_WORKFLOW, "create").mockImplementation(async (options) => {
@@ -409,7 +409,7 @@ describe("a draft that fails under its sync", () => {
       expect(await failingSince()).toBe(since);
     } finally {
       spy.mockRestore();
-      delete settings.AI;
+      delete settings.MODELS;
       delete settings.VECTORIZE;
     }
   });
@@ -656,9 +656,10 @@ describe("files that may come in next time", () => {
   );
 
   it.each([
-    ["the search index is down for one", { "Leave policy.docx": "INDEX_UNAVAILABLE" }, "INDEX_UNAVAILABLE"],
-    ["none of several can be read", { "Leave policy.docx": "TIMED_OUT", "Engineering/Deploys.md": "TIMED_OUT" }, "TIMED_OUT"],
-  ])("stops the sync and changes nothing when %s", async (_case, codes, code) => {
+    ["the search index is down for one", { "Leave policy.docx": "INDEX_UNAVAILABLE" }, "INDEX_UNAVAILABLE", "couldn't be read this time"],
+    ["no model answers for one", { "Leave policy.docx": "MODELS_UNAVAILABLE" }, "MODELS_UNAVAILABLE", "The AI service wasn't available"],
+    ["none of several can be read", { "Leave policy.docx": "TIMED_OUT", "Engineering/Deploys.md": "TIMED_OUT" }, "TIMED_OUT", "couldn't be read this time"],
+  ])("stops the sync and changes nothing when %s", async (_case, codes, code, says) => {
     const live = await synced();
     await editBoth();
     failIndexing(codes);
@@ -666,7 +667,7 @@ describe("files that may come in next time", () => {
     expect(await run(id)).toBe("failed");
     const sync = await syncRow(id);
     expect([sync.error_code, sync.error_item === null]).toEqual([code, false]);
-    expect(driveSyncErrorMessage(code, sync.error_item)).toContain("couldn't be read this time");
+    expect(driveSyncErrorMessage(code, sync.error_item)).toContain(says);
     expect(await activeGenerationId(db())).toBe(live);
   });
 
@@ -811,9 +812,10 @@ describe("PDFs an older reader read", () => {
     await liveLease({ body: "Only the cover sheet." });
     await checkRuns(6);
     try {
-      settings.RUNTIME_ENV = "production";
+      Object.assign(settings, { RUNTIME_ENV: "production", MODELS: fakeAi() });
       expect(await run(await queue())).toBe("succeeded");
     } finally {
+      delete settings.MODELS;
       settings.RUNTIME_ENV = runtimeEnv;
     }
   });

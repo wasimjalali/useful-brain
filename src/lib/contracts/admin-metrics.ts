@@ -65,6 +65,8 @@ export type TokenTotals = {
   outputTokens: number;
   cachedTokens: number;
   reasoningTokens: number;
+  /** What the answers that reported a cost took from the OpenRouter credits, in US dollars. */
+  costUsd: number;
 };
 
 export type OverviewTokenUsage = {
@@ -78,7 +80,7 @@ export type OverviewTokenUsage = {
 
 export type HealthStatus = "ok" | "warning" | "error";
 
-export type HealthService = "corpus_db" | "vector_index" | "index" | "workers_ai" | "ai_gateway";
+export type HealthService = "corpus_db" | "vector_index" | "index" | "openrouter";
 
 /** The latest reconciliation audit of the active generation is stale past this age. */
 export const STALE_AUDIT_MS = 14 * 24 * 60 * 60 * 1000;
@@ -93,12 +95,17 @@ export const HEALTH_DETAIL_CODES = [
   "audit_partial",
   "audit_unsupported",
   "drift",
+  "needs_reindex",
   "stale_audit",
   "no_calls_yet",
   "last_call_ok",
   "last_call_failed",
   "timeout",
   "rate_limited",
+  "key_refused",
+  "credits_used_up",
+  "request_refused",
+  "no_provider",
   "active",
   "draft_failed",
   "draft_in_progress",

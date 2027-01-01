@@ -119,11 +119,16 @@ jobs:
         env:
           HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
           HAS_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+          HAS_MODEL_KEY: ${{ secrets.OPENROUTER_API_KEY != '' }}
         run: |
           fail=0
           [ "$HAS_TOKEN" = true ] || { echo "::error::The $TARGET Environment has no CLOUDFLARE_API_TOKEN secret."; fail=1; }
           [ "$HAS_ACCOUNT" = true ] || { echo "::error::The $TARGET Environment has no CLOUDFLARE_ACCOUNT_ID secret."; fail=1; }
           [ -n "$APP_URL" ] || { echo "::error::The $TARGET Environment has no APP_URL variable (the web Worker's URL)."; fail=1; }
+          # Each target has a key of its own. The demo runs no model, and production's is checked with the company's values.
+          case "$TARGET" in staging | preview)
+            [ "$HAS_MODEL_KEY" = true ] || { echo "::error::The $TARGET Environment has no OPENROUTER_API_KEY secret (docs/install.md)."; fail=1; } ;;
+          esac
           exit "$fail"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -142,6 +147,7 @@ jobs:
           CONNECTOR_TOKEN_PUBLIC_KEY: ${{ vars.CONNECTOR_TOKEN_PUBLIC_KEY }}
           CONNECTOR_TOKEN_PRIVATE_KEY: ${{ secrets.CONNECTOR_TOKEN_PRIVATE_KEY }}
           OAUTH_KV_ID: ${{ vars.OAUTH_KV_ID }}
+          HAS_OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY != '' }} # never the key itself
         run: node scripts/production-config.mjs
       - run: npm ci
         env:
@@ -195,29 +201,20 @@ jobs:
           VECTORIZE_API_TOKEN: ${{ secrets.VECTORIZE_API_TOKEN }}
           GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY: ${{ secrets.GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          AI_GATEWAY_TOKEN: ${{ secrets.AI_GATEWAY_TOKEN }}
-          AI_GATEWAY_ID: ${{ secrets.AI_GATEWAY_ID }}
-          VERTEX_PROJECT_ID: ${{ secrets.VERTEX_PROJECT_ID }}
+          # The only step that holds the key. The demo runs no model, so it's never handed one, whatever is set.
+          OPENROUTER_API_KEY: ${{ env.TARGET != 'demo' && secrets.OPENROUTER_API_KEY || '' }}
           TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
           HEALTH_CHECK_TOKEN: ${{ secrets.HEALTH_CHECK_TOKEN }} # set on the repository: health.yml sends the same one
         run: |
           umask 077
-          jq -n 'if env.HEALTH_CHECK_TOKEN != "" then {HEALTH_CHECK_TOKEN: env.HEALTH_CHECK_TOKEN} else {} end' > "$RUNNER_TEMP/brain-secrets.json"
-          # Gemini through AI Gateway (decision 0008): the gateway token brings its ids, all or nothing.
-          # The demo stays model-free, so it never gets them.
-          if [ -n "$AI_GATEWAY_TOKEN" ] && [ "$TARGET" != demo ]; then
-            for name in AI_GATEWAY_ID VERTEX_PROJECT_ID CLOUDFLARE_ACCOUNT_ID; do
-              [ -n "${!name}" ] || { echo "::error::The $TARGET Environment has AI_GATEWAY_TOKEN but no $name secret."; exit 1; }
-            done
-            jq '. + {AI_GATEWAY_TOKEN: env.AI_GATEWAY_TOKEN, AI_GATEWAY_ID: env.AI_GATEWAY_ID, VERTEX_PROJECT_ID: env.VERTEX_PROJECT_ID, CLOUDFLARE_ACCOUNT_ID: env.CLOUDFLARE_ACCOUNT_ID}' \
-              "$RUNNER_TEMP/brain-secrets.json" > "$RUNNER_TEMP/brain-secrets.next.json"
-            mv "$RUNNER_TEMP/brain-secrets.next.json" "$RUNNER_TEMP/brain-secrets.json"
-          fi
+          jq -n '(if env.HEALTH_CHECK_TOKEN != "" then {HEALTH_CHECK_TOKEN: env.HEALTH_CHECK_TOKEN} else {} end)
+            + (if env.OPENROUTER_API_KEY != "" then {OPENROUTER_API_KEY: env.OPENROUTER_API_KEY} else {} end)' > "$RUNNER_TEMP/brain-secrets.json"
           # Ingestion's inventory check needs the Vectorize read token and the account id together.
           # The connector private key (decision 0006) and the Drive service account key (decision 0017) go to Ingestion
           # alone, and never with the demo. Without the first, GitHub sync stays off.
           jq -n '(if env.VECTORIZE_API_TOKEN != "" then {VECTORIZE_API_TOKEN: env.VECTORIZE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID: env.CLOUDFLARE_ACCOUNT_ID} else {} end)
             + (if env.CONNECTOR_TOKEN_PRIVATE_KEY != "" and env.TARGET != "demo" then {CONNECTOR_TOKEN_PRIVATE_KEY: env.CONNECTOR_TOKEN_PRIVATE_KEY} else {} end)
+            + (if env.OPENROUTER_API_KEY != "" then {OPENROUTER_API_KEY: env.OPENROUTER_API_KEY} else {} end)
             + (if env.GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY != "" and env.TARGET != "demo" then {GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY: env.GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY} else {} end)' > "$RUNNER_TEMP/ingestion-secrets.json"
           # Staging's sign-in has no Access gate in front: Turnstile's secret is required there (sign-in guard), and
           # production-config.mjs requires production's. The demo signs visitors in without a form, so it never gets one.
@@ -247,22 +244,27 @@ jobs:
           cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       # In binding order, so every Service Binding has its target: Brain calls Ingestion's DriveAccess entrypoint
       # and web calls Brain. --tag maps each version to its commit. The demo has no Ingestion Worker.
+      # MODEL_BACKEND=workers-ai in the Environment's variables is the way back from OpenRouter, until it goes.
       - name: Deploy Ingestion
         if: env.TARGET != 'demo'
         env:
+          MODEL_BACKEND: ${{ vars.MODEL_BACKEND }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           args=(--env "$TARGET" -c workers/ingestion/wrangler.jsonc --tag "$(git rev-parse --short=12 HEAD)" --message "$RUN_URL")
           [ "$(jq length "$RUNNER_TEMP/ingestion-secrets.json")" -eq 0 ] || args+=(--secrets-file "$RUNNER_TEMP/ingestion-secrets.json")
+          [ -z "$MODEL_BACKEND" ] || args+=(--var "MODEL_BACKEND:$MODEL_BACKEND")
           npx wrangler deploy "${args[@]}"
       - name: Deploy Brain
         env:
+          MODEL_BACKEND: ${{ env.TARGET != 'demo' && vars.MODEL_BACKEND || '' }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           args=(--env "$TARGET" -c workers/brain/wrangler.jsonc --tag "$(git rev-parse --short=12 HEAD)" --message "$RUN_URL")
           [ "$(jq length "$RUNNER_TEMP/brain-secrets.json")" -eq 0 ] || args+=(--secrets-file "$RUNNER_TEMP/brain-secrets.json")
+          [ -z "$MODEL_BACKEND" ] || args+=(--var "MODEL_BACKEND:$MODEL_BACKEND")
           npx wrangler deploy "${args[@]}"
       - name: Deploy web
         env:

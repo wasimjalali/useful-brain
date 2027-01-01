@@ -32,6 +32,7 @@ import {
 import {
   activeGenerationId,
   draftIsOpen,
+  generationHasCurrentVectors,
   generationIsEmptied,
   getGeneration,
   promoteGeneration,
@@ -567,6 +568,12 @@ export async function handleAdminSourcesRoute(input: {
     if (await generationIsEmptied(corpus, generationId)) {
       return refuse("This generation is too old: its documents were deleted to save space.", requestId);
     }
+    if (!(await generationHasCurrentVectors(corpus, generationId))) {
+      return refuse(
+        "This generation was indexed with a search model the app no longer uses, so it can't go live again. To bring a document back, upload it again.",
+        requestId,
+      );
+    }
     if (!(await vectorsRetained(corpus, env, generationId))) {
       return refuse("This generation's search index is gone, so it can't serve readers. Re-index instead.", requestId);
     }
@@ -765,6 +772,9 @@ export async function handleAdminSourcesRoute(input: {
       checks.acl_leaks !== 0
     ) {
       throw new WorkerValidationError("This draft hasn't passed its checks.");
+    }
+    if (!(await generationHasCurrentVectors(corpus, generationId))) {
+      return refuse("This draft was started before the app's search model changed, so it can't go live. Discard it and start again.", requestId);
     }
     try {
       await promoteGeneration(corpus, generationId, Date.now(), by, null, draftAtRevision(generationId, revision));

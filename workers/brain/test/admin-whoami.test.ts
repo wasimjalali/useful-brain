@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import worker from "../src";
 import { aclFilterFor, countReadableDocuments } from "../../../src/lib/acl/access";
 import type { BrainConfig } from "../../../src/lib/contracts/brain-config";
+import { MODELS } from "../../../src/lib/models/models";
 import { loadKnowledgeInventory } from "../../../src/lib/store/knowledge-inventory";
 import {
   CORPUS_DOCUMENT_IDS,
@@ -146,11 +147,11 @@ describe("GET /config", () => {
     const response = await call("/config", cookies["member-jordan"]);
     const body = (await response.json()) as BrainConfig;
     expect(body.models).toEqual({
-      answer: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
-      embedding: "@cf/baai/bge-m3",
-      reranker: "@cf/baai/bge-reranker-base",
+      answer: MODELS.answer.id,
+      embedding: MODELS.embedding.id,
+      reranker: MODELS.rerank.id,
     });
-    expect(body.retrieval).toMatchObject({ mode: "keyword", passages: 8, rerankFloor: 0.035 });
+    expect(body.retrieval).toMatchObject({ mode: "keyword", passages: 8, rerankFloor: 0.354 });
     // The same version an answer records, reasoning effort included.
     expect(body.retrieval.configVersion).toMatch(/^real-stack\|.*\|effort-high$/);
     expect(body.activeGenerationId).toBe(generationId);
@@ -196,53 +197,11 @@ describe("GET /config", () => {
     }
   });
 
-  const gatewayEnv = {
-    ...sessionEnv,
-    CHAT_BACKEND: "vertex-gateway",
-    CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef0123456789abcdef",
-    AI_GATEWAY_ID: "useful-brain",
-    AI_GATEWAY_TOKEN: "gateway-run-token",
-    VERTEX_PROJECT_ID: "brightwell-brain",
-  } as typeof env;
-
-  it("names Gemini as the answer model when the chat backend is vertex-gateway, and leaks no gateway setting", async () => {
-    const response = await call("/config", cookies["member-jordan"], gatewayEnv);
-    expect(response.status).toBe(200);
-    const text = await response.text();
-    expect((JSON.parse(text) as { models: unknown }).models).toEqual({
-      answer: "google/gemini-3.8-flash",
-      embedding: "@cf/baai/bge-m3",
-      reranker: "@cf/baai/bge-reranker-base",
-    });
-    expect(text).not.toMatch(/gateway-run-token|brightwell-brain|0123456789abcdef|useful-brain/);
-  });
-
-  it("fails every request, health included, when vertex-gateway lacks a setting, and logs only its name", async () => {
-    const broken = { ...gatewayEnv, AI_GATEWAY_TOKEN: undefined } as typeof env;
-    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    try {
-      for (const [path, cookie] of [
-        ["/health", undefined],
-        ["/config", cookies["member-jordan"]],
-      ] as const) {
-        const response = await call(path, cookie, broken);
-        expect(response.status, path).toBe(500);
-        expect(await response.json(), path).toMatchObject({ code: "INTERNAL_ERROR" });
-      }
-      const lines = logged.mock.calls.map(([line]) => String(line));
-      expect(lines.filter((line) => line.includes("chat_backend_misconfigured"))).toHaveLength(2);
-      expect(lines.join("\n")).toContain("vertex-gateway needs AI_GATEWAY_TOKEN");
-      expect(lines.join("\n")).not.toMatch(/brightwell-brain|0123456789abcdef/);
-    } finally {
-      logged.mockRestore();
-    }
-  });
-
   it.each([
+    ["no model key", { RUNTIME_ENV: "staging", RESOURCES_PROVISIONED: "true" }, "OPENROUTER_API_KEY is missing", "models_misconfigured"],
+    ["an unknown MODEL_BACKEND", { MODEL_BACKEND: "auto" }, "MODEL_BACKEND must be one of openrouter, workers-ai", "models_misconfigured"],
     ["an unknown FIRST_SEARCH", { FIRST_SEARCH: "always" }, "FIRST_SEARCH must be one of model, host", "first_search_misconfigured"],
-    ["FIRST_SEARCH=host on vertex-gateway", { ...gatewayEnv, FIRST_SEARCH: "host" }, "runs only on Workers AI", "first_search_misconfigured"],
     ["an unknown EARLY_PARAGRAPHS", { EARLY_PARAGRAPHS: "yes" }, "EARLY_PARAGRAPHS must be one of off, on", "early_paragraphs_misconfigured"],
-    ["EARLY_PARAGRAPHS=on on vertex-gateway", { ...gatewayEnv, EARLY_PARAGRAPHS: "on" }, "runs only on Workers AI", "early_paragraphs_misconfigured"],
   ])("fails every request, health included, on %s, and logs why", async (_label, extra, reason, event) => {
     const broken = { ...sessionEnv, ...extra } as typeof env;
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);

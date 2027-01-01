@@ -18,7 +18,7 @@ It has to pass before files in chats are switched on (decision 0028). It passed 
 
 ## Run it
 
-You need Wasim's OK, a signed-in Wrangler and a clean commit. Run it alone: Workers AI allows 20 requests a minute for the whole account, so another eval on the same model makes both fail.
+You need Wasim's OK, a clean commit and `OPENROUTER_API_KEY` in the Worker's environment. The laptop never holds the key (decision 0035), so a paid run belongs in a workflow.
 
 ```bash
 # Three questions once: a Word file, a scan and a picture. The full run keeps their answers.
@@ -75,13 +75,12 @@ All seven have to be met. They count the three rounds together. One miss in any 
 
 ## The $1.50 stop
 
-`meter.ts` stands between the app and Workers AI:
+`meter.ts` stands between the app and OpenRouter:
 
 - The most a call can cost is booked before it's sent. If that would pass $1.50, the call isn't sent and the run ends.
-- The booking is lowered to the real price once the reply says what it used. A call that failed, or whose reply never came, stays booked at its worst price.
-- Embedding and reranking replies don't say what they used, so those stay at their worst price too. The ledger therefore shows a bit more than the bill.
+- The booking is lowered to the real cost once the reply names it. A call that failed, or whose reply never came, stays booked at its worst price.
 - The ledger is a database in `eval-output/attach/state`. Every run and restart counts from it. **Never delete it, and use one checkout:** a new checkout starts a ledger of its own. If saved runs cost more than the ledger holds, nothing is asked.
-- The real model is bound under another name (`PAID_AI`), so nothing in Brain can reach it past the meter.
+- Brain gets no key, only the runner behind the meter, so nothing in it can reach a model past the stop.
 
 ## What's different from the app
 

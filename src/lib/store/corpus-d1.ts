@@ -6,7 +6,7 @@ import {
   rollback,
   type GenerationState,
 } from "./generations";
-import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL } from "../embeddings/instructions";
+import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, makesCurrentVectors } from "../embeddings/instructions";
 
 type SqlRunResult = {
   meta?: { changes?: number };
@@ -59,6 +59,11 @@ export async function ensureDraftGeneration(
   return { generationId: row.id, state: row.state };
 }
 
+/** Whether a generation's vectors came from today's embedding model, or one that makes the same ones. */
+export async function generationHasCurrentVectors(db: SqlExecutor, generationId: string): Promise<boolean> {
+  return makesCurrentVectors(await generationEmbeddingModel(db, generationId));
+}
+
 async function generationEmbeddingModel(
   db: SqlExecutor,
   generationId: string,
@@ -77,7 +82,7 @@ async function assertGenerationEmbedder(
   what: string,
 ): Promise<void> {
   const model = await generationEmbeddingModel(db, generationId);
-  if (model !== EMBEDDING_MODEL) {
+  if (!makesCurrentVectors(model)) {
     throw new GenerationTransitionError(
       `${what} ${generationId} was embedded with ${model ?? "an unknown model"}, not ${EMBEDDING_MODEL}; reindex instead`,
     );

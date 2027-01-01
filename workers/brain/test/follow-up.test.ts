@@ -34,7 +34,7 @@ beforeAll(async () => {
 });
 
 /**
- * One /turns request whose model searches `query`, then writes `reply`. `modelInput` is everything Workers AI was sent
+ * One /turns request whose model searches `query`, then writes `reply`. `modelInput` is everything the models were sent
  * (chat and rerank) up to the call that writes the reply; `history` is what the answer model's first call held.
  */
 async function ask(
@@ -46,8 +46,8 @@ async function ask(
   let modelInput = "";
   const run = async (_model: string, call: Record<string, unknown>) => {
     calls.push(call);
-    if (typeof call.query === "string" && "contexts" in call) {
-      return { response: (call.contexts as unknown[]).map((_, id) => ({ id, score: 0.9 - id * 0.01 })) };
+    if (typeof call.query === "string" && "documents" in call) {
+      return { results: (call.documents as unknown[]).map((_, index) => ({ index, relevance_score: 0.9 - index * 0.01 })) };
     }
     if (!("tools" in call)) {
       // The repair and coverage checks find nothing to add.
@@ -72,7 +72,7 @@ async function ask(
       headers: { "content-type": "application/json", ...(input.cookie ? { cookie: input.cookie } : {}) },
       body: JSON.stringify(input.body),
     }),
-    { ...workerEnv, AI: { run } } as unknown as typeof env,
+    { ...workerEnv, MODELS: { run } } as unknown as typeof env,
     ctx,
   );
   await waitOnExecutionContext(ctx);

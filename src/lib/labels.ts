@@ -1,5 +1,6 @@
 import type { FeedbackReason } from "./contracts/chat";
 import type { ReadRole } from "./contracts/people";
+import { MODELS } from "./models/models";
 
 /**
  * Read roles as groups of readers ("HR managers"): the one plural label map, for document readers,
@@ -38,8 +39,9 @@ export function shortGenerationId(id: string): string {
 }
 
 const MODEL_NAMES: Record<string, string> = {
+  ...Object.fromEntries(Object.values(MODELS).map(({ id, name }) => [id, name])),
+  // Stored answers, eval runs and document indexes from before OpenRouter.
   "@cf/deepseek-ai/deepseek-v4.1-flash-1214": "DeepSeek V4.1 Flash",
-  // Stored answers and eval runs from before 2026-12-28.
   "@cf/deepseek-ai/deepseek-v4.1-flash-1017": "DeepSeek V4.1 Flash",
   "google/gemini-3.8-flash": "Gemini 3.8 Flash",
   "@cf/zai-org/glm-5.3-flash": "GLM 5.3 Flash",

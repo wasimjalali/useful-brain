@@ -60,6 +60,12 @@ describe("TraceTimeline", () => {
     expect(screen.getByText("Also read a file of the person's own")).toBeInTheDocument();
   });
 
+  it("says which provider ran the model, and which one took over", () => {
+    render(<TraceTimeline steps={[{ step: "generate", detail: "citations: 1 · provider: DeepInfra/Together", duration: "900 ms" }]} />);
+    open(/^Writ|^Answer|^Generat/);
+    expect(screen.getByText("Ran on DeepInfra, then Together")).toBeInTheDocument();
+  });
+
   it("opens a step from its line and says so", () => {
     render(<TraceTimeline steps={steps} />);
     const search = screen.getByRole("button", { name: /^Search/ });

@@ -21,7 +21,7 @@ const chunkRow = {
   path: "refund.md",
 };
 
-function keywordDatabase(embeddingModel = "@cf/baai/bge-m3", metadata = "{}"): CorpusSql {
+function keywordDatabase(embeddingModel = "baai/bge-m3", metadata = "{}"): CorpusSql {
   return {
     prepare(sql) {
       return {
@@ -105,7 +105,7 @@ describe("CloudflareKnowledgePipeline failures", () => {
 
   it("skips the vector channel and records it when the generation was embedded by another model", async () => {
     const vectorizeQuery = vi.fn(async () => ({ matches: [] }));
-    const aiRun = vi.fn(async () => ({ response: [Array.from({ length: 1024 }, () => 0.1)] }));
+    const aiRun = vi.fn(async () => ({ data: [{ index: 0, embedding: Array.from({ length: 1024 }, () => 0.1) }] }));
     const pipeline = new CloudflareKnowledgePipeline({
       db: keywordDatabase("@cf/qwen/qwen3-embedding-0.6b"),
       vectorize: { query: vectorizeQuery },
@@ -129,7 +129,7 @@ describe("CloudflareKnowledgePipeline failures", () => {
           throw new Error("vectorize internal error");
         },
       },
-      ai: { run: async () => ({ data: [Array.from({ length: 1024 }, () => 0.1)] }) },
+      ai: { run: async () => ({ data: [{ index: 0, embedding: Array.from({ length: 1024 }, () => 0.1) }] }) },
       reranker: { rerank: async (_query, passages) => passages.map(() => 0.9) },
       generationId: "g-1",
     });
@@ -166,7 +166,7 @@ describe("CloudflareKnowledgePipeline failures", () => {
     const pipeline = new CloudflareKnowledgePipeline({
       db: ftsFailingDatabase(),
       vectorize: { query: async () => ({ matches: [{ id: "vector-1", score: 0.8 }] }) },
-      ai: { run: async () => ({ data: [Array.from({ length: 1024 }, () => 0.1)] }) },
+      ai: { run: async () => ({ data: [{ index: 0, embedding: Array.from({ length: 1024 }, () => 0.1) }] }) },
       reranker: { rerank: async (_query, passages) => passages.map(() => 0.9) },
       generationId: "g-1",
     });
@@ -232,7 +232,7 @@ describe("CloudflareKnowledgePipeline failures", () => {
     const pipeline = new CloudflareKnowledgePipeline({
       db: wideDb,
       vectorize: { query: async () => ({ matches: [] }) },
-      ai: { run: async () => ({ data: [Array.from({ length: 1024 }, () => 0.1)] }) },
+      ai: { run: async () => ({ data: [{ index: 0, embedding: Array.from({ length: 1024 }, () => 0.1) }] }) },
       reranker: { rerank: async (_query, passages) => passages.map(() => 0.9) },
       generationId: "g-1",
     });
@@ -249,7 +249,7 @@ describe("CloudflareKnowledgePipeline failures", () => {
     const pipeline = new CloudflareKnowledgePipeline({
       db: keywordDatabase(),
       vectorize: { query: async () => ({ matches: [{ id: "vector-1", score: 0.92 }] }) },
-      ai: { run: async () => ({ data: [Array.from({ length: 1024 }, () => 0.1)] }) },
+      ai: { run: async () => ({ data: [{ index: 0, embedding: Array.from({ length: 1024 }, () => 0.1) }] }) },
       reranker: { rerank: async (_query, passages) => passages.map(() => 0.97) },
       generationId: "g-1",
     });
@@ -274,7 +274,7 @@ describe("CloudflareKnowledgePipeline titles and effective dates", () => {
     ["2026-01-01\nStatus: in effect", null],
   ])("reads metadata effective_date %j as %j, beside the title", async (stored, expected) => {
     const pipeline = new CloudflareKnowledgePipeline({
-      db: keywordDatabase("@cf/baai/bge-m3", JSON.stringify({ effective_date: stored, title: "Refund Policy v2" })),
+      db: keywordDatabase("baai/bge-m3", JSON.stringify({ effective_date: stored, title: "Refund Policy v2" })),
       vectorize: null,
       ai: { run: async () => ({ data: [] }) },
       reranker: { rerank: async (_query, passages) => passages.map(() => 0.9) },
@@ -420,7 +420,7 @@ describe("CloudflareKnowledgePipeline cancellation", () => {
       ai: {
         run: async () => {
           controller.abort();
-          return { data: [Array.from({ length: 1024 }, () => 0.1)] };
+          return { data: [{ index: 0, embedding: Array.from({ length: 1024 }, () => 0.1) }] };
         },
       },
       reranker: { rerank: async (_query, passages) => passages.map(() => 0.9) },
@@ -483,7 +483,7 @@ describe("CloudflareKnowledgePipeline cancellation", () => {
           return { matches: [{ id: "vector-1", score: 0.92 }] };
         },
       },
-      ai: { run: async () => ({ data: [Array.from({ length: 1024 }, () => 0.1)] }) },
+      ai: { run: async () => ({ data: [{ index: 0, embedding: Array.from({ length: 1024 }, () => 0.1) }] }) },
       reranker: { rerank: async (_query, passages) => passages.map(() => 0.9) },
       generationId: "g-1",
     });
@@ -499,7 +499,7 @@ describe("CloudflareKnowledgePipeline cancellation", () => {
     const pipeline = new CloudflareKnowledgePipeline({
       db: keywordDatabase(),
       vectorize: { query: async () => ({ matches: [{ id: "vector-1", score: 0.92 }] }) },
-      ai: { run: async () => ({ data: [Array.from({ length: 1024 }, () => 0.1)] }) },
+      ai: { run: async () => ({ data: [{ index: 0, embedding: Array.from({ length: 1024 }, () => 0.1) }] }) },
       reranker: {
         rerank: async (_query, passages, signal) => {
           seenSignals.push(signal);
@@ -519,7 +519,7 @@ describe("CloudflareKnowledgePipeline cancellation", () => {
 
 describe("CloudflareKnowledgePipeline channel start order", () => {
   /** keywordDatabase, with the ACL-shape scan held until `release` is called (or failed with `fail`). */
-  function heldShapeScan(embeddingModel = "@cf/baai/bge-m3") {
+  function heldShapeScan(embeddingModel = "baai/bge-m3") {
     const base = keywordDatabase(embeddingModel);
     const started: string[] = [];
     let release!: () => void;
@@ -557,7 +557,7 @@ describe("CloudflareKnowledgePipeline channel start order", () => {
     const held = heldShapeScan();
     const aiRun = vi.fn(async () => {
       held.started.push("embed");
-      return { data: [Array.from({ length: 1024 }, () => 0.1)] };
+      return { data: [{ index: 0, embedding: Array.from({ length: 1024 }, () => 0.1) }] };
     });
     const pipeline = new CloudflareKnowledgePipeline({
       db: held.db,
@@ -612,7 +612,7 @@ describe("the log line of a failed search", () => {
       pipeline: new CloudflareKnowledgePipeline({
         db: keywordDatabase(),
         vectorize: { query: async () => ({ matches: [{ id: "vector-1", score: 0.8 }] }) },
-        ai: { run: async () => ({ data: [Array.from({ length: 1024 }, () => 0.1)] }) },
+        ai: { run: async () => ({ data: [{ index: 0, embedding: Array.from({ length: 1024 }, () => 0.1) }] }) },
         reranker: { rerank: async (_query, passages) => passages.map(() => 0.9) },
         generationId: "g-1",
         ...broken,

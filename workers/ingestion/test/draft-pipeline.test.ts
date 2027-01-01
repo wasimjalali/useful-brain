@@ -1517,12 +1517,10 @@ describe("retrieval and ACL guard on a draft", () => {
   // Embeds and reranks without a model: every candidate gets a descending score.
   const ai = {
     run: async (_model: string, input: Record<string, unknown>) => {
-      // The reranker takes a `query` beside its contexts; BGE-M3 embedding takes contexts only.
-      if (typeof input.query === "string" && Array.isArray(input.contexts)) {
-        return { response: (input.contexts as unknown[]).map((_, id) => ({ id, score: 0.9 - id * 0.01 })) };
+      if (Array.isArray(input.documents)) {
+        return { results: (input.documents as unknown[]).map((_, index) => ({ index, relevance_score: 0.9 - index * 0.01 })) };
       }
-      const count = Array.isArray(input.contexts) ? input.contexts.length : 1;
-      return { data: Array.from({ length: count }, () => Array.from({ length: 1024 }, () => 0.1)) };
+      return { data: (input.input as string[]).map((_, index) => ({ index, embedding: Array.from({ length: 1024 }, () => 0.1) })) };
     },
   };
   const vectorize = { query: async () => ({ matches: [] }) };

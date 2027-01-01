@@ -12,7 +12,7 @@ import {
 import type { AclShape } from "../acl/acl-group";
 import { continuesTable, endsInTable } from "../answer/contract";
 import { calendarDay } from "../calendar-day";
-import { EMBEDDING_MODEL } from "../embeddings/instructions";
+import { EMBEDDING_MODEL, makesCurrentVectors } from "../embeddings/instructions";
 import { embedWithWorkersAi, type WorkersAiRunner } from "../embeddings/workers-ai-embed";
 import { buildVectorizeQuery } from "./cloudflare-query";
 import { REAL_STACK_FINGERPRINT, fingerprintId, type RetrievalFingerprint } from "./fingerprint";
@@ -108,7 +108,7 @@ export class CloudflareKnowledgePipeline {
       .prepare(`SELECT embedding_model FROM corpus_generations WHERE id = ?`)
       .bind(this.input.generationId)
       .first<{ embedding_model: string }>()
-      .then((row) => row?.embedding_model === EMBEDDING_MODEL);
+      .then((row) => makesCurrentVectors(row?.embedding_model));
     return this.embedderMatch;
   }
 
@@ -560,8 +560,8 @@ async function rerankMerged(
 function isAbortError(error: unknown): boolean {
   // Name-based, not instanceof: jsdom's DOMException does not inherit from
   // Error, and abort reasons may cross realms. Only AbortError counts as
-  // caller cancellation: a transport-side TimeoutError from the provider or
-  // AI Gateway is an ordinary degradation and keeps the keyword-only path.
+  // caller cancellation: a transport-side TimeoutError from the model
+  // service is an ordinary degradation and keeps the keyword-only path.
   return (
     typeof error === "object" &&
     error !== null &&

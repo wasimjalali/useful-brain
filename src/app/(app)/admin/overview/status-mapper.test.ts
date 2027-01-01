@@ -63,12 +63,12 @@ describe("mapStatus", () => {
     const system: SystemRowView[] = [
       ...healthy,
       { id: "sync", name: "Connector sync", status: "warning", detail: "Last sync failed 5 min ago", href: "/admin/sources" },
-      { id: "ai", name: "Workers AI", status: "error", detail: "Rate limited" },
+      { id: "ai", name: "AI models", status: "error", detail: "Rate limited" },
     ];
     const status = mapStatus(ok(system), answers({ failed: 2 }), evals(-1), toFix());
     expect(status.headline).toBe("4 things need a look");
     expect(status.problems.map((p) => [p.name, p.detail, p.tone, p.href])).toEqual([
-      ["Workers AI", "rate limited", "danger", null],
+      ["AI models", "rate limited", "danger", null],
       ["2 answers failed", "of 214 questions in the last 7 days", "danger", "/admin/activity?outcome=error"],
       ["Connector sync", "last sync failed 5 min ago", "warning", "/admin/sources"],
       ["Evals dropped", "from 9 to 8 of 10 passed", "warning", "/admin/evals"],
@@ -78,14 +78,14 @@ describe("mapStatus", () => {
   it("on an install with nothing live yet, says to add documents, and calls only a real fault a problem", () => {
     const system: SystemRowView[] = [
       { id: "vector_index-no_active_generation", name: "Search index", status: "warning", detail: "Nothing live yet" },
-      { id: "workers_ai-no_calls_yet", name: "Workers AI", status: "warning", detail: "No calls yet" },
+      { id: "openrouter-no_calls_yet", name: "AI models", status: "warning", detail: "No calls yet" },
     ];
     const start = { headline: "No documents are live yet", href: "/admin/sources", note: "Upload documents in Sources, then promote the draft they build." };
     expect(mapStatus(ok(system), answers({ questions: 0 }), null, toFix())).toEqual({ ...start, problems: [] });
-    const fault: SystemRowView = { id: "workers_ai-last_call_failed", name: "Workers AI", status: "error", detail: "Last call failed" };
+    const fault: SystemRowView = { id: "openrouter-last_call_failed", name: "AI models", status: "error", detail: "Last call failed" };
     expect(mapStatus(ok([system[0], fault]), answers({ questions: 0 }), null, toFix())).toEqual({
       ...start,
-      problems: [expect.objectContaining({ name: "Workers AI", tone: "danger" })],
+      problems: [expect.objectContaining({ name: "AI models", tone: "danger" })],
     });
     // Once documents are live, a model nobody has called yet is worth a look again.
     expect(mapStatus(ok([system[1]]), answers({ questions: 0 }), null, toFix()).headline).toBe("1 thing needs a look");

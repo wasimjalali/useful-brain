@@ -12,7 +12,6 @@ import { askedTerms, contentTerms } from "../answer/question-terms";
 import { identifierTokens, type AnswerCoveragePass, type GroundedAnswerRepair } from "../agent/run";
 import { ExtractionTruncatedError } from "../agent/extraction-truncated";
 import { documentTitleTokens, hintedPointerGroups, type PointerReason } from "../agent/pointer-completion";
-import { MODELS_WITH_MANDATORY_REASONING, MODELS_WITHOUT_THINKING_TOGGLE } from "./eval-override";
 import {
   parseWorkersAiChatMessage,
   readChoice,
@@ -22,33 +21,13 @@ import {
 import { balancedJsonObject } from "./json-object";
 import { CHAT_MODEL_ID } from "./selection";
 
-// Quote extraction needs no chain-of-thought: with thinking enabled the
-// selected chat model can spend the whole completion budget reasoning and
-// return empty content (finish_reason "length"), and its reasoning time can
-// outlive the run's remaining wall budget. Thinking stays off where the
-// model schema has the toggle, and the seed is pinned so extraction is fast
-// and repeatable. Models that cannot turn reasoning off run at the lowest
-// documented effort with room for that reasoning plus the JSON answer.
+// Quote extraction needs no chain-of-thought: with thinking on, the model can spend the whole completion budget
+// reasoning and return empty content (finish_reason "length"), and its reasoning time can outlive the run's remaining
+// wall budget. So thinking is off, and the seed is pinned to keep extraction fast and repeatable.
 const EXTRACTION_MAX_TOKENS = 1024;
-const MANDATORY_REASONING_MAX_TOKENS = 4096;
 
-export function extractionDecoding(modelId: string, maxTokens = EXTRACTION_MAX_TOKENS): Record<string, unknown> {
-  const base = {
-    stream: false,
-    temperature: 0,
-    seed: 7,
-    max_completion_tokens: maxTokens,
-  };
-  if (MODELS_WITH_MANDATORY_REASONING.has(modelId)) {
-    return {
-      ...base,
-      max_completion_tokens: MANDATORY_REASONING_MAX_TOKENS + maxTokens - EXTRACTION_MAX_TOKENS,
-      reasoning_effort: "low",
-    };
-  }
-  return MODELS_WITHOUT_THINKING_TOGGLE.has(modelId)
-    ? base
-    : { ...base, chat_template_kwargs: { enable_thinking: false } };
+export function extractionDecoding(maxTokens = EXTRACTION_MAX_TOKENS): Record<string, unknown> {
+  return { stream: false, temperature: 0, seed: 7, max_completion_tokens: maxTokens, reasoning: { effort: "none" } };
 }
 
 /**
@@ -57,8 +36,7 @@ export function extractionDecoding(modelId: string, maxTokens = EXTRACTION_MAX_T
  * final quotes object is cut off. That is a failed call, not "no quotes", so
  * it must never be cached or read as an empty result. A length-limited
  * response is accepted only when its last quotes object is complete JSON.
- * The choice is read from the same envelopes the chat parser accepts
- * (`choices` or `result.choices`). The one-line warning carries no
+ * The one-line warning carries no
  * question, evidence or reasoning text.
  */
 export function assertNotTruncated(
@@ -83,12 +61,7 @@ export function assertNotTruncated(
   if (final && !content.slice(final.end).includes("{")) {
     return;
   }
-  const body = isRecord(response) ? response : {};
-  const usage = isRecord(body.usage)
-    ? body.usage
-    : isRecord(body.result) && isRecord(body.result.usage)
-      ? body.result.usage
-      : {};
+  const usage = isRecord(response) && isRecord(response.usage) ? response.usage : {};
   console.warn(
     JSON.stringify({
       event: "extraction_truncated",
@@ -192,7 +165,7 @@ async function extractQuoteResponse(
 ): Promise<unknown> {
   const request = {
     messages: citationRepairMessages(question, evidence),
-    ...extractionDecoding(modelId),
+    ...extractionDecoding(),
   };
   const key = JSON.stringify([modelId, request]);
   if (options.extractionCache?.has(key)) {
@@ -399,7 +372,7 @@ export function createWorkersAiCoveragePass(
         modelId,
         {
           messages: coverageMessages(question, draft, evidence),
-          ...extractionDecoding(modelId),
+          ...extractionDecoding(),
         },
         { signal },
       ),

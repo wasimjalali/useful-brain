@@ -1,13 +1,12 @@
-// Eval-only Worker: forwards one model call to the remote Workers AI binding.
+// Eval-only Worker: forwards one model call to OpenRouter, with the OPENROUTER_API_KEY of its environment.
 // Run it locally with `wrangler dev -c evals/conflicts/wrangler.jsonc`; it is never deployed.
 import { EMBEDDING_MODEL } from "../../src/lib/embeddings/instructions";
+import { createOpenRouterRunner } from "../../src/lib/models/openrouter";
 import { CHAT_MODEL_ID } from "../../src/lib/models/selection";
 
 const MODELS = new Set<string>([CHAT_MODEL_ID, EMBEDDING_MODEL]);
 
-type Env = {
-  AI: { run(model: string, input: Record<string, unknown>): Promise<unknown> };
-};
+type Env = { OPENROUTER_API_KEY: string };
 
 const worker = {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -22,7 +21,7 @@ const worker = {
       return new Response("input required", { status: 400 });
     }
     try {
-      return Response.json(await env.AI.run(body.model, body.input as Record<string, unknown>));
+      return Response.json(await createOpenRouterRunner({ apiKey: env.OPENROUTER_API_KEY }).run(body.model, body.input as Record<string, unknown>));
     } catch (error) {
       return new Response(error instanceof Error ? error.message : "model call failed", { status: 502 });
     }

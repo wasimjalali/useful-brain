@@ -6,8 +6,7 @@ import {
   createWorkersAiChatStream,
   parseWorkersAiChatMessage,
 } from "./workers-ai-chat";
-import { glm53FlashModel } from "./glm-5-3-flash";
-import { CHAT_MODEL_ID } from "./selection";
+import { chatModel, CHAT_MODEL_ID } from "./selection";
 
 describe("Workers AI chat mapping", () => {
   it("maps system, user, assistant tool calls, and tool results", () => {
@@ -66,7 +65,7 @@ describe("Workers AI chat mapping", () => {
         return { choices: [{ finish_reason: "stop", message: { content: "ok" } }] };
       },
     });
-    const message = await stream(glm53FlashModel(), {
+    const message = await stream(chatModel(CHAT_MODEL_ID), {
       systemPrompt: "Ground every answer.",
       messages: [{ role: "user", content: "What is the refund window?", timestamp: 1 }],
       tools: [],
@@ -86,7 +85,7 @@ describe("Workers AI chat mapping", () => {
       },
     });
     const message = await stream(
-      glm53FlashModel(),
+      chatModel(CHAT_MODEL_ID),
       {
         systemPrompt: "Ground every answer.",
         messages: [{ role: "user", content: "What is the refund window?", timestamp: 1 }],
@@ -109,7 +108,7 @@ describe("Workers AI chat mapping", () => {
         }),
     });
     const eventStream = stream(
-      glm53FlashModel(),
+      chatModel(CHAT_MODEL_ID),
       {
         systemPrompt: "Ground every answer.",
         messages: [{ role: "user", content: "What is the refund window?", timestamp: 1 }],
@@ -129,7 +128,7 @@ describe("Workers AI chat mapping", () => {
     const controller = new AbortController();
     const stream = createWorkersAiChatStream({ run: () => new Promise(() => undefined) });
     const eventStream = stream(
-      glm53FlashModel(),
+      chatModel(CHAT_MODEL_ID),
       {
         systemPrompt: "Ground every answer.",
         messages: [{ role: "user", content: "What is the refund window?", timestamp: 1 }],
@@ -148,7 +147,7 @@ describe("Workers AI chat mapping", () => {
     const run = vi.fn();
     const stream = createWorkersAiChatStream({ run });
     const message = await stream(
-      glm53FlashModel(),
+      chatModel(CHAT_MODEL_ID),
       {
         systemPrompt: "Ground every answer.",
         messages: [{ role: "user", content: "What is the refund window?", timestamp: 1 }],

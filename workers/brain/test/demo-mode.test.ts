@@ -80,7 +80,7 @@ describe("demo sign-in", () => {
     ["DEMO_MODE=false", "false"],
     ["DEMO_MODE unset, as on staging and preview", undefined],
   ])("is refused outside the demo (%s)", async (_label, demoMode) => {
-    const sessionEnv = { ...demoEnv, RUNTIME_ENV: "staging", RESOURCES_PROVISIONED: "true", DEMO_MODE: demoMode } as typeof env;
+    const sessionEnv = { ...demoEnv, RUNTIME_ENV: "staging", RESOURCES_PROVISIONED: "true", MODELS: {}, DEMO_MODE: demoMode } as typeof env;
     const response = await call("/auth/demo", undefined, { method: "POST", json: {}, workerEnv: sessionEnv });
     expect(response.status).toBe(403);
   });
@@ -113,6 +113,7 @@ describe("demo sign-in", () => {
 
   it.each([
     ["a Workers AI binding", { AI: { run: async () => ({}) } }],
+    ["a model key", { OPENROUTER_API_KEY: "a-made-up-key" }],
     ["a Vectorize binding", { VECTORIZE: { query: async () => ({ matches: [] }) } }],
     ["the production runtime", { RUNTIME_ENV: "production", RESOURCES_PROVISIONED: "true" }],
   ])("refuses to serve with %s", async (_label, extra) => {

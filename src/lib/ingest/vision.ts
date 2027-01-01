@@ -1,12 +1,11 @@
 import type { WorkersAiRunner } from "../embeddings/workers-ai-embed";
+import { MODELS, routeTo } from "../models/models";
+import { readChoice } from "../models/workers-ai-chat";
 import { UploadFailure } from "./error-codes";
 import { pipeTables } from "./pipe-tables";
 
-/**
- * Reads images and scanned pages. Chosen on measured accuracy over the Brightwell images and
- * scans (decision 0009): exact tables, every org-chart name and its reporting lines.
- */
-export const VISION_MODEL = "@cf/mistralai/mistral-small-3.1-24b-instruct";
+/** Reads images and scanned pages. */
+export const VISION_MODEL = MODELS.pictures.id;
 const VISION_MAX_TOKENS = 4_096;
 /** Pages are scaled down by whole steps until their long side fits; the model downsizes larger images itself. */
 export const PAGE_MAX_SIDE = 2_048;
@@ -52,7 +51,7 @@ export class PictureCutOff extends UploadFailure {
 
 /** The model's transcription of one image. A malformed reply throws so the step retries. */
 export async function readImageText(ai: WorkersAiRunner, mime: ImageMime, bytes: Uint8Array): Promise<string> {
-  const reply = (await ai.run(VISION_MODEL, {
+  const choice = readChoice(await ai.run(VISION_MODEL, {
     messages: [
       {
         role: "user",
@@ -62,16 +61,21 @@ export async function readImageText(ai: WorkersAiRunner, mime: ImageMime, bytes:
         ],
       },
     ],
-    max_tokens: VISION_MAX_TOKENS,
-  })) as { response?: unknown; usage?: { completion_tokens?: unknown } } | null;
-  if (typeof reply?.response !== "string") {
+    max_completion_tokens: VISION_MAX_TOKENS,
+    // As tested (evals/openrouter/shortlist.ts). Answers run on the same model, with one provider more.
+    temperature: 0,
+    reasoning: { effort: "none" },
+    provider: routeTo(MODELS.pictures.providers),
+  }));
+  const text = choice.message?.content;
+  if (typeof text !== "string") {
     throw new Error("vision model returned no text");
   }
-  // A reply that used every token was cut off; indexing half a page would hide that.
-  if (typeof reply.usage?.completion_tokens === "number" && reply.usage.completion_tokens >= VISION_MAX_TOKENS) {
+  // Indexing half a page would hide that.
+  if (choice.finish_reason === "length") {
     throw new PictureCutOff();
   }
-  const read = reply.response
+  const read = text
     .trim()
     .replace(/^```[a-z]*\n([\s\S]*?)\n```$/, "$1")
     .trim();

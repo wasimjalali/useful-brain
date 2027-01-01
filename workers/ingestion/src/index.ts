@@ -9,7 +9,6 @@ import type {
   OuterFoldersAnswer,
   SharedFoldersAnswer,
 } from "../../../src/lib/connectors/drive-access";
-import type { WorkersAiRunner } from "../../../src/lib/embeddings/workers-ai-embed";
 import { outerFolders } from "../../../src/lib/connectors/drive-nesting";
 import { writeOperationalLog } from "../../../src/lib/cf/operational-log";
 import { resolveRequestId, withRequestId } from "../../../src/lib/cf/request-id";
@@ -20,6 +19,7 @@ import {
   parseIngestQueueMessage,
 } from "../../../src/lib/ingest/queue-message";
 import { isWorkflowAlreadyExists, workflowInstanceId } from "../../../src/lib/ingest/workflow-id";
+import { modelRunner, type ModelBackendEnv } from "../../../src/lib/models/model-backend";
 import { isConflictScanId } from "../../../src/lib/store/conflicts";
 import type { FileTextAnswer, FileTextPort, FileToRead } from "../../../src/lib/ingest/chat-file";
 import { readFileText } from "./file-text";
@@ -35,7 +35,7 @@ export { IngestionWorkflow };
  */
 export class DriveAccess extends WorkerEntrypoint<Env> implements DriveAccessPort, FileTextPort {
   async readFile(file: FileToRead): Promise<FileTextAnswer> {
-    return readFileText(this.env.AI as WorkersAiRunner, file);
+    return readFileText(modelRunner(this.env) ?? null, file);
   }
 
   async shareAddress(): Promise<string | null> {
@@ -86,7 +86,7 @@ export class DriveAccess extends WorkerEntrypoint<Env> implements DriveAccessPor
   }
 }
 
-export type IngestionEnv = {
+export type IngestionEnv = ModelBackendEnv & {
   RUNTIME_ENV?: string;
   IDENTITY_MODE?: string;
   RESOURCES_PROVISIONED?: string;
@@ -131,6 +131,7 @@ const ingestionWorker = {
     const requestId = resolveRequestId(request.headers);
     try {
       const { identityMode } = assertWorkerStartup(env);
+      modelRunner(env);
       const path = new URL(request.url).pathname;
       const publicHealth = request.method === "GET" && path === "/health";
       if (!publicHealth) {
@@ -170,6 +171,7 @@ const ingestionWorker = {
     env: IngestionEnv,
   ): Promise<void> {
     assertWorkerStartup(env);
+    modelRunner(env);
     for (const message of batch.messages) {
       try {
         const parsed = parseIngestQueueMessage(message.body);

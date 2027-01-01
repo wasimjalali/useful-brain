@@ -17,7 +17,7 @@ const sessionEnv = {
 } as typeof env;
 
 /** A company's own install. */
-const companyEnv = { ...sessionEnv, RUNTIME_ENV: "production", RESOURCES_PROVISIONED: "true" } as unknown as typeof env;
+const companyEnv = { ...sessionEnv, RUNTIME_ENV: "production", RESOURCES_PROVISIONED: "true", MODELS: {} } as unknown as typeof env;
 
 const demoEnv = { ...sessionEnv, DEMO_MODE: "true" } as typeof env;
 

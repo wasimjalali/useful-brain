@@ -1,17 +1,18 @@
 /**
  * Eval-only Worker for evals/attach, started by evals/attach/run.sh and never deployed. It's the real Brain on local data,
- * with three things swapped: Workers AI is behind a hard stop, a chat's file is read by Ingestion's own reader in here,
+ * with three things swapped: OpenRouter is behind a hard stop, a chat's file is read by Ingestion's own reader in here,
  * and the library's vectors are kept locally, so no shared index is touched.
  */
 import { callsAfter, ledgerState, meteredAi, openLedger, type Ai, type Ledger } from "../../../evals/attach/meter";
+import { createOpenRouterRunner } from "../../../src/lib/models/openrouter";
 import type { VectorizeIndex } from "../../../src/lib/retrieve/cloudflare-pipeline";
 import { readFileText } from "../../ingestion/src/file-text";
 import brain, { type BrainEnv } from "../src";
 
 export { ApprovalWorkflow, ConversationRunLock } from "../src";
 
-/** The real binding isn't called AI, so whatever reads `env.AI` without going through `fetch` below has no model at all. */
-export type AttachEvalEnv = Omit<BrainEnv, "AI" | "VECTORIZE"> & { LEDGER: D1Database; PAID_AI: Ai };
+/** `PAID` stands in for OpenRouter in a test. */
+export type AttachEvalEnv = Omit<BrainEnv, "VECTORIZE"> & { LEDGER: D1Database; PAID?: Ai };
 type Vector = { id: string; namespace: string; aclGroup: string; values: number[] };
 
 /** Vectorize's part in retrieval: the nearest vectors of one library that the asker's groups may read. */
@@ -80,11 +81,14 @@ const worker = {
     }
     // The eval adds more files than one person may in a day.
     if (pathname === "/chat-files") await operations.prepare(`DELETE FROM chat_file_people`).run();
-    const ai = meteredAi(env.PAID_AI, ledger, () => (capReached = true));
+    const paid = env.PAID ?? createOpenRouterRunner({ apiKey: env.OPENROUTER_API_KEY ?? "" });
+    const ai = meteredAi(paid, ledger, () => (capReached = true));
     const swapped = {
       ...env,
-      PAID_AI: undefined,
-      AI: ai,
+      // Brain has no way to a model but the one behind the stop.
+      OPENROUTER_API_KEY: undefined,
+      PAID: undefined,
+      MODELS: ai,
       VECTORIZE: (vectors ??= localVectors(env.LEDGER)),
       DRIVE_ACCESS: { readFile: (file: Parameters<typeof readFileText>[1]) => readFileText(ai as Parameters<typeof readFileText>[0], file) },
     };

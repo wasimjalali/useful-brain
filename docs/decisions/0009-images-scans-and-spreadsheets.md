@@ -1,6 +1,6 @@
 # 0009: Uploads take images, scanned PDFs and spreadsheets; Mistral Small 3.1 on Workers AI reads images and scans
 
-Date: 2026-12-12. Status: built (#171, fleet `fleet/corpus-v2`). Lane 4: it changes a parser budget and adds a Workers AI call per image or scanned page. Under Wasim's standing OK of 2026-12-12 (#173), with his yes recorded on the PR.
+Date: 2026-12-12. Status: **The model that reads pictures, and where it runs, moved with [0035](0035-every-model-through-openrouter.md) on 2027-01-01; the limits here stay.** built (#171, fleet `fleet/corpus-v2`). Lane 4: it changes a parser budget and adds a Workers AI call per image or scanned page. Under Wasim's standing OK of 2026-12-12 (#173), with his yes recorded on the PR.
 
 ## Context
 

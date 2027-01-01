@@ -49,6 +49,8 @@ import {
 } from "../../../src/lib/ingest/draft-index";
 import { createWorkersAiConflictModel } from "../../../src/lib/conflicts/workers-ai";
 import type { WorkersAiRunner } from "../../../src/lib/embeddings/workers-ai-embed";
+import { modelRunner } from "../../../src/lib/models/model-backend";
+import { waitingOutLimits, waitOutLimit } from "../../../src/lib/models/openrouter";
 import { sha256Hex } from "../../../src/lib/ingest/digests";
 import { extractUploadText, type ExtractedUpload } from "../../../src/lib/ingest/extract";
 import { isImageFile, pipeTables } from "../../../src/lib/ingest/pipe-tables";
@@ -299,11 +301,17 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
     return this.env.CORPUS_DB as unknown as SqlExecutor;
   }
 
+  /** What runs the models, or null on a developer's machine without a key. A step that fails runs again by itself. */
+  private models(): WorkersAiRunner | null {
+    const runner = modelRunner(this.env);
+    return runner ? waitingOutLimits(runner) : null;
+  }
+
   private context(): IndexContext {
     const index = this.env.VECTORIZE as unknown as VectorPort | undefined;
     return {
       db: this.db(),
-      ai: (this.env.AI as unknown as IndexContext["ai"]) ?? null,
+      ai: this.models(),
       vectors: index ? indexPort(index) : null,
     };
   }
@@ -356,9 +364,11 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
   }
 
   private conflictHost(): ConflictHost {
+    const models = this.models();
+    if (!models) throw new NonRetryableError("OPENROUTER_API_KEY is missing");
     return {
       db: this.db(),
-      model: createWorkersAiConflictModel(this.env.AI as unknown as WorkersAiRunner),
+      model: createWorkersAiConflictModel(models),
       vectors: (this.env.VECTORIZE as unknown as ConflictHost["vectors"] | undefined) ?? null,
     };
   }
@@ -703,6 +713,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
   /** A stored original's text, and the hash of its bytes. A bad file throws UploadFailure. Never beside a chat's file. */
   private async readFile(r2Key: string, fileName: string): Promise<ExtractedUpload & { contentSha: string }> {
     const release = await holdForUpload();
+    let failed: unknown;
     try {
       const object = await this.env.SOURCES.get(r2Key);
       if (!object) {
@@ -713,9 +724,14 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
       }
       const bytes = new Uint8Array(await object.arrayBuffer());
       const contentSha = await sha256Hex(bytes);
-      return { ...(await extractUploadText(fileName, bytes, this.context().ai)), contentSha };
+      return { ...(await extractUploadText(fileName, bytes, modelRunner(this.env) ?? null)), contentSha };
+    } catch (error) {
+      failed = error;
+      throw error;
     } finally {
       release();
+      // Chats' files are read meanwhile.
+      await waitOutLimit(failed);
     }
   }
 
@@ -724,7 +740,7 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
     try {
       return await this.readFile(r2Key, fileName);
     } catch (error) {
-      throw error instanceof UploadFailure ? error : new ReadFailure(error);
+      throw codeOf(error) ? error : new ReadFailure(error);
     }
   }
 

@@ -181,7 +181,7 @@ it.each([
   ["GET", "/admin/evals/runs/latest"],
   ["POST", "/admin/evals/runs"],
 ])("a company's own install has no evals: %s %s is a 404", async (method, path) => {
-  expect((await call(path, cookies["member-jordan"], method, { RUNTIME_ENV: "production", RESOURCES_PROVISIONED: "true" })).status).toBe(404);
+  expect((await call(path, cookies["member-jordan"], method, { RUNTIME_ENV: "production", RESOURCES_PROVISIONED: "true", MODELS: {} })).status).toBe(404);
   expect(sent).toEqual([]);
 });
 
@@ -557,7 +557,7 @@ describe("eval run steps", () => {
   });
 
   it("keeps the model it started with, so a run whose answers all errored stops when the model changes", async () => {
-    const started = await call("/admin/evals/runs", cookies["member-jordan"], "POST", { AI: {} });
+    const started = await call("/admin/evals/runs", cookies["member-jordan"], "POST", { MODELS: {} });
     const { run } = (await started.json()) as EvalRunStartResponse;
     expect((await loadEvalRunState(env.OPERATIONS_DB, run.id))?.answerModel).toBe(CHAT_MODEL_ID);
     const failingOn = (id: string) => ({ ...offlineRuntime, model: { ...offlineRuntime.model, id } });
@@ -622,15 +622,15 @@ describe("eval run steps", () => {
 });
 
 /**
- * Workers AI for one turn: it searches, drafts an answer with no citation, and the repair of that draft (the third chat
+ * The models for one turn: it searches, drafts an answer with no citation, and the repair of that draft (the third chat
  * call) is refused while `limited`. Brain keeps the draft, so only the response's failed-call count shows it.
  */
 function repairLimitedAi(limited: boolean) {
   let chatCalls = 0;
   return {
     run: async (_model: string, input: Record<string, unknown>) => {
-      if (typeof input.query === "string" && "contexts" in input) {
-        return { response: (input.contexts as unknown[]).map((_, id) => ({ id, score: 0.9 })) };
+      if (typeof input.query === "string" && "documents" in input) {
+        return { results: (input.documents as unknown[]).map((_, index) => ({ index, relevance_score: 0.9 })) };
       }
       chatCalls += 1;
       if (chatCalls === 3 && limited) {
@@ -808,7 +808,7 @@ describe("a question whose turn had a failed model call", () => {
       ack: () => settled.push("ack"),
       retry: (options: unknown) => settled.push(options),
     };
-    await worker.queue({ messages: [message] }, { ...sessionEnv, AI: repairLimitedAi(true) } as unknown as typeof env);
+    await worker.queue({ messages: [message] }, { ...sessionEnv, MODELS: repairLimitedAi(true) } as unknown as typeof env);
     expect(settled).toEqual([{ delaySeconds: EVAL_STEP_DELAY_SECONDS }]);
   });
 
@@ -824,8 +824,8 @@ describe("a question whose turn had a failed model call", () => {
       let chatCalls = 0;
       return {
         run: async (_model: string, input: Record<string, unknown>) => {
-          if ("contexts" in input) {
-            return { response: (input.contexts as unknown[]).map((_, id) => ({ id, score: 0.9 })) };
+          if ("documents" in input) {
+            return { results: (input.documents as unknown[]).map((_, index) => ({ index, relevance_score: 0.9 })) };
           }
           chatCalls += 1;
           const message =

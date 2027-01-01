@@ -64,10 +64,10 @@ const chatReply = (reply: Reply) => ({
   usage: { prompt_tokens: 100, completion_tokens: 10 },
 });
 
-const AI = {
+const MODELS = {
   async run(model: string, input: Record<string, unknown>) {
     if (model === RERANKER_MODEL) {
-      return { response: (input.contexts as unknown[]).map((_, id) => ({ id, score: 0.9 })) };
+      return { results: (input.documents as unknown[]).map((_, index) => ({ index, relevance_score: 0.9 })) };
     }
     const payload = structuredClone(input) as unknown as Payload;
     if (payload.messages[0].content.startsWith("You find what a file says")) {
@@ -85,7 +85,7 @@ const sessionEnv = {
   IDENTITY_MODE: "session",
   LOOPBACK_RUNTIME: "false",
   LOOPBACK_SUBJECT: "",
-  AI,
+  MODELS,
   VECTORIZE: undefined,
   DRIVE_ACCESS: { readFile: async () => ({ ok: true, text: FILE }) },
 } as unknown as typeof env;
@@ -426,7 +426,7 @@ describe("what stays off beside a file", () => {
 
   it("makes no second pass over the draft, neither to repair nor to complete it", async () => {
     const pass = { repairGroundedAnswer: vi.fn(async () => null), coverAnswerParts: vi.fn(async () => ({ additions: null, unanswered: 0, missing: false, unsure: false })) };
-    const live = liveRuntime(AI as never)!;
+    const live = liveRuntime(MODELS as never)!;
     const active = (await env.CORPUS_DB.prepare("SELECT active_generation_id AS id FROM corpus_state").first<string>("id"))!;
     const rule = (documentId: string, title: string, text: string) => ({
       documentId, title, sourceName: title, sourcePath: `brightwell/legal/${documentId}.md`, accessScope: "public" as const,
@@ -440,7 +440,7 @@ describe("what stays off beside a file", () => {
         await executeTurn({
           operations: env.OPERATIONS_DB as never,
           corpus: env.CORPUS_DB as never,
-          ai: AI as never,
+          ai: MODELS as never,
           runtime: { ...live, ...pass } as never,
           lockFor: (id: string) => env.CONVERSATION.getByName(id),
           principal: MAYA,
@@ -616,8 +616,8 @@ describe("what's left of a file's words", () => {
 
   it("keeps none when the file is removed while the answer is written", async () => {
     const chatFileId = await addFile();
-    const running = AI.run;
-    vi.spyOn(AI, "run").mockImplementation(async (model, input) => {
+    const running = MODELS.run;
+    vi.spyOn(MODELS, "run").mockImplementation(async (model, input) => {
       if (company.length === 1) await db.prepare(`DELETE FROM chat_files WHERE id = ?`).bind(chatFileId).run();
       return running(model, input);
     });

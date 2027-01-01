@@ -6,14 +6,12 @@
  *
  *   npx wrangler dev --config workers/brain/wrangler.jsonc --port 8789 --persist-to <fresh dir>
  *   npx jiti src/lib/eval/live-brightwell-eval.ts --live http://127.0.0.1:8789                       # DeepSeek, the default
- *   npx jiti src/lib/eval/live-brightwell-eval.ts --live http://127.0.0.1:8789 --expect-model google/gemini-3.8-flash
  *
- * `--expect-model` sends no override: it names the model the Brain's own backend runs (Gemini when that wrangler dev
- * has CHAT_BACKEND=vertex-gateway and the gateway settings) and fails closed on any other.
+ * `--expect-model` sends no override: it names the model the Brain runs by itself and fails closed on any other.
  *
  * `--effort high|low|none` runs the production model at that reasoning effort (loopback Brain only) and writes to files
- * of its own. `--first-search model|host` does the same for who makes each question's first search. `--pace <seconds>` is the least time between two turn starts: the model allows 20 requests a minute and a
- * turn makes about 3. A turn with a failed model call stops the run; continue it with `--resume`.
+ * of its own. `--first-search model|host` does the same for who makes each question's first search. `--pace <seconds>` is the least time between two turn starts: for a provider
+ * that limits calls a minute. A turn with a failed model call stops the run; continue it with `--resume`.
  *
  * Permission questions run as the question's principal and pass only by abstaining without retrieving a forbidden
  * document. Every other category passes on citing a document that states each needed fact and on stating those facts;

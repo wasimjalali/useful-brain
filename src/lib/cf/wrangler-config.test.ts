@@ -1,9 +1,8 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { validatePublicJwk } from "../connectors/token-envelope";
-import { VERTEX_LOCATIONS } from "../models/chat-backend";
 import { assertWorkerStartup } from "./startup";
 
 const ACCESS_NAMES = /ACCESS_TEAM_DOMAIN|ACCESS_AUD/;
@@ -242,6 +241,7 @@ describe("protected Worker configuration", () => {
       delete generic.routes;
       delete generic.kv_namespaces;
       delete generic.secrets;
+      if (file.includes("ingestion")) generic.secrets = { required: ["OPENROUTER_API_KEY"] };
       for (const name of ["TURNSTILE_SITE_KEY", "TURNSTILE_HOSTNAMES", "PUBLIC_ORIGIN"]) delete generic.vars[name];
       if ("CONNECTOR_TOKEN_PUBLIC_KEY" in generic.vars) generic.vars.CONNECTOR_TOKEN_PUBLIC_KEY = "";
       for (const db of (generic.d1_databases ?? []) as Array<{ database_id?: string }>) delete db.database_id;
@@ -423,7 +423,7 @@ describe("protected Worker configuration", () => {
       expect(vars, name).not.toHaveProperty("CONNECTOR_TOKEN_PRIVATE_KEY");
       if (name === "production") {
         // Optional there: scripts/production-config.mjs checks the pair, and a first deploy without one goes through.
-        expect(block.secrets).toBeUndefined();
+        expect(block.secrets).toEqual({ required: ["OPENROUTER_API_KEY"] });
         continue;
       }
       const required = (block.secrets as { required?: string[] } | undefined)?.required;
@@ -495,36 +495,46 @@ describe("protected Worker configuration", () => {
     }
   });
 
-  it("runs the answer model on Workers AI in every environment but the demo, and keeps gateway ids out", () => {
-    for (const [name, block] of configBlocks(readJsonc("workers/brain/wrangler.jsonc"))) {
-      const vars = block.vars as Record<string, string>;
-      if (name === "demo") {
-        expect(vars, name).not.toHaveProperty("CHAT_BACKEND");
-        expect(vars, name).not.toHaveProperty("VERTEX_LOCATION");
-      } else {
-        // Staging ran Gemini from #184 until Wasim moved it back to DeepSeek (2026-12-13, decision 0008).
-        expect(vars.CHAT_BACKEND, name).toBe("workers-ai");
-        expect(VERTEX_LOCATIONS, name).toContain(vars.VERTEX_LOCATION);
-      }
-      // Account, gateway and project ids and the gateway token reach Brain
-      // only as secrets from the GitHub Environment (deploy.yml).
-      for (const secret of ["AI_GATEWAY_TOKEN", "AI_GATEWAY_ID", "VERTEX_PROJECT_ID", "CLOUDFLARE_ACCOUNT_ID"]) {
-        expect(vars, `${name} ${secret}`).not.toHaveProperty(secret);
+  it("holds no model key, no way back left on and nothing of the old gateway in any config", () => {
+    for (const file of ["wrangler.jsonc", "workers/brain/wrangler.jsonc", "workers/ingestion/wrangler.jsonc"]) {
+      for (const [name, block] of configBlocks(readJsonc(file))) {
+        for (const setting of ["OPENROUTER_API_KEY", "MODEL_BACKEND", "CHAT_BACKEND", "VERTEX_LOCATION"]) {
+          expect(block.vars ?? {}, `${file} ${name} ${setting}`).not.toHaveProperty(setting);
+        }
       }
     }
-    expect(readFileSync(path.join(process.cwd(), "workers/brain/wrangler.jsonc"), "utf8")).not.toMatch(
-      /gateway\.ai\.cloudflare\.com/,
-    );
+    // Ingestion is deployed first: without the key its deploy fails, and Brain's never starts.
+    for (const [name, block] of configBlocks(readJsonc("workers/ingestion/wrangler.jsonc"))) {
+      expect((block.secrets as { required: string[] }).required, name).toContain("OPENROUTER_API_KEY");
+    }
   });
 
-  it("uploads the gateway secrets to Brain only outside the demo and only as a complete set", () => {
-    const deploy = readFileSync(path.join(process.cwd(), ".github/workflows/deploy.yml"), "utf8");
-    const step = deploy.slice(deploy.indexOf("- name: Worker secrets from the Environment"), deploy.indexOf("- name: Deploy Ingestion"));
-    for (const secret of ["AI_GATEWAY_TOKEN", "AI_GATEWAY_ID", "VERTEX_PROJECT_ID"]) {
-      expect(step, secret).toContain(`${secret}: \${{ secrets.${secret} }}`);
+  it("hands the OpenRouter key to one deploy step, never to the demo, and stops before anything changes without one", () => {
+    const workflow = (name: string) => readFileSync(path.join(process.cwd(), ".github/workflows", name), "utf8");
+    const deploy = workflow("deploy.yml");
+    const uses = deploy.split("\n").filter((line) => line.includes("secrets.OPENROUTER_API_KEY"));
+    // Two steps ask only whether it's set. One holds it.
+    expect(uses.filter((line) => /: \$\{\{ secrets\.OPENROUTER_API_KEY != '' \}\}/.test(line))).toHaveLength(2);
+    expect(uses.filter((line) => line.includes("OPENROUTER_API_KEY: ${{ env.TARGET != 'demo' && secrets.OPENROUTER_API_KEY || '' }}"))).toHaveLength(1);
+    expect(uses).toHaveLength(3);
+    const step = deploy.slice(deploy.indexOf("- name: Worker secrets from the Environment"), deploy.indexOf("- name: Apply D1 migrations"));
+    expect(step).toContain("OPENROUTER_API_KEY: ${{");
+    expect(step.match(/\{OPENROUTER_API_KEY: env\.OPENROUTER_API_KEY\}/g)).toHaveLength(2);
+    // Staging and the preview are checked first of all, production with the company's own values.
+    const setUp = deploy.slice(deploy.indexOf("- name: Environment is set up"), deploy.indexOf("- uses: actions/checkout", deploy.indexOf("- name: Environment is set up")));
+    expect(setUp).toMatch(/staging \| preview\)\n.*HAS_MODEL_KEY.*OPENROUTER_API_KEY secret.*fail=1/);
+    expect(deploy).toMatch(/HAS_OPENROUTER_API_KEY: .*\n\s+run: node scripts\/production-config\.mjs/);
+    // No shell tracing, which would print it, and no other workflow ever sees it.
+    expect(deploy).not.toMatch(/set -[a-z]*x|xtrace/);
+    for (const other of readdirSync(path.join(process.cwd(), ".github/workflows"))) {
+      if (other !== "deploy.yml") expect(workflow(other), other).not.toMatch(/secrets\.OPENROUTER_API_KEY/);
     }
-    expect(step).toMatch(/TARGET" != demo/);
-    expect(step).toMatch(/::error::/);
+    expect(deploy).not.toMatch(/AI_GATEWAY|VERTEX/);
+  });
+
+  it("switches back to Workers AI with the Environment's MODEL_BACKEND variable, for both Workers at once", () => {
+    const deploy = readFileSync(path.join(process.cwd(), ".github/workflows/deploy.yml"), "utf8");
+    expect(deploy.match(/args\+=\(--var "MODEL_BACKEND:\$MODEL_BACKEND"\)/g)).toHaveLength(2);
   });
 
   it("deploys the demo with its data on every push to main, after staging", () => {

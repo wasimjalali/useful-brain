@@ -5,7 +5,7 @@
     {
       "name": "brain",
       "command": "bash .cursor/brain-dev.sh",
-      "description": "Cloudflare Brain Worker on 127.0.0.1:8788 (local D1, Workers AI remote). Requires Wrangler login. Live Northwind eval: npm run eval:northwind -- --live http://127.0.0.1:8788"
+      "description": "Cloudflare Brain Worker on 127.0.0.1:8788 (local D1, remote Vectorize). Requires Wrangler login; answers need OPENROUTER_API_KEY. Live Northwind eval: npm run eval:northwind -- --live http://127.0.0.1:8788"
     },
     {
       "name": "web",

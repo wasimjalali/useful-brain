@@ -80,7 +80,7 @@ const NO_QUESTIONS: OverviewTotals = {
 const zeros = <K extends string>(keys: readonly K[]) => Object.fromEntries(keys.map((key) => [key, 0])) as Record<K, number>;
 
 const CONFIG: BrainConfig = {
-  models: { answer: "@cf/deepseek-ai/deepseek-v4.1-flash-1214", embedding: "@cf/baai/bge-m3", reranker: "@cf/baai/bge-reranker-base" },
+  models: { answer: "deepseek/deepseek-v4.1-flash-1214", embedding: "baai/bge-m3", reranker: "cohere/rerank-5-fast" },
   retrieval: { mode: "hybrid", passages: 8, rerankFloor: 0.05, configVersion: "real-stack" },
   activeGenerationId: null,
   connectors: [
@@ -133,7 +133,7 @@ const answers = (isAdmin: boolean): Record<string, unknown> => ({
     services: [
       { service: "corpus_db", status: "ok", detail: "ok" },
       { service: "vector_index", status: "warning", detail: "no_active_generation" },
-      { service: "workers_ai", status: "warning", detail: "no_calls_yet" },
+      { service: "openrouter", status: "warning", detail: "no_calls_yet" },
     ],
   },
   "/admin/to-fix/summary": { questions: 0, documents: 0, conflicts: 0 },

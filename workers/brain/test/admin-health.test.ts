@@ -8,6 +8,8 @@ import {
   type HealthRow,
 } from "../../../src/lib/contracts/admin-metrics";
 import { recordedAiRun } from "../../../src/lib/models/ai-health";
+import { MODELS } from "../../../src/lib/models/models";
+import { createOpenRouterRunner } from "../../../src/lib/models/openrouter";
 import { recordAudit } from "../../../src/lib/store/corpus-d1";
 import { recordServiceHealth } from "../../../src/lib/store/service-health";
 import { aborted } from "./aborted";
@@ -48,32 +50,21 @@ describe("GET /admin/health", () => {
     const rows = await health();
     expect(row(rows, "corpus_db")).toMatchObject({ status: "ok", detail: "ok" });
     expect(row(rows, "vector_index")).toMatchObject({ status: "warning", detail: "no_audit", generationId });
-    expect(row(rows, "workers_ai")).toMatchObject({ status: "warning", detail: "no_calls_yet" });
+    expect(row(rows, "openrouter")).toMatchObject({ status: "warning", detail: "no_calls_yet" });
   });
 
-  it("reports only services it checks: no always-ok Brain row and no AI Gateway row", async () => {
+  it("reports only services it checks: no always-ok Brain row, one row for the models", async () => {
     const services = (await health()).map((item) => item.service);
     expect(services).not.toContain("brain");
-    expect(services).not.toContain("ai_gateway");
+    expect(services.filter((service) => service === "openrouter")).toHaveLength(1);
   });
 
-  it("adds an AI Gateway row when the answer model runs through it, fed by its own calls", async () => {
-    const gateway = {
-      CHAT_BACKEND: "vertex-gateway",
-      CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef0123456789abcdef",
-      AI_GATEWAY_ID: "useful-brain",
-      AI_GATEWAY_TOKEN: "gateway-run-token",
-      VERTEX_PROJECT_ID: "brightwell-brain",
-    };
-    await env.OPERATIONS_DB.prepare(`DELETE FROM service_health_events`).run();
-    expect(row(await health(gateway), "ai_gateway")).toMatchObject({ status: "warning", detail: "no_calls_yet" });
-    const db = env.OPERATIONS_DB as never;
-    await expect(
-      recordedAiRun(db, async () => Promise.reject(new Error("HTTP 429 Too Many Requests")), () => 5_000, { service: "ai_gateway" }),
-    ).rejects.toThrow();
-    const rows = await health(gateway);
-    expect(row(rows, "ai_gateway")).toMatchObject({ status: "error", detail: "rate_limited", at: 5_000 });
-    expect(row(rows, "workers_ai")).toMatchObject({ status: "warning", detail: "no_calls_yet" });
+  it("says what OpenRouter refused, from the call itself", async () => {
+    for (const [status, code] of [[401, "key_refused"], [402, "credits_used_up"], [403, "request_refused"], [429, "rate_limited"]] as const) {
+      const refused = createOpenRouterRunner({ apiKey: "a-made-up-key", fetch: async () => Response.json({ error: { code: status, message: "no" } }, { status }) });
+      await expect(recordedAiRun(env.OPERATIONS_DB, () => refused.run(MODELS.rerank.id, { query: "q", documents: ["d"] }), () => 5_000)).rejects.toThrow();
+      expect(row(await health(), "openrouter")).toMatchObject({ status: "error", detail: code, at: 5_000 });
+    }
     await env.OPERATIONS_DB.prepare(`DELETE FROM service_health_events`).run();
   });
 
@@ -207,6 +198,17 @@ describe("GET /admin/health", () => {
     expect(row(await health(), "vector_index")).toMatchObject({ status: "ok", detail: "synced" });
   });
 
+  it("says that the library needs a Re-index when another model made its vectors", async () => {
+    const relabel = (model: string) => env.CORPUS_DB.prepare(`UPDATE corpus_generations SET embedding_model = ? WHERE id = ?`).bind(model, generationId).run();
+    await relabel("some/older-model");
+    try {
+      expect(row(await health(), "vector_index")).toMatchObject({ status: "warning", detail: "needs_reindex" });
+    } finally {
+      await relabel(MODELS.embedding.id);
+    }
+    expect(row(await health(), "vector_index")).toMatchObject({ detail: "synced" });
+  });
+
   it("still answers, with an unreachable vector index, when the audit query itself fails", async () => {
     await env.CORPUS_DB.prepare(`ALTER TABLE reconciliation_audits RENAME TO reconciliation_audits_hidden`).run();
     try {
@@ -218,23 +220,23 @@ describe("GET /admin/health", () => {
     }
   });
 
-  it("takes Workers AI from the latest health event", async () => {
-    await recordServiceHealth(env.OPERATIONS_DB, { service: "workers_ai", status: "ok", code: "last_call_ok", at: 1000 });
-    expect(row(await health(), "workers_ai")).toMatchObject({ status: "ok", detail: "last_call_ok", at: 1000 });
-    await recordServiceHealth(env.OPERATIONS_DB, { service: "workers_ai", status: "error", code: "timeout", at: 2000 });
-    expect(row(await health(), "workers_ai")).toMatchObject({ status: "error", detail: "timeout" });
+  it("takes the models from the latest health event", async () => {
+    await recordServiceHealth(env.OPERATIONS_DB, { service: "openrouter", status: "ok", code: "last_call_ok", at: 1000 });
+    expect(row(await health(), "openrouter")).toMatchObject({ status: "ok", detail: "last_call_ok", at: 1000 });
+    await recordServiceHealth(env.OPERATIONS_DB, { service: "openrouter", status: "error", code: "timeout", at: 2000 });
+    expect(row(await health(), "openrouter")).toMatchObject({ status: "error", detail: "timeout" });
   });
 
   it("only ever returns closed detail codes", async () => {
     await env.OPERATIONS_DB
       .prepare(
-        `INSERT INTO service_health_events (service, status, code, at) VALUES ('workers_ai', 'error', 'raw provider message: secret', 3000)`,
+        `INSERT INTO service_health_events (service, status, code, at) VALUES ('openrouter', 'error', 'raw provider message: secret', 3000)`,
       )
       .run();
     for (const item of await health()) {
       expect(HEALTH_DETAIL_CODES as readonly string[]).toContain(item.detail);
     }
-    expect(row(await health(), "workers_ai").detail).toBe("last_call_failed");
+    expect(row(await health(), "openrouter").detail).toBe("last_call_failed");
   });
 });
 
@@ -242,7 +244,7 @@ describe("recordedAiRun", () => {
   it("records ok and returns the value", async () => {
     const value = await recordedAiRun(env.OPERATIONS_DB, async () => 42, () => 5000);
     expect(value).toBe(42);
-    expect(row(await health(), "workers_ai")).toMatchObject({ status: "ok", at: 5000 });
+    expect(row(await health(), "openrouter")).toMatchObject({ status: "ok", at: 5000 });
   });
 
   it("records the failure code and rethrows the original error", async () => {
@@ -250,7 +252,7 @@ describe("recordedAiRun", () => {
     await expect(
       recordedAiRun(env.OPERATIONS_DB, async () => Promise.reject(boom), () => 6000),
     ).rejects.toBe(boom);
-    expect(row(await health(), "workers_ai")).toMatchObject({ status: "error", detail: "timeout", at: 6000 });
+    expect(row(await health(), "openrouter")).toMatchObject({ status: "error", detail: "timeout", at: 6000 });
   });
 
   it("records a timeout when the call rejects with AbortError after a TimeoutError signal fired", async () => {
@@ -260,7 +262,7 @@ describe("recordedAiRun", () => {
     await expect(
       recordedAiRun(env.OPERATIONS_DB, async () => Promise.reject(abortError), () => 7000, { signal }),
     ).rejects.toBe(abortError);
-    expect(row(await health(), "workers_ai")).toMatchObject({ status: "error", detail: "timeout", at: 7000 });
+    expect(row(await health(), "openrouter")).toMatchObject({ status: "error", detail: "timeout", at: 7000 });
   });
 
   it("does not hide the model result when the health write fails", async () => {

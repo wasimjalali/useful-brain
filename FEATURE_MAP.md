@@ -23,4 +23,4 @@ CI runs the feature map check (`docs/ci.md`): every `Covered:` path exists, no b
 ## Gaps
 
 - No write flows in a browser yet: sign-in, upload and promote, approving an action, invites and People changes (role, access, remove) wait on the write-flow specs (#150, not built). The demo stack refuses those writes, so `e2e/admin.spec.ts` proves only the refusal.
-- Gemini 3.8 Flash isn't live: every environment still answers on DeepSeek V4.1 Flash until Wasim's setup, a smoke test and the flip PR with its eval run (staging ran it briefly on 2026-12-13, decision 0008) (`docs/runbooks/operations.md`, decision 0008).
+- No test reaches a real model: CI has no key, and the demo has no model. OpenRouter is checked by the evals and by live QA on staging.

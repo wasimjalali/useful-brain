@@ -23,6 +23,8 @@ export type TurnTraceInput = {
   searches: SearchRecord[];
   relevanceFloor: number;
   model: string;
+  /** The providers that ran the model for this answer. */
+  providers: Iterable<string>;
   citationCount: number;
   toolProposals: string[];
   /** The question came with a file of the person's own. All an admin learns of it. */
@@ -81,6 +83,12 @@ function searchingMs(searches: SearchRecord[]): number {
   return total;
 }
 
+/** "DeepInfra", or "DeepInfra/Together" when one stood in for the other. A name's spaces aren't allowed in a step. */
+function providerDetail(providers: Iterable<string>): { provider?: string } {
+  const names = [...providers].map((name) => name.replace(/\s+/gu, "-"));
+  return names.length > 0 ? { provider: names.join("/") } : {};
+}
+
 export function buildTurnSteps(input: TurnTraceInput): TurnStepInput[] {
   const steps: TurnStepInput[] = [];
   const first = input.searches[0];
@@ -117,6 +125,7 @@ export function buildTurnSteps(input: TurnTraceInput): TurnStepInput[] {
     step: "generate",
     detail: safeStepDetail({
       model: input.model,
+      ...providerDetail(input.providers),
       citations: input.citationCount,
       toolProposals: input.toolProposals.length,
       ...(input.usedFile ? { ownFile: true } : {}),

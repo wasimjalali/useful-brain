@@ -163,6 +163,7 @@ describe("Web-to-Brain identity", () => {
       RUNTIME_ENV: "staging",
       IDENTITY_MODE: "disabled",
       RESOURCES_PROVISIONED: "true",
+      OPENROUTER_API_KEY: "a-made-up-key",
       LOOPBACK_RUNTIME: "false",
       LOOPBACK_SUBJECT: "",
       CF_VERSION_METADATA: { tag: "0123456789ab" },

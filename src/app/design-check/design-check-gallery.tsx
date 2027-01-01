@@ -26,6 +26,7 @@ import { NoEvidence } from "@/components/chat/answer/no-evidence";
 import { YourRequests } from "@/components/library/your-requests";
 import { GroupsTable } from "@/components/admin/people/groups-table";
 import { InviteDialog } from "@/components/admin/people/invite-dialog";
+import { MODELS } from "@/lib/models/models";
 import type { ClosestDocument } from "@/lib/contracts/chat";
 import type { OwnRequest } from "@/lib/contracts/document-requests";
 import type { PeopleRowActions } from "@/components/admin/people/people-table";
@@ -200,7 +201,7 @@ const SETTINGS: AdminSettings = {
     { id: "support-desk", status: "revoked" },
   ],
   chats: { months: 6, wouldDelete: { 12: { chats: 0, requests: 0 }, 6: { chats: 0, requests: 0 }, 3: { chats: 9, requests: 2 } } },
-  answers: { model: "@cf/deepseek-ai/deepseek-v4.1-flash-1214", search: "hybrid", passages: 8 },
+  answers: { model: MODELS.answer.id, search: "hybrid", passages: 8 },
   documents: { total: 65, uploaded: 65 },
   people: 148,
 };

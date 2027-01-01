@@ -1,9 +1,11 @@
 import { env } from "cloudflare:workers";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { executeTurn } from "../../../src/lib/brain/execute-turn";
 import { WorkerCancelledError } from "../../../src/lib/cf/worker-errors";
+import { loadConversationForUi } from "../../../src/lib/store/conversation-queries";
 import { createPendingTurn, failTurn, recordStoppedTurnUsage } from "../../../src/lib/store/conversations";
+import { MODELS } from "../../../src/lib/models/models";
 import { loadTokenUsage } from "../../../src/lib/store/token-usage-metrics";
 import { aborted } from "./aborted";
 import { MAYA, PRIYA, recordingLock, seedChatCorpus } from "./chat-helpers";
@@ -17,10 +19,6 @@ beforeAll(async () => {
   await seedPrincipals();
   await seedPersonas();
   await seedChatCorpus();
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
 });
 
 type Usage = Record<string, unknown> | undefined;
@@ -46,19 +44,19 @@ function chatReply(call: number, usage: Usage, final = "The handbook covers leav
   };
 }
 
-/** Workers AI: the reranker answers; every chat-shaped call is counted and replied to. */
-function workersAi(usage: Usage) {
+/** The models: the reranker answers; every chat-shaped call is counted and replied to. */
+function fakeModels(usage: Usage) {
   let chatCalls = 0;
   const run = vi.fn(async (_model: string, input: Record<string, unknown>) => {
-    if (typeof input.query === "string" && "contexts" in input) {
-      const contexts = input.contexts as unknown[];
-      return { response: contexts.map((_, id) => ({ id, score: 0.9 })) };
+    if (typeof input.query === "string" && "documents" in input) {
+      const contexts = input.documents as unknown[];
+      return { results: contexts.map((_, index) => ({ index, relevance_score: 0.9 })) };
     }
     if ("messages" in input) {
       chatCalls += 1;
       return chatReply(chatCalls, usage);
     }
-    throw new Error("unexpected Workers AI call");
+    throw new Error("unexpected model call");
   });
   return { run, chatCalls: () => chatCalls };
 }
@@ -84,18 +82,18 @@ function turn(requestId: string, extra: Partial<Parameters<typeof executeTurn>[0
 }
 
 describe("token usage per answer", () => {
-  it("sums every chat call of the turn on Workers AI", async () => {
-    const ai = workersAi({
+  it("sums every chat call of the turn", async () => {
+    const ai = fakeModels({
       prompt_tokens: 100,
       completion_tokens: 10,
       prompt_tokens_details: { cached_tokens: 30 },
       completion_tokens_details: { reasoning_tokens: 4 },
     });
-    const answer = await turn("tokens-workers-ai", { ai });
+    const answer = await turn("tokens-summed", { ai });
     const calls = ai.chatCalls();
     expect(calls).toBeGreaterThanOrEqual(2);
     expect(await storedUsage(answer.assistantMessageId!)).toEqual({
-      answer_model: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+      answer_model: MODELS.answer.id,
       input_tokens: 100 * calls,
       output_tokens: 10 * calls,
       cached_tokens: 30 * calls,
@@ -107,7 +105,7 @@ describe("token usage per answer", () => {
     ["an unsaved", false],
     ["a saved", true],
   ])("reports a repair call that failed behind %s answer, which would otherwise look like a weak answer", async (_name, persistConversation) => {
-    const ai = workersAi(undefined);
+    const ai = fakeModels(undefined);
     const run = vi.fn(async (model: string, input: Record<string, unknown>) => {
       // The third chat call is the citation repair of the uncited draft.
       if ("messages" in input && ai.chatCalls() === 2) {
@@ -118,19 +116,19 @@ describe("token usage per answer", () => {
     const answer = await turn(`failed-repair-${persistConversation}`, { ai: { run }, persistConversation });
     expect(answer.failedModelCalls).toBe(1);
     expect(
-      await turn(`no-failed-call-${persistConversation}`, { ai: workersAi(undefined), persistConversation }),
+      await turn(`no-failed-call-${persistConversation}`, { ai: fakeModels(undefined), persistConversation }),
     ).not.toHaveProperty("failedModelCalls");
   });
 
   it("stores NULL, never 0, for figures the provider didn't report", async () => {
     const partial = await turn("tokens-partial", {
-      ai: workersAi({ prompt_tokens: 100, completion_tokens: 10 }),
+      ai: fakeModels({ prompt_tokens: 100, completion_tokens: 10 }),
     });
     expect(await storedUsage(partial.assistantMessageId!)).toMatchObject({
       cached_tokens: null,
       reasoning_tokens: null,
     });
-    const none = await turn("tokens-none", { ai: workersAi(undefined) });
+    const none = await turn("tokens-none", { ai: fakeModels(undefined) });
     expect(await storedUsage(none.assistantMessageId!)).toMatchObject({
       input_tokens: null,
       output_tokens: null,
@@ -156,12 +154,12 @@ describe("token usage per answer", () => {
       release: async () => ({ ok: true as const }),
     });
     await expect(
-      turn("tokens-failed-before", { ai: workersAi(undefined), lockFor: busy as never }),
+      turn("tokens-failed-before", { ai: fakeModels(undefined), lockFor: busy as never }),
     ).rejects.toThrow();
     expect(await usageNow()).toEqual(before);
 
     // The first call searches; the drafting call after it fails.
-    const ai = workersAi({ prompt_tokens: 100, completion_tokens: 10 });
+    const ai = fakeModels({ prompt_tokens: 100, completion_tokens: 10 });
     const run = async (model: string, input: Record<string, unknown>) => {
       if ("messages" in input && ai.chatCalls() === 1) {
         throw new Error("3040: Capacity temporarily exceeded, please try again.");
@@ -170,7 +168,7 @@ describe("token usage per answer", () => {
     };
     await expect(turn("tokens-failed-after", { ai: { run } })).rejects.toThrow();
     const after = await usageNow();
-    const model = "@cf/deepseek-ai/deepseek-v4.1-flash-1214";
+    const model = MODELS.answer.id;
     const inputOf = (usage: typeof after) => usage.byModel.find((row) => row.model === model)?.inputTokens ?? 0;
     expect(inputOf(after) - inputOf(before)).toBe(100);
     expect(after.unreported).toBe(before.unreported);
@@ -179,7 +177,7 @@ describe("token usage per answer", () => {
   it("counts a turn whose model calls all errored as unreported, never as free", async () => {
     const usageNow = () => loadTokenUsage(env.OPERATIONS_DB, Date.now(), MAYA.id);
     const before = await usageNow();
-    const ai = workersAi(undefined);
+    const ai = fakeModels(undefined);
     const run = async (model: string, input: Record<string, unknown>) => {
       if ("messages" in input) {
         throw new Error("3040: Capacity temporarily exceeded, please try again.");
@@ -193,7 +191,7 @@ describe("token usage per answer", () => {
   });
 
   describe("an answer someone stopped", () => {
-    const MODEL = "@cf/deepseek-ai/deepseek-v4.1-flash-1214";
+    const MODEL = MODELS.answer.id;
     const usageNow = () => loadTokenUsage(env.OPERATIONS_DB, Date.now(), MAYA.id);
     const storedRow = (requestId: string) =>
       env.OPERATIONS_DB.prepare(`SELECT * FROM messages WHERE request_id = ? AND role = 'assistant'`)
@@ -216,7 +214,7 @@ describe("token usage per answer", () => {
 
     /** Runs a turn that is stopped while its model call number `during` is out. */
     async function stoppedTurn(requestId: string, during: number, operations = env.OPERATIONS_DB) {
-      const ai = workersAi({ prompt_tokens: 100, completion_tokens: 10 });
+      const ai = fakeModels({ prompt_tokens: 100, completion_tokens: 10 });
       let atStop: Awaited<ReturnType<typeof stop>> = null;
       const run = async (model: string, input: Record<string, unknown>, options?: { signal?: AbortSignal }) => {
         if ("messages" in input && ai.chatCalls() === during - 1) {
@@ -280,7 +278,7 @@ describe("token usage per answer", () => {
           ownerPrincipalId,
           modelRun: {
             answerModel: MODEL,
-            tokenUsage: { inputTokens, outputTokens: 1, cachedTokens: null, reasoningTokens: null },
+            tokenUsage: { inputTokens, outputTokens: 1, cachedTokens: null, reasoningTokens: null, costUsd: null },
           },
         });
       const start = async (requestId: string, errorCode?: string) => {
@@ -310,53 +308,32 @@ describe("token usage per answer", () => {
     });
   });
 
-  it("answers through the gateway on vertex-gateway, with Workers AI left to retrieval", async () => {
-    let chatCalls = 0;
-    const requests: Array<{ url: string; model: unknown }> = [];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
-        const body = JSON.parse(String(init?.body)) as { model: unknown };
-        requests.push({ url: String(url), model: body.model });
-        chatCalls += 1;
-        return Response.json(
-          chatReply(chatCalls, {
-            prompt_tokens: 1000,
-            completion_tokens: 50,
-            prompt_tokens_details: { cached_tokens: 0 },
-            completion_tokens_details: { reasoning_tokens: 20 },
-          }),
-        );
-      }),
-    );
-    const ai = workersAi(undefined);
-    const answer = await turn("tokens-vertex", {
-      ai,
-      chatBackend: {
-        backend: "vertex-gateway",
-        gateway: {
-          accountId: "0123456789abcdef0123456789abcdef",
-          gatewayId: "useful-brain",
-          projectId: "brightwell-brain",
-          location: "global",
-          token: "gateway-run-token",
-        },
-      },
-    });
-    expect(ai.chatCalls()).toBe(0);
-    expect(ai.run).toHaveBeenCalled();
-    expect(chatCalls).toBeGreaterThanOrEqual(2);
-    expect(new Set(requests.map((request) => request.model))).toEqual(new Set(["google/gemini-3.8-flash"]));
-    expect(requests.every((request) => request.url.includes("/google-vertex-ai/v1/projects/brightwell-brain/"))).toBe(
-      true,
-    );
-    expect(answer.answerModel).toBe("google/gemini-3.8-flash");
-    expect(await storedUsage(answer.assistantMessageId!)).toEqual({
-      answer_model: "google/gemini-3.8-flash",
-      input_tokens: 1000 * chatCalls,
-      output_tokens: 50 * chatCalls,
-      cached_tokens: 0,
-      reasoning_tokens: 20 * chatCalls,
-    });
+  it("adds up what every call of the turn cost, the search's own calls included", async () => {
+    const ai = fakeModels({ prompt_tokens: 100, completion_tokens: 10, cost: 0.001 });
+    const run = async (model: string, input: Record<string, unknown>) => {
+      const reply = await ai.run(model, input);
+      return "documents" in input ? { ...reply, usage: { cost: 0.0002 } } : reply;
+    };
+    const answer = await turn("tokens-cost", { ai: { run } });
+    const searches = ai.run.mock.calls.filter(([, input]) => "documents" in input).length;
+    expect(searches).toBeGreaterThan(0);
+    const cost = await env.OPERATIONS_DB.prepare(`SELECT cost_usd FROM messages WHERE id = ?`).bind(answer.assistantMessageId!).first<number>("cost_usd");
+    expect(cost).toBeCloseTo(0.001 * ai.chatCalls() + 0.0002 * searches, 9);
+  });
+
+  it("keeps who served the answer in the trace, and out of what the member gets", async () => {
+    const ai = fakeModels({ prompt_tokens: 100, completion_tokens: 10 });
+    const run = async (model: string, input: Record<string, unknown>) => {
+      const reply = await ai.run(model, input);
+      return "messages" in input ? { ...reply, provider: ai.chatCalls() === 1 ? "DeepInfra" : "Parasail" } : reply;
+    };
+    const answer = await turn("tokens-provider", { ai: { run } });
+    const detail = await env.OPERATIONS_DB.prepare(`SELECT detail_json FROM turn_steps WHERE message_id = ? AND step = 'generate'`)
+      .bind(answer.assistantMessageId!)
+      .first<string>("detail_json");
+    expect(JSON.parse(detail!)).toMatchObject({ provider: "DeepInfra/Parasail" });
+    const opened = await loadConversationForUi(env.OPERATIONS_DB, answer.conversationId!, MAYA.id);
+    expect(opened.turns).toHaveLength(1);
+    expect(JSON.stringify([answer, opened])).not.toMatch(/DeepInfra|Parasail/);
   });
 });

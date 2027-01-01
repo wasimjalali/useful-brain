@@ -20,6 +20,7 @@ import { requestRecheck } from "../../../src/lib/store/draft-actions";
 import type { SqlExecutor } from "../../../src/lib/store/corpus-d1";
 import { generationNamespace } from "../../../src/lib/ingest/digests";
 import { readersToAcl, uploadDocumentId } from "../../../src/lib/ingest/upload-validation";
+import { MODELS } from "../../../src/lib/models/models";
 import { activeGenerationId, ensureDraftGeneration, promoteGeneration } from "../../../src/lib/store/corpus-d1";
 import { claimDiscard, draftRevision, ensureOpenDraft, failDraft, markJobPublished } from "../../../src/lib/store/drafts";
 import { finishSync } from "../../../src/lib/store/connector-syncs";
@@ -954,6 +955,16 @@ describe("draft promote and discard", () => {
     expect((await promote(id)).status).toBe(400); // not reconciled
     await env.CORPUS_DB.prepare("UPDATE draft_checks SET acl_leaks = NULL, reconciled = 1 WHERE generation_id = ?").bind(id).run();
     expect((await promote(id)).status).toBe(400); // leak count unknown
+    expect(await activeGenerationId(env.CORPUS_DB as never)).toBe(activeId);
+  });
+
+  it("refuses a draft whose vectors another model made, and says what to do", async () => {
+    const id = await draftId();
+    await env.CORPUS_DB.prepare("UPDATE corpus_generations SET state = 'ready', embedding_model = 'some/older-model' WHERE id = ?").bind(id).run();
+    await env.CORPUS_DB.prepare("INSERT INTO draft_checks (generation_id, status, reconciled, acl_leaks, started_at) VALUES (?, 'passed', 1, 0, 1)").bind(id).run();
+    const response = await promote(id);
+    expect(response.status).toBe(409);
+    expect(JSON.stringify(await response.json())).toContain("Discard it and start again.");
     expect(await activeGenerationId(env.CORPUS_DB as never)).toBe(activeId);
   });
 
@@ -1918,11 +1929,12 @@ describe("re-running a draft's checks", () => {
     // A company's own install has more in a day.
     const settings = sessionEnv as unknown as Record<string, unknown>;
     const { RUNTIME_ENV, RESOURCES_PROVISIONED } = settings;
-    Object.assign(settings, { RUNTIME_ENV: "production", RESOURCES_PROVISIONED: "true" });
+    Object.assign(settings, { RUNTIME_ENV: "production", RESOURCES_PROVISIONED: "true", MODELS: {} });
     try {
       expect((await recheck(id)).status).toBe(200);
     } finally {
       Object.assign(settings, { RUNTIME_ENV, RESOURCES_PROVISIONED });
+      delete settings.MODELS;
     }
   });
 });
@@ -1987,6 +1999,22 @@ describe("rolling back to a past generation", () => {
     expect((await rollback(newer)).status).toBe(200);
     const named = (await (await call("/admin/sources", admin())).json()) as SourcesResponse;
     expect(named.pastGenerations[0]).toMatchObject({ id: activeId, promotedBy: "Jordan Ellis" });
+  });
+
+  it("says why a generation from another embedding model can't go live again, and never to try again", async () => {
+    const newer = await promoteNewer();
+    const relabel = (model: string) => env.CORPUS_DB.prepare("UPDATE corpus_generations SET embedding_model = ? WHERE id = ?").bind(model, activeId).run();
+    await relabel("some/older-model");
+    try {
+      const refused = await rollback(activeId);
+      expect(refused.status).toBe(409);
+      expect(((await refused.json()) as { message: string }).message).toBe(
+        "This generation was indexed with a search model the app no longer uses, so it can't go live again. To bring a document back, upload it again.",
+      );
+      expect(await activeGenerationId(env.CORPUS_DB as never)).toBe(newer);
+    } finally {
+      await relabel(MODELS.embedding.id);
+    }
   });
 
   it("refuses the live generation, a generation that was never live, an unknown one and any while a draft is open", async () => {

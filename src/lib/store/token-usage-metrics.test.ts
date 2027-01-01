@@ -13,6 +13,7 @@ const row = (overrides: Partial<TokenUsageRow>): TokenUsageRow => ({
   output_tokens: 100,
   cached_tokens: 200,
   reasoning_tokens: 40,
+  cost_usd: 0.25,
   ...overrides,
 });
 
@@ -28,7 +29,7 @@ describe("computeTokenUsage", () => {
       [
         row({}),
         row({ created_at: NOW - 2 * DAY, cached_tokens: null, reasoning_tokens: null }),
-        row({ answer_model: "@cf/deepseek-ai/deepseek-v4.1-flash-1214", input_tokens: 50, output_tokens: 5 }),
+        row({ answer_model: "@cf/deepseek-ai/deepseek-v4.1-flash-1214", input_tokens: 50, output_tokens: 5, cost_usd: null }),
       ],
       NOW,
     );
@@ -39,6 +40,7 @@ describe("computeTokenUsage", () => {
       outputTokens: 105,
       cachedTokens: 400,
       reasoningTokens: 80,
+      costUsd: 0.25,
     });
     expect(usage.daily[4]).toMatchObject({ day: "2026-12-10", answers: 1, inputTokens: 1000, cachedTokens: 0 });
     expect(usage.byModel.map((m) => [m.model, m.answers, m.inputTokens, m.outputTokens])).toEqual([

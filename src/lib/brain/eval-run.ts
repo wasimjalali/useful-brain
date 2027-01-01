@@ -39,9 +39,8 @@ export type EvalRunStep = { kind: "eval_run"; runId: string; index: number | nul
 export type EvalRunQueue = { send(message: EvalRunMessage, options?: { delaySeconds: number }): Promise<unknown> };
 
 /**
- * The wait between two questions. Workers AI allows 20 calls a minute to the chat model for the whole account, and a
- * question makes about 3, so back to back a run would take all of them. With this and the queue's own batching a
- * question starts about every 24 seconds: under half the limit, the rest is left for people chatting.
+ * The wait between two questions, so a run never crowds out people chatting. With the queue's own batching a question
+ * starts about every 24 seconds.
  */
 export const EVAL_STEP_DELAY_SECONDS = 15;
 
@@ -88,14 +87,14 @@ export async function askableQuestions(
 }
 
 /** What decides the model a turn answers on. */
-type AnswerModelDeps = Pick<EvalTurnDeps, "runtime" | "ai" | "chatBackend">;
+type AnswerModelDeps = Pick<EvalTurnDeps, "runtime" | "ai">;
 
 /**
  * What this build answers and scores with: its prompt, and its retrieval settings with the model's reasoning effort and
  * the answer key. A run records both and stops when a later build differs.
  */
-function buildVersions({ chatBackend }: AnswerModelDeps) {
-  return { promptVersion: PROMPT_VERSION, retrievalConfigVersion: withAnswerKey(answerConfigVersion({ chatBackend })) };
+function buildVersions() {
+  return { promptVersion: PROMPT_VERSION, retrievalConfigVersion: withAnswerKey(answerConfigVersion()) };
 }
 
 /** The model a turn would answer on, without calling it; null when there's none to call. */
@@ -103,7 +102,7 @@ function answerModelId(turn: AnswerModelDeps): string | null {
   if (turn.runtime) {
     return turn.runtime.model.id;
   }
-  return turn.ai ? answerModel({ ai: turn.ai, chatBackend: turn.chatBackend }).model.id : null;
+  return turn.ai ? answerModel({ ai: turn.ai }).model.id : null;
 }
 
 /**
@@ -133,7 +132,7 @@ export async function startEvalRun(input: {
     now: input.now,
     corpusGenerationId: generationId,
     answerModel: answerModelId(input.turn),
-    ...buildVersions(input.turn),
+    ...buildVersions(),
   });
   if (created.status !== "started") {
     return created;
@@ -248,7 +247,7 @@ export async function advanceEvalRun(input: {
   }
   const { generationId, questions } = await askableQuestions(input.corpus, principal);
   const question = questions[index];
-  const versions = buildVersions(input.turn);
+  const versions = buildVersions();
   const model = answerModelId(input.turn);
   const unchanged =
     generationId === run.corpusGenerationId &&

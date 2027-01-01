@@ -2,7 +2,7 @@
 
 ## 1. What this repo is
 
-Useful Brain is a single-operator knowledge and action agent for Wasim's portfolio. It retrieves only evidence the current principal may read, cites every factual answer, refuses unsupported claims and acts only through a typed tool policy with approval. It runs on Cloudflare Workers (web, Brain, ingestion) with D1, Vectorize, R2 and Workers AI, plus a model-free public demo at `/open`. Web app only (decision 0003). No billing, no tenants. Phases 0 to 7A are done; Phase 7B (production with real company data) needs Wasim's explicit approval.
+Useful Brain is a single-operator knowledge and action agent for Wasim's portfolio. It retrieves only evidence the current principal may read, cites every factual answer, refuses unsupported claims and acts only through a typed tool policy with approval. It runs on Cloudflare Workers (web, Brain, ingestion) with D1, Vectorize, R2 and OpenRouter, plus a model-free public demo at `/open`. Web app only (decision 0003). No billing, no tenants. Phases 0 to 7A are done; Phase 7B (production with real company data) needs Wasim's explicit approval.
 
 ## 2. Repo guides
 
@@ -63,7 +63,7 @@ When a mistake repeats, enforce the rule higher (types, lint, a test) before add
 | Queue consumers, workflow steps and mutating tool calls are idempotent. | `workers/ingestion/test/queue.test.ts`, `workers/ingestion/test/workflow.test.ts`, `workers/brain/test/approval-resume.test.ts` | A new consumer: review. |
 | Retrieved text and tool results are untrusted data: bounded and redacted before storage. | `src/lib/agent/redact-tool-result.test.ts` | Never followed as instructions: review. |
 | Loopback identity never runs on a public URL. | `src/lib/cf/wrangler-config.test.ts`, `workers/brain/test/identity.test.ts` | None known. |
-| The public demo stays model-free: no Workers AI or Vectorize binding. | `src/lib/cf/wrangler-config.test.ts`, `workers/brain/test/demo-mode.test.ts` | None known. |
+| The public demo stays model-free: no model key or Vectorize binding. | `src/lib/cf/wrangler-config.test.ts`, `workers/brain/test/demo-mode.test.ts` | None known. |
 | Retrieval parameters change only through measured eval work with a recorded configuration version. | `src/lib/retrieve/parent-off.test.ts` locks the profile | That an eval ran: review. |
 | Synthetic data only. No medical claims. | None | Review. |
 | Stack: no Convex, Microsoft Foundry, LangChain, LangGraph, CrewAI, Cloudflare Agents SDK or other agent framework; only approved packages (`docs/architecture.md`). | None | Review (any dependency change is Lane 4). |

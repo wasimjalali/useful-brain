@@ -5,6 +5,7 @@ import type { EvalRunListItem, OverviewResponse, HealthRow, OverviewTotals } fro
 
 import { timeAgo } from "@/lib/format";
 import { mapEvalsSummary, mapHealth, mapKpis, mapToFixSummary, rangeSubtitle, uploadHref } from "./mappers";
+import { mapStatus } from "./status-mapper";
 
 const totals = (over: Partial<OverviewTotals> = {}): OverviewTotals => ({
   questions: 214,
@@ -130,7 +131,7 @@ describe("mapHealth", () => {
   it("maps closed codes to copy", () => {
     const rows = health([
       row({ service: "vector_index", detail: "synced", generationId: "g-c305cf57" }),
-      row({ service: "workers_ai", detail: "no_calls_yet" }),
+      row({ service: "openrouter", detail: "no_calls_yet" }),
       row({ service: "corpus_db", status: "error", detail: "last_call_failed" }),
       row({ service: "corpus_db", detail: "ok" }),
       row({ service: "vector_index", status: "warning", detail: "drift" }),
@@ -145,7 +146,7 @@ describe("mapHealth", () => {
     expect(rows[2]).toMatchObject({ name: "Document storage", status: "error", detail: "Last call failed" });
     expect(rows[3]).toMatchObject({ name: "Document storage", detail: "Healthy" });
     expect(rows[4].detail).toBe("Out of sync");
-    expect(health([row({ service: "workers_ai", detail: "last_call_ok", at: now - 2 * 3_600_000 })])[0].detail).toBe("Worked 2 hours ago");
+    expect(health([row({ service: "openrouter", detail: "last_call_ok", at: now - 2 * 3_600_000 })])[0].detail).toBe("Worked 2 hours ago");
     expect(rows[5].detail).toBe("Last audit over 14 days ago");
     expect(rows[6]).toMatchObject({ name: "Live documents", detail: "Building a draft", href: "/admin/sources" });
     expect(rows.slice(7).map((r) => r.detail)).toEqual([
@@ -154,6 +155,21 @@ describe("mapHealth", () => {
       "A draft is ready to promote",
     ]);
   });
+  it("names OpenRouter with its capital, also as a problem, and says when the library needs a re-index", () => {
+    const rows = health([
+      row({ service: "openrouter", status: "error", detail: "key_refused" }),
+      row({ service: "vector_index", status: "warning", detail: "needs_reindex" }),
+    ]);
+    const { problems } = mapStatus({ ok: true, data: rows }, { ok: true, data: { questions: 1, failed: 0 } }, null, {
+      ok: true,
+      data: { total: 0, headline: "Nothing to fix", detail: "" },
+    });
+    expect(problems.map((p) => [p.name, p.detail, p.href])).toEqual([
+      ["AI models", "key refused by OpenRouter", null],
+      ["Search index", "needs a Re-index in Sources: until then, search goes by words only", "/admin/sources"],
+    ]);
+  });
+
   it("says how long ago the index went live or a draft failed", () => {
     const rows = health([
       row({ service: "index", detail: "active", at: now - 3 * 86_400_000 }),

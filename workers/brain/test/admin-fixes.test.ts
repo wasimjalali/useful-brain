@@ -27,11 +27,11 @@ let jobs: string[];
 
 const testEnv = {
   ...sessionEnv,
-  AI: {
+  MODELS: {
     run: async (_model: string, call: Record<string, unknown>) => {
       sent.push(JSON.stringify(call));
-      if (Array.isArray(call.contexts)) {
-        return { response: call.contexts.map((_, id) => ({ id, score: 0.9 - id * 0.01 })) };
+      if (Array.isArray(call.documents)) {
+        return { results: call.documents.map((_, index) => ({ index, relevance_score: 0.9 - index * 0.01 })) };
       }
       if ("text" in call) {
         return { data: [Array.from({ length: 1024 }, () => 0.01)] };

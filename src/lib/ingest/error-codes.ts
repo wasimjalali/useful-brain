@@ -17,6 +17,8 @@ const UPLOAD_ERROR_MESSAGES: Record<UploadErrorCode, string> = {
   CORRUPT_FILE: "This file is damaged or isn't what its extension says.",
   TIMED_OUT: "Reading this file took too long.",
   INDEX_UNAVAILABLE: "The search index couldn't be reached. Try again in a few minutes.",
+  MODELS_UNAVAILABLE:
+    "The AI service isn't available, so this file couldn't be finished. Nothing's wrong with the file. Look in Overview for the reason, then add the file again.",
   DRAFT_CLOSED: "The draft was discarded before this file finished.",
   NOT_RECEIVED: "This file never finished uploading. Add it again.",
   READ_FAILED: "We couldn't read this file. Use another file, or save this one as a new file and add that. If that fails too, try again later.",
@@ -56,9 +58,14 @@ export class ReadFailure extends CodedError {
   }
 }
 
+/** What `OpenRouterError` says when the models can't be used at all. A reply that broke or took too long may be the file's own doing. */
+const MODELS_DOWN = /^openrouter (?:key_refused|credits_used_up|request_refused|no_provider|rate_limited)(?: \(HTTP \d{3}\))?$/;
+
 /** The code at the start of an error's message, also when a failed step folded the error's name into it. */
 export function codeOf(error: unknown): UploadErrorCode | null {
-  const [code] = messageOf(error).split(":");
+  const message = messageOf(error);
+  if (MODELS_DOWN.test(message)) return "MODELS_UNAVAILABLE";
+  const [code] = message.split(":");
   return isUploadErrorCode(code) ? code : null;
 }
 
@@ -77,7 +84,7 @@ export function errorSummary(error: unknown): string {
   if (codeOf(error)) {
     return error instanceof UploadFailure && error.cause instanceof Error ? `${message} (${errorSummary(error.cause)})` : message;
   }
-  const service = /^(?:(?:D1|SQLITE|VECTOR|VECTORIZE|AI)_[A-Z_]{1,40}(?=\W)|\d{4,5}(?=: ))/.exec(message)?.[0];
+  const service = /^(?:(?:D1|SQLITE|VECTOR|VECTORIZE|AI)_[A-Z_]{1,40}(?=\W)|\d{4,5}(?=: )|openrouter [a-z_]{1,40}(?: \(HTTP \d{3}\))?$)/.exec(message)?.[0];
   const number = /\(code = (\d{4,5})\)/.exec(message)?.[1];
   const known = KNOWN_ERRORS.filter((text) => message.toLowerCase().includes(text));
   return [nameOf(error), service, number, ...known, ...framesOf(error)].filter(Boolean).join(" ");

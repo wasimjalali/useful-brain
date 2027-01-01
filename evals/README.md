@@ -6,6 +6,7 @@ Every eval campaign in this repo gets documented here: model evals (comparing mo
 
 | Date | Type | Report | Headline |
 | --- | --- | --- | --- |
+| 2027-01-01 | Model | [Which OpenRouter model for which job](results/2027-01-01-openrouter-models.md) | DeepSeek V4.1 Flash on Friendli, Crusoe and Together: 22 of 24 right and 6 of 6 refused on each, as today, and a whole answer in 0.55 s on the fastest against 1.28 s. It reads pictures too. BGE-M3 makes the same vectors there, so no Re-index. Cohere Rerank 5 Fast: right passage first 17 of 17. Small sets, and the floor, 0.354, was set after the run on the cases it's judged on; $0.40 |
 | 2026-12-31 | System | [Whole answers to questions with several parts](system-evals/2026-12-31-whole-multi-part.md) | Bar not fully met: cq008 is better (0 to 2 of 2: its found part shows after the search limit), but cq007 tied live and is better only in the replay (the "part is missing" line no longer disappears). No prompt change. **The one locked run of the final code: 116/120, 0 leaks, 25 of 26 refused.** `main`'s code gives the same answer for all four misses, so by the rule set before the run it counts as 118 and passes. **116/120 is the current score**, the number the run gave. Made smaller after two reviews and replayed for free: 11 of 2,777 stored answers change (#621, #623). Live, before the reviews: 281 against 280 of 290 tuning turns, 0 leaks, 40 of 40 refused, p50 +2.7%. A prompt line for bt039 showed no gain and stays out. About $1.78 |
 | 2026-12-31 | System | [Attach](system-evals/2026-12-31-attach.md) | Answers beside a person's own file: every gate met on `file.v2`, 117 of 120 right and 63 of 66 with both sides (56 on `file.v1`, which missed), 0 passed off, 0 orders followed. Ten fresh questions: 16 of 21 with both sides. About $0.67 |
 | 2026-12-31 | System | [Combined eval](system-evals/2026-12-31-combined-eval.md) | **118/120**, the score until the whole-answers run, from one locked run of the code that shipped then, 0 leaks, every must-refuse question refused (#571). The first search by the app met its tuning gates (198 against 196 of 200, p50 1.2 s faster) but scored 113 on the locked 120, so `FIRST_SEARCH` stays `model`. The two prompt lines for #551 did no better than the merged code. 12 of 12 sums right; about $1.65 |
@@ -50,7 +51,7 @@ evals/
   embedder-bakeoff/    harness for the dense-retrieval embedder comparison (eval-only Worker plus script)
   conflicts/           harness for the conflict detector (eval-only Worker, run and score scripts)
   attach/              40 questions about a person's own file, with a $1.50 stop (attach/README.md)
-  openrouter/          which OpenRouter model for which job: shortlist, bars, cases and scripts (not run yet; runs on GitHub only)
+  openrouter/          which OpenRouter model for which job: shortlist, bars, cases and scripts (runs on GitHub only)
   dictation/           50 spoken questions and their scorer for dictation (not run yet)
   results/<date>/      frozen findings JSON backing each report
 ```
@@ -89,6 +90,9 @@ results/2026-12-28-answer-model-1214/
   t-*/ d-*/                    the 50 tuning and the 50 two-document questions, once per effort
   failed-calls.json            the seven failed attempts, their cause and what happened next
   run-battery.sh, compare.mjs  the driver and the comparison script; comparison.md is its output
+results/2027-01-01-openrouter-models/
+  <step>-results.json          every reply of a step: rerank, embeddings, pictures, answers
+  <step>-summary.md            the table that step printed
 results/2026-12-29-coverage-additions/
   replay.ts, compare.py        every recorded turn through one version of the code, and the answers that differ (changes-*.txt)
   labels.json, make-labels.py  each paragraph the coverage pass adds on the tuning sets, labelled by hand
@@ -160,19 +164,18 @@ The live Brightwell eval runs the same live layer on the Brightwell corpus (`con
 
 ```bash
 npx wrangler dev --config workers/brain/wrangler.jsonc --port 8789 --persist-to <fresh dir>
-npx jiti src/lib/eval/live-brightwell-eval.ts --live http://127.0.0.1:8789                                  # DeepSeek, the Workers AI default
-npx jiti src/lib/eval/live-brightwell-eval.ts --live http://127.0.0.1:8789 --expect-model google/gemini-3.8-flash   # the Brain's own backend, no override
+npx jiti src/lib/eval/live-brightwell-eval.ts --live http://127.0.0.1:8789                                  # the production model
 ```
 
 `--effort high|low|none` runs the production model at that reasoning effort, on a loopback Brain only. Each effort writes its own files, the recorded pipeline version ends in `effort-<value>`, and a turn whose Brain doesn't confirm the effort stops the run.
 
 `--first-search model|host` picks who makes each question's first search, under the same rules: a loopback Brain only, files of its own, and a turn that ran the other way stops the run. A `host` run's recorded version ends in `first-search-host`. It's off everywhere else.
 
-`--pace <seconds>` is the least time between two turn starts. Workers AI allows 20 requests a minute per account and model, and a turn makes about 3, so use `--pace 10`. A turn that stays unavailable, or that had a model call or a search fail inside it, stops the run unscored: wait a minute, then add `--resume`. Don't combine a paced run with `--score-unavailable`. The follow-up eval takes both flags but can't resume.
+`--pace <seconds>` is the least time between two turn starts. Use it when the provider limits requests per minute. A turn that stays unavailable, or that had a model call or a search fail inside it, stops the run unscored: wait a minute, then add `--resume`. Don't combine a paced run with `--score-unavailable`. The follow-up eval takes both flags but can't resume.
 
 `--questions content/brightwell/tuning-two-document-questions.json` asks the 50 tuning questions that need two documents (`b2001` to `b2050`), with one expected fact per asked part. `tuning-partial-questions.json` asks 14 with three asked facts each (`bp001` to `bp014`): 5 with one fact missing from the corpus, 9 that must refuse. `tuning-whole-questions.json` asks 18 (`bh001` to `bh018`): 8 for a process and one of its facts, 5 with one absent part, 5 single absent facts. `tuning-silent-loss-questions.json` asks 20 (`bs001` to `bs020`) in the shapes that lost a part without a word (#442), 5 each: a list's lead-in plus one of its items, which policy applies plus a fact from it, a figure worked out from two quoted ones, and one absent part. An answer that says part of the question wasn't found (`missingPart` in the results) never passes.
 
-For Gemini, start that Brain with `--var CHAT_BACKEND:vertex-gateway` plus the gateway settings from decision 0008; `--expect-model` sends no override and fails closed if the Brain answers with any other model. The harness checks the Brain holds this checkout's seed before the first question and after the last, and records the seed and question-set digests. Results land in `eval-output/brightwell/locked/` (a `--questions` tuning file goes under `eval-output/brightwell/tuning/`), with pass counts by Brightwell category. Permission questions run as the question's principal and pass only by abstaining without retrieving a forbidden document. Every other category passes on citing a document that states each needed fact, and on stating those facts; `citedOther` counts answers that also cite a document the key doesn't accept (on a trap, usually the distractor). Each result keeps the answer it scored as `given`, so a later key or scorer can be run on it again.
+`--expect-model` sends no override and fails closed if the Brain answers with any other model. The harness checks the Brain holds this checkout's seed before the first question and after the last, and records the seed and question-set digests. Results land in `eval-output/brightwell/locked/` (a `--questions` tuning file goes under `eval-output/brightwell/tuning/`), with pass counts by Brightwell category. Permission questions run as the question's principal and pass only by abstaining without retrieving a forbidden document. Every other category passes on citing a document that states each needed fact, and on stating those facts; `citedOther` counts answers that also cite a document the key doesn't accept (on a trap, usually the distractor). Each result keeps the answer it scored as `given`, so a later key or scorer can be run on it again.
 
 The live follow-up eval asks short Brightwell conversations (`content/brightwell/follow-up-questions.json`, 8 locked; `tuning-follow-up-questions.json`, 4 tuning) on the same kind of Brain:
 

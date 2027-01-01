@@ -20,9 +20,9 @@ const member: WorkspaceIdentity = {
 
 const config: BrainConfig = {
   models: {
-    answer: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
-    embedding: "@cf/baai/bge-m3",
-    reranker: "@cf/baai/bge-reranker-base",
+    answer: "deepseek/deepseek-v4.1-flash-1214",
+    embedding: "baai/bge-m3",
+    reranker: "cohere/rerank-5-fast",
   },
   retrieval: { mode: "hybrid", passages: 8, rerankFloor: 0.05, configVersion: "real-stack|300/30|top8" },
   activeGenerationId: "g-c305cf57-9f37-4620-a847-1cefae894469",
@@ -71,7 +71,7 @@ describe("mapAdminSettings", () => {
         { id: "github", status: "needs_token", connectable: true },
       ],
       chats: null,
-      answers: { model: "@cf/deepseek-ai/deepseek-v4.1-flash-1214", search: "hybrid", passages: 8 },
+      answers: { model: "deepseek/deepseek-v4.1-flash-1214", search: "hybrid", passages: 8 },
       documents: { total: 65, uploaded: 53 },
       people: 148,
     });

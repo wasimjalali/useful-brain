@@ -45,7 +45,7 @@ import {
   loadOverview,
   parseActivityCursor,
 } from "../../../../src/lib/store/admin-metrics";
-import { activeGenerationId, type SqlExecutor } from "../../../../src/lib/store/corpus-d1";
+import { activeGenerationId, generationHasCurrentVectors, type SqlExecutor } from "../../../../src/lib/store/corpus-d1";
 import { readableTitles } from "../../../../src/lib/store/library-queries";
 import type { OperationsDatabase } from "../../../../src/lib/store/conversations";
 import { loadLatestServiceHealth } from "../../../../src/lib/store/service-health";
@@ -53,23 +53,18 @@ import { loadTurnSteps } from "../../../../src/lib/store/turn-steps";
 import { companyQuestionsToday, limitsHold } from "../../../../src/lib/store/question-counts";
 import { QUESTIONS_PER_COMPANY } from "../../../../src/lib/contracts/question-limits";
 import { loadTokenUsage } from "../../../../src/lib/store/token-usage-metrics";
-import { AI_GATEWAY_SERVICE, WORKERS_AI_SERVICE } from "../../../../src/lib/models/ai-health";
-import { resolveChatBackend, type ChatBackendEnv } from "../../../../src/lib/models/chat-backend";
-import type { WorkersAiRunner } from "../../../../src/lib/embeddings/workers-ai-embed";
+import { MODELS_SERVICE } from "../../../../src/lib/models/ai-health";
+import { modelRunner, type ModelBackendEnv } from "../../../../src/lib/models/model-backend";
 import { isDemoMode } from "../../../../src/lib/demo/demo-mode";
 import { draftStuck, STUCK_AFTER_MS } from "./health-deep";
 
-type MetricsEnv = ChatBackendEnv & {
+type MetricsEnv = ModelBackendEnv & {
   CORPUS_DB?: unknown;
   OPERATIONS_DB: unknown;
   DEMO_MODE?: string;
   IDENTITY_MODE?: string;
   /** Evals exist only where our made-up company does: their questions are about its documents. */
   RUNTIME_ENV?: string;
-  /** `vertex-gateway` adds the AI Gateway row: the answer model's calls go through it. */
-  CHAT_BACKEND?: string;
-  /** Names the model an eval run starts with; its steps do the calls. */
-  AI?: unknown;
   /** Carries eval run steps beside approval resumes (src/lib/brain/eval-run.ts). */
   APPROVAL_RESUME_QUEUE?: EvalRunQueue;
 };
@@ -96,8 +91,8 @@ const UNREACHABLE: HealthRow[] = [
   { service: "vector_index", status: "error", detail: "unreachable" },
 ];
 
-/** The latest audit of the active generation. A clean audit older than STALE_AUDIT_MS is stale. */
-function vectorRow(generationId: string, audit: AuditRow | null, now: number): HealthRow {
+/** The latest audit of the active generation. A clean audit older than STALE_AUDIT_MS is stale. Vectors of another model aren't searched at all. */
+function vectorRow(generationId: string, audit: AuditRow | null, current: boolean, now: number): HealthRow {
   const vector = (status: HealthRow["status"], detail: HealthDetailCode): HealthRow => ({
     service: "vector_index",
     status,
@@ -105,6 +100,9 @@ function vectorRow(generationId: string, audit: AuditRow | null, now: number): H
     generationId,
     ...(audit ? { at: audit.created_at } : {}),
   });
+  if (!current) {
+    return vector("warning", "needs_reindex");
+  }
   if (!audit) {
     return vector("warning", "no_audit");
   }
@@ -203,14 +201,16 @@ async function corpusHealth(corpus: SqlExecutor | undefined, now: number): Promi
   const activeId = generationId;
   const unreachable = (service: HealthService): HealthRow => ({ service, status: "error", detail: "unreachable" });
   const [vector, index] = await Promise.all([
-    corpus
-      .prepare(
-        `SELECT status, missing_count, orphan_count, created_at FROM reconciliation_audits
-         WHERE generation_id = ? ORDER BY created_at DESC LIMIT 1`,
-      )
-      .bind(activeId)
-      .first<AuditRow>()
-      .then((audit) => vectorRow(activeId, audit, now), () => unreachable("vector_index")),
+    Promise.all([
+      corpus
+        .prepare(
+          `SELECT status, missing_count, orphan_count, created_at FROM reconciliation_audits
+           WHERE generation_id = ? ORDER BY created_at DESC LIMIT 1`,
+        )
+        .bind(activeId)
+        .first<AuditRow>(),
+      generationHasCurrentVectors(corpus, activeId),
+    ]).then(([audit, current]) => vectorRow(activeId, audit, current, now), () => unreachable("vector_index")),
     indexRow(corpus, activeId, now).catch(() => unreachable("index")),
   ]);
   return [corpusRow, vector, index];
@@ -224,19 +224,12 @@ async function loadHealth(env: MetricsEnv, now: number): Promise<HealthResponse>
     // The demo has no model or vector index: it reports only what it runs.
     return { services: corpusRows.filter((row) => row.service !== "vector_index"), checkedAt: now };
   }
-  const modelRow = async (service: typeof WORKERS_AI_SERVICE | typeof AI_GATEWAY_SERVICE): Promise<HealthRow> => {
-    const event = await loadLatestServiceHealth(operations, service);
-    return event
-      ? { service, status: event.status, detail: event.code, at: event.at }
-      : { service, status: "warning", detail: "no_calls_yet" };
-  };
-  // The model rows read the operations database, so they run beside the corpus checks.
-  const [corpusRows, ...models] = await Promise.all([
-    corpusRowsLoad,
-    modelRow(WORKERS_AI_SERVICE),
-    ...(env.CHAT_BACKEND === "vertex-gateway" ? [modelRow(AI_GATEWAY_SERVICE)] : []),
-  ]);
-  return { services: [...corpusRows, ...models], checkedAt: now };
+  // The models' row reads the operations database, so it runs beside the corpus checks.
+  const [corpusRows, lastCall] = await Promise.all([corpusRowsLoad, loadLatestServiceHealth(operations, MODELS_SERVICE)]);
+  const models: HealthRow = lastCall
+    ? { service: MODELS_SERVICE, status: lastCall.status, detail: lastCall.code, at: lastCall.at }
+    : { service: MODELS_SERVICE, status: "warning", detail: "no_calls_yet" };
+  return { services: [...corpusRows, models], checkedAt: now };
 }
 
 const EVAL_RUN_REFUSED = {
@@ -319,7 +312,7 @@ export async function handleAdminMetricsRoute(input: {
       corpus,
       principal,
       queue: env.APPROVAL_RESUME_QUEUE,
-      turn: { ai: env.AI as WorkersAiRunner | undefined, chatBackend: resolveChatBackend(env) },
+      turn: { ai: modelRunner(env) },
       now,
     });
     if (outcome.status !== "started") {

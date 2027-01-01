@@ -1,6 +1,6 @@
 {
-  // Eval-only, never deployed: the real Brain on local data (workers/brain/eval/attach.ts). Only Workers AI is remote,
-  // and its binding isn't called AI, so nothing in Brain can reach it past the money stop.
+  // Eval-only, never deployed: the real Brain on local data (workers/brain/eval/attach.ts). The Worker
+  // takes OPENROUTER_API_KEY from its environment and hands Brain only the runner behind the money stop.
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "useful-brain-attach-eval",
   "main": "../../workers/brain/eval/attach.ts",
@@ -15,8 +15,7 @@
     "RESOURCES_PROVISIONED": "false",
     "WRANGLER_ACCESS_DEV": "false",
     "LOOPBACK_RUNTIME": "true",
-    "LOOPBACK_SUBJECT": "dev@localhost",
-    "CHAT_BACKEND": "workers-ai"
+    "LOOPBACK_SUBJECT": "dev@localhost"
   },
   "d1_databases": [
     {
@@ -37,7 +36,6 @@
       "database_id": "00000000-0000-4000-8000-0000000000a3"
     }
   ],
-  "ai": { "binding": "PAID_AI", "remote": true },
   "durable_objects": { "bindings": [{ "name": "CONVERSATION", "class_name": "ConversationRunLock" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ConversationRunLock"] }],
   "workflows": [{ "name": "attach-eval-approval", "binding": "APPROVAL_WORKFLOW", "class_name": "ApprovalWorkflow" }]

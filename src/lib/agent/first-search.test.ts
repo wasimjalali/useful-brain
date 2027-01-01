@@ -166,16 +166,9 @@ describe("FIRST_SEARCH", () => {
   it("defaults to model, accepts host and fails loud on anything else", () => {
     expect(resolveFirstSearch({})).toBe("model");
     expect(resolveFirstSearch({ FIRST_SEARCH: "model" })).toBe("model");
-    expect(resolveFirstSearch({ FIRST_SEARCH: "host", CHAT_BACKEND: "workers-ai" })).toBe("host");
+    expect(resolveFirstSearch({ FIRST_SEARCH: "host" })).toBe("host");
     expect(() => resolveFirstSearch({ FIRST_SEARCH: "Host" })).toThrow(FirstSearchConfigError);
     expect(() => resolveFirstSearch({ FIRST_SEARCH: "" })).toThrow(FirstSearchConfigError);
-  });
-
-  it("refuses host mode on the Gemini gateway, which it was never measured on", () => {
-    expect(() => resolveFirstSearch({ FIRST_SEARCH: "host", CHAT_BACKEND: "vertex-gateway" })).toThrow(
-      /FIRST_SEARCH=host runs only on Workers AI/,
-    );
-    expect(resolveFirstSearch({ FIRST_SEARCH: "model", CHAT_BACKEND: "vertex-gateway" })).toBe("model");
   });
 });
 
@@ -468,6 +461,6 @@ describe("a thin host search", () => {
     expect(isThinFirstSearch([at("a", FIRST_SEARCH_MIN_SCORE)], false)).toBe(false);
     expect(isThinFirstSearch([at("a", 0.9), at("a", 0.8)], true)).toBe(true);
     expect(isThinFirstSearch([at("a", 0.9), at("b", null)], true)).toBe(true);
-    expect(isThinFirstSearch([at("a", 0.9), at("b", 0.06)], true)).toBe(false);
+    expect(isThinFirstSearch([at("a", 0.9), at("b", FIRST_SEARCH_MIN_SCORE)], true)).toBe(false);
   });
 });

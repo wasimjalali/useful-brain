@@ -30,8 +30,11 @@ async function failureOf(run: () => Promise<unknown>): Promise<string> {
   return "none";
 }
 
+/** The picture model's reply, as OpenRouter wraps it. */
+const wrote = (content: unknown, finish_reason = "stop") => ({ choices: [{ finish_reason, message: { role: "assistant", content } }] });
+
 /** A stand-in vision model that records what it was sent. */
-function fakeVision(reply: unknown = { response: "TRANSCRIBED", usage: { completion_tokens: 3 } }) {
+function fakeVision(reply: unknown = wrote("TRANSCRIBED")) {
   const calls: Array<{ model: string; image: string }> = [];
   const ai: WorkersAiRunner = {
     async run(model, input) {
@@ -467,7 +470,7 @@ describe("images and scanned pages go through the vision model", () => {
   });
 
   it("keeps the file name as a scan's title, whatever the model wrote as a heading", async () => {
-    const { ai } = fakeVision({ response: "# Lease Summary\n\nRent is due monthly.", usage: { completion_tokens: 9 } });
+    const { ai } = fakeVision(wrote("# Lease Summary\n\nRent is due monthly."));
     expect((await extractUploadText("lease-scan.pdf", imagePdf(1), ai)).title).toBe("lease-scan");
     expect((await extractUploadText("notes.md", enc("# Lease Summary\n\nRent."), ai)).title).toBe("Lease Summary");
   });
@@ -944,7 +947,7 @@ describe("images and scanned pages go through the vision model", () => {
         } finally {
           active -= 1;
         }
-        return { response: `shade ${shade}`, usage: { completion_tokens: 3 } };
+        return wrote(`shade ${shade}`);
       },
     };
     return { ai, calls, answer, most: () => most };
@@ -1056,7 +1059,7 @@ describe("images and scanned pages go through the vision model", () => {
   });
 
   it("keeps a captioned deck when the model's reply for a slide is cut off", async () => {
-    const { ai } = fakeVision({ response: "Half a", usage: { completion_tokens: 4096 } });
+    const { ai } = fakeVision(wrote("Half a", "length"));
     const { text } = await extractUploadText("deck.pdf", photoPdf(many(3, captioned)), ai);
     expect(text).toBe([0, 1, 2].map((at) => captioned(at).text).join("\n\n"));
   });
@@ -1335,13 +1338,13 @@ describe("images and scanned pages go through the vision model", () => {
 
   it("fails a cut-off transcription, maps an empty one to NO_TEXT and lets a malformed reply retry", async () => {
     const image = corpusFile("hr/org-chart.png");
-    const cut = fakeVision({ response: "partial", usage: { completion_tokens: 4_096 } });
+    const cut = fakeVision(wrote("partial", "length"));
     expect(await failureOf(() => extractUploadText("o.png", image, cut.ai))).toBe("TEXT_TOO_LARGE");
-    const empty = fakeVision({ response: "  ", usage: { completion_tokens: 1 } });
+    const empty = fakeVision(wrote("  "));
     expect(await failureOf(() => extractUploadText("o.png", image, empty.ai))).toBe("NO_TEXT");
-    const fenced = fakeVision({ response: "```markdown\n| a | b |\n```" });
+    const fenced = fakeVision(wrote("```markdown\n| a | b |\n```"));
     expect((await extractUploadText("o.png", image, fenced.ai)).text).toBe("| a | b |");
-    const bare = fakeVision({ response: "Office | Days\nDublin | 24\nDenver | 18" });
+    const bare = fakeVision(wrote("Office | Days\nDublin | 24\nDenver | 18"));
     expect((await extractUploadText("o.png", image, bare.ai)).text).toBe("| Office | Days |\n|---|---|\n| Dublin | 24 |\n| Denver | 18 |");
     const broken = fakeVision({ result: "?" });
     await expect(extractUploadText("o.png", image, broken.ai)).rejects.not.toBeInstanceOf(UploadFailure);

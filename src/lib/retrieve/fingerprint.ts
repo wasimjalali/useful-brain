@@ -1,4 +1,5 @@
 import { EMBEDDING_MODEL } from "../embeddings/instructions";
+import { MODELS } from "../models/models";
 
 export const REAL_STACK_FINGERPRINT = {
   name: "real-stack",
@@ -21,10 +22,8 @@ export const REAL_STACK_FINGERPRINT = {
   keywordCandidates: 6,
   channelOverlapBonus: 0.05,
   rerankCandidates: 20,
-  reranker: "@cf/baai/bge-reranker-base",
-  // 0.05 until 2026-12-29: the reranker scores a passage low when only its last sentences answer (#431). Measured in
-  // evals/system-evals/2026-12-29-trademark-guide.md.
-  relevanceFloor: 0.035,
+  reranker: MODELS.rerank.id,
+  relevanceFloor: MODELS.rerank.floor,
   // The approved retrieval profile returns up to eight chunks. Raised from
   // the interim 3 through the 2026-08-30 Northwind eval pass.
   topK: 8,
@@ -35,6 +34,12 @@ export const REAL_STACK_FINGERPRINT = {
   conflictDetection: "off",
   ftsMatchStrategy: "stopword-or-v1",
 } as const;
+
+/**
+ * The same where no model runs: the demo, and a developer's machine without a key. Passages are then scored by the words
+ * they share with the question, and a floor made for the re-ranker's scores would leave most of them out.
+ */
+export const NO_MODELS_FINGERPRINT = { ...REAL_STACK_FINGERPRINT, relevanceFloor: 0.035 } as const;
 
 export const FAKE_PROVIDER_FINGERPRINT = {
   name: "fake-provider",

@@ -15,10 +15,9 @@ import { CHAT_MODEL_PROVIDER } from "../models/selection";
 import type { WorkersAiRunOptions } from "../embeddings/workers-ai-embed";
 
 /**
- * Settle a model call on its signal even when the provider does not. A
- * remote Workers AI binding can ignore the forwarded abort and hold the
- * request for many minutes; the caller's signal carries the model timeout
- * and the run's abort, so the turn ends on its budget instead.
+ * Settle a model call on its signal even when what runs it does not: the
+ * caller's signal carries the model timeout and the run's abort, so the
+ * turn ends on its budget.
  */
 export function runUntilAborted<T>(call: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
   return signal ? awaitWithDeadline(call, signal) : call;
@@ -47,23 +46,14 @@ type OpenAiChatMessage = {
     id: string;
     type: "function";
     function: { name: string; arguments: string };
-    /** Gemini 3's thought signature, which must come back with its call. */
-    extra_content?: { google: { thought_signature: string } };
   }>;
 };
 
 /**
- * How a backend's chat responses read: the provider name on each message and
- * the token usage it reports. Workers AI reports 0 on purpose: the agent's
- * token budgets were never measured against DeepSeek's real figures, and
- * turning them on is a separate, measured change. Usage is recorded per
- * answer from the raw responses either way (`token-usage.ts`).
+ * What a message says it used: nothing, on purpose. The agent's token budgets were never measured against the model's
+ * real figures, and turning them on is a separate, measured change. What an answer spent is recorded from the raw
+ * replies (`token-usage.ts`).
  */
-export type ChatResponseReading = {
-  provider: string;
-  usage(response: unknown, model: Model<"openai-completions">): Usage;
-};
-
 export function zeroUsage(): Usage {
   return {
     input: 0,
@@ -74,11 +64,6 @@ export function zeroUsage(): Usage {
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
   };
 }
-
-const WORKERS_AI_READING: ChatResponseReading = {
-  provider: CHAT_MODEL_PROVIDER,
-  usage: () => zeroUsage(),
-};
 
 export function contextToWorkersAiMessages(context: Context): OpenAiChatMessage[] {
   const messages: OpenAiChatMessage[] = [];
@@ -131,21 +116,20 @@ export function parseWorkersAiChatMessage(payload: unknown, modelId: string): As
 
 export function createWorkersAiChatStream(
   ai: WorkersAiChatRunner,
-  reading: ChatResponseReading = WORKERS_AI_READING,
   /** Send the message's text as it is written. The runner must read `onText` (`withStreamedChat`). */
   streamText = false,
-  /** Sent as `reasoning_effort`; left out when undefined, so the model runs at its own default. */
+  /** Left out when undefined, so the model runs at its own default. */
   reasoningEffort?: string,
 ): StreamFunction<"openai-completions"> {
   return (model: Model<"openai-completions">, context: Context, options?: SimpleStreamOptions) => {
     const stream = createAssistantMessageEventStream();
-    void runChat(ai, reading, streamText, reasoningEffort, model, context, options, stream).catch((error) => {
+    void runChat(ai, streamText, reasoningEffort, model, context, options, stream).catch((error) => {
       const reason = options?.signal?.aborted ? ("aborted" as const) : ("error" as const);
       const failed: AssistantMessage = {
         role: "assistant",
         content: [],
         api: "openai-completions",
-        provider: reading.provider,
+        provider: CHAT_MODEL_PROVIDER,
         model: model.id,
         usage: zeroUsage(),
         stopReason: reason,
@@ -161,7 +145,6 @@ export function createWorkersAiChatStream(
 
 async function runChat(
   ai: WorkersAiChatRunner,
-  reading: ChatResponseReading,
   streamText: boolean,
   reasoningEffort: string | undefined,
   model: Model<"openai-completions">,
@@ -175,10 +158,10 @@ async function runChat(
     messages: contextToWorkersAiMessages(context),
     stream: false,
     // Deterministic decoding: answers must be comparable across eval runs.
-    // The seed is best-effort per the Workers AI schema.
+    // The seed is best-effort, as the docs say.
     temperature: 0,
     seed: 7,
-    ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
+    ...(reasoningEffort ? { reasoning: { effort: reasoningEffort } } : {}),
   };
   if (tools.length > 0) {
     payload.tools = tools;
@@ -188,7 +171,7 @@ async function runChat(
     role: "assistant",
     content: written ? [{ type: "text", text: written }] : [],
     api: "openai-completions",
-    provider: reading.provider,
+    provider: CHAT_MODEL_PROVIDER,
     model: model.id,
     usage: zeroUsage(),
     stopReason: "pending",
@@ -209,11 +192,7 @@ async function runChat(
     options?.signal,
   );
   options?.signal?.throwIfAborted();
-  const message: AssistantMessage = {
-    ...parseWorkersAiChatMessage(response, model.id),
-    provider: reading.provider,
-    usage: reading.usage(response, model),
-  };
+  const message = parseWorkersAiChatMessage(response, model.id);
   const doneReason = message.stopReason === "toolUse" ? ("toolUse" as const) : ("stop" as const);
   if (written) {
     stream.push({ type: "text_end", contentIndex: 0, content: written, partial: soFar() });
@@ -250,9 +229,6 @@ function toOpenAiMessage(message: Message): OpenAiChatMessage {
       id: call.id,
       type: "function",
       function: { name: call.name, arguments: JSON.stringify(call.arguments ?? {}) },
-      ...(call.thoughtSignature
-        ? { extra_content: { google: { thought_signature: call.thoughtSignature } } }
-        : {}),
     }));
   }
   return mapped;
@@ -265,22 +241,9 @@ export function readChoice(payload: unknown): {
   if (!payload || typeof payload !== "object") {
     throw new ChatModelError("chat response missing body");
   }
-  const body = payload as {
-    choices?: unknown;
-    result?: { choices?: unknown; response?: unknown };
-    response?: unknown;
-  };
-  const choices = Array.isArray(body.choices)
-    ? body.choices
-    : Array.isArray(body.result?.choices)
-      ? body.result.choices
-      : null;
-  if (choices && choices[0] && typeof choices[0] === "object") {
+  const { choices } = payload as { choices?: unknown };
+  if (Array.isArray(choices) && choices[0] && typeof choices[0] === "object") {
     return choices[0] as { finish_reason?: string; message?: { content?: unknown; tool_calls?: unknown } };
-  }
-  const response = body.response ?? body.result?.response;
-  if (typeof response === "string") {
-    return { finish_reason: "stop", message: { content: response } };
   }
   throw new ChatModelError("chat response missing choices");
 }
@@ -292,7 +255,6 @@ function parseToolCall(raw: unknown): ToolCall {
   const call = raw as {
     id?: unknown;
     function?: { name?: unknown; arguments?: unknown };
-    extra_content?: { google?: { thought_signature?: unknown } };
   };
   const id = typeof call.id === "string" && call.id ? call.id : "tool-1";
   const name = typeof call.function?.name === "string" ? call.function.name : "";
@@ -309,12 +271,10 @@ function parseToolCall(raw: unknown): ToolCall {
   } else if (rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs)) {
     args = rawArgs as Record<string, unknown>;
   }
-  const signature = call.extra_content?.google?.thought_signature;
   return {
     type: "toolCall",
     id,
     name,
     arguments: args,
-    ...(typeof signature === "string" && signature ? { thoughtSignature: signature } : {}),
   };
 }

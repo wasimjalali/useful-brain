@@ -63,7 +63,7 @@ describe("StatusPanel", () => {
   it("lists each problem by name, linked to its screen when it has one", () => {
     const problems: StatusView["problems"] = [
       { id: "x", name: "2 answers failed", detail: "of 214 questions in the last 7 days", tone: "danger", href: "/admin/activity?outcome=error" },
-      { id: "y", name: "Workers AI", detail: "rate limited", tone: "warning", href: null },
+      { id: "y", name: "AI models", detail: "rate limited", tone: "warning", href: null },
     ];
     render(<StatusPanel status={{ headline: "2 things need a look", href: null, note: null, problems }} system={{ ok: true, data: rows }} />);
     const list = screen.getByRole("list", { name: "Needs a look" });
@@ -98,13 +98,13 @@ describe("SystemHealth", () => {
     { id: "c", name: "Vector index", status: "ok", detail: "Up to date" },
   ];
   it("shows each check with its state, colouring only what isn't healthy", () => {
-    render(<SystemHealth rows={[...rows, { id: "x", name: "Workers AI", status: "error", detail: "Unreachable" }]} />);
+    render(<SystemHealth rows={[...rows, { id: "x", name: "AI models", status: "error", detail: "Unreachable" }]} />);
     const items = within(screen.getByRole("list", { name: "System" })).getAllByRole("listitem");
     expect(items.map((row) => row.textContent)).toEqual([
       "Corpus databaseHealthy",
       "Connector syncLast sync failed 2 hours ago",
       "Vector indexUp to date",
-      "Workers AIUnreachable",
+      "AI modelsUnreachable",
     ]);
     expect(within(items[0]).getByText("Healthy")).toHaveClass("text-foreground-3");
     expect(within(items[1]).getByText(/^Last sync failed/)).toHaveClass("text-warning-text");

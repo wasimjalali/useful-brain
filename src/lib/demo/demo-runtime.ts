@@ -8,7 +8,7 @@ import {
 
 import { BRAIN_NOT_ENOUGH_EVIDENCE, SEARCH_KNOWLEDGE_TOOL } from "../agent/host-grounding";
 import type { AgentRuntime } from "../agent/run";
-import { glm53FlashModel } from "../models/glm-5-3-flash";
+import { chatModel } from "../models/selection";
 import { normalizeForEvidenceMatch } from "../answer/sentence-match";
 import { matchDemoQuestion } from "./demo-script";
 
@@ -79,11 +79,9 @@ export function scriptedAnswer(quotes: readonly string[], hits: EvidenceHit[]): 
 
 function demoModel(): Model<"openai-completions"> {
   return {
-    ...glm53FlashModel(),
-    id: DEMO_MODEL_ID,
+    ...chatModel(DEMO_MODEL_ID),
     name: "Demo script (no model)",
     provider: "useful-brain-demo",
-    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
   };
 }
 
