@@ -8,6 +8,8 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 export type SegmentedOption = {
   value: string;
   label: string;
+  /** What a screen reader says, where the label is cut short. */
+  name?: string;
   icon?: ReactNode;
   count?: number;
   disabled?: boolean;
@@ -53,18 +55,24 @@ function TabOptions({ label, options }: { label: string; options: SegmentedOptio
 /**
  * One choice from a few. `radiogroup` mode is the base ToggleGroup (single) with the ARIA radio pattern: arrows move
  * to an option and pick it (an option picks itself when it takes focus), and a click on the picked option keeps it. With
- * an empty `value` nothing is picked yet, and tabbing in picks nothing: only an arrow, Space or a click does. `tablist` mode is the base Tabs: arrows move and pick. Its callers render
- * their own panel, so the tabs don't point at one.
+ * an empty `value` nothing is picked yet, and tabbing in picks nothing: only an arrow, Space or a click does. With
+ * `arrowsOnlyMove` just Space or a click picks, for a choice with consequences nobody should pass through. `fill`
+ * shares the row's whole width, and each option is a finger tall on a phone. `tablist` mode is the base Tabs: arrows
+ * move and pick. Its callers render their own panel, so the tabs don't point at one.
  */
 export function Segmented({
   label,
   mode = "radiogroup",
+  arrowsOnlyMove = false,
+  fill = false,
   options,
   value,
   onChange,
 }: {
   label: string;
   mode?: "radiogroup" | "tablist";
+  arrowsOnlyMove?: boolean;
+  fill?: boolean;
   options: SegmentedOption[];
   value: string;
   onChange: (value: string) => void;
@@ -79,7 +87,7 @@ export function Segmented({
   return (
     <ToggleGroup
       aria-label={label}
-      className={`${TRACK} inline-flex max-w-none overflow-visible`}
+      className={`${TRACK} max-w-none overflow-visible ${fill ? "flex w-full" : "inline-flex"}`}
       onValueChange={(next) => {
         // The base group clears its value when the picked option is clicked again; a radio choice never empties.
         if (next) onChange(next);
@@ -89,7 +97,8 @@ export function Segmented({
     >
       {options.map((option) => (
         <ToggleGroupItem
-          className={`${OPTION} data-[state=on]:font-medium dark:data-[state=on]:bg-fill data-[state=on]:shadow-picked data-[state=on]:focus-visible:shadow-picked-focus`}
+          aria-label={option.name}
+          className={`${OPTION} ${fill ? "flex-1 max-md:min-h-11 max-md:px-1.5" : ""} data-[state=on]:font-medium dark:data-[state=on]:bg-fill data-[state=on]:shadow-picked data-[state=on]:focus-visible:shadow-picked-focus`}
           disabled={option.disabled}
           key={option.value}
           // Screen readers announce radios, so arrows must pick, not only move. Tab lands on the picked option.
@@ -97,7 +106,7 @@ export function Segmented({
             const group = event.currentTarget.closest("[data-slot=toggle-group]");
             // Tab focuses the group itself, which hands the focus on: only a move from another option is an arrow's.
             const tabbedIn = event.relatedTarget === group || !group?.contains(event.relatedTarget);
-            if (value === "" && tabbedIn) return;
+            if (arrowsOnlyMove || (value === "" && tabbedIn)) return;
             if (option.value !== value) onChange(option.value);
           }}
           value={option.value}

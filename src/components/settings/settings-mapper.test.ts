@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { WorkspaceIdentity } from "@/app/actions";
-import { mapAccount, mapAdminSettings } from "@/components/settings/settings-mapper";
+import { connectorsIn, mapAccount, mapAdminSettings } from "@/components/settings/settings-mapper";
 import type { BrainConfig } from "@/lib/contracts/brain-config";
+import type { PeopleCountResponse } from "@/lib/contracts/people";
 
 const member: WorkspaceIdentity = {
   id: "u1",
@@ -33,100 +34,58 @@ const config: BrainConfig = {
   chats: null,
 };
 
+const ALL: BrainConfig["connectors"] = [
+  { id: "uploads", kind: "upload", status: "active" },
+  { id: "github", kind: "github", status: "not_connected", connectable: false },
+  { id: "support-desk", kind: "action", approval: false, status: "revoked" },
+  { id: "google-drive", kind: "google-drive", status: "connected", connectable: true },
+  { id: "chat-files", kind: "chat-files", status: "on" },
+  { id: "connected-apps", kind: "apps", status: "off" },
+];
+const COUNTS: PeopleCountResponse = { total: 150, enabledTotal: 148, activeDocuments: 65, uploadedDocuments: 53 };
+
 describe("mapAccount", () => {
-  it("never carries a total for a member", () => {
-    const account = mapAccount(member, 62);
-    expect(account).toMatchObject({
+  it("calls a member by their department, and an admin an admin", () => {
+    expect(mapAccount(member)).toEqual({
       name: "Maya R. Chen",
       email: "maya.chen@brightwell.example",
-      role: "Member",
-      department: "Engineering",
+      role: "Engineering",
       readableDocuments: 34,
     });
-    expect(account.totalDocuments).toBeUndefined();
+    expect(mapAccount({ ...member, department: null }).role).toBe("Member");
+    expect(mapAccount({ ...member, isAdmin: true }).role).toBe("Admin");
   });
 
   it("falls back to the subject when the account has no name", () => {
     const loopback = { ...member, name: null, email: null, subject: "dev@localhost" };
     expect(mapAccount(loopback)).toMatchObject({ name: "dev@localhost", email: "dev@localhost" });
   });
-
-  it("carries the total for an admin", () => {
-    const admin = { ...member, isAdmin: true };
-    expect(mapAccount(admin, 62)).toMatchObject({ role: "Admin", totalDocuments: 62 });
-  });
 });
 
 describe("mapAdminSettings", () => {
-  it("maps live config and connectors", () => {
-    const { config: mapped, connectors } = mapAdminSettings(config, 65);
-    expect(mapped).toEqual({
-      answerModel: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
-      embeddingModel: "@cf/baai/bge-m3",
-      rerankerModel: "@cf/baai/bge-reranker-base",
-      retrieval: "Hybrid, keyword and vector",
-      passagesPerAnswer: 8,
-      rerankFloor: 0.05,
-      activeGeneration: "g-c305cf57",
-      configVersion: "real-stack|300/30|top8",
+  it("maps what an answer is made with, the counts and the people", () => {
+    expect(mapAdminSettings(config, COUNTS)).toEqual({
+      connectors: [
+        { id: "uploads", status: "active" },
+        { id: "support-desk", status: "connected" },
+        { id: "github", status: "needs_token", connectable: true },
+      ],
+      chats: null,
+      answers: { model: "@cf/deepseek-ai/deepseek-v4.1-flash-1214", search: "hybrid", passages: 8 },
+      documents: { total: 65, uploaded: 53 },
+      people: 148,
     });
-    expect(connectors.map((c) => [c.name, c.status, c.description])).toEqual([
-      ["Uploads", "active", "Add files in Sources · 65 documents"],
-      ["Support desk", "connected", "Creates tickets, each one needs your approval"],
-      ["GitHub", "needs_token", "Bring in files from a repository. They go live once you promote them in Sources."],
-    ]);
-    expect(connectors[2].connectable).toBe(true);
   });
 
-  it("renders every connector Brain sends, in its order, with its own status", () => {
-    const demo: BrainConfig["connectors"] = [
-      { id: "github", kind: "github", status: "not_connected", connectable: false },
-      { id: "support-desk", kind: "action", approval: false, status: "revoked" },
-      { id: "google-drive", kind: "google-drive", status: "connected", connectable: true },
-      { id: "chat-files", kind: "chat-files", status: "on" },
-      { id: "connected-apps", kind: "apps", status: "off" },
-    ];
-    expect(mapAdminSettings({ ...config, connectors: demo }, 1).connectors).toEqual([
-      { id: "github", name: "GitHub", description: "Bring in files from a repository. They go live once you promote them in Sources.", status: "not_connected", connectable: false },
-      { id: "support-desk", name: "Support desk", description: "Creates tickets", status: "revoked" },
-      {
-        id: "google-drive",
-        name: "Google Drive",
-        description: "Keep documents from shared folders up to date",
-        status: "connected",
-        connectable: true,
-      },
-      {
-        id: "chat-files",
-        name: "Files in chats",
-        description: "People can ask about a file of their own. Only they can see it, for up to 24 hours. Each person can add 20 a day.",
-        status: "on",
-      },
-      {
-        id: "connected-apps",
-        name: "Claude and ChatGPT",
-        description: "People connect their own account and read only what they can read here. The text of documents they open goes to that app's company.",
-        status: "off",
-      },
-    ]);
+  it("gives every connector Brain sends a section, in its order", () => {
+    const { connectors } = mapAdminSettings({ ...config, connectors: ALL }, COUNTS);
+    const ids = (place: "documents" | "features") => connectorsIn(place, connectors).map(({ id }) => id);
+    expect(ids("documents")).toEqual(["uploads", "github", "google-drive"]);
+    expect(ids("features")).toEqual(["support-desk", "chat-files", "connected-apps"]);
   });
 
   it("fails loud on a connector it doesn't know instead of dropping it", () => {
     const unknown = [...config.connectors, { id: "tool-send_email", kind: "action" }] as unknown as BrainConfig["connectors"];
-    expect(() => mapAdminSettings({ ...config, connectors: unknown }, 1)).toThrow("Settings doesn't know the connector tool-send_email");
-  });
-
-  it("says document, not documents, for a single upload", () => {
-    const { connectors } = mapAdminSettings(config, 1);
-    expect(connectors[0].description).toBe("Add files in Sources · 1 document");
-  });
-
-  it("shows keyword retrieval and no generation honestly", () => {
-    const { config: mapped } = mapAdminSettings(
-      { ...config, retrieval: { ...config.retrieval, mode: "keyword" }, activeGenerationId: null },
-      0,
-    );
-    expect(mapped.retrieval).toBe("Keyword");
-    expect(mapped.activeGeneration).toBe("None");
+    expect(() => mapAdminSettings({ ...config, connectors: unknown }, COUNTS)).toThrow("Settings doesn't know the connector tool-send_email");
   });
 });

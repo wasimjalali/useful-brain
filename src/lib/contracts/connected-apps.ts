@@ -18,8 +18,13 @@ export type ConnectedApp = {
   lastUsedAt: number;
 };
 
-/** Brain `GET /connected-apps`: null while an admin has it off, or where it can't run (the demo, loopback). */
-export type ConnectedAppsResponse = { access: { url: string; apps: ConnectedApp[] } | null };
+/** Brain `GET /connected-apps`: what Settings shows a person of their own, read when it opens. */
+export type ConnectedAppsResponse = {
+  /** Null while an admin has it off, or where it can't run (the demo, loopback). */
+  access: { url: string; apps: ConnectedApp[] } | null;
+  /** How many of their own questions they asked today, and the most they can. Null where no limit holds (the demo, loopback). */
+  questions: { asked: number; limit: number } | null;
+};
 
 /** What the consent page shows before anyone approves. */
 export type ConnectRequest = {

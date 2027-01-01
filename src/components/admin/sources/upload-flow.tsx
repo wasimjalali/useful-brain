@@ -14,7 +14,7 @@ import type {
 } from "@/lib/contracts/sources";
 import { rejectedAction, type ActionResult } from "@/lib/rag/app-errors";
 
-import { UploadDialog } from "./upload-dialog";
+import { UploadDialog, UploadForm } from "./upload-dialog";
 
 const UPLOAD_POLL_MS = 1000;
 /** Five minutes of polling. A file still working after that is left to the Sources page. */
@@ -74,6 +74,7 @@ export function UploadFlow({
   onClose,
   onAdded,
   onBatchSent,
+  inPage = false,
   question,
 }: {
   actions: UploadActions;
@@ -86,6 +87,8 @@ export function UploadFlow({
   onAdded: () => void;
   /** All files of a batch were sent, even if the dialog was closed meanwhile. */
   onBatchSent?: () => void;
+  /** Without a window of its own: the page around it has the heading and the way back. */
+  inPage?: boolean;
 }) {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [scope, setScope] = useState<UploadScope>("everyone");
@@ -301,8 +304,9 @@ export function UploadFlow({
   }));
   const locked = entries.some(holdsReaders);
 
+  const Upload = inPage ? UploadForm : UploadDialog;
   return (
-    <UploadDialog
+    <Upload
       dates={dates}
       datesNeeded={asks[0]?.datesNeeded}
       files={views}

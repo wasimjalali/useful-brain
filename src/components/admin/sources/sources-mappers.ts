@@ -236,7 +236,7 @@ const SYNC_OUTCOME: Record<SyncHistoryEntry["status"], { label: string; tone: Hi
 
 /** Settings' words for this one point at the address shown there, so here they say where that is. */
 const DRIVE_FOLDER_NOT_SHARED =
-  "Useful Brain can't open this folder any more. Settings, Connectors shows the address to share it with again. Nothing was removed.";
+  "Useful Brain can't open this folder any more. Settings, Documents shows the address to share it with again. Nothing was removed.";
 
 /** The words Settings uses for the same sync. */
 function syncDetail({ provider, errorCode, errorItem }: SyncHistoryEntry): string | null {
@@ -246,7 +246,7 @@ function syncDetail({ provider, errorCode, errorItem }: SyncHistoryEntry): strin
 }
 
 const skippedDetail = (files: number) =>
-  `${files} ${files === 1 ? "file" : "files"} didn't sync. Settings, Connectors lists ${files === 1 ? "it" : "them"} with why.`;
+  `${files} ${files === 1 ? "file" : "files"} didn't sync. Settings, Documents lists ${files === 1 ? "it" : "them"} with why.`;
 
 function mapSyncHistory(entry: SyncHistoryEntry): HistoryEntryView {
   return {

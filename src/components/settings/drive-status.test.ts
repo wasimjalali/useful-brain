@@ -104,7 +104,7 @@ describe("folderSummary", () => {
     expect(summary).toMatchObject({ label: "2 files didn't sync", tone: "muted", detail: "Everything else in the folder is up to date.", next: "sync" });
     // Beside a folder with nothing left out, it's the one named.
     const fine = folder({ id: "fine", name: "Fine", lastSync: synced });
-    expect(driveOverview([fine, folder({ id: "left", name: "Left", issues: [issue], lastSync: synced })])).toMatchObject({ subject: "Left" });
+    expect(driveOverview([fine, folder({ id: "left", name: "Left", issues: [issue], lastSync: synced })])).toMatchObject({ about: "Left" });
   });
 
   it("gives a failed sync's reason", () => {
@@ -142,27 +142,26 @@ describe("driveOverview", () => {
   const fresh = folder({ id: "fresh", name: "Fresh", lastSync: at(1) });
   const gone = folder({ id: "gone", name: "Gone", state: "disconnected" });
 
-  it("is about the only connected folder, or nothing", () => {
+  it("needs no name for the only connected folder, and is nothing without one", () => {
     expect(driveOverview([gone])).toBeNull();
-    expect(driveOverview([gone, fresh])).toMatchObject({ subject: "Fresh", ids: ["fresh"] });
+    expect(driveOverview([gone, fresh])).toMatchObject({ about: null, summary: { label: "Up to date" } });
   });
 
-  it("speaks for all of them when none needs an admin, as fresh as the oldest check, and syncs every one", () => {
+  it("speaks for all of them when none needs an admin, as fresh as the oldest check", () => {
     const paused = folder({ id: "paused", name: "Paused", state: "paused" });
     const all = driveOverview([fresh, paused, old]);
-    expect(all).toMatchObject({ subject: "3 folders", summary: { label: "Up to date", at: AT - 3 * 3_600_000, next: "sync" }, extra: "1 paused", ids: ["fresh", "old"] });
+    expect(all).toMatchObject({ about: null, summary: { label: "Up to date", at: AT - 3 * 3_600_000 }, extra: "1 paused" });
     expect(driveOverview([fresh, old])).toMatchObject({ extra: null });
     // Nothing but paused folders: the line itself says so.
     expect(driveOverview([paused, { ...paused, id: "too" }])).toMatchObject({ summary: { label: "Paused" }, extra: null });
   });
 
-  it("names a paused folder whose live files keep the old readers, with Resume right there", () => {
+  it("names a paused folder whose live files keep the old readers", () => {
     const paused = folder({ id: "paused", name: "Payroll", state: "paused", unsynced: true });
     expect(driveOverview([fresh, paused])).toMatchObject({
-      subject: "Payroll",
+      about: "Payroll",
       summary: { tone: "warning", detail: "Nothing syncs until you resume it. Files already live keep the old readers.", next: "resume" },
       extra: null,
-      ids: ["paused"],
     });
     expect(folderLine(paused, AT)).toBe("Paused, changes not synced yet");
   });
@@ -171,7 +170,7 @@ describe("driveOverview", () => {
     const failed = folder({ id: "failed", name: "Failed", lastSync: sync("failed", "No."), failingSince: AT });
     const waiting = folder({ id: "waiting", name: "Waiting", waiting: true });
     const ready = folder({ id: "ready", name: "Ready", lastChange: change("ready") });
-    expect(driveOverview([fresh, waiting, failed])).toMatchObject({ subject: "Failed", summary: { next: "sync" } });
-    expect(driveOverview([fresh, waiting, failed, ready])).toMatchObject({ subject: "Ready", summary: { next: "sources" } });
+    expect(driveOverview([fresh, waiting, failed])).toMatchObject({ about: "Failed", summary: { next: "sync" } });
+    expect(driveOverview([fresh, waiting, failed, ready])).toMatchObject({ about: "Ready", summary: { next: "sources" } });
   });
 });

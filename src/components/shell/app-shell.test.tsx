@@ -30,9 +30,11 @@ vi.mock("next/dynamic", () => import("next/dist/api/app-dynamic"));
 vi.mock("@/lib/theme", () => ({ useTheme: () => ({ choice: "system", resolved: "light", setChoice: vi.fn() }) }));
 
 const signOutAction = vi.hoisted(() => vi.fn());
+const fullLoad = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/full-load", () => ({ fullLoad }));
 vi.mock("@/app/settings-actions", async (original) => ({
   ...(await original<object>()),
-  loadConnectedAppsAction: async () => ({ ok: true, data: { access: null } }),
+  loadConnectedAppsAction: async () => ({ ok: true, data: { access: null, questions: null } }),
   loadAdminSettingsAction: () => new Promise(() => {}),
   saveWorkspaceAction: async () => ({ ok: false, error: { code: "AUTH_REQUIRED", message: "Sign in to continue.", retryable: false } }),
 }));
@@ -431,7 +433,7 @@ describe("settings and chats", () => {
     nav.search = "settings=google-drive";
     window.history.replaceState(null, "", "/admin/overview?settings=google-drive");
     renderShell({ identity: admin });
-    expect(await screen.findByRole("button", { name: "Connectors", current: "page" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Documents", current: "page" })).toBeInTheDocument();
     const replaceState = vi.spyOn(window.history, "replaceState");
     fireEvent.click(await screen.findByRole("button", { name: "Close settings" }));
     expect(replaceState).toHaveBeenCalledWith(null, "", "/admin/overview");
@@ -439,23 +441,12 @@ describe("settings and chats", () => {
     window.history.replaceState(null, "", "/chat");
   });
 
-  it("says a sign-out failed, readable while the settings window is still open", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
-    signOutAction.mockRejectedValueOnce(new Error("network down"));
-    setViewport(1400);
-    nav.search = "settings=1";
-    renderShell();
-    fireEvent.click(await screen.findByRole("button", { name: "Account" }));
-    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't sign out. Try again.");
-  });
-
   it("offers Sign in when the session ended before the names were saved", async () => {
     setViewport(1400);
     nav.search = "settings=1";
     renderShell({ identity: admin });
-    fireEvent.click(await screen.findByRole("button", { name: "Workspace" }));
-    fireEvent.change(screen.getByLabelText("Company name"), { target: { value: "Acme Corp" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Names" }));
+    fireEvent.change(screen.getByLabelText("Company"), { target: { value: "Acme Corp" } });
     fireEvent.click(screen.getByRole("button", { name: "Save names" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Your session has ended. Sign in to continue.");
     expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
@@ -465,22 +456,25 @@ describe("settings and chats", () => {
     let finish: () => void = () => {};
     const deleteConversation = vi.fn(() => new Promise<ActionResult<null>>((resolve) => (finish = () => resolve(actionSuccess(null)))));
     signOutAction.mockClear();
+    fullLoad.mockClear();
     setViewport(1400);
-    const { rerender } = render(shellElement({ deleteConversation }));
+    renderShell({ deleteConversation });
     pickInChatMenu("Parental leave", "Delete");
-    nav.search = "settings=1";
-    rerender(shellElement({ deleteConversation }));
-    fireEvent.click(await screen.findByRole("button", { name: "Account" }));
-    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Sign out" })));
+    pickInAccountMenu("Sign out");
+    await act(async () => {});
     expect(deleteConversation).toHaveBeenCalledExactlyOnceWith("c1");
     expect(signOutAction).not.toHaveBeenCalled();
+    expect(fullLoad).not.toHaveBeenCalled();
     await act(async () => finish());
     expect(signOutAction).toHaveBeenCalledOnce();
+    // As a new document, so nothing kept in this tab outlives the session.
+    expect(fullLoad).toHaveBeenCalledExactlyOnceWith("/login");
   });
 
-  it("signs out from the account menu the way Settings does: a delete still offering Undo first, and it says a failure", async () => {
+  it("signs out from the account menu: a delete still offering Undo first, and it says a failure", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     signOutAction.mockReset().mockRejectedValueOnce(new Error("network down"));
+    fullLoad.mockClear();
     const deleteConversation = vi.fn(async () => {
       expect(signOutAction).not.toHaveBeenCalled();
       return actionSuccess(null);
@@ -493,6 +487,7 @@ describe("settings and chats", () => {
     expect(deleteConversation).toHaveBeenCalledExactlyOnceWith("c1");
     expect(signOutAction).toHaveBeenCalledOnce();
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't sign out. Try again.");
+    expect(fullLoad).not.toHaveBeenCalled();
   });
 
   it("goes to Your requests, the invite window and the person's connected apps from the account menu", async () => {
@@ -506,7 +501,7 @@ describe("settings and chats", () => {
     pickInAccountMenu("Connected apps Claude");
     nav.search = "settings=1";
     rerender(shellElement(options));
-    expect(await screen.findByRole("button", { name: "Account" })).toHaveAttribute("aria-current");
+    expect(await screen.findByRole("button", { name: "Your apps" })).toHaveAttribute("aria-current");
   });
 
   it("on a phone the menu sheet closes first, then Settings opens", async () => {
@@ -530,7 +525,7 @@ describe("settings and chats", () => {
     pushState.mockRestore();
   });
 
-  it("Name your company opens Settings on Workspace, and the next open after the browser's Back is on General", async () => {
+  it("Name your company opens Settings on Names, and the next open after the browser's Back is on Look", async () => {
     setViewport(1400);
     window.history.replaceState(null, "", "/chat");
     const shell = () => shellElement({ identity: admin, workspace: DEFAULT_WORKSPACE_BRANDING });
@@ -543,12 +538,12 @@ describe("settings and chats", () => {
     };
     fireEvent.click(screen.getByRole("button", { name: "Name your company" }));
     follow("settings=1");
-    expect(await screen.findByRole("button", { name: "Workspace" })).toHaveAttribute("aria-current");
+    expect(await screen.findByRole("button", { name: "Names" })).toHaveAttribute("aria-current");
     follow("");
     expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
     pickInAccountMenu("Settings");
     follow("settings=1");
-    expect(await screen.findByRole("button", { name: "General" })).toHaveAttribute("aria-current");
+    expect(await screen.findByRole("button", { name: "Look" })).toHaveAttribute("aria-current");
   });
 
   it("deletes a chat with Undo: it leaves the rail and its page at once, and Brain deletes it when the toast is dismissed", async () => {

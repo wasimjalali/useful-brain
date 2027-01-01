@@ -37,7 +37,7 @@ export const WORKSPACE_NAME_MAX = 60;
 
 const FIELDS = {
   companyName: "Company name",
-  productName: "Product name",
+  productName: "App name",
 } as const satisfies Record<keyof WorkspaceNames, string>;
 
 // Control, format (bidi overrides, zero-width) and line or paragraph separators: none belongs in a name.

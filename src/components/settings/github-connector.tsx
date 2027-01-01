@@ -14,6 +14,7 @@ import {
 import { ConfirmDialog } from "@/components/admin/sources/confirm-dialog";
 import { ProblemAlert } from "@/components/auth/problem-alert";
 import { problemText } from "@/components/auth/sign-in-again";
+import { ConnectorLogo } from "@/components/connector-logo";
 import {
   ConnectorHeader,
   ConnectorLoading,
@@ -72,10 +73,6 @@ const merge = (data: GithubConnectorResponse, change: GithubConnectorMutation): 
 
 export function useGithub(enabled: boolean): GithubLive {
   return useConnector({ enabled, load: loadGithubConnectorAction, moving, merge });
-}
-
-export function syncGithub(live: GithubLive) {
-  return live.sync("github", (idempotencyKey) => syncGithubAction({ idempotencyKey }));
 }
 
 /**
@@ -504,7 +501,7 @@ export function GithubView({
 }
 
 /**
- * Settings, Connectors, GitHub: the one repository, how it's doing and every setting in place, or the steps to connect
+ * Settings, Documents, GitHub: the one repository, how it's doing and every setting in place, or the steps to connect
  * it. The token lives in its form only: it's never filled in and never shown again.
  */
 export function GithubConnector({ live, onBack }: { live: GithubLive; onBack: () => void }) {
@@ -553,16 +550,16 @@ export function GithubConnector({ live, onBack }: { live: GithubLive; onBack: ()
               busy={busy}
               next={summary.next}
               onNext={(next) => {
-                if (next === "sync") void change(() => syncGithub(live));
+                if (next === "sync") void change(() => live.sync("github", (idempotencyKey) => syncGithubAction({ idempotencyKey })));
               }}
               variant="primary"
             />
           ) : null
         }
-        backLabel="Connectors"
+        backLabel="Documents"
         detail={summary?.detail}
         headingRef={heading}
-        id="github"
+        logo={<ConnectorLogo id="github" />}
         line={summary ? <SummaryLine now={at} summary={summary} /> : null}
         onBack={onBack}
         title="GitHub"

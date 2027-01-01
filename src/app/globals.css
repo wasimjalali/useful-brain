@@ -94,6 +94,17 @@
   --app-dur-rise: 260ms;
   --app-dur-panel: 320ms;         /* the side panel expanding over the stage, and back */
   --app-dur-gesture: 320ms;       /* a vote landing, Retry's turn */
+  /* Settings' theme pictures: each is drawn in its own colors, whichever theme is on. */
+  --app-mini-ground: #ececec;
+  --app-mini-page: #ffffff;
+  --app-mini-line: #cfcfcf;
+  --app-mini-ink: #171717;
+  --app-mini-bubble: #e4e4e4;
+  --app-mini-dark-ground: #0c0c0c;
+  --app-mini-dark-page: #1c1c1c;
+  --app-mini-dark-line: #383838;
+  --app-mini-dark-ink: #ededed;
+  --app-mini-dark-bubble: #333333;
   /* How far a control gives under a press. Reduced motion sets both to 1: the press then shows by tone alone. */
   --app-press: 0.97;              /* a control with a label */
   --app-press-glyph: 0.86;        /* a glyph, inside a button that keeps its size */

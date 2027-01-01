@@ -104,12 +104,12 @@ describe("parseWorkspaceBranding", () => {
     expect(parseWorkspaceBranding({ companyName: "Acme", productName: 7 })).toEqual({
       ok: false,
       field: "productName",
-      message: "Product name is required.",
+      message: "App name is required.",
     });
     expect(parseWorkspaceBranding({ companyName: "Acme", productName: "Brain\u202e" })).toEqual({
       ok: false,
       field: "productName",
-      message: "Product name can't contain hidden or control characters.",
+      message: "App name can't contain hidden or control characters.",
     });
   });
 });

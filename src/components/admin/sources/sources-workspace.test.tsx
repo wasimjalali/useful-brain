@@ -1155,7 +1155,7 @@ describe("SourcesWorkspace admin changes", () => {
     expect(syncs).toHaveTextContent("Policies");
     expect(syncs).toHaveTextContent("This folder is in the trash in Google Drive. Nothing was removed.");
     // Settings has the address this one asks to share with; Past syncs doesn't.
-    expect(syncs).toHaveTextContent("Settings, Connectors shows the address to share it with again.");
+    expect(syncs).toHaveTextContent("Settings, Documents shows the address to share it with again.");
     expect(syncs).not.toHaveTextContent("the address above");
   });
 });
