@@ -96,7 +96,7 @@ Seed Brightwell, don't upload it. Everywhere but on a company's own install (`RU
 
 ## Health alerts
 
-`.github/workflows/health.yml` looks at each environment every 30 minutes and fails when something's wrong, so GitHub emails you. It asks `/api/health` (does the app answer?), then `/api/health/deep`: two read-only queries in Brain, which answer with the codes below and never a count, name, id or size. Without the token that address is a 404 and reads no database. Off until you turn it on:
+`.github/workflows/health.yml` looks at each environment every 30 minutes and fails when something's wrong, so GitHub emails you. It asks `/api/health` (does the app answer?), then `/api/health/deep`: two read-only queries in Brain and a look at the OpenRouter key's limits, which answer with the codes below and never a count, name, id or size. Without the token that address is a 404 and reads no database. Off until you turn it on:
 
 1. Make a token: `openssl rand -hex 32 | gh secret set HEALTH_CHECK_TOKEN`
 2. Save the address: `gh secret set HEALTH_URL_STAGING` (and `HEALTH_URL_PRODUCTION`), such as `https://brain.example.com`.
@@ -134,7 +134,11 @@ To change the token, repeat steps 1 and 3. To stop, delete the variable `HEALTH_
 | `ERASE_STUCK` | Someone was erased over 3 hours ago, and some of their chats or requests are still there | Brain's scheduled runs (every 5 minutes) finish it by themselves, and there's nothing to press in the app. Check in the dashboard that they pass, and look for `erase_finish_failed` in their logs: it says what stopped it. It clears once a run gets through |
 | `OLD_CHATS_STUCK` | Chats that should be gone by the rule in Settings are still there a day later | Look for `chat_retention_failed` in the logs of Brain's scheduled runs |
 | `QUESTIONS_FAILING` | The last 3 questions within 3 hours ended without an answer because a search, a model or the app failed. A refusal for lack of evidence doesn't count, nor does pressing Stop | Ask a question. If it fails, Admin, Activity shows why. Then as for the model codes below |
-| `WORKERS_AI_FAILING`, `AI_GATEWAY_FAILING` | The last 3 calls to the models, or to Gemini through AI Gateway, failed, all within 3 hours | Ask a question. If it fails, check Cloudflare's status page, then the account's limits and credits. It clears with the next call that works |
+| `OPENROUTER_FAILING` | The last 3 calls to the models failed, all within 3 hours | Ask a question. If it fails, Admin, Overview says why in the row AI models. "No approved provider was free": every provider on the model's list is down or refused, see [OpenRouter's status](https://status.openrouter.ai) and the guardrail on the key. It clears with the next call that works |
+| `OPENROUTER_KEY_REFUSED` | OpenRouter doesn't know the key: it was deleted or turned off, or its end date has passed. Nothing is answered | Make a new key ([install.md](../install.md#4-turnstile-and-the-key-for-the-ai-models), step 4, with the guardrail), set it as `OPENROUTER_API_KEY` in the GitHub Environment and deploy |
+| `OPENROUTER_KEY_ENDING` | The key's end date is less than 14 days away. The app stops answering on that day | The same, before that day |
+| `OPENROUTER_CREDITS_USED_UP` | The account's credits, the key's limit or a budget on it is used up. Nothing is answered | Buy credits, or raise the limit, on openrouter.ai. No deploy needed |
+| `OPENROUTER_CREDITS_LOW` | Less than $5 is left, or less than a tenth of a limit under $50 | The same, before it runs out. The account's own balance is only seen with a key an admin of that account made |
 | `VECTORIZE_FAILING` | The last 3 questions within 3 hours searched by keyword only: the search index or the embedding model failed | As above. Answers still come, but they find less |
 
 The question, model and search codes read what people's own questions recorded, so they say nothing while nobody asks.
@@ -255,31 +259,32 @@ Decision 0025. The browser downloads the model from `/api/dictation/model/<file>
 
   Browsers that already have the model keep their own copy.
 
-## Turning on Gemini (answer model through AI Gateway)
+## The models (OpenRouter)
 
-Brain's `CHAT_BACKEND` var picks the answer model: `workers-ai` (DeepSeek V4.1 Flash, the setting in every environment today) or `vertex-gateway` (Gemini 3.8 Flash on Vertex AI, billed to the Vertex project, [decision 0008](../decisions/0008-gemini-on-vertex-through-ai-gateway.md)). Embeddings and the reranker stay on Workers AI. The demo stays model-free and refuses any gateway setting. Do this per environment, preview or staging first.
+Every model runs through OpenRouter ([decision 0035](../decisions/0035-every-model-through-openrouter.md)). `src/lib/models/models.ts` holds the models, their providers and the re-ranker's floor. Changing one is a code change with an eval run behind it, never a setting.
 
-Staging ran Gemini from #184 until 2026-12-13, when Wasim moved it back to DeepSeek after the Brightwell eval: 113/120 for Gemini against 115/120 for DeepSeek, with a median answer of 19 s against 4 s ([write-up](../../evals/model-evals/2026-12-13-brightwell-gemini-vs-deepseek.md), #210). He also had the Gemini setup taken down: the staging Environment's three gateway secrets and Brain's copies of all four, the Run token, the gateway's Vertex provider key and the Vertex service account. Turning it on again starts at step 1. The `useful-brain` gateway is kept, with no key or token, for its request logs.
+**The key.** One for each environment, in its GitHub Environment as `OPENROUTER_API_KEY`. The deploy hands it to Brain and Ingestion. How to make one, with its limit and guardrail: [install.md](../install.md#4-turnstile-and-the-key-for-the-ai-models), step 4. To change it: set the new one, deploy, ask a question, then delete the old one at OpenRouter.
 
-Wasim's steps (no values go in the repo or a chat):
+**When something's off.** The log says `openrouter_call_failed` with one of our codes, the HTTP status and the model. It never holds the key, a question or OpenRouter's own message.
 
-1. **Google Cloud.** Pick or create the project that holds the Vertex credits. Enable the Vertex AI API (`aiplatform.googleapis.com`). Create a service account with only the Vertex AI User role (`roles/aiplatform.user`) and create a JSON key for it. Keep the key in the password manager.
-2. **AI Gateway.** In the Cloudflare dashboard, AI > AI Gateway, create a gateway for the environment (new gateways require authentication). In its Settings, turn on **Authenticated Gateway** if it's off and **Require provider credentials**, so nothing falls back to Cloudflare-billed credits. Leave log payload collection off.
-3. **Provider key.** In the gateway's Provider Keys, Add API Key: provider Google Vertex AI, paste the service account JSON, alias `default`, and pick the region `global` (Gemini 3.8 Flash serves only `global`, `us` and `eu`).
-4. **Gateway token.** Create an authentication token with AI Gateway Run permission (it works for every gateway in the account, so keep it to Brain).
-5. **GitHub Environment.** In the target's Environment, add the secrets `AI_GATEWAY_TOKEN` (the Run token), `AI_GATEWAY_ID` (the gateway's name) and `VERTEX_PROJECT_ID`, next to the existing `CLOUDFLARE_ACCOUNT_ID`. The next CI deploy uploads all four to Brain together; a token without the other three fails the deploy step. Brain keeps answering on Workers AI until step 7.
-6. **Smoke test** on that environment with `CHAT_BACKEND=vertex-gateway`: ask one question that makes the agent search (one tool call, then the answer). Pass when the answer is cited, its `messages` row has `answer_model = 'google/gemini-3.8-flash'` and `input_tokens` and `output_tokens` set (check `cached_tokens` and `reasoning_tokens` too: NULL means Vertex didn't report them), and the gateway's log shows the request as Google Vertex AI with the stored key and no Unified Billing charge. If the gateway refuses the OpenAI-compatible `endpoints/openapi` path, switch the runner to Vertex's native `:generateContent` (decision 0008, fallback). A second request in the same turn failing with HTTP 400 INVALID_ARGUMENT points at a lost thought signature.
-7. **Flip.** A config PR sets `CHAT_BACKEND` to `vertex-gateway` in that environment's block of `workers/brain/wrangler.jsonc` (and `VERTEX_LOCATION` if not `global`), with the smoke test noted. Sources' Overview then shows an AI Gateway (Gemini) row fed by the gateway calls. It's a model change, so it also carries a Northwind eval run on Gemini under a cap Wasim approves (`REVIEW.md`, `VERIFY.md` §4): `npm run eval:northwind` pins DeepSeek's model id today, so that PR teaches it the selected backend's model first. The eval also shows whether the agent's token budgets (`src/lib/agent/budgets.ts`) need raising: Gemini reports real usage and Workers AI reported 0.
+| Code | What it means |
+|---|---|
+| `key_refused` | 401: the key is wrong, off or past its end date |
+| `credits_used_up` | 402, or a 403 that names a spending limit |
+| `request_refused` | 403: a guardrail or OpenRouter's rules refused this request |
+| `no_provider` | 404 or 503: none of the model's providers is free, or the guardrail allows none of them |
+| `rate_limited` | 429: too many requests for now |
+| `timeout`, `last_call_failed` | No answer in time, or a broken one |
 
-Behavior to know:
+Without the key, every Brain and Ingestion request fails (health included) and the log names `OPENROUTER_API_KEY`. On a developer's machine the app runs without one and can't answer. Put it in `workers/brain/.dev.vars` and `workers/ingestion/.dev.vars` (gitignored) to use the models there.
 
-- With `CHAT_BACKEND=vertex-gateway` and any of the four secrets missing or malformed, or `VERTEX_LOCATION` not `global`, `us` or `eu`, every Brain request fails with `INTERNAL_ERROR` (health included) and the log names the missing settings. It never falls back to DeepSeek. Switching back is setting `CHAT_BACKEND` to `workers-ai`.
-- Every gateway request sends `cf-aig-authorization`, `cf-aig-no-wholesale: true` and `cf-aig-collect-log-payload: false`, and never an `Authorization` header.
-- Token usage per answer is in `messages` (`input_tokens` includes `cached_tokens`; `output_tokens` includes `reasoning_tokens`), summed on Overview. Failed turns record none.
+**A slow answer.** Admin, Activity shows who served it, in the trace's Write answer step. Take a provider that stays slow out of its list in `models.ts`.
+
+**Back to Workers AI, for now.** Until staging has answered through OpenRouter, one setting switches it back: set the variable `MODEL_BACKEND` to `workers-ai` in the environment (`gh variable set MODEL_BACKEND --env staging --body workers-ai`) and run its latest deploy again. Delete the variable and deploy again to return. Searches then run on keywords only, until an eval has shown that both make the same vectors (`sameVectorsAs` in `models.ts`), and answers still record OpenRouter's model names. This goes, with the `ai` bindings, in the PR right after.
 
 ## Moving an environment to a new embedding model or index
 
-Vectors from different embedding models are never mixed. A generation records its embedding model, and draft building re-embeds every chunk unless the base generation used the current model. The retrieval configuration version includes the embedder, so runs before and after the change are distinguishable. Generations from before the switch keep the Qwen label (the migration default). Brain skips the vector channel for a generation whose label differs from the current model (recorded as a degraded vector channel), and promote and rollback refuse such a generation. Staging moved from Qwen3 to BGE-M3 on 2026-10-25.
+Vectors from different embedding models are never mixed. A generation records its embedding model, and draft building re-embeds every chunk unless the base generation used the current model. The retrieval configuration version includes the embedder, so runs before and after the change are distinguishable. Generations from before the switch keep the Qwen label (the migration default). Brain skips the vector channel for a generation whose label differs from the current model (recorded as a degraded vector channel), and promote and rollback refuse such a generation. Staging moved from Qwen3 to BGE-M3 on 2026-10-25. Models whose vectors an eval found to be the same are listed in `sameVectorsAs` (`src/lib/models/models.ts`), and generations labelled with one of those count as current.
 
 Preconditions: discard any open draft first (reopening a draft from before the switch fails), and change Brain and Ingestion in one PR so the CI deploy gives both the same index.
 

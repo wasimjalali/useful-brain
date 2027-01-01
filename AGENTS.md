@@ -2,7 +2,7 @@
 
 ## 1. What this repo is
 
-Useful Brain is a single-operator knowledge and action agent for Wasim's portfolio. It retrieves only evidence the current principal may read, cites every factual answer, refuses unsupported claims and acts only through a typed tool policy with approval. It runs on Cloudflare Workers (web, Brain, ingestion) with D1, Vectorize and R2, its models through OpenRouter, plus a model-free public demo at `/open`. Web app only (decision 0003). No billing, no tenants. Phases 0 to 7A are done; Phase 7B (production with real company data) needs Wasim's explicit approval.
+Useful Brain is a single-operator knowledge and action agent for Wasim's portfolio. It retrieves only evidence the current principal may read, cites every factual answer, refuses unsupported claims and acts only through a typed tool policy with approval. It runs on Cloudflare Workers (web, Brain, ingestion) with D1, Vectorize, R2 and OpenRouter, plus a model-free public demo at `/open`. Web app only (decision 0003). No billing, no tenants. Phases 0 to 7A are done; Phase 7B (production with real company data) needs Wasim's explicit approval.
 
 ## 2. Repo guides
 

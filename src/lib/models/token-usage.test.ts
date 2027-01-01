@@ -108,7 +108,7 @@ describe("TokenMeter", () => {
     ["a person's Stop isn't a failed call", 60_000, 0],
   ])("on a runner that ignores the signal, %s", async (_name, deadlineMs, failed) => {
     const meter = new TokenMeter();
-    let settle = (_response: unknown) => {};
+    let settle: (response: unknown) => void = () => {};
     const runner = meteredChatRunner({ run: () => new Promise((resolve) => (settle = resolve)) }, meter);
     const stop = new AbortController();
     const signal = toolDeadlineSignal(deadlineMs, stop.signal);

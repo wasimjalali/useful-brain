@@ -34,6 +34,7 @@ The first version. It answers questions from a company's own documents, and a co
 
 **Privacy and security**
 
+- The AI models run through your own OpenRouter account, only at providers that keep nothing.
 - Erase what the app holds about someone who was removed.
 - Choose how long chats and document requests are kept: until deleted, or 12, 6 or 3 months.
 - Other sites can't show the app inside their own pages, and browsers are told never to guess a file's type.

@@ -2,7 +2,7 @@
 
 For a company's own install. Checked against the code of version 1.0.0 and the linked docs on 31 December 2026. It says what the software does. It isn't legal advice, and it promises nothing on behalf of Cloudflare or anyone else.
 
-Everything lives in **your** Cloudflare account. The app sends nothing to us: no usage data, no error reports.
+Everything is stored in **your** Cloudflare account. To answer, the app sends text to AI models through OpenRouter, under your own account there ([below](#what-goes-to-the-ai-models)). It sends nothing to us: no usage data, no error reports.
 
 ## Where it is
 
@@ -17,32 +17,40 @@ Everything lives in **your** Cloudflare account. The app sends nothing to us: no
 | **What a background job is working on, some of it word for word:** the sentences the check for documents that disagree compares, the words of a ticket someone approved, and the file names of a sync | Workflows | **No region is set.** The check's sentences and the ticket's words go 1 day after the job ends, the rest [after 7 days](https://developers.cloudflare.com/workflows/reference/limits/) |
 | Connected apps' sign-ins, encrypted or hashed, only if you turn them on | KV | No region is set |
 
-Queries, answers and AI calls are processed wherever Cloudflare runs them. "Kept in the EU" is about [storage](https://developers.cloudflare.com/d1/configuration/data-location/) only.
+Queries and answers are processed wherever Cloudflare runs them, and AI calls wherever OpenRouter and its providers do. "Kept in the EU" is about [storage](https://developers.cloudflare.com/d1/configuration/data-location/) only.
 
 GitHub holds the code, your settings and your encrypted secrets. No document, question or name goes there.
 
 ## What goes to the AI models
 
-All of them run on Cloudflare Workers AI, in your account. The app calls Cloudflare, never the companies that made the models.
+They run at other companies. The app sends a request to [OpenRouter](https://openrouter.ai), which passes it on to one of the providers in this table and to no other. When none of them is free the question fails, and the app says so.
 
-| For | Model | What it gets |
-|---|---|---|
-| Answers, drafts in To fix, tickets, checking documents that disagree | DeepSeek V4.1 Flash | the question, the chat so far, and passages the person asking may read. For the check: passages of the documents compared |
-| Search | BGE-M3 and the BGE reranker | every document's text when it's indexed, and each question with the passages found for it |
-| Scans and pictures | Mistral Small 3.1 | the picture |
-| A file someone adds to a chat | DeepSeek, and Mistral for a picture or scan | the file's text or picture |
+| For | Model | Runs at | What it gets |
+|---|---|---|---|
+| Answers, drafts in To fix, tickets, checking documents that disagree | DeepSeek V4.1 Flash | Friendli, Crusoe or Together | the question, the chat so far, and passages the person asking may read. For the check: passages of the documents compared |
+| Search | BGE-M3 | DeepInfra | every document's text when it's indexed, and each question |
+| Search, putting the best passages first | Cohere Rerank 5 Fast | Cohere | each question with the passages found for it |
+| Scans and pictures | Mistral Small 3.2 | DeepInfra or Parasail | the picture |
+| A file someone adds to a chat | DeepSeek V4.1 Flash, and Mistral Small 3.2 for a picture or scan | as above | the file's text or picture |
 
-Cloudflare's docs for Workers AI ([Data usage](https://developers.cloudflare.com/workers-ai/platform/data-usage/), dated 16 October 2026, read 31 December 2026) say:
+The list is in the code (`src/lib/models/models.ts`). The companies that made the models get nothing, except Cohere, which runs its own.
 
-- it doesn't keep inputs or outputs once a request is done, except where the law or its agreements require it
-- it doesn't use them to train AI models
-- it may keep figures about a call, such as the time, the model, sizes and token counts, but not its content
+**What they keep.** Every request asks for providers that keep nothing (`zdr`) and don't train on it (`data_collection: deny`). The guardrail from [install.md, step 4](install.md#4-turnstile-and-the-key-for-the-ai-models) makes OpenRouter hold your key to that too. What OpenRouter's docs say, read 1 January 2027:
+
+- **The providers** on its [zero-retention list](https://openrouter.ai/docs/guides/features/zdr) don't store prompts. OpenRouter goes by what each one promises. Neither we nor the app can check it.
+- **OpenRouter** [doesn't store prompts or answers](https://openrouter.ai/docs/guides/privacy/data-collection) unless you turn logging on in your account. It keeps figures about each request, such as the time, the model, token counts and the cost.
+- It looks at a small sample of prompts to sort them by kind, and stores the kind without your account's name.
+- It screens requests for child abuse material, and may keep what it flags for review and the law.
+
+**What isn't sent:** who is asking, your company's name and the app's address. The text itself can hold names, of course.
+
+**No region is promised.** Providers may be outside the EU. OpenRouter can keep requests [inside the EU](https://openrouter.ai/docs/guides/features/in-region-routing) on its Business plan, but the app can't use that yet.
 
 **Dictation** uses no server. The speech model runs in the person's browser, and the recording never leaves their computer.
 
 ## Who else gets text
 
-Nobody, until an admin turns on one of the first two. Turnstile is always on:
+Besides OpenRouter and its providers, nobody, until an admin turns on one of the first two. Turnstile is always on:
 
 - **Claude and ChatGPT.** Off by default. When someone connects one, the search results and documents it opens go to Anthropic or OpenAI, under that person's own account there. The app can't take them back. What those companies say (read 31 December 2026):
   - **Claude** for Work and the API: [not used for training by default](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training). Free, Pro and Max: chats are used if the person allows it, [without the raw content from connectors](https://privacy.claude.com/en/articles/10023580-is-my-data-used-for-model-training). Kept in the chat until deleted, then [gone within 30 days](https://privacy.claude.com/en/articles/10023548-how-long-do-you-store-my-data), with exceptions.
@@ -59,6 +67,7 @@ Nobody, until an admin turns on one of the first two. Turnstile is always on:
 | An admin, in the app | Everyone's questions, votes and requests, and which documents an answer used, without the passages. Documents only like any member |
 | An admin who wants more | Can give themselves a department or role, use **View as** to get answers as someone else, or make a reset link and sign in as that person. Each is recorded, and so is every use of a reset link, though not who used it. So choose admins as if they could read everything |
 | Whoever manages the Cloudflare account | **Everything**: all documents, all chats, the files. The app keeps no record of what they read |
+| Whoever manages the OpenRouter account | No text, as long as logging is off there. They see what each request cost and when, and can turn logging on |
 | Whoever can change the GitHub repo's workflows or holds the Cloudflare token | The same, in effect: they can deploy code that reads anything |
 
 Passwords can't be read by anyone. Cloudflare as a company has the access its agreement with you gives it.
@@ -87,4 +96,4 @@ Passwords can't be read by anyone. Cloudflare as a company has the access its ag
 
 **The last 30 days.** [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) can bring both databases back to any minute of the last 30 days, and it can't be switched off. So whatever was deleted can still be brought back for 30 days, by whoever manages the Cloudflare account. A restore brings it back, erased people included, so [delete it again right after](runbooks/restore.md#restore-the-databases). For that, note the date and id of everyone you erase, outside the app.
 
-**Stopping for good:** delete the three Workers, both databases, the bucket, the queues, the index and the KV store in your Cloudflare account, then the GitHub repo.
+**Stopping for good:** delete the three Workers, both databases, the bucket, the queues, the index and the KV store in your Cloudflare account, the key at OpenRouter, then the GitHub repo.
