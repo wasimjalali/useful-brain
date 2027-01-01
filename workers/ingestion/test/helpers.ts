@@ -1,3 +1,4 @@
+import { introspectWorkflowInstance } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 
 import type { VectorPort, VectorRecord } from "../../../src/lib/ingest/draft-index";
@@ -235,4 +236,41 @@ export async function resetPipeline(): Promise<void> {
     env.CORPUS_DB.prepare("DELETE FROM drafts"),
     env.CORPUS_DB.prepare("DELETE FROM draft_actions"),
   ]);
+}
+
+/** For tests that run whole syncs: up to 140 workflow steps in one test, each written to disk, which took 6.5 s on a slow CI runner. */
+export const WHOLE_SYNCS = { timeout: 20_000 };
+
+/**
+ * While it's held, a file job a sync starts runs with no real sleeps and no retry delays, and ends with it.
+ * Each job is set up as the sync creates it: setting one up starts an instance with its own database on disk,
+ * and most files in a folder need no job.
+ */
+export function quickFileJobs(): AsyncDisposable {
+  const workflow = env.INGESTION_WORKFLOW;
+  const bindings = env as unknown as Record<string, unknown>;
+  const jobs = new AsyncDisposableStack();
+  const quick = new Proxy(workflow, {
+    get(target, key) {
+      if (key === "create") {
+        return async (options: Parameters<typeof workflow.create>[0]) => {
+          if (options?.id?.startsWith("sf-")) {
+            const job = jobs.use(await introspectWorkflowInstance(workflow, options.id));
+            await job.modify(async (m) => {
+              await m.disableSleeps();
+              await m.disableRetryDelays();
+            });
+          }
+          return target.create(options);
+        };
+      }
+      const value = Reflect.get(target, key);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  bindings.INGESTION_WORKFLOW = quick;
+  jobs.defer(() => {
+    bindings.INGESTION_WORKFLOW = workflow;
+  });
+  return jobs;
 }

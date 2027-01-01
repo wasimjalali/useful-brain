@@ -25,7 +25,7 @@ import { endSyncNothingChanged, linkSyncToDraft, syncDocumentId, syncFileId } fr
 import { createGithubConnector } from "../../../src/lib/store/connectors";
 import { claimDiscard, ensureOpenDraft } from "../../../src/lib/store/drafts";
 import { seededRandom, type SeededRandom } from "../../../src/test/seeded-random";
-import { ACTIVE_DOCUMENTS, db, fakeAi, resetPipeline } from "./helpers";
+import { ACTIVE_DOCUMENTS, db, fakeAi, quickFileJobs, resetPipeline, WHOLE_SYNCS } from "./helpers";
 
 // A synthetic canary token for the made-up Brightwell repository. The key pair is generated per run, never committed.
 const CANARY = "github_pat_CANARYbrightwellSYNC000000000000000000000000001";
@@ -240,18 +240,10 @@ type Modify = Parameters<Instance["modify"]>[0];
 /**
  * Runs one sync instance to the end. Its draft and file jobs run beside it, as
  * they do in production. A file job that starts before the base copy is done
- * sleeps before it looks again, so the file instances (their ids are derived
- * from the sync id and path) get their sleeps disabled too.
+ * sleeps before it looks again, so the file jobs get their sleeps disabled too.
  */
 async function runSync(id: string, options: { modify?: Modify; inspect?: (instance: Instance) => Promise<void> } = {}) {
-  await using children = new AsyncDisposableStack();
-  for (const file of repoFiles) {
-    const child = children.use(await introspectWorkflowInstance(env.INGESTION_WORKFLOW, await syncFileId(id, file.path)));
-    await child.modify(async (m) => {
-      await m.disableSleeps();
-      await m.disableRetryDelays();
-    });
-  }
+  await using _jobs = quickFileJobs();
   await using instance = await introspectWorkflowInstance(env.INGESTION_WORKFLOW, id);
   await instance.modify(async (m) => {
     await m.disableSleeps();
@@ -326,7 +318,7 @@ async function seedBase() {
   return result.generationId;
 }
 
-describe("a sync into its own draft", () => {
+describe("a sync into its own draft", WHOLE_SYNCS, () => {
   it("syncs the regular text files under the prefix with the snapshot ACL and the connector source", async () => {
     await seedBase();
     const id = await queueSync();
@@ -782,7 +774,7 @@ describe("no token outside the four encrypted columns", () => {
   });
 });
 
-describe("ACL over synced documents", () => {
+describe("ACL over synced documents", WHOLE_SYNCS, () => {
   const DEPARTMENTS = ["engineering", "finance", "hr", "legal"];
   const ROLES = ["director", "hr_manager", "manager"];
   const ctx = () => ({ db: db(), ai: null, vectors: null });

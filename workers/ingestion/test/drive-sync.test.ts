@@ -5,10 +5,10 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { MAX_REREAD_TRIES } from "../../../src/lib/connectors/drive-listing";
 import { driveSyncErrorMessage } from "../../../src/lib/contracts/drive-connector";
 import { reserveCheckRun } from "../../../src/lib/ingest/draft-checks";
+import { extractUploadText } from "../../../src/lib/ingest/extract";
 import { PDF_READER } from "../../../src/lib/ingest/pdf-reader";
 import { syncedSourceAclCheck } from "../../../src/lib/ingest/synced-source-checks";
 import { readersToAcl, type UploadAcl } from "../../../src/lib/ingest/upload-validation";
-import { syncFileId } from "../../../src/lib/store/connector-syncs";
 import { activeGenerationId, ensureDraftGeneration, promoteGeneration, rollbackGeneration, type AdminChange } from "../../../src/lib/store/corpus-d1";
 import { seedCorpusDocuments } from "../../../src/lib/store/corpus-seed";
 import {
@@ -30,7 +30,7 @@ import { claimDiscard, ensureOpenDraft, getOpenDraft } from "../../../src/lib/st
 import { runDriveSyncJob, type DriveSyncHost } from "../src/drive-sync-job";
 import { holdForArrival, holdForReading } from "../src/memory";
 import { DOC_MIME, driveError, FakeDrive, fakeServiceAccountKey, ROOT, serve, TOKEN_CANARY } from "./fake-drive";
-import { ACTIVE_DOCUMENTS, db, docxBytes, fakeAi, fakeVectors, resetPipeline } from "./helpers";
+import { ACTIVE_DOCUMENTS, db, docxBytes, fakeAi, fakeVectors, quickFileJobs, resetPipeline, WHOLE_SYNCS } from "./helpers";
 import { imagePdf } from "../../../src/test/pdf-fixtures";
 import { syncedObjectKey } from "../../../src/lib/store/connector-syncs";
 
@@ -49,8 +49,9 @@ const consoleLines: string[] = [];
 
 beforeAll(async () => {
   key = await fakeServiceAccountKey();
-  // The PDF library takes seconds to load on a busy machine: here, not on the first PDF test's clock.
-  await import("unpdf");
+  // The PDF reader takes seconds to load on a busy machine, and a sync without real sleeps looks for its file about a
+  // thousand times meanwhile. One small PDF loads all of it here, not on the first PDF test's clock.
+  await extractUploadText("first.pdf", imagePdf(1, { caption: "First page." }), null);
 });
 
 beforeEach(async () => {
@@ -99,14 +100,7 @@ type Modify = Parameters<Instance["modify"]>[0];
 
 /** Runs one sync to its end, with the file jobs it starts, no real sleeps and no retry delays. */
 async function run(syncId: string, modify?: Modify) {
-  await using jobs = new AsyncDisposableStack();
-  for (const id of [...drive.items.keys(), LEAVE, DEPLOYS]) {
-    const job = jobs.use(await introspectWorkflowInstance(env.INGESTION_WORKFLOW, await syncFileId(syncId, id)));
-    await job.modify(async (m) => {
-      await m.disableSleeps();
-      await m.disableRetryDelays();
-    });
-  }
+  await using _jobs = quickFileJobs();
   await using instance = await introspectWorkflowInstance(env.INGESTION_WORKFLOW, syncId);
   await instance.modify(async (m) => {
     await m.disableSleeps();
@@ -163,7 +157,7 @@ async function synced(): Promise<string> {
 
 const issueCodes = async () => Object.fromEntries((await driveFileIssues(db(), folderId)).map((issue) => [issue.name, issue.code]));
 
-describe("a Drive folder into its own draft", () => {
+describe("a Drive folder into its own draft", WHOLE_SYNCS, () => {
   it("brings in Google Docs and files from every subfolder with the folder's readers and a link to each original", async () => {
     drive.shortcut("1ShortcutToSomewhere", "Pay bands");
     drive.put({ id: "1TeamPhotoVideoFile", name: "Offsite.mov", mimeType: "video/quicktime", parent: ROOT, content: new Uint8Array(4) });
@@ -270,7 +264,7 @@ describe("a Drive folder into its own draft", () => {
   });
 });
 
-describe("an incomplete listing removes nothing", () => {
+describe("an incomplete listing removes nothing", WHOLE_SYNCS, () => {
   const listOf = (id: string) => (url: URL) => url.searchParams.get("q")?.startsWith(`'${id}'`) === true;
   it.each<[string, string, () => void]>([
     ["Drive says its search was incomplete", "LISTING_INCOMPLETE", () => {
@@ -459,7 +453,7 @@ describe("a document of a folder disconnected while its last draft is open", () 
   });
 });
 
-describe("a click just before the last step", () => {
+describe("a click just before the last step", WHOLE_SYNCS, () => {
   it.each<["pause" | "disconnect", string, string, boolean]>([
     ["pause", "PAUSED", "drive-succeed", true],
     ["disconnect", "DISCONNECTED", "drive-succeed", true],
@@ -569,7 +563,7 @@ describe("files that can't come in", () => {
   });
 });
 
-describe("files that may come in next time", () => {
+describe("files that may come in next time", WHOLE_SYNCS, () => {
   it("leaves out one Drive doesn't deliver, brings in the rest and tries it again at the next check", async () => {
     drive.before = (url) => (url.pathname.endsWith("/export") ? driveError(500, "backendError") : null);
     const first = await queue();
@@ -784,7 +778,7 @@ describe("files that may come in next time", () => {
   });
 });
 
-describe("PDFs an older reader read", () => {
+describe("PDFs an older reader read", WHOLE_SYNCS, () => {
   const LEASE = "1LeaseScanDocument";
   /** The test Worker has no vision model, so a page that's only an image can't be read. */
   const UNREADABLE = imagePdf(1);
@@ -936,7 +930,7 @@ describe("PDFs an older reader read", () => {
         expect(row?.status ?? "running").not.toBe("running");
         return row!;
       },
-      { timeout: 4_000 },
+      { timeout: 15_000 },
     );
     expect(checks.acl_leaks).toBe(0);
     await passChecks(generationId!);
@@ -969,7 +963,7 @@ describe("PDFs an older reader read", () => {
       const turn = await holdForReading({ waitMs: 0, holdMs: 1_000 });
       turn?.();
       expect(turn).toBeNull();
-    }, { timeout: 4_000, interval: 20 });
+    }, { timeout: 15_000, interval: 20 });
     expect(isDone).toBe(false);
     release();
     expect(await sync).toBe("no_changes");
@@ -1091,7 +1085,7 @@ describe("PDFs an older reader read", () => {
   });
 });
 
-describe("publishing without a click", () => {
+describe("publishing without a click", WHOLE_SYNCS, () => {
   /** A finished sync's draft with every check passed, and publishing on. */
   async function readyDraft(): Promise<string> {
     const folder = (await getDriveFolder(db(), folderId))!;
