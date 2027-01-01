@@ -594,7 +594,7 @@ describe("document write, replace and embedding reuse", () => {
     const range = { generationId: draft.generationId, documentId: doc.documentId, from: 0, to: chunkCount, reuseFromGenerationId: null };
     await expect(embedChunkRange(ctx, range)).rejects.toThrow("INDEX_UNAVAILABLE: Error");
     await expect(embedChunkRange({ ...ctx, vectors: indexPort({ ...port, upsert: async () => {} }) }, range)).rejects.toThrow(/^INDEX_UNAVAILABLE: .*no mutation identifier/);
-    await expect(embedChunkRange({ ...ctx, ai: { run: down } }, range)).rejects.toThrow(/^refused$/);
+    await expect(embedChunkRange({ ...ctx, ai: { run: down } }, range)).rejects.toThrow(/^MODELS_UNAVAILABLE: /);
   });
 
   it("with no AI or index bound it writes no vectors and says so", async () => {

@@ -103,7 +103,7 @@ import { interruptStaleEvalRuns } from "../../../src/lib/store/eval-runs";
 import { getGithubConnector } from "../../../src/lib/store/connectors";
 import { listDriveFolders } from "../../../src/lib/store/drive-folders";
 import { connectorStatus } from "../../../src/lib/store/connector-states";
-import { activeGenerationId, getGeneration, promoteGeneration, type SqlExecutor } from "../../../src/lib/store/corpus-d1";
+import { activeGenerationId, generationHasCurrentVectors, getGeneration, promoteGeneration, type SqlExecutor } from "../../../src/lib/store/corpus-d1";
 import type { CorpusSql, VectorizeIndex } from "../../../src/lib/retrieve/cloudflare-pipeline";
 import { countReadableActiveDocuments } from "../../../src/lib/acl/access";
 import { backfillDocumentCatalog } from "../../../src/lib/store/document-catalog";
@@ -620,6 +620,8 @@ const brainWorker = {
           // The demo removes its visitors, chats and all, after a day.
           demo ? null : loadChatRetentionView(env.OPERATIONS_DB as OperationsDatabase, started),
         ]);
+        // Vectors another model made aren't searched, so until a Re-index is promoted it's words only.
+        const searchesMeaning = Boolean(env.VECTORIZE) && (!activeId || (await generationHasCurrentVectors(env.CORPUS_DB as SqlExecutor, activeId)));
         // Exactly the rows Settings shows, in its order.
         const connectors: BrainConfig["connectors"] = [
           { id: "uploads", kind: "upload", status: "active" },
@@ -668,7 +670,7 @@ const brainWorker = {
                   reranker: MODELS.rerank.id,
                 },
             retrieval: {
-              mode: env.VECTORIZE ? "hybrid" : "keyword",
+              mode: searchesMeaning ? "hybrid" : "keyword",
               passages: REAL_STACK_FINGERPRINT.topK,
               rerankFloor: REAL_STACK_FINGERPRINT.relevanceFloor,
               configVersion: answerConfigVersion(),

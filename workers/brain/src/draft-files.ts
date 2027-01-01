@@ -5,6 +5,7 @@ import { sha256Hex } from "../../../src/lib/ingest/digests";
 import type { UploadAcl } from "../../../src/lib/ingest/upload-validation";
 import type { SqlExecutor } from "../../../src/lib/store/corpus-d1";
 import {
+  DraftRefusedError,
   ensureOpenDraft,
   failDraft,
   markJobPublished,
@@ -103,14 +104,6 @@ export async function republishFileJobs(
 
 export function r2KeyFor(generationId: string, batchId: string, fileId: string): string {
   return `uploads/${generationId}/${batchId}/${fileId}`;
-}
-
-/** Why a file didn't join the draft, in words the screen shows as they are. */
-export class DraftRefusedError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "DraftRefusedError";
-  }
 }
 
 /** Another version went live since the admin read it. Saving over it would undo that change unseen. */

@@ -23,7 +23,7 @@ GitHub holds the code, your settings and your encrypted secrets. No document, qu
 
 ## What goes to the AI models
 
-They run at other companies. The app sends a request to [OpenRouter](https://openrouter.ai), which passes it on to one of the providers in this table and to no other. When no provider of the answer model is free, the question fails and the app says so. When Cohere's search model is down, it still answers, from a search by words that finds less. When Cohere's model that puts passages in order is down too, questions fail until it's back.
+They run at other companies. The app sends a request to [OpenRouter](https://openrouter.ai), which passes it on to one of the providers in this table and to no other. When no provider of the answer model is free, the question fails and the app says so. When Cohere's search model is down or takes over 3 seconds for a question, it still answers, from a search by words that finds less. When Cohere's model that puts passages in order is down, questions fail until it's back.
 
 | For | Model | Runs at | What it gets |
 |---|---|---|---|

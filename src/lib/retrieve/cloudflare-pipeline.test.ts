@@ -4,6 +4,7 @@ import { BudgetTracker } from "../agent/budgets";
 import { createLedger } from "../agent/host-grounding";
 import { createSearchKnowledgeTool } from "../agent/search-knowledge";
 import { CloudflareKnowledgePipeline, type CorpusSql } from "./cloudflare-pipeline";
+import { AGENT_BUDGETS } from "../agent/budgets";
 import { EMBEDDING_MODEL } from "../embeddings/instructions";
 import { REAL_STACK_FINGERPRINT } from "./fingerprint";
 
@@ -102,6 +103,35 @@ describe("CloudflareKnowledgePipeline failures", () => {
     const result = await pipeline.search({ query: "refund window", principal });
     expect(result.trace.vectorChannelError).toBe(true);
     expect(result.hits[0]?.chunkId).toBe(chunkRow.chunk_id);
+  });
+
+  it("goes on by words when the query embedding hangs, well before the search's own deadline", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const real = AbortSignal.timeout;
+    AbortSignal.timeout = (ms) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new DOMException("timed out", "TimeoutError")), ms);
+      return controller.signal;
+    };
+    try {
+      const query = vi.fn();
+      const pipeline = new CloudflareKnowledgePipeline({
+        db: keywordDatabase(),
+        vectorize: { query },
+        ai: { run: (_model, _input, options) => new Promise((_, reject) => options!.signal!.addEventListener("abort", () => reject(options!.signal!.reason))) },
+        reranker: { rerank: async (_query, passages) => passages.map(() => 0.9) },
+        generationId: "g-1",
+      });
+      const search = pipeline.search({ query: "refund window", principal, signal: new AbortController().signal });
+      await vi.advanceTimersByTimeAsync(AGENT_BUDGETS.readToolTimeoutMs / 2);
+      const result = await search;
+      expect(result.trace.vectorChannelError).toBe(true);
+      expect(result.hits[0]?.chunkId).toBe(chunkRow.chunk_id);
+      expect(query).not.toHaveBeenCalled();
+    } finally {
+      AbortSignal.timeout = real;
+      vi.useRealTimers();
+    }
   });
 
   it("skips the vector channel and records it when the generation was embedded by another model", async () => {

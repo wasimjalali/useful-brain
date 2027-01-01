@@ -3,7 +3,7 @@ import { CallFailed, oneFirst, type Client } from "./client";
 import { count, dollars, orFailure, percentile, seconds, table, verdict, type Step } from "./report";
 import { BARS, DIMENSIONS, EMBEDDERS, type Embedder } from "./shortlist";
 
-/** What the app embeds at once. */
+/** Texts a call. The app sends 8 when it indexes. */
 export const BATCH = 32;
 const SIDE_BY_SIDE = 4;
 /** What the model reads, and what the search hands to the re-ranker's list. */

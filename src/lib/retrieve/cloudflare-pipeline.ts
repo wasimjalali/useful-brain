@@ -11,6 +11,7 @@ import {
 } from "../acl/access";
 import type { AclShape } from "../acl/acl-group";
 import { continuesTable, endsInTable } from "../answer/contract";
+import { toolDeadlineSignal } from "../agent/deadlines";
 import { calendarDay } from "../calendar-day";
 import { EMBEDDING_MODEL, makesCurrentVectors } from "../embeddings/instructions";
 import { embedWithWorkersAi, type WorkersAiRunner } from "../embeddings/workers-ai-embed";
@@ -89,6 +90,12 @@ function memoizedAclShapes(
   cache.set(generationId, shapes);
   return shapes;
 }
+
+/**
+ * How long a question's vector may take before the search goes on by words only. Eleven times the p95 of the test
+ * (0.27 s, evals/results/2027-01-01-openrouter-models.md), and it leaves most of a search's 10 s for the rest.
+ */
+const QUERY_EMBEDDING_MS = 3_000;
 
 /** The index returned a vector D1 has no chunk for: a deletion it hasn't caught up with, or an orphan. */
 export class UnknownVectorError extends Error {
@@ -201,7 +208,7 @@ export class CloudflareKnowledgePipeline {
           .then(async (embedderMatches) => ({
             embedderMatches,
             queryEmbedding: embedderMatches
-              ? await embedWithWorkersAi(this.input.ai, EMBEDDING_MODEL, { kind: "query", text: query }, input.signal)
+              ? await embedWithWorkersAi(this.input.ai, EMBEDDING_MODEL, { kind: "query", text: query }, toolDeadlineSignal(QUERY_EMBEDDING_MS, input.signal))
               : [],
           }))
           .catch((embeddingError: unknown) => ({ embeddingError }))

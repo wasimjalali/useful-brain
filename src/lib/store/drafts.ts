@@ -1,6 +1,6 @@
 import { WorkerValidationError } from "../cf/worker-errors";
 import { adminAuditStatement, type SqlCondition } from "./admin-audit";
-import { activeGenerationId, ensureDraftGeneration, type AdminChange, type SqlExecutor } from "./corpus-d1";
+import { activeGenerationId, ensureDraftGeneration, generationHasCurrentVectors, type AdminChange, type SqlExecutor } from "./corpus-d1";
 import { newBoundedId } from "./conversations";
 import type { GenerationState } from "./generations";
 
@@ -86,9 +86,20 @@ export async function getDraft(db: SqlExecutor, generationId: string): Promise<(
   return { ...toDraft(row), closedAt: closed?.closed_at ?? null };
 }
 
+/** Why a draft can't take a change, in words the screen shows as they are. */
+export class DraftRefusedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "DraftRefusedError";
+  }
+}
+
+/** A draft from before an update that changed the search model: new files would get the new model's vectors beside the old one's. */
+export const OLD_MODEL_DRAFT = "This draft was started before the app's search model changed, so it can't go live. Discard it and start again.";
+
 /**
  * Returns the one open draft, creating it (copy-on-write from the active
- * generation) when none exists. The unique partial index serializes a race:
+ * generation) when none exists. Refuses when the open one has another model's vectors. The unique partial index serializes a race:
  * the loser deletes its empty generation and reuses the winner's draft.
  */
 export async function ensureOpenDraft(
@@ -119,6 +130,9 @@ async function openDraft(
 ): Promise<{ draft: OpenDraft; created: boolean } | null> {
   const existing = await getOpenDraft(db);
   if (existing) {
+    if (!(await generationHasCurrentVectors(db, existing.generationId))) {
+      throw new DraftRefusedError(OLD_MODEL_DRAFT);
+    }
     return { draft: existing, created: false };
   }
   const now = input.now ?? Date.now();

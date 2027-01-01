@@ -30,7 +30,9 @@ Pick a quiet moment. Nothing updates by itself.
    gh workflow run deploy.yml --ref v1.1.0 -f target=production
    ```
 
-5. **Then, again only when the search model changed:** in **Sources** choose **Re-index**, wait for the checks, then **Promote draft**. Until then the app still answers, but it searches by words only and finds less. **Overview** says so too. You can't roll back to a library version from before it in Sources.
+5. **Then, again only when the search model changed:** in **Sources** choose **Re-index**, wait for the checks, then **Promote draft**. Until then the app still answers, but it searches by words only and finds less. **Overview** and Settings say so too. You can't roll back to a library version from before it in Sources.
+
+   *Re-index says "A draft is open":* a GitHub or Google Drive sync opened one in the meantime. When its checks pass, promote it: it indexed every document with the new model, so you don't need Re-index. If it can't be promoted, discard it and choose **Re-index**.
 
 **It worked when** the **Deploy** run is green and Settings shows the new version. Ask one question to be sure.
 
@@ -78,6 +80,8 @@ It stays that way until you deploy again.
   ```
 
 - *"no commit or tag":* the tag isn't in your copy. Use the commit you wrote down.
+
+**If the search model changed in between** and you've already promoted the Re-index, the older version searches your library by words only, until you **Re-index** and promote there. After the next update you do that once more.
 
 Going back changes the code, not the data. The old version runs on the newer tables, which only have more in them. How far back you can go: [runbooks/rollback.md](runbooks/rollback.md#application), and "Going back" in the version's notes.
 

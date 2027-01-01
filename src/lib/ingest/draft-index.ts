@@ -14,7 +14,7 @@ import {
 import { UPSERT_CHUNK_SQL } from "../store/generations";
 import { chunkDocument } from "./chunker";
 import { MutationPendingError } from "./draft-checks";
-import { IndexFailure, UploadFailure } from "./error-codes";
+import { IndexFailure, ModelFailure, UploadFailure } from "./error-codes";
 import { contentDigest, generationNamespace, vectorIdForChunk } from "./digests";
 import {
   deleteDiscardedVectors,
@@ -351,6 +351,15 @@ async function reusableVectors(
   return reusable;
 }
 
+/** The passages' vectors. However the call fails, it's the model's trouble and not the file's. */
+async function embedPassages(ai: WorkersAiRunner, texts: string[]): Promise<number[][]> {
+  try {
+    return await embedWithWorkersAi(ai, EMBEDDING_MODEL, { kind: "documents", texts });
+  } catch (error) {
+    throw new ModelFailure(error);
+  }
+}
+
 /**
  * Embeds (or reuses) and upserts the vectors for chunks [from, to) of one
  * document. Idempotent: the vector ids are fixed by the chunk rows, so a replay
@@ -396,10 +405,7 @@ export async function embedChunkRange(
   }
   for (let index = 0; index < toEmbed.length; index += EMBED_BATCH) {
     const slice = toEmbed.slice(index, index + EMBED_BATCH);
-    const embeddings = await embedWithWorkersAi(ctx.ai, EMBEDDING_MODEL, {
-      kind: "documents",
-      texts: slice.map((row) => row.content),
-    });
+    const embeddings = await embedPassages(ctx.ai, slice.map((row) => row.content));
     for (const [offset, embedding] of embeddings.entries()) {
       values.set(slice[offset].chunk_id, embedding);
     }
@@ -884,10 +890,7 @@ export async function copyBaseChunkPage(
     }
     for (let index = 0; index < toEmbed.length; index += EMBED_BATCH) {
       const slice = toEmbed.slice(index, index + EMBED_BATCH);
-      const embeddings = await embedWithWorkersAi(ctx.ai!, EMBEDDING_MODEL, {
-        kind: "documents",
-        texts: slice.map((entry) => entry.row.content),
-      });
+      const embeddings = await embedPassages(ctx.ai!, slice.map((entry) => entry.row.content));
       for (const [offset, embedding] of embeddings.entries()) {
         valuesById.set(slice[offset].row.vector_id, embedding);
       }
