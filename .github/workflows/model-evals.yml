@@ -1,0 +1,79 @@
+# Compares OpenRouter's models for each job on made-up data: evals/openrouter/README.md (#630).
+#
+# It pays for calls, so a person starts it, by hand and only from main. Never add another trigger: a pull request's code
+# must not run beside the key. This repo's logs and artifacts are public, so:
+#   - OPENROUTER_EVAL_KEY is a repository secret that only this workflow reads, and only the two steps below that need it.
+#   - Errors are cut down to a status and our own code before they're printed (evals/openrouter/client.ts).
+#   - run.ts looks through the results for the key and anything like one before it writes them. What isn't written isn't
+#     uploaded.
+# Spending stops at the cap given here, and at $5 for all runs together, counted from the key's own usage. A run can be
+# given up to $10 for all of them, with a written reason.
+
+name: Model evals
+
+on:
+  workflow_dispatch:
+    inputs:
+      step:
+        description: What to compare. `key` is free and only checks the key
+        type: choice
+        options: [key, rerank, embeddings, pictures, answers, reserve]
+        default: key
+      cap:
+        description: The most this run may spend, in dollars
+        type: string
+        default: '0.50'
+      total:
+        description: The most all runs together may spend, in dollars. Above 5 (at most 10) needs a reason
+        type: string
+        default: '5'
+      reason:
+        description: Why all runs together may spend more than 5 dollars. It's public
+        type: string
+        required: false
+
+# One at a time: two runs side by side could pass the cap for all runs together.
+concurrency:
+  group: model-evals
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  eval:
+    if: github.ref == 'refs/heads/main' && github.repository == 'wasimjalali/useful-brain'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      # No package's own install script runs on the machine that later holds the key.
+      - run: npm ci --ignore-scripts
+      - name: Check the key (free)
+        env:
+          OPENROUTER_EVAL_KEY: ${{ secrets.OPENROUTER_EVAL_KEY }}
+        run: node_modules/.bin/jiti evals/openrouter/run.ts key
+      - name: Compare
+        if: inputs.step != 'key'
+        env:
+          OPENROUTER_EVAL_KEY: ${{ secrets.OPENROUTER_EVAL_KEY }}
+          STEP: ${{ inputs.step }}
+          CAP: ${{ inputs.cap }}
+          TOTAL: ${{ inputs.total }}
+          REASON: ${{ inputs.reason }}
+        run: node_modules/.bin/jiti evals/openrouter/run.ts "$STEP" "$CAP" "$TOTAL" "$REASON"
+      # Also after a run that stopped early: what was paid for is kept. run.ts only writes what it has looked through.
+      - name: Keep the results
+        if: ${{ !cancelled() && inputs.step != 'key' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: model-evals-${{ inputs.step }}-${{ github.run_id }}
+          path: eval-output/model-evals/${{ inputs.step }}/
+          if-no-files-found: warn
+          retention-days: 90

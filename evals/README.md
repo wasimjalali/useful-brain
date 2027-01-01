@@ -50,6 +50,7 @@ evals/
   embedder-bakeoff/    harness for the dense-retrieval embedder comparison (eval-only Worker plus script)
   conflicts/           harness for the conflict detector (eval-only Worker, run and score scripts)
   attach/              40 questions about a person's own file, with a $1.50 stop (attach/README.md)
+  openrouter/          which OpenRouter model for which job: shortlist, bars, cases and scripts (not run yet; runs on GitHub only)
   dictation/           50 spoken questions and their scorer for dictation (not run yet)
   results/<date>/      frozen findings JSON backing each report
 ```
