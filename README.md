@@ -60,15 +60,14 @@ Every test, the misses included, is written up in [evals/](evals/README.md).
 
 ## Run it on your own computer
 
-For working on the code. You need Node.js 22.19 or newer, npm 10 and a Cloudflare account: the databases and files are local, but the AI models and the search index run in your account, and are billed there.
+For working on the code. You need Node.js 22.19 or newer and npm 10. The databases and files are local, and there's no search index, so search goes by words only. For answers, put an OpenRouter key in `workers/brain/.dev.vars` and `workers/ingestion/.dev.vars`, as `OPENROUTER_API_KEY`. Without one the app runs but can't answer.
 
 ```bash
 npm install
-npx wrangler login
 npm run preview:cf
 ```
 
-The app opens on `http://127.0.0.1:8787`, signed in as an admin. Before the first run, create the development index ([operations.md](docs/runbooks/operations.md#moving-an-environment-to-a-new-embedding-model-or-index)), and load Brightwell's documents with [operations.md](docs/runbooks/operations.md#seeding-the-brightwell-corpus). To add its people: `DEMO_PASSWORD=<at least 12 characters> npm run seed:demo`.
+The app opens on `http://127.0.0.1:8787`, signed in as an admin. Load Brightwell's documents with [operations.md](docs/runbooks/operations.md#seeding-the-brightwell-corpus). To add its people: `DEMO_PASSWORD=<at least 12 characters> npm run seed:demo`.
 
 ## How it's built
 

@@ -300,24 +300,18 @@ describe("protected Worker configuration", () => {
     }
   });
 
-  it("uses remote Vectorize in development and deployed bindings elsewhere", () => {
-    const config = readJsonc("workers/brain/wrangler.jsonc");
-    expect(config.vectorize).toEqual([
-      { binding: "VECTORIZE", index_name: "useful-brain-development-bge-m3", remote: true },
-    ]);
-    const environments = config.env as Record<string, Record<string, unknown>>;
-    expect(environments.development.vectorize).toEqual([
-      { binding: "VECTORIZE", index_name: "useful-brain-development-bge-m3", remote: true },
-    ]);
-    expect(environments.staging.vectorize).toEqual([
-      { binding: "VECTORIZE", index_name: "useful-brain-staging-bge-m3" },
-    ]);
-    expect(environments.preview.vectorize).toEqual([
-      { binding: "VECTORIZE", index_name: "useful-brain-preview-bge-m3" },
-    ]);
-    expect(environments.production.vectorize).toEqual([
-      { binding: "VECTORIZE", index_name: "useful-brain-production-bge-m3" },
-    ]);
+  it("binds each deployed environment's own search index, and none on a developer's machine", () => {
+    for (const file of ["workers/brain/wrangler.jsonc", "workers/ingestion/wrangler.jsonc"]) {
+      const config = readJsonc(file);
+      const environments = config.env as Record<string, Record<string, unknown>>;
+      // Search goes by words there: Vectorize has no local version, and a laptop needs nothing of Cloudflare's.
+      expect(config.vectorize, file).toBeUndefined();
+      expect(environments.development.vectorize, file).toBeUndefined();
+      for (const name of ["staging", "preview", "production"]) {
+        expect(environments[name].vectorize, `${file} ${name}`).toEqual([{ binding: "VECTORIZE", index_name: `useful-brain-${name}-bge-m3` }]);
+      }
+      expect(JSON.stringify(config), file).not.toMatch(/"remote":/);
+    }
   });
 
   it("web health route probes Brain over the Service Binding without identity headers", () => {
@@ -386,7 +380,7 @@ describe("protected Worker configuration", () => {
     }
   });
 
-  it("names the Vectorize index to list in every Ingestion environment, equal to the binding's index", () => {
+  it("names the Vectorize index to list in every deployed Ingestion environment, equal to the binding's index", () => {
     const config = readJsonc("workers/ingestion/wrangler.jsonc");
     const environments = config.env as Record<string, Record<string, unknown>>;
     const targets: Array<[string, Record<string, unknown>]> = [
@@ -401,10 +395,10 @@ describe("protected Worker configuration", () => {
       "production",
     ]);
     for (const [name, target] of targets) {
-      const bindings = target.vectorize as Array<{ binding: string; index_name: string }>;
-      expect(bindings, name).toHaveLength(1);
       const vars = target.vars as Record<string, string>;
-      expect(vars.VECTORIZE_INDEX_NAME, name).toBe(bindings[0].index_name);
+      const bindings = (target.vectorize ?? []) as Array<{ binding: string; index_name: string }>;
+      expect(bindings, name).toHaveLength(vars.LOOPBACK_RUNTIME === "true" ? 0 : 1);
+      expect(vars.VECTORIZE_INDEX_NAME, name).toBe(bindings[0]?.index_name);
       // The listing credentials are secrets (wrangler secret put), never vars.
       expect(vars, name).not.toHaveProperty("VECTORIZE_API_TOKEN");
       expect(vars, name).not.toHaveProperty("CLOUDFLARE_ACCOUNT_ID");
@@ -427,13 +421,11 @@ describe("protected Worker configuration", () => {
       for (const access of ["ACCESS_TEAM_DOMAIN", "ACCESS_AUD"]) {
         expect(required?.includes(access), `${name} ${access}`).toBe(vars.IDENTITY_MODE === "access");
       }
-      // A deploy fails on any missing required secret, and the Vectorize
-      // inventory secrets and the Drive key are optional, so only local blocks list them: there
-      // the list decides which local secret-file keys load, and a missing one only warns.
-      const local = vars.LOOPBACK_RUNTIME === "true";
-      for (const optional of ["VECTORIZE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY"]) {
-        expect(required?.includes(optional), `${name} ${optional}`).toBe(local);
-      }
+      // A deploy fails on any missing required secret, and the Drive key is optional, so only local
+      // blocks list it: there the list decides which local secret-file keys load, and a missing one only warns.
+      expect(required?.includes("GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY"), name).toBe(vars.LOOPBACK_RUNTIME === "true");
+      // Optional too, and of no use locally, where there's no index to list.
+      for (const inventory of ["VECTORIZE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"]) expect(required, name).not.toContain(inventory);
     }
   });
 

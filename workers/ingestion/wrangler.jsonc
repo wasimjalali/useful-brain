@@ -25,11 +25,10 @@
     "IDENTITY_MODE": "loopback",
     "RESOURCES_PROVISIONED": "false",
     "WRANGLER_ACCESS_DEV": "false",
-    "LOOPBACK_RUNTIME": "true",
-    "VECTORIZE_INDEX_NAME": "useful-brain-development-bge-m3"
+    "LOOPBACK_RUNTIME": "true"
   },
   "secrets": {
-    "required": ["OPENROUTER_API_KEY", "CONNECTOR_TOKEN_PRIVATE_KEY", "VECTORIZE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY"]
+    "required": ["OPENROUTER_API_KEY", "CONNECTOR_TOKEN_PRIVATE_KEY", "GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY"]
   },
   "d1_databases": [
     {
@@ -44,13 +43,6 @@
       "binding": "SOURCES",
       "bucket_name": "useful-brain-sources-development",
       "jurisdiction": "eu"
-    }
-  ],
-  "vectorize": [
-    {
-      "binding": "VECTORIZE",
-      "index_name": "useful-brain-development-bge-m3",
-      "remote": true
     }
   ],
   "queues": {
@@ -78,11 +70,10 @@
         "IDENTITY_MODE": "loopback",
         "RESOURCES_PROVISIONED": "false",
         "WRANGLER_ACCESS_DEV": "false",
-        "LOOPBACK_RUNTIME": "true",
-        "VECTORIZE_INDEX_NAME": "useful-brain-development-bge-m3"
+        "LOOPBACK_RUNTIME": "true"
       },
       "secrets": {
-        "required": ["OPENROUTER_API_KEY", "CONNECTOR_TOKEN_PRIVATE_KEY", "VECTORIZE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY"]
+        "required": ["OPENROUTER_API_KEY", "CONNECTOR_TOKEN_PRIVATE_KEY", "GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY"]
       },
       "d1_databases": [
         {
@@ -99,7 +90,6 @@
           "jurisdiction": "eu"
         }
       ],
-      "vectorize": [{ "binding": "VECTORIZE", "index_name": "useful-brain-development-bge-m3", "remote": true }],
       "queues": {
         "consumers": [
           {

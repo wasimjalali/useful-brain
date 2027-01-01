@@ -151,11 +151,11 @@ Staging and the preview: add the token as the `VECTORIZE_API_TOKEN` secret in th
 
 What the config already gives staging: `VECTORIZE_INDEX_NAME` is `useful-brain-staging-bge-m3`, the same index Ingestion's staging block binds, and corpus migration `0006_draft_inventory.sql` is in `migrations/corpus/`, which CI applies before every deploy. So the check is on for staging from the first CI deploy that runs with `VECTORIZE_API_TOKEN` in the `staging` Environment. Until then it records `inventory_checked = 0`. Confirm it once with the verify step below.
 
-Local dev: put `VECTORIZE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in `workers/ingestion/.dev.vars` (gitignored). The index name is the plain var `VECTORIZE_INDEX_NAME` in `workers/ingestion/wrangler.jsonc`, kept equal to each environment's Vectorize `index_name` by a test. Run `npm run db:local` so the local corpus database has migration 0006.
+`VECTORIZE_INDEX_NAME` in `workers/ingestion/wrangler.jsonc` is kept equal to each environment's Vectorize `index_name` by a test. On a developer's machine there's no index, so nothing to list and no secrets to set.
 
 Behavior to know:
 
-- The two secrets switch the feature on. With neither set, reconciliation is binding-only, whatever `VECTORIZE_INDEX_NAME` says (it is a plain var in every environment). With both set it lists the index. With only one secret, or both and no index name, reconciliation fails closed (not reconciled, reason "inventory partly configured") and the worker logs the missing setting names.
+- The two secrets switch the feature on. With neither set, reconciliation is binding-only, whatever `VECTORIZE_INDEX_NAME` says (it is a plain var in every deployed environment). With both set it lists the index. With only one secret, or both and no index name, reconciliation fails closed (not reconciled, reason "inventory partly configured") and the worker logs the missing setting names.
 - An orphan in the draft's own namespace (a vector in the index with no D1 row) fails the draft after the retries run out. Orphans in other namespaces are counted only.
 - More than 2,000 unknown vectors (ids in the index with no D1 row) is retried while the check is pending, since purge deletes may still be landing. If it persists, the final attempt fails closed with a reason naming the count, because the rest could hide an in-draft orphan. The draft then ends as `RECONCILIATION_FAILED` and has no re-check route. Clean up the index, then start a new upload or draft.
 - A 429 from the API is waited out only when `Retry-After` is a whole number of seconds, 60 or less, with at most 5 retries per page and 60 seconds of waiting in total. A date form, a larger number or no header fails the attempt and the step retries.
@@ -234,7 +234,7 @@ The GitHub connector token is stored envelope-encrypted in corpus D1 ([decision 
 Behavior to know:
 
 - Staging's and the preview's Ingestion blocks list `CONNECTOR_TOKEN_PRIVATE_KEY` under `secrets.required`, so an Ingestion deploy there fails when neither the Worker nor the GitHub Environment has it. Staging's Worker has held its key since before CI carried it, so its Environment needs none until the next rotation. In production it's optional: without the pair, GitHub sync stays off.
-- Once `secrets` is declared, local dev loads only the listed keys from `workers/ingestion/.dev.vars`. The local blocks (top level and `development`) therefore also list `VECTORIZE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`; a missing one only warns. Deployed blocks don't list them, since they're optional there. For local connector work, generate a separate local pair and put the private JWK in `.dev.vars` as `CONNECTOR_TOKEN_PRIVATE_KEY`.
+- Once `secrets` is declared, local dev loads only the listed keys from `workers/ingestion/.dev.vars`. The local blocks (top level and `development`) therefore also list `GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY`; a missing one only warns. Deployed blocks don't list it, since it's optional there. For local connector work, generate a separate local pair and put the private JWK in `.dev.vars` as `CONNECTOR_TOKEN_PRIVATE_KEY`.
 - While `CONNECTOR_TOKEN_PUBLIC_KEY` is empty, Brain can't store a token: connecting fails with `KEY_UNAVAILABLE`.
 - The key id is the RFC 7638 thumbprint of the key, computed by both Workers, so there's no key id to set.
 - **Rotation:** generate a new pair and repeat steps 2 to 4. Tokens sealed under the old key fail closed (`KEY_UNAVAILABLE`), and Settings asks for the token again.
@@ -297,12 +297,7 @@ Preconditions: discard any open draft first (one from before the switch can't be
 3. Reindex, then promote, as the operator: Brain `/knowledge/reindex` and `/knowledge/promote`. Between the deploy and the promote, retrieval is keyword-only: the old active generation is Qwen-labelled, so the vector channel is skipped and traces show it as degraded.
 4. Delete the old index only after a promoted generation passes the retrieval and ACL checks.
 
-Development already points at `useful-brain-development-bge-m3`, created on 2026-10-25 with the `acl_group` metadata index and Northwind loaded. On a fresh account, create it the same way:
-
-```bash
-npx wrangler vectorize create useful-brain-development-bge-m3 --dimensions=1024 --metric=cosine
-npx wrangler vectorize create-metadata-index useful-brain-development-bge-m3 --propertyName=acl_group --type=string
-```
+A developer's machine has no index: Vectorize has no local version, so search goes by words there. Both searches together run in the whole-app evals on GitHub (`evals/openrouter/README.md`), which search the vectors in memory.
 
 ## Incidents (fail closed)
 
