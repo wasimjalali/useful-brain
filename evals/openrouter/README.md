@@ -2,7 +2,7 @@
 
 Written on 1 January 2027, before any paid call. Every model moves to OpenRouter. DeepSeek V4.1 Flash stays the answer model. These small tests pick the re-ranker, the embeddings, the model that reads pictures and scans, and the providers DeepSeek may run on. The results come in a second PR.
 
-Tuning questions and made-up data only. The locked 120 aren't read, asked or replayed.
+Tuning questions and made-up data only. The locked 120 aren't read, asked or replayed, except by `stack-locked` ([the whole app](#the-whole-app)).
 
 ## How to run it
 
@@ -23,6 +23,36 @@ Nobody runs it on a laptop: the key never leaves GitHub. `npx vitest run evals/o
 Each candidate starts with one call. One that's refused on it, such as a host that takes no pictures, is out and gets no more. The others then run 3 or 4 calls side by side. A call stops after 2 minutes and is tried once more; failures are counted. A call's worst price is booked before it's sent, so the cap can't be passed. A refused call costs nothing. Any other failed one stays booked, as it may have been billed. All runs together stop at **$5**, counted from the key's own usage, which is read before and after each step. A run can be given up to $10 for all of them (`-f total=8 -f reason="..."`), and its report repeats the reason. Staging uses the same key, so its spending counts too.
 
 **Workers AI: $0.** Today's side comes from stored results (below), and today's picture model is also on OpenRouter.
+
+## The whole app
+
+Three more steps run the live Brightwell evals ([evals/README.md](../README.md#reproduce)) on the app's own code and the models in `src/lib/models/models.ts`, on GitHub's machine:
+
+| Step | What | Expected | Cap to give | Time |
+| --- | --- | --- | --- | --- |
+| `stack-tuning` | The 50 questions of `tuning-questions.json` | $0.12 | 0.40 | 4 min |
+| `stack-follow-up` | The 8 follow-up conversations, one turn after another | $0.05 | 0.25 | 4 min |
+| `stack-locked` | The locked 120. It may run once, and only with `-f confirm="ask the locked 120 once"`. GitHub's "Re-run jobs" is refused | $0.28 | 0.60 | 6 min |
+
+The costs come from the last locked run ($0.0022 an answer) and the times are estimates. A cap has to leave room: each running call is booked at its worst price, about $0.03, and four run at once. The app's requests go out unchanged, and its answers have no length limit. They're booked at 16,384 tokens, where the longest of 2,638 recorded calls had 2,645. A longer one ends the run, and only such a call could pass the cap.
+
+**How it runs.** `stack.ts` starts a fresh Brain with `wrangler dev` on empty databases, seeds Brightwell and starts the same harness, scorer and checks as the published runs. The answers, the answer key's digest, the documents' digest, the model, the configuration, the times and every call's cost are in `results.json`. The log shows scores and question ids only.
+
+**The key** stays in `run.ts`'s own process. The Brain's requests to OpenRouter go to a gateway on `127.0.0.1` in that process, which adds the key, books each call and writes down its cost. Wrangler, the Brain and the harness never get the key, so nothing they print can hold it. There is no Cloudflare token: nothing here can reach staging or the demo.
+
+**What differs from the real app:**
+
+- **Vector search is exact.** The Brain compares every vector on this machine instead of asking Vectorize. A staging token could also write to staging, and a fresh Vectorize index needs such a token too. Vectorize's search is approximate, so the real app can miss a neighbour this one finds. The access filter, the keyword search, the fusion, the re-ranker and its floor are the app's own. The published runs used Vectorize, so a small difference in what is found can come from this.
+- Four questions run at once, so a time can be a little longer than for one person alone. The follow-ups run one by one.
+- The Brain runs on GitHub's machine in place of Cloudflare's network.
+
+**When it stops.** A turn in which a call failed isn't scored, and neither is one whose search fell back to keywords. The harness asks it again and goes on where it was, for as long as new answers arrive. After three tries in a row with nothing new it stops. The follow-ups can't go on. At the cap, or after 22 minutes, the run ends too. It keeps every answer it paid for, and its summary starts with how many were asked, that it's no result, and why it stopped.
+
+**To continue a locked run that stopped,** start `stack-locked` with `-f confirm="continue the locked run <its number>"`. It takes the answers from that run's artifact and asks only the open questions. It refuses when `src/`, `workers/` or the lockfile changed since, so merge nothing there in between. Always continue the latest one: nothing stops a second run from an older one.
+
+First words are reported when the app shows paragraphs early (`EARLY_PARAGRAPHS`). That's off today, so they come with the whole answer.
+
+`stack.test.ts` runs all of it against a fake. In CI it also starts the real Brain, with only OpenRouter made up.
 
 ## The privacy rule
 

@@ -1,8 +1,10 @@
-# Compares OpenRouter's models for each job on made-up data: evals/openrouter/README.md (#630).
+# Compares OpenRouter's models for each job on made-up data, and runs the live Brightwell evals on the whole app (the
+# `stack-*` steps): evals/openrouter/README.md (#630). It has no Cloudflare token and can't reach staging or the demo.
 #
 # It pays for calls, so a person starts it, by hand and only from main. Never add another trigger: a pull request's code
 # must not run beside the key. This repo's logs and artifacts are public, so:
 #   - OPENROUTER_EVAL_KEY is a repository secret that only this workflow reads, and only the two steps below that need it.
+#   - GitHub's own token may read this repo's runs. Only the step that fetches a stopped locked run's answers gets it.
 #   - Errors are cut down to a status and our own code before they're printed (evals/openrouter/client.ts).
 #   - run.ts looks through the results for the key and anything like one before it writes them. What isn't written isn't
 #     uploaded.
@@ -15,9 +17,9 @@ on:
   workflow_dispatch:
     inputs:
       step:
-        description: What to compare. `key` is free and only checks the key
+        description: What to compare. `key` is free and only checks the key. `stack-locked` may run once
         type: choice
-        options: [key, rerank, embeddings, conflicts, pictures, answers, reserve]
+        options: [key, rerank, embeddings, conflicts, pictures, answers, reserve, stack-tuning, stack-follow-up, stack-locked]
         default: key
       cap:
         description: The most this run may spend, in dollars
@@ -31,6 +33,10 @@ on:
         description: Why all runs together may spend more than 5 dollars. It's public
         type: string
         required: false
+      confirm:
+        description: Only for `stack-locked`. Type "ask the locked 120 once", or "continue the locked run <its number>" for one that stopped
+        type: string
+        required: false
 
 # One at a time: two runs side by side could pass the cap for all runs together.
 concurrency:
@@ -39,6 +45,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read # to fetch the answers of a locked run that stopped
 
 jobs:
   eval:
@@ -59,6 +66,18 @@ jobs:
         env:
           OPENROUTER_EVAL_KEY: ${{ secrets.OPENROUTER_EVAL_KEY }}
         run: node_modules/.bin/jiti evals/openrouter/run.ts key
+      # Only the made-up answers of an earlier run of this workflow. stack.ts asks the open questions and no other.
+      - name: Fetch the run to continue
+        if: inputs.step == 'stack-locked' && startsWith(inputs.confirm, 'continue the locked run ')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          id="${CONFIRM#continue the locked run }"
+          [[ "$id" =~ ^[0-9]+$ ]] || { echo "::error::That isn't the number of a run."; exit 1; }
+          from="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq '[.path, .head_branch, .event] | join(" ")')"
+          [ "$from" = ".github/workflows/model-evals.yml main workflow_dispatch" ] || { echo "::error::That run isn't one of this workflow on main."; exit 1; }
+          gh run download "$id" --repo "$GITHUB_REPOSITORY" --name "model-evals-stack-locked-$id" --dir "eval-output/continued/$id"
       - name: Compare
         if: inputs.step != 'key'
         env:
@@ -67,7 +86,8 @@ jobs:
           CAP: ${{ inputs.cap }}
           TOTAL: ${{ inputs.total }}
           REASON: ${{ inputs.reason }}
-        run: node_modules/.bin/jiti evals/openrouter/run.ts "$STEP" "$CAP" "$TOTAL" "$REASON"
+          CONFIRM: ${{ inputs.confirm }}
+        run: node_modules/.bin/jiti evals/openrouter/run.ts "$STEP" "$CAP" "$TOTAL" "$REASON" "$CONFIRM"
       # Also after a run that stopped early: what was paid for is kept. run.ts only writes what it has looked through.
       - name: Keep the results
         if: ${{ !cancelled() && inputs.step != 'key' }}

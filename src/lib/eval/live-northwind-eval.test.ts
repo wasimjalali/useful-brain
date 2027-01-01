@@ -8,6 +8,7 @@ import {
   EVAL_OUTPUT_DIR,
   harnessProvenance,
   BrainTurnUnavailable,
+  TurnNotScored,
   brainJson,
   liveTurn,
   loadTuningQuestions,
@@ -269,7 +270,7 @@ describe("live Northwind harness unavailable turns", () => {
     expect(state.error).toBeInstanceOf(BrainTurnUnavailable);
   });
 
-  it("raises a plain Error when the statuses are mixed 429, 503 and 500", async () => {
+  it("raises a turn that may be asked again, and is never scored, when the statuses are mixed 429, 503 and 500", async () => {
     vi.useFakeTimers();
     vi.stubGlobal(
       "fetch",
@@ -282,7 +283,7 @@ describe("live Northwind harness unavailable turns", () => {
     );
     const state = track(brainJson("http://brain.test", "/turns"));
     await vi.advanceTimersByTimeAsync(7_000);
-    expect(state.error).toBeInstanceOf(Error);
+    expect(state.error).toBeInstanceOf(TurnNotScored);
     expect(state.error).not.toBeInstanceOf(BrainTurnUnavailable);
   });
 
@@ -292,7 +293,7 @@ describe("live Northwind harness unavailable turns", () => {
     const state = track(brainJson("http://brain.test", "/knowledge"));
     await vi.advanceTimersByTimeAsync(7_000);
     expect(state.error).toBeInstanceOf(Error);
-    expect(state.error).not.toBeInstanceOf(BrainTurnUnavailable);
+    expect(state.error).not.toBeInstanceOf(TurnNotScored);
   });
 
   it("raises a plain Error when the 503 is a platform page, not the Brain's body", async () => {

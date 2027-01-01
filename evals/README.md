@@ -173,6 +173,14 @@ npx jiti src/lib/eval/live-brightwell-eval.ts --live http://127.0.0.1:8789      
 
 `--pace <seconds>` is the least time between two turn starts. Use it when the provider limits requests per minute. A turn that stays unavailable, or that had a model call or a search fail inside it, stops the run unscored: wait a minute, then add `--resume`. Don't combine a paced run with `--score-unavailable`. The follow-up eval takes both flags but can't resume.
 
+`--side-by-side <n>` asks up to 8 questions at once. The answers and the scoring are the same, the times can be a little longer, and the findings record the number. It can't be combined with `--pace`.
+
+`--go-on` is a `--resume` that may use another Brain with the same documents, and that stops when the saved answers are missing or of another run instead of starting over.
+
+A turn whose search by meaning failed and ran on keywords only stops the run unscored too, since January 2027. Before, it was scored with a warning.
+
+On GitHub, with the models on OpenRouter, the `stack-*` steps of `model-evals.yml` run these evals: [evals/openrouter](openrouter/README.md#the-whole-app).
+
 `--questions content/brightwell/tuning-two-document-questions.json` asks the 50 tuning questions that need two documents (`b2001` to `b2050`), with one expected fact per asked part. `tuning-partial-questions.json` asks 14 with three asked facts each (`bp001` to `bp014`): 5 with one fact missing from the corpus, 9 that must refuse. `tuning-whole-questions.json` asks 18 (`bh001` to `bh018`): 8 for a process and one of its facts, 5 with one absent part, 5 single absent facts. `tuning-silent-loss-questions.json` asks 20 (`bs001` to `bs020`) in the shapes that lost a part without a word (#442), 5 each: a list's lead-in plus one of its items, which policy applies plus a fact from it, a figure worked out from two quoted ones, and one absent part. An answer that says part of the question wasn't found (`missingPart` in the results) never passes.
 
 `--expect-model` sends no override and fails closed if the Brain answers with any other model. The harness checks the Brain holds this checkout's seed before the first question and after the last, and records the seed and question-set digests. Results land in `eval-output/brightwell/locked/` (a `--questions` tuning file goes under `eval-output/brightwell/tuning/`), with pass counts by Brightwell category. Permission questions run as the question's principal and pass only by abstaining without retrieving a forbidden document. Every other category passes on citing a document that states each needed fact, and on stating those facts; `citedOther` counts answers that also cite a document the key doesn't accept (on a trap, usually the distractor). Each result keeps the answer it scored as `given`, so a later key or scorer can be run on it again.
