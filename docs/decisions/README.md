@@ -10,7 +10,7 @@ Decisions made before these records live in the master plan (`docs/useful-brain-
 | [0002](0002-adopt-ui-base.md) | Build the UI on `Useful-Build/ui-base`, with Useful Brain's look as app overrides |
 | [0003](0003-web-app-only.md) | The web app is the only product: the macOS app and the Phase 0 spike are removed |
 | [0004](0004-shadcn-ai-elements-desktop-playwright.md) | Every component on shadcn (through ui-base) or AI Elements copied in as source, without the `ai` package; desktop only from 1024px (amended by 0027); Playwright screenshots and axe as the visual proof |
-| [0005](0005-deploy-from-ci.md) | Deploy from CI, never from a laptop, with a shared preview environment for fleets (never turned on; no new fleets since 0021) |
+| [0005](0005-deploy-from-ci.md) | Deploy from CI, never from a laptop, with a shared preview environment for fleets (never turned on, and removed since) |
 | [0006](0006-github-connector-token-storage.md) | The GitHub connector's fine-grained token is stored envelope-encrypted in D1; only Ingestion can decrypt it (accepted) |
 | [0007](0007-coordinate-from-roadmap-themes.md) | Work is coordinated from the Roadmap's `theme` issues, not the execution tracker (built as separate PRs since 0021) |
 | [0008](0008-gemini-on-vertex-through-ai-gateway.md) | The answer model can run as Gemini 3.8 Flash on Vertex AI through AI Gateway with Wasim's own Vertex key (BYOK, no Unified Billing), chosen by `CHAT_BACKEND`; off everywhere since 2026-12-13 (staging ran it briefly, then moved back to DeepSeek after the Brightwell eval). Replaced by 0035, the code is gone |

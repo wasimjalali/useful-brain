@@ -147,7 +147,7 @@ The question, model and search codes read what people's own questions recorded, 
 
 Draft reconciliation lists the whole Vectorize index through the REST API when these two secrets are set, so it can find orphan vectors. Without them it stays binding-only (`getByIds` on the ledger) and records `inventory_checked = 0`. Create an API token with the Account > Vectorize > Read permission only. Values live in the password manager and the GitHub Environment, never in the repo.
 
-Staging and the preview: add the token as the `VECTORIZE_API_TOKEN` secret in the target's GitHub Environment, next to its `CLOUDFLARE_ACCOUNT_ID`. The next CI deploy uploads both to Ingestion together, or neither (`docs/ci.md`).
+Staging: add the token as the `VECTORIZE_API_TOKEN` secret in its GitHub Environment, next to its `CLOUDFLARE_ACCOUNT_ID`. The next CI deploy uploads both to Ingestion together, or neither (`docs/ci.md`).
 
 What the config already gives staging: `VECTORIZE_INDEX_NAME` is `useful-brain-staging-bge-m3`, the same index Ingestion's staging block binds, and corpus migration `0006_draft_inventory.sql` is in `migrations/corpus/`, which CI applies before every deploy. So the check is on for staging from the first CI deploy that runs with `VECTORIZE_API_TOKEN` in the `staging` Environment. Until then it records `inventory_checked = 0`. Confirm it once with the verify step below.
 
@@ -233,7 +233,7 @@ The GitHub connector token is stored envelope-encrypted in corpus D1 ([decision 
 
 Behavior to know:
 
-- Staging's and the preview's Ingestion blocks list `CONNECTOR_TOKEN_PRIVATE_KEY` under `secrets.required`, so an Ingestion deploy there fails when neither the Worker nor the GitHub Environment has it. Staging's Worker has held its key since before CI carried it, so its Environment needs none until the next rotation. In production it's optional: without the pair, GitHub sync stays off.
+- Staging's Ingestion block lists `CONNECTOR_TOKEN_PRIVATE_KEY` under `secrets.required`, so an Ingestion deploy there fails when neither the Worker nor the GitHub Environment has it. Staging's Worker has held its key since before CI carried it, so its Environment needs none until the next rotation. In production it's optional: without the pair, GitHub sync stays off.
 - Once `secrets` is declared, local dev loads only the listed keys from `workers/ingestion/.dev.vars`. The local blocks (top level and `development`) therefore also list `GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY`; a missing one only warns. Deployed blocks don't list it, since it's optional there. For local connector work, generate a separate local pair and put the private JWK in `.dev.vars` as `CONNECTOR_TOKEN_PRIVATE_KEY`.
 - While `CONNECTOR_TOKEN_PUBLIC_KEY` is empty, Brain can't store a token: connecting fails with `KEY_UNAVAILABLE`.
 - The key id is the RFC 7638 thumbprint of the key, computed by both Workers, so there's no key id to set.

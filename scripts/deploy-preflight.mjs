@@ -1,6 +1,5 @@
 /**
- * Deploy preflight for one target (preview, staging, demo or production). The deploy workflow runs it before any
- * migration or deploy (docs/plans/2026-12-10-e2e-and-ship.md §2, steps 3 and 4).
+ * Deploy preflight for one target (staging, demo or production). The deploy workflow runs it before any migration or deploy.
  *   node scripts/deploy-preflight.mjs <target>          run the checks against Cloudflare
  *   node scripts/deploy-preflight.mjs <target> --list   print the checks, touch nothing
  *
@@ -9,7 +8,6 @@
  *    acl_group metadata index. A real deploy creates a database, bucket or namespace that's bound and
  *    missing (automatic provisioning), so a missing one fails here instead. Resources come only from the runbooks.
  * 2. Forward-only: every migration a target database records as applied is still a file in this commit.
- *    A database ahead of the commit (a dropped fleet on the preview) fails with the runbook step.
  *
  * Resource names come from the Wrangler configs, never from a list kept here. Workflows aren't checked:
  * they're registered when their Worker deploys.
@@ -20,10 +18,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-export const TARGETS = ["preview", "staging", "demo", "production"];
+export const TARGETS = ["staging", "demo", "production"];
 const CONFIGS = ["workers/brain/wrangler.jsonc", "workers/ingestion/wrangler.jsonc"];
 const RUNBOOK = {
-  preview: "docs/runbooks/preview.md",
   staging: "docs/runbooks/operations.md",
   demo: "docs/runbooks/demo.md",
   production: "docs/install.md",
@@ -156,11 +153,9 @@ function run(target) {
     if (resource.kind === "d1") {
       const ahead = migrationsAhead(resource, target);
       if (ahead.length > 0) {
-        const fix =
-          target === "preview"
-            ? `A dropped fleet left it ahead: recreate the preview databases from ${RUNBOOK.preview}, then re-run this deploy.`
-            : "Migrations are forward-only: restore the missing files instead of deploying past them.";
-        failures.push(`d1 ${resource.name} records migrations this commit doesn't have: ${ahead.join(", ")}. ${fix}`);
+        failures.push(
+          `d1 ${resource.name} records migrations this commit doesn't have: ${ahead.join(", ")}. Migrations are forward-only: restore the missing files instead of deploying past them.`,
+        );
       }
     }
   }

@@ -1,6 +1,6 @@
 # 0005: Deploy from CI, never from a laptop
 
-Date: 2026-12-10. Status: accepted. Decided by Wasim (issue #83).
+Date: 2026-12-10. Status: accepted. Decided by Wasim (issue #83). The preview path, never turned on, was removed on 2027-01-01 (#630).
 
 ## Context
 
