@@ -313,7 +313,7 @@
           "jurisdiction": "eu"
         }
       ],
-      "vectorize": [{ "binding": "VECTORIZE", "index_name": "useful-brain-preview-bge-m3" }],
+      "vectorize": [{ "binding": "VECTORIZE", "index_name": "useful-brain-preview" }],
       "queues": {
         "producers": [
           { "binding": "INGEST_QUEUE", "queue": "useful-brain-ingest-preview" },
@@ -450,7 +450,7 @@
           "jurisdiction": "eu"
         }
       ],
-      "vectorize": [{ "binding": "VECTORIZE", "index_name": "useful-brain-production-bge-m3" }],
+      "vectorize": [{ "binding": "VECTORIZE", "index_name": "useful-brain-production" }],
       "queues": {
         "producers": [
           { "binding": "INGEST_QUEUE", "queue": "useful-brain-ingest-production" },

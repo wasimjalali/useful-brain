@@ -179,7 +179,7 @@
         "RESOURCES_PROVISIONED": "true",
         "WRANGLER_ACCESS_DEV": "false",
         "LOOPBACK_RUNTIME": "false",
-        "VECTORIZE_INDEX_NAME": "useful-brain-preview-bge-m3"
+        "VECTORIZE_INDEX_NAME": "useful-brain-preview"
       },
       "secrets": {
         "required": ["OPENROUTER_API_KEY", "CONNECTOR_TOKEN_PRIVATE_KEY"]
@@ -198,7 +198,7 @@
           "jurisdiction": "eu"
         }
       ],
-      "vectorize": [{ "binding": "VECTORIZE", "index_name": "useful-brain-preview-bge-m3" }],
+      "vectorize": [{ "binding": "VECTORIZE", "index_name": "useful-brain-preview" }],
       "queues": {
         "consumers": [
           {
@@ -233,7 +233,7 @@
         "RESOURCES_PROVISIONED": "true",
         "WRANGLER_ACCESS_DEV": "false",
         "LOOPBACK_RUNTIME": "false",
-        "VECTORIZE_INDEX_NAME": "useful-brain-production-bge-m3"
+        "VECTORIZE_INDEX_NAME": "useful-brain-production"
       },
       "secrets": {
         "required": ["OPENROUTER_API_KEY"]
@@ -252,7 +252,7 @@
           "jurisdiction": "eu"
         }
       ],
-      "vectorize": [{ "binding": "VECTORIZE", "index_name": "useful-brain-production-bge-m3" }],
+      "vectorize": [{ "binding": "VECTORIZE", "index_name": "useful-brain-production" }],
       "queues": {
         "consumers": [
           {

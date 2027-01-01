@@ -238,7 +238,7 @@ describe("protected Worker configuration", () => {
     for (const file of ["wrangler.jsonc", "workers/brain/wrangler.jsonc", "workers/ingestion/wrangler.jsonc"]) {
       const { staging, production } = readJsonc(file).env as Record<string, Block>;
       // Staging without what belongs to our own deployment. A binding or setting added to it must reach production too.
-      const generic = JSON.parse(JSON.stringify(staging).replaceAll("staging", "production")) as Block;
+      const generic = JSON.parse(JSON.stringify(staging).replaceAll("staging-bge-m3", "production").replaceAll("staging", "production")) as Block;
       delete generic.routes;
       delete generic.kv_namespaces;
       delete generic.secrets;
@@ -307,8 +307,9 @@ describe("protected Worker configuration", () => {
       // Search goes by words there: Vectorize has no local version, and a laptop needs nothing of Cloudflare's.
       expect(config.vectorize, file).toBeUndefined();
       expect(environments.development.vectorize, file).toBeUndefined();
-      for (const name of ["staging", "preview", "production"]) {
-        expect(environments[name].vectorize, `${file} ${name}`).toEqual([{ binding: "VECTORIZE", index_name: `useful-brain-${name}-bge-m3` }]);
+      // Only staging's index still has the name of the model it was made for.
+      for (const [name, index] of [["staging", "staging-bge-m3"], ["preview", "preview"], ["production", "production"]]) {
+        expect(environments[name].vectorize, `${file} ${name}`).toEqual([{ binding: "VECTORIZE", index_name: `useful-brain-${index}` }]);
       }
       expect(JSON.stringify(config), file).not.toMatch(/"remote":/);
     }
@@ -612,7 +613,7 @@ describe("protected Worker configuration", () => {
       const preview = resourceNames(environments.preview);
       expect(preview.length, file).toBeGreaterThan(0);
       for (const name of preview) {
-        expect(name, file).toMatch(/-preview(-bge-m3)?$/);
+        expect(name, file).toMatch(/-preview$/);
       }
       const others: Array<[string, Record<string, unknown>]> = [
         ["top level", config],

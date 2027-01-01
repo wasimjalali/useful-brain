@@ -23,8 +23,8 @@ CI=true npx wrangler queues create useful-brain-approval-resume-preview
 CI=true npx wrangler queues create useful-brain-approval-resume-dlq-preview
 
 # Vectorize: BGE-M3 (1024, cosine), with the acl_group metadata index before any vector goes in.
-CI=true npx wrangler vectorize create useful-brain-preview-bge-m3 --dimensions=1024 --metric=cosine
-CI=true npx wrangler vectorize create-metadata-index useful-brain-preview-bge-m3 --propertyName=acl_group --type=string
+CI=true npx wrangler vectorize create useful-brain-preview --dimensions=1024 --metric=cosine
+CI=true npx wrangler vectorize create-metadata-index useful-brain-preview --propertyName=acl_group --type=string
 ```
 
 Ingestion's `preview` block requires `CONNECTOR_TOKEN_PRIVATE_KEY`, so its first deploy fails until that secret is set. Generate a separate key pair for the preview and put the private half in the `preview` GitHub Environment, as in [operations.md](operations.md) (Connector token key pair). Brain's `CONNECTOR_TOKEN_PUBLIC_KEY` stays empty until then, which keeps the connector off.
@@ -41,8 +41,8 @@ npx wrangler queues info useful-brain-ingest-preview
 npx wrangler queues info useful-brain-ingest-dlq-preview
 npx wrangler queues info useful-brain-approval-resume-preview
 npx wrangler queues info useful-brain-approval-resume-dlq-preview
-npx wrangler vectorize get useful-brain-preview-bge-m3
-npx wrangler vectorize list-metadata-index useful-brain-preview-bge-m3
+npx wrangler vectorize get useful-brain-preview
+npx wrangler vectorize list-metadata-index useful-brain-preview
 ```
 
 ## Recreate the databases
@@ -56,12 +56,12 @@ CI=true npx wrangler d1 create useful-brain-corpus-preview --jurisdiction eu
 CI=true npx wrangler d1 create useful-brain-operations-preview --jurisdiction eu
 ```
 
-Vectors in `useful-brain-preview-bge-m3` belong to the deleted corpus. Recreate the index too:
+Vectors in `useful-brain-preview` belong to the deleted corpus. Recreate the index too:
 
 ```bash
-CI=true npx wrangler vectorize delete useful-brain-preview-bge-m3 --force
-CI=true npx wrangler vectorize create useful-brain-preview-bge-m3 --dimensions=1024 --metric=cosine
-CI=true npx wrangler vectorize create-metadata-index useful-brain-preview-bge-m3 --propertyName=acl_group --type=string
+CI=true npx wrangler vectorize delete useful-brain-preview --force
+CI=true npx wrangler vectorize create useful-brain-preview --dimensions=1024 --metric=cosine
+CI=true npx wrangler vectorize create-metadata-index useful-brain-preview --propertyName=acl_group --type=string
 ```
 
 Then re-run the deploy for the fleet branch from the Actions tab.

@@ -10,7 +10,7 @@ Getting lost or damaged data back on a company's own install. For a bad release,
 |---|---|---|
 | Documents' text, who may read them, versions, connectors | D1 `useful-brain-corpus-production` | To any minute of the last 30 days on Workers Paid, 7 on Free ([Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/)). Always on, no extra cost |
 | People, chats, tickets, settings, the log of changes | D1 `useful-brain-operations-production` | The same |
-| The search index | Vectorize `useful-brain-production-bge-m3` | It has no backup and needs none: it's rebuilt from the documents in D1 |
+| The search index | Vectorize `useful-brain-production` | It has no backup and needs none: it's rebuilt from the documents in D1 |
 | The original files | R2 `useful-brain-sources-production` | **No.** R2 [keeps no older versions](https://developers.cloudflare.com/r2/api/s3/api/), and the app deletes a file once none of the last 10 versions uses it. Without them, search and answers still work, and only **Download original** stops. Keep your own copies |
 | The speech model for dictation | the same bucket | Yes, the next deploy copies it again |
 | Claude's and ChatGPT's sign-ins | KV | No. People connect again |
@@ -274,7 +274,7 @@ Rebuild it when the index was deleted or damaged, or when a draft after a restor
 Until the rebuild is promoted, answers search by words alone and find less.
 
 1. In **Sources**, discard the open draft.
-2. Delete the index, if it still exists: `npx wrangler vectorize delete useful-brain-production-bge-m3`. It asks first.
+2. Delete the index, if it still exists: `npx wrangler vectorize delete useful-brain-production`. It asks first.
 3. Create it again with the last two commands of [install.md, step 3](../install.md#3-create-the-empty-resources): the index, then its `acl_group` metadata index, before any document goes in.
 4. [Deploy again](../install.md#deploy-again), so the Workers are bound to the new index.
 5. **Sources**, **Re-index**, wait for the checks, then **Promote draft**. It reads every document's text from D1, so no file is needed. For 1,000 pieces of text the model costs about a cent.
