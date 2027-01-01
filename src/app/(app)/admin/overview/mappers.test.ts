@@ -5,6 +5,7 @@ import type { EvalRunListItem, OverviewResponse, HealthRow, OverviewTotals } fro
 
 import { timeAgo } from "@/lib/format";
 import { mapEvalsSummary, mapHealth, mapKpis, mapToFixSummary, rangeSubtitle, uploadHref } from "./mappers";
+import { mapStatus } from "./status-mapper";
 
 const totals = (over: Partial<OverviewTotals> = {}): OverviewTotals => ({
   questions: 214,
@@ -154,6 +155,21 @@ describe("mapHealth", () => {
       "A draft is ready to promote",
     ]);
   });
+  it("names OpenRouter with its capital, also as a problem, and says when the library needs a re-index", () => {
+    const rows = health([
+      row({ service: "openrouter", status: "error", detail: "key_refused" }),
+      row({ service: "vector_index", status: "warning", detail: "needs_reindex" }),
+    ]);
+    const { problems } = mapStatus({ ok: true, data: rows }, { ok: true, data: { questions: 1, failed: 0 } }, null, {
+      ok: true,
+      data: { total: 0, headline: "Nothing to fix", detail: "" },
+    });
+    expect(problems.map((p) => [p.name, p.detail, p.href])).toEqual([
+      ["AI models", "key refused by OpenRouter", null],
+      ["Search index", "needs a Re-index in Sources: until then, search goes by words only", "/admin/sources"],
+    ]);
+  });
+
   it("says how long ago the index went live or a draft failed", () => {
     const rows = health([
       row({ service: "index", detail: "active", at: now - 3 * 86_400_000 }),

@@ -198,6 +198,17 @@ describe("GET /admin/health", () => {
     expect(row(await health(), "vector_index")).toMatchObject({ status: "ok", detail: "synced" });
   });
 
+  it("says that the library needs a Re-index when another model made its vectors", async () => {
+    const relabel = (model: string) => env.CORPUS_DB.prepare(`UPDATE corpus_generations SET embedding_model = ? WHERE id = ?`).bind(model, generationId).run();
+    await relabel("some/older-model");
+    try {
+      expect(row(await health(), "vector_index")).toMatchObject({ status: "warning", detail: "needs_reindex" });
+    } finally {
+      await relabel(MODELS.embedding.id);
+    }
+    expect(row(await health(), "vector_index")).toMatchObject({ detail: "synced" });
+  });
+
   it("still answers, with an unreachable vector index, when the audit query itself fails", async () => {
     await env.CORPUS_DB.prepare(`ALTER TABLE reconciliation_audits RENAME TO reconciliation_audits_hidden`).run();
     try {

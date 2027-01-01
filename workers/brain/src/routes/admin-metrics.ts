@@ -45,7 +45,7 @@ import {
   loadOverview,
   parseActivityCursor,
 } from "../../../../src/lib/store/admin-metrics";
-import { activeGenerationId, type SqlExecutor } from "../../../../src/lib/store/corpus-d1";
+import { activeGenerationId, generationHasCurrentVectors, type SqlExecutor } from "../../../../src/lib/store/corpus-d1";
 import { readableTitles } from "../../../../src/lib/store/library-queries";
 import type { OperationsDatabase } from "../../../../src/lib/store/conversations";
 import { loadLatestServiceHealth } from "../../../../src/lib/store/service-health";
@@ -91,8 +91,8 @@ const UNREACHABLE: HealthRow[] = [
   { service: "vector_index", status: "error", detail: "unreachable" },
 ];
 
-/** The latest audit of the active generation. A clean audit older than STALE_AUDIT_MS is stale. */
-function vectorRow(generationId: string, audit: AuditRow | null, now: number): HealthRow {
+/** The latest audit of the active generation. A clean audit older than STALE_AUDIT_MS is stale. Vectors of another model aren't searched at all. */
+function vectorRow(generationId: string, audit: AuditRow | null, current: boolean, now: number): HealthRow {
   const vector = (status: HealthRow["status"], detail: HealthDetailCode): HealthRow => ({
     service: "vector_index",
     status,
@@ -100,6 +100,9 @@ function vectorRow(generationId: string, audit: AuditRow | null, now: number): H
     generationId,
     ...(audit ? { at: audit.created_at } : {}),
   });
+  if (!current) {
+    return vector("warning", "needs_reindex");
+  }
   if (!audit) {
     return vector("warning", "no_audit");
   }
@@ -198,14 +201,16 @@ async function corpusHealth(corpus: SqlExecutor | undefined, now: number): Promi
   const activeId = generationId;
   const unreachable = (service: HealthService): HealthRow => ({ service, status: "error", detail: "unreachable" });
   const [vector, index] = await Promise.all([
-    corpus
-      .prepare(
-        `SELECT status, missing_count, orphan_count, created_at FROM reconciliation_audits
-         WHERE generation_id = ? ORDER BY created_at DESC LIMIT 1`,
-      )
-      .bind(activeId)
-      .first<AuditRow>()
-      .then((audit) => vectorRow(activeId, audit, now), () => unreachable("vector_index")),
+    Promise.all([
+      corpus
+        .prepare(
+          `SELECT status, missing_count, orphan_count, created_at FROM reconciliation_audits
+           WHERE generation_id = ? ORDER BY created_at DESC LIMIT 1`,
+        )
+        .bind(activeId)
+        .first<AuditRow>(),
+      generationHasCurrentVectors(corpus, activeId),
+    ]).then(([audit, current]) => vectorRow(activeId, audit, current, now), () => unreachable("vector_index")),
     indexRow(corpus, activeId, now).catch(() => unreachable("index")),
   ]);
   return [corpusRow, vector, index];

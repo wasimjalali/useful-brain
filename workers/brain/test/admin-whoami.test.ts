@@ -151,7 +151,7 @@ describe("GET /config", () => {
       embedding: MODELS.embedding.id,
       reranker: MODELS.rerank.id,
     });
-    expect(body.retrieval).toMatchObject({ mode: "keyword", passages: 8, rerankFloor: 0.035 });
+    expect(body.retrieval).toMatchObject({ mode: "keyword", passages: 8, rerankFloor: 0.354 });
     // The same version an answer records, reasoning effort included.
     expect(body.retrieval.configVersion).toMatch(/^real-stack\|.*\|effort-high$/);
     expect(body.activeGenerationId).toBe(generationId);

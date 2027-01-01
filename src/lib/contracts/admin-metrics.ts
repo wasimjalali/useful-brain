@@ -95,6 +95,7 @@ export const HEALTH_DETAIL_CODES = [
   "audit_partial",
   "audit_unsupported",
   "drift",
+  "needs_reindex",
   "stale_audit",
   "no_calls_yet",
   "last_call_ok",

@@ -1,7 +1,7 @@
 import { CHAT_FILE_MAX_CHARS, CHAT_FILE_MAX_SCANNED_PAGES } from "../../../src/lib/contracts/chat-files";
 import type { WorkersAiRunner } from "../../../src/lib/embeddings/workers-ai-embed";
 import type { FileTextAnswer, FileToRead } from "../../../src/lib/ingest/chat-file";
-import { errorSummary, UploadFailure } from "../../../src/lib/ingest/error-codes";
+import { codeOf, errorSummary, UploadFailure } from "../../../src/lib/ingest/error-codes";
 import { extractUploadText, type ReadLimits } from "../../../src/lib/ingest/extract";
 import { PictureCutOff } from "../../../src/lib/ingest/vision";
 import { holdForArrival, holdForReading } from "./memory";
@@ -40,7 +40,7 @@ export async function readFileText(ai: WorkersAiRunner | null, file: FileToRead)
       return { ok: false, code: error.code };
     }
     console.error("chat file failed", errorSummary(error));
-    return { ok: false, code: "READ_FAILED" };
+    return { ok: false, code: codeOf(error) ?? "READ_FAILED" };
   } finally {
     endTurn?.();
     leave();

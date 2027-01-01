@@ -135,6 +135,7 @@ const SYNC_ERRORS: Record<string, string> = {
   TOO_MANY_FILES: "This folder holds more than 500 files or 200 folders. Connect a smaller one.",
   RATE_LIMITED: "Google Drive is limiting requests. The next check tries again.",
   DRIVE_UNAVAILABLE: "Google Drive didn't answer. The next check tries again.",
+  MODELS_UNAVAILABLE: "The AI service wasn't available. Overview says why. The next check tries again.",
   TIMED_OUT: "The sync took too long and was stopped. The next check tries again.",
   DRAFT_BUSY: "Another draft was opened first. The sync starts again once that's promoted or discarded.",
   BASE_CHANGED: "The live documents changed while files were read. The next check tries again.",
@@ -145,8 +146,8 @@ const SYNC_ERRORS: Record<string, string> = {
 };
 
 export function driveSyncErrorMessage(code: string, item: string | null): string {
-  // A code with an item is about that one file, except for the message that names a folder.
-  if (item !== null && !SYNC_ERRORS[code]?.includes("{item}")) {
+  // A code with an item is about that one file, except when no model answered and for the message that names a folder.
+  if (item !== null && code !== "MODELS_UNAVAILABLE" && !SYNC_ERRORS[code]?.includes("{item}")) {
     return `"${item}" couldn't be read this time. The next check tries again. If it keeps failing, move it out of the folder.`;
   }
   const message = SYNC_ERRORS[code] ?? "A file couldn't be read this time. The next check tries again.";

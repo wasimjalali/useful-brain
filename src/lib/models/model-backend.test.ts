@@ -62,7 +62,10 @@ describe("the Workers AI switch", () => {
 
   it("reads a picture's bare text, and a reply that used every token as cut off", async () => {
     const reply = (completion_tokens: number) => ({ response: "Words", usage: { completion_tokens } });
-    const read = async (tokens: number) => (await call(MODELS.pictures.id, { messages, max_completion_tokens: 10 }, reply(tokens))).result;
+    const picture = [{ role: "user", content: [{ type: "text", text: "Read it" }, { type: "image_url", image_url: { url: "data:" } }] }];
+    const ask = (tokens: number) => call(MODELS.pictures.id, { messages: picture, max_completion_tokens: 10, reasoning: { effort: "none" }, provider: {} }, reply(tokens));
+    const read = async (tokens: number) => (await ask(tokens)).result;
+    expect((await ask(3)).sent.slice(0, 2)).toEqual(["@cf/mistralai/mistral-small-3.1-24b-instruct", { messages: picture, max_completion_tokens: 10 }]);
     expect(await read(3)).toMatchObject({ choices: [{ finish_reason: "stop", message: { content: "Words" } }] });
     expect(await read(10)).toMatchObject({ choices: [{ finish_reason: "length" }] });
   });
@@ -73,10 +76,19 @@ describe("the Workers AI switch", () => {
     const { results } = result as { results: Array<{ index: number; relevance_score: number }> };
     expect(results.map(({ index }) => index)).toEqual([1, 0]);
     expect(results[1].relevance_score).toBeCloseTo(MODELS.rerank.floor, 9);
+    expect(results[0].relevance_score).toBeGreaterThan(MODELS.rerank.floor);
+    expect(results[0].relevance_score).toBeLessThan(1);
   });
 
   it("makes no vectors unless they're known to be the same as OpenRouter's", async () => {
-    expect(MODELS.embedding.sameVectorsAs).not.toContain("@cf/baai/bge-m3");
+    const known = vi.spyOn(MODELS.embedding.sameVectorsAs as string[], "includes").mockReturnValue(false);
     await expect(call(MODELS.embedding.id, { input: ["a"] }, {})).rejects.toThrow("isn't known to make the same vectors");
+    known.mockRestore();
+  });
+
+  it("turns its vectors round, as they are the same", async () => {
+    const { result, sent } = await call(MODELS.embedding.id, { input: ["a", "b"] }, { data: [[1], [2]] });
+    expect(sent[1]).toEqual({ contexts: [{ text: "a" }, { text: "b" }] });
+    expect(result).toEqual({ data: [{ index: 0, embedding: [1] }, { index: 1, embedding: [2] }] });
   });
 });

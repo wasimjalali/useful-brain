@@ -23,22 +23,22 @@ GitHub holds the code, your settings and your encrypted secrets. No document, qu
 
 ## What goes to the AI models
 
-They run at other companies. The app sends a request to [OpenRouter](https://openrouter.ai), which passes it on to one of the providers in this table and to no other. When none of them is free the question fails, and the app says so.
+They run at other companies. The app sends a request to [OpenRouter](https://openrouter.ai), which passes it on to one of the providers in this table and to no other. When no provider of the answer model is free, the question fails and the app says so. When only the search models are down, it still answers, from a search by words that finds less.
 
 | For | Model | Runs at | What it gets |
 |---|---|---|---|
 | Answers, drafts in To fix, tickets, checking documents that disagree | DeepSeek V4.1 Flash | Friendli, Crusoe or Together | the question, the chat so far, and passages the person asking may read. For the check: passages of the documents compared |
-| Search | BGE-M3 | DeepInfra | every document's text when it's indexed, and each question |
+| Search | BGE-M3 | DeepInfra or Parasail | every document's text when it's indexed, and each question |
 | Search, putting the best passages first | Cohere Rerank 5 Fast | Cohere | each question with the passages found for it |
-| Scans and pictures | Mistral Small 3.2 | DeepInfra or Parasail | the picture |
-| A file someone adds to a chat | DeepSeek V4.1 Flash, and Mistral Small 3.2 for a picture or scan | as above | the file's text or picture |
+| Scans and pictures | DeepSeek V4.1 Flash | Friendli or Crusoe | the picture |
+| A file someone adds to a chat | DeepSeek V4.1 Flash | as above | the file's text or picture |
 
 The list is in the code (`src/lib/models/models.ts`). The companies that made the models get nothing, except Cohere, which runs its own.
 
 **What they keep.** Every request asks for providers that keep nothing (`zdr`) and don't train on it (`data_collection: deny`). The guardrail from [install.md, step 4](install.md#4-turnstile-and-the-key-for-the-ai-models) makes OpenRouter hold your key to that too. What OpenRouter's docs say, read 1 January 2027:
 
 - **The providers** on its [zero-retention list](https://openrouter.ai/docs/guides/features/zdr) don't store prompts. OpenRouter goes by what each one promises. Neither we nor the app can check it.
-- **OpenRouter** [doesn't store prompts or answers](https://openrouter.ai/docs/guides/privacy/data-collection) unless you turn logging on in your account. It keeps figures about each request, such as the time, the model, token counts and the cost.
+- **OpenRouter** [doesn't store prompts or answers](https://openrouter.ai/docs/guides/privacy/data-collection) unless you turn logging on in your account. Trace destinations (its docs call them Broadcast) and plugins can send them on to other tools. Keep all three off ([install.md, step 4](install.md#4-turnstile-and-the-key-for-the-ai-models)). It keeps figures about each request, such as the time, the model, token counts and the cost.
 - It looks at a small sample of prompts to sort them by kind, and stores the kind without your account's name.
 - It screens requests for child abuse material, and may keep what it flags for review and the law.
 
@@ -67,7 +67,7 @@ Besides OpenRouter and its providers, nobody, until an admin turns on one of the
 | An admin, in the app | Everyone's questions, votes and requests, and which documents an answer used, without the passages. Documents only like any member |
 | An admin who wants more | Can give themselves a department or role, use **View as** to get answers as someone else, or make a reset link and sign in as that person. Each is recorded, and so is every use of a reset link, though not who used it. So choose admins as if they could read everything |
 | Whoever manages the Cloudflare account | **Everything**: all documents, all chats, the files. The app keeps no record of what they read |
-| Whoever manages the OpenRouter account | No text, as long as logging is off there. They see what each request cost and when, and can turn logging on |
+| Whoever manages the OpenRouter account | No text, as long as logging and plugins are off there and no trace destination (Broadcast) is set up. They see what each request cost and when, and can turn each of those on. A trace destination sends prompts and answers to another tool, so add none |
 | Whoever can change the GitHub repo's workflows or holds the Cloudflare token | The same, in effect: they can deploy code that reads anything |
 
 Passwords can't be read by anyone. Cloudflare as a company has the access its agreement with you gives it.

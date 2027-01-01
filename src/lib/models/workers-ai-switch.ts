@@ -9,8 +9,8 @@ import { MODELS } from "./models";
  */
 const CF_MODELS: Record<string, string> = {
   "deepseek/deepseek-v4.1-flash-1214": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
-  "mistralai/mistral-small-3.2-24b-instruct": "@cf/mistralai/mistral-small-3.1-24b-instruct",
 };
+const CF_PICTURES = "@cf/mistralai/mistral-small-3.1-24b-instruct";
 const CF_EMBEDDING = "@cf/baai/bge-m3";
 const CF_RERANKER = "@cf/baai/bge-reranker-base";
 /** The floor measured for that re-ranker (evals/system-evals/2026-12-29-trademark-guide.md). */
@@ -23,25 +23,34 @@ export function createWorkersAiRunner(ai: WorkersAiRunner): WorkersAiRunner {
         const reply = (await ai.run(CF_RERANKER, workersAiRerankRequest(String(input.query), input.documents as string[]), options)) as {
           response?: Array<{ id: number; score: number }>;
         } | null;
-        // Moved so that this re-ranker's floor lands on the one the search uses. The order stays.
-        const scale = MODELS.rerank.floor > 0 ? MODELS.rerank.floor / CF_FLOOR : 1;
-        return { results: reply?.response?.map(({ id, score }) => ({ index: id, relevance_score: score * scale })) };
+        // Moved so that this re-ranker's floor lands on the one the search uses, and 1 stays 1. The order stays.
+        const { floor } = MODELS.rerank;
+        const moved = (score: number) => (score < CF_FLOOR ? (score * floor) / CF_FLOOR : floor + ((score - CF_FLOOR) * (1 - floor)) / (1 - CF_FLOOR));
+        return { results: reply?.response?.map(({ id, score }) => ({ index: id, relevance_score: moved(score) })) };
       }
       if (!("messages" in input)) {
         // Vectors of two setups are never mixed: without a measurement that says they're the same, search runs on keywords.
         if (!MODELS.embedding.sameVectorsAs.includes(CF_EMBEDDING)) {
           throw new Error(`${CF_EMBEDDING} isn't known to make the same vectors as ${model}`);
         }
-        return ai.run(CF_EMBEDDING, { contexts: (input.input as string[]).map((text) => ({ text })) }, options);
+        const reply = (await ai.run(CF_EMBEDDING, { contexts: (input.input as string[]).map((text) => ({ text })) }, options)) as {
+          data?: number[][];
+        } | null;
+        return { data: reply?.data?.map((embedding, index) => ({ index, embedding })) };
       }
-      const { reasoning, ...rest } = input as { reasoning?: { effort?: string } };
+      const { reasoning, ...rest } = input as { reasoning?: { effort?: string }; provider?: unknown };
+      delete rest.provider;
+      if (hasPicture(input.messages)) return pictureReply(await ai.run(CF_PICTURES, rest, options), input.max_completion_tokens);
       const effort = reasoning?.effort;
       const thinking = effort === "none" ? { chat_template_kwargs: { enable_thinking: false } } : effort ? { reasoning_effort: effort } : {};
-      const reply = await ai.run(CF_MODELS[model] ?? model, { ...rest, ...thinking }, options);
-      return model === MODELS.pictures.id ? pictureReply(reply, input.max_completion_tokens) : reply;
+      return ai.run(CF_MODELS[model] ?? model, { ...rest, ...thinking }, options);
     },
   };
 }
+
+/** Pictures are read by a model of their own here, and at OpenRouter by the one that answers. */
+const hasPicture = (messages: unknown) =>
+  (messages as Array<{ content?: unknown }>).some(({ content }) => Array.isArray(content) && content.some((part: { type?: string }) => part.type === "image_url"));
 
 /** The picture model answers with bare text, and says it was cut off only by having used every token. */
 function pictureReply(reply: unknown, limit: unknown): unknown {

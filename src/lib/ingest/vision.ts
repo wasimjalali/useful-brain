@@ -1,5 +1,5 @@
 import type { WorkersAiRunner } from "../embeddings/workers-ai-embed";
-import { MODELS } from "../models/models";
+import { MODELS, routeTo } from "../models/models";
 import { readChoice } from "../models/workers-ai-chat";
 import { UploadFailure } from "./error-codes";
 import { pipeTables } from "./pipe-tables";
@@ -62,6 +62,10 @@ export async function readImageText(ai: WorkersAiRunner, mime: ImageMime, bytes:
       },
     ],
     max_completion_tokens: VISION_MAX_TOKENS,
+    // As tested (evals/openrouter/shortlist.ts). Answers run on the same model, with one provider more.
+    temperature: 0,
+    reasoning: { effort: "none" },
+    provider: routeTo(MODELS.pictures.providers),
   }));
   const text = choice.message?.content;
   if (typeof text !== "string") {

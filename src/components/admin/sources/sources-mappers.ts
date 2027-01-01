@@ -192,6 +192,7 @@ const SYNC_FAILURES: Record<string, string> = {
   LISTING_INVALID: "GitHub sent a file list that couldn't be read.",
   READ_FAILED: "A file couldn't be read. Sync again in a few minutes.",
   INDEX_UNAVAILABLE: "The search index couldn't be reached. Sync again in a few minutes.",
+  MODELS_UNAVAILABLE: "The AI service wasn't available. Overview says why. Sync again once that's fixed.",
   NOT_RECEIVED: "A file never arrived. Sync again.",
   INTERNAL: "Something went wrong during the sync.",
 };
