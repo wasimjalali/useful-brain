@@ -82,10 +82,10 @@ const DYNAMIC_TEXT: RegExp[] = [
   /\b\d{1,2}:\d{2}(?::\d{2})?(?: ?[ap]m)?\b/gi, // clock times
   /\b\d+(?:\.\d+)? (?:ms|s)\b/g, // durations: 1.4 s
 ];
-export const MASK_PLACEHOLDER = "••••";
+const MASK_PLACEHOLDER = "••••";
 
 /** Masks dynamic text in place. Run after the axe check, which should see the real page. */
-export async function maskDynamicText(page: Page): Promise<number> {
+async function maskDynamicText(page: Page): Promise<number> {
   return page.evaluate(
     ([patterns, placeholder]) => {
       const regexes = patterns.map(([source, flags]) => new RegExp(source, flags));
@@ -123,7 +123,7 @@ export async function shoot(page: Page, name: string): Promise<void> {
 // An axe rule skipped on nodes inside `selector` (el.closest(selector)), only while the `when` element is on the page
 // if it names one, and only when every node axe blames for it matches `related` if it names one. The rule still runs
 // everywhere else. `why` says where the issue comes from. Same shape as ui-base's Exclusion.
-export type Exclusion = { rule: string; selector: string; why: string; when?: string; related?: string };
+type Exclusion = { rule: string; selector: string; why: string; when?: string; related?: string };
 
 // Library behaviour, from ui-base's suite. Nothing app-specific goes here: the app's own issues are the known list.
 const EXCLUDED: Exclusion[] = [

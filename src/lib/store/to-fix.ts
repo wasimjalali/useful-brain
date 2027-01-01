@@ -43,7 +43,7 @@ type TurnRow = {
 const ASKER_DOWN = `message_feedback f WHERE f.message_id = m.id AND f.principal_id = c.owner_principal_id AND f.value = 'down'`;
 
 /** A turn (`m`, in conversation `c`) that ended with no answer, or that its asker voted down. */
-export const BAD_TURN = `m.role = 'assistant' AND m.status = 'completed'
+const BAD_TURN = `m.role = 'assistant' AND m.status = 'completed'
          AND (m.answer_type = 'insufficient_evidence' OR EXISTS (SELECT 1 FROM ${ASKER_DOWN}))`;
 
 /** One that didn't answer the whole question: a bad turn, or an answer that only found a part. */
@@ -209,7 +209,7 @@ async function loadReach(db: OperationsDatabase, since: number, owner: string | 
 }
 
 /** The turn that speaks for a person on a question, and when they last got a bad answer to it, in any turn. */
-export type AskedTurn = { messageId: string; wording: string; askedAt: number; lastAskedAt: number };
+type AskedTurn = { messageId: string; wording: string; askedAt: number; lastAskedAt: number };
 
 export type Group = {
   key: string;

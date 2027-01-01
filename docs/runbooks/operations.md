@@ -147,7 +147,7 @@ The question, model and search codes read what people's own questions recorded, 
 
 Draft reconciliation lists the whole Vectorize index through the REST API when these two secrets are set, so it can find orphan vectors. Without them it stays binding-only (`getByIds` on the ledger) and records `inventory_checked = 0`. Create an API token with the Account > Vectorize > Read permission only. Values live in the password manager and the GitHub Environment, never in the repo.
 
-Staging and the preview: add the token as the `VECTORIZE_API_TOKEN` secret in the target's GitHub Environment, next to its `CLOUDFLARE_ACCOUNT_ID`. The next CI deploy uploads both to Ingestion together, or neither (`docs/ci.md`).
+Staging: add the token as the `VECTORIZE_API_TOKEN` secret in its GitHub Environment, next to its `CLOUDFLARE_ACCOUNT_ID`. The next CI deploy uploads both to Ingestion together, or neither (`docs/ci.md`).
 
 What the config already gives staging: `VECTORIZE_INDEX_NAME` is `useful-brain-staging-bge-m3`, the same index Ingestion's staging block binds, and corpus migration `0006_draft_inventory.sql` is in `migrations/corpus/`, which CI applies before every deploy. So the check is on for staging from the first CI deploy that runs with `VECTORIZE_API_TOKEN` in the `staging` Environment. Until then it records `inventory_checked = 0`. Confirm it once with the verify step below.
 
@@ -197,7 +197,7 @@ Behavior to know:
 Decision 0023. Staging has its token store (steps 1 to 3, done 2026-12-29), so an admin can turn access on in Settings. Without a store, `/mcp` and the sign-in paths answer 404, Settings has no switch for Claude and ChatGPT, and Brain refuses to turn it on. The steps below are how staging was set up, each a Lane 4 step for Wasim. A company's own install follows [install.md](../install.md#14-optional-github-google-drive-claude-and-chatgpt) instead. `src/lib/cf/wrangler-config.test.ts` refuses a committed store or `PUBLIC_ORIGIN` anywhere but staging.
 
 1. Create the store: `npx wrangler kv namespace create useful-brain-connected-apps-staging`. It prints an id. Don't let Wrangler add it to a config.
-2. Give the `staging` Environment's Cloudflare token the account permission **Workers KV Storage: Read**, which the preflight needs to find the store. The plan the token was made from (`docs/plans/2026-12-10-e2e-and-ship.md` §2) has no KV permission, so CI can't create or see a namespace.
+2. Give the `staging` Environment's Cloudflare token the account permission **Workers KV Storage: Read**, which the preflight needs to find the store.
 3. A config PR adds one line to the `staging` block of `workers/brain/wrangler.jsonc`: `"kv_namespaces": [{ "binding": "OAUTH_KV", "id": "<the id>" }],`. The preflight fails before any migration when that id doesn't exist or is left out.
 4. After that deploy, an admin opens Settings, Features and turns on Use Claude and ChatGPT. Connect Claude or ChatGPT in Settings, Your apps, and check that a document you can't read isn't found.
 
@@ -233,7 +233,7 @@ The GitHub connector token is stored envelope-encrypted in corpus D1 ([decision 
 
 Behavior to know:
 
-- Staging's and the preview's Ingestion blocks list `CONNECTOR_TOKEN_PRIVATE_KEY` under `secrets.required`, so an Ingestion deploy there fails when neither the Worker nor the GitHub Environment has it. Staging's Worker has held its key since before CI carried it, so its Environment needs none until the next rotation. In production it's optional: without the pair, GitHub sync stays off.
+- Staging's Ingestion block lists `CONNECTOR_TOKEN_PRIVATE_KEY` under `secrets.required`, so an Ingestion deploy there fails when neither the Worker nor the GitHub Environment has it. Staging's Worker has held its key since before CI carried it, so its Environment needs none until the next rotation. In production it's optional: without the pair, GitHub sync stays off.
 - Once `secrets` is declared, local dev loads only the listed keys from `workers/ingestion/.dev.vars`. The local blocks (top level and `development`) therefore also list `GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY`; a missing one only warns. Deployed blocks don't list it, since it's optional there. For local connector work, generate a separate local pair and put the private JWK in `.dev.vars` as `CONNECTOR_TOKEN_PRIVATE_KEY`.
 - While `CONNECTOR_TOKEN_PUBLIC_KEY` is empty, Brain can't store a token: connecting fails with `KEY_UNAVAILABLE`.
 - The key id is the RFC 7638 thumbprint of the key, computed by both Workers, so there's no key id to set.
@@ -309,11 +309,3 @@ A developer's machine has no index: Vectorize has no local version, so search go
 ## Revoking an action connector
 
 The connectors durable tools write through (`support-desk`, `action-sink`, `mcp-tickets`) have a live state row in operations D1 (migrations `0016_connector_states.sql` and `0021_rename_mcp_connector.sql`, which CI applies before each deploy; the `mcp-northwind` row 0016 made is no longer read). An admin revokes or restores one with Brain `POST /admin/connectors/state` and `{ "connectorId": "<id>", "status": "revoked" }` (or `"active"`). For Support desk, the switch Send support tickets in Settings, Features does the same. `GET /config` reads the live state, so Settings shows Support desk as Revoked while it is; a missing row reads as revoked, like every guard. The route only updates an existing row, so a deleted row can't be restored from Settings (Restore fails): apply `0016_connector_states.sql`'s seed for it again. While a connector is revoked, approving one of its actions, or resuming one already approved, rejects the approval, denies the tool call and fails the run. The agent still proposes tickets while Support desk is revoked. Restoring it only affects later approvals.
-
-## Release modes (synthetic)
-
-- `shadow`: Convex remains the live UI. Cloudflare scores in the background.
-- `canary`: Convex remains live. 10% synthetic traffic may exercise Cloudflare.
-- `staging_primary`: Cloudflare staging is the synthetic source of truth. Still no real company data.
-
-Phase 7B production-primary is closed.

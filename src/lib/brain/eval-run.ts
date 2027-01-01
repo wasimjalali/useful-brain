@@ -74,7 +74,7 @@ export function parseEvalRunMessage(value: unknown): EvalRunStep | null {
 }
 
 /** The questions this admin can be asked now, and the generation that was read from. */
-export async function askableQuestions(
+async function askableQuestions(
   corpus: SqlExecutor,
   principal: DirectoryRecord,
 ): Promise<{ generationId: string | null; questions: AskedQuestion[] }> {

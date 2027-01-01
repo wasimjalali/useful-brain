@@ -31,7 +31,7 @@ export type ActionResult<T> =
   | { ok: false; error: PublicAppError };
 
 /** Shown when a server action call itself fails (offline, a deploy, a crash), so nothing was confirmed saved. */
-export const ACTION_REJECTED_MESSAGE = "Couldn't save the change. Try again.";
+const ACTION_REJECTED_MESSAGE = "Couldn't save the change. Try again.";
 
 /**
  * A rejected server action call as the failure result actions already answer with, so the screen shows it like any

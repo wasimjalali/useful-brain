@@ -4,7 +4,7 @@ import type { DictationEngine } from "./engine";
 import type { Hint } from "./rules";
 
 /** `asking`: the browser's microphone question is open. `finishing`: the text is on its way. */
-export type DictationPhase = "idle" | "asking" | "recording" | "finishing";
+type DictationPhase = "idle" | "asking" | "recording" | "finishing";
 /** The setup panel's steps. */
 export type SetupStep = "ask" | "permission" | "down" | "open" | "go" | "offline" | "failed" | "full";
 export interface Problem {

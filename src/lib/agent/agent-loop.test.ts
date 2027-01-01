@@ -9,8 +9,8 @@ import {
 } from "@earendil-works/pi-ai/providers/faux";
 
 import { AGENT_BUDGETS, BudgetExceededError, BudgetTracker } from "./budgets";
-import { approvalsMatch, argumentFingerprint, policyGateway, toolPolicy } from "./policy";
-import { IdempotentExecutor, MemoryIdempotencyStore, approvalFromAttempt, mutatingIdempotencyKey, resumeAfterApproval } from "./approvals";
+import { approvalsMatch, argumentFingerprint, policyGateway, toolPolicy, type ApprovalBinding } from "./policy";
+import { IdempotentExecutor, MemoryIdempotencyStore, mutatingIdempotencyKey } from "./approvals";
 import { createDeleteRecordsTool, createDraftTool } from "./mutating-tools";
 import { FakeEmbeddingProvider } from "../retrieve/fake-embed";
 import { MemoryChunkStore } from "../retrieve/memory-store";
@@ -37,6 +37,11 @@ import {
 
 const principal = { userId: "support", roles: ["standard"], departments: ["support"] };
 const policyPrincipal = { id: "principal-alice" };
+
+/** The approval a person gave for exactly these arguments. */
+function approvalFor({ args, ...attempt }: Omit<ApprovalBinding, "argumentFingerprint"> & { args: unknown }): ApprovalBinding {
+  return { ...attempt, argumentFingerprint: argumentFingerprint(args) };
+}
 
 async function tinyPipeline() {
   const store = new MemoryChunkStore();
@@ -84,7 +89,7 @@ describe("policy gateway", () => {
   });
 
   it("invalidates approval when arguments change", async () => {
-    const approval = approvalFromAttempt({
+    const approval = approvalFor({
       principalId: policyPrincipal.id,
       conversationId: "c-1",
       tool: "create_draft",
@@ -114,7 +119,7 @@ describe("policy gateway", () => {
   });
 
   it("invalidates approval when its bound expiry changes", () => {
-    const stored = approvalFromAttempt({
+    const stored = approvalFor({
       principalId: policyPrincipal.id,
       conversationId: "c-1",
       tool: "create_draft",
@@ -128,7 +133,7 @@ describe("policy gateway", () => {
   it("does not repeat a mutating side effect on duplicate delivery", async () => {
     const executor = new IdempotentExecutor(new MemoryIdempotencyStore());
     const drafts: string[] = [];
-    const approval = approvalFromAttempt({
+    const approval = approvalFor({
       principalId: policyPrincipal.id,
       conversationId: "c-1",
       tool: "create_draft",
@@ -177,33 +182,6 @@ describe("policy gateway", () => {
     expect(toolPolicy("send_email").executionMode).toBe("sequential");
   });
 
-  it("rechecks the stored binding before a resumed side effect", async () => {
-    const stored = approvalFromAttempt({
-      principalId: policyPrincipal.id,
-      conversationId: "c-1",
-      tool: "create_draft",
-      args: { title: "alpha" },
-      idempotencyKey: "draft-alpha",
-      expiresAt: 10_000,
-    });
-    const drafts: string[] = [];
-    const refused = await resumeAfterApproval({
-      stored,
-      incoming: { ...stored, argumentFingerprint: argumentFingerprint({ title: "tampered" }) },
-      now: 1,
-      effect: () => drafts.push("alpha"),
-    });
-    expect(refused).toEqual({ resumed: false, reason: "approval does not match stored binding" });
-    expect(drafts).toEqual([]);
-    const allowed = await resumeAfterApproval({
-      stored,
-      incoming: stored,
-      now: 1,
-      effect: () => drafts.push("alpha"),
-    });
-    expect(allowed).toEqual({ resumed: true, result: 1 });
-    expect(drafts).toEqual(["alpha"]);
-  });
 });
 
 describe("budgets", () => {
@@ -1147,7 +1125,7 @@ describe("abstention and citation discipline", () => {
       (input: Parameters<typeof repair>[0]) => repair(input),
     );
 
-    const result = await runKnowledgeAgent({
+    await runKnowledgeAgent({
       question: "What does 7.3(b) mean?",
       pipeline,
       principal,

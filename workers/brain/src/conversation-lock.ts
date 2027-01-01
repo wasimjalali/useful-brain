@@ -50,9 +50,9 @@ const TURN_EVENTS_SCHEMA = `CREATE TABLE IF NOT EXISTS turn_events (
 /** How long a finished turn's steps stay readable for a reload, before the alarm clears them. */
 export const TURN_EVENTS_RETENTION_MS = 10 * 60 * 1000;
 /** A stream with nothing to say sends a ping this often, so the reader can tell a quiet turn from a dead link. */
-export const TURN_STREAM_PING_MS = 15_000;
+const TURN_STREAM_PING_MS = 15_000;
 /** A stream closes after this long; the reader reopens it from its last seq. */
-export const TURN_STREAM_LIFETIME_MS = 5 * 60 * 1000;
+const TURN_STREAM_LIFETIME_MS = 5 * 60 * 1000;
 
 const SSE_ENCODER = new TextEncoder();
 

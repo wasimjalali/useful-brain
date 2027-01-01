@@ -1,5 +1,5 @@
 // node --test scripts/deploy-preflight-test.mjs (the -test.mjs name keeps Vitest from collecting it). Reads the real Wrangler
-// configs and the preview runbook; touches no Cloudflare account.
+// configs and docs/install.md; touches no Cloudflare account.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -13,36 +13,30 @@ import { blockResources, existenceCheck, hasNamespace, targetResources } from '.
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const names = (target) => targetResources(target).map((r) => `${r.kind}:${r.name}`).sort()
 
-test('preview checks every resource the preview runbook creates, and nothing else', () => {
-  assert.deepEqual(names('preview'), [
-    'd1:useful-brain-corpus-preview',
-    'd1:useful-brain-operations-preview',
-    'queue:useful-brain-approval-resume-dlq-preview',
-    'queue:useful-brain-approval-resume-preview',
-    'queue:useful-brain-ingest-dlq-preview',
-    'queue:useful-brain-ingest-preview',
-    'r2:useful-brain-sources-preview',
-    'vectorize:useful-brain-preview',
+test('production checks each of its own resources, and docs/install.md creates every one', () => {
+  assert.deepEqual(names('production'), [
+    'd1:useful-brain-corpus-production',
+    'd1:useful-brain-operations-production',
+    'queue:useful-brain-approval-resume-dlq-production',
+    'queue:useful-brain-approval-resume-production',
+    'queue:useful-brain-ingest-dlq-production',
+    'queue:useful-brain-ingest-production',
+    'r2:useful-brain-sources-production',
+    'vectorize:useful-brain-production',
   ])
-})
-
-test("each preview check matches a command in the runbook's Check section", () => {
-  const runbook = readFileSync(join(ROOT, 'docs/runbooks/preview.md'), 'utf8')
-  const check = runbook.slice(runbook.indexOf('## Check'), runbook.indexOf('## Recreate'))
-  for (const resource of targetResources('preview')) {
-    const [command, ...rest] = existenceCheck(resource, 'preview')
-    const subcommand = command === 'r2' ? rest.slice(0, 3) : rest.slice(0, 2)
-    const line = `npx wrangler ${[command, ...subcommand].join(' ')}`
-    assert.ok(check.includes(line), `runbook Check section is missing: ${line}`)
+  const guide = readFileSync(join(ROOT, 'docs/install.md'), 'utf8')
+  const create = { d1: 'd1 create', r2: 'r2 bucket create', queue: 'queues create', vectorize: 'vectorize create' }
+  for (const { kind, name } of targetResources('production')) {
+    assert.match(guide, new RegExp(`npx wrangler ${create[kind]} ${name}( |\\n)`), `docs/install.md doesn't create ${kind} ${name}`)
   }
 })
 
-// The token store for Claude and ChatGPT (decision 0023) is staging's alone, so it has no twin on the preview.
+// Only staging has a token store for Claude and ChatGPT in its committed config (decision 0023).
 // Its index was made for BGE-M3 and keeps that name: a new one would have to be indexed again.
-test('staging mirrors preview on its own names', () => {
+test('staging mirrors production on its own names', () => {
   assert.deepEqual(
     names('staging').filter((name) => name !== 'kv:OAUTH_KV'),
-    names('preview').map((name) => (name.startsWith('vectorize:') ? 'vectorize:useful-brain-staging-bge-m3' : name.replace(/-preview$/, '-staging'))),
+    names('production').map((name) => (name.startsWith('vectorize:') ? 'vectorize:useful-brain-staging-bge-m3' : name.replace(/-production$/, '-staging'))),
   )
 })
 
@@ -51,7 +45,7 @@ test('the demo checks only its two databases', () => {
 })
 
 test('every database points at a migrations folder that exists', () => {
-  for (const target of ['preview', 'staging', 'demo', 'production']) {
+  for (const target of ['staging', 'demo', 'production']) {
     for (const resource of targetResources(target).filter((r) => r.kind === 'd1')) {
       assert.ok(existsSync(join(ROOT, resource.migrationsDir)), `${resource.name}: ${resource.migrationsDir}`)
     }
@@ -59,8 +53,8 @@ test('every database points at a migrations folder that exists', () => {
 })
 
 test('R2 checks carry the bucket jurisdiction', () => {
-  const bucket = targetResources('preview').find((r) => r.kind === 'r2')
-  assert.deepEqual(existenceCheck(bucket, 'preview'), ['r2', 'bucket', 'info', 'useful-brain-sources-preview', '--jurisdiction', 'eu'])
+  const bucket = targetResources('staging').find((r) => r.kind === 'r2')
+  assert.deepEqual(existenceCheck(bucket, 'staging'), ['r2', 'bucket', 'info', 'useful-brain-sources-staging', '--jurisdiction', 'eu'])
 })
 
 test('a KV namespace must exist by its id, and one bound without an id fails', () => {
@@ -73,15 +67,6 @@ test('a KV namespace must exist by its id, and one bound without an id fails', (
 
 test('an unknown target is refused', () => {
   assert.throws(() => targetResources('nope'), /unknown target/)
-})
-
-test("production mirrors preview on its own names, and docs/install.md creates each resource", () => {
-  assert.deepEqual(names('production'), names('preview').map((name) => name.replace('-preview', '-production')))
-  const guide = readFileSync(join(ROOT, 'docs/install.md'), 'utf8')
-  const create = { d1: 'd1 create', r2: 'r2 bucket create', queue: 'queues create', vectorize: 'vectorize create' }
-  for (const { kind, name } of targetResources('production')) {
-    assert.match(guide, new RegExp(`npx wrangler ${create[kind]} ${name}( |\\n)`), `docs/install.md doesn't create ${kind} ${name}`)
-  }
 })
 
 // Our own repository is public, so a fetch with no credentials works here and fails only in a company's private copy.
@@ -113,7 +98,7 @@ function gate({ repository = 'wasimjalali/useful-brain', event = 'push', target 
     writeFileSync(output, '')
     const run = spawnSync('bash', ['-e', '-c', script], {
       encoding: 'utf8',
-      env: { PATH: process.env.PATH, GITHUB_OUTPUT: output, REPOSITORY: repository, EVENT: event, CHOSEN: target, REF: ref, ENABLED: enabled, PREVIEW_ENABLED: '' },
+      env: { PATH: process.env.PATH, GITHUB_OUTPUT: output, REPOSITORY: repository, EVENT: event, CHOSEN: target, REF: ref, ENABLED: enabled },
     })
     return { status: run.status, outputs: readFileSync(output, 'utf8').trim().split('\n').filter(Boolean), log: run.stdout }
   } finally {

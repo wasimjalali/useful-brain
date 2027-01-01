@@ -6,7 +6,7 @@ name: PR gates
 
 on:
   pull_request:
-    branches: [main, 'fleet/**']
+    branches: [main]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
@@ -26,7 +26,7 @@ jobs:
           persist-credentials: false
       # Dependabot's commits carry no trailer. A PR's author login is set by GitHub, unlike a commit's.
       # Commits already on the default branch are skipped: each reached it through a gated PR, and a squash merge's
-      # GitHub-written message has no trailer, so a fleet that merges main back in would fail on it otherwise.
+      # GitHub-written message has no trailer, so a branch that merges main back in would fail on it otherwise.
       - name: Every commit has a Verified trailer
         if: github.event.pull_request.user.login != 'dependabot[bot]'
         env:

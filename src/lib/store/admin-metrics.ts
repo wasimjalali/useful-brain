@@ -26,7 +26,7 @@ function windowStart(now: number, days = DEFAULT_DAYS): number {
   return Math.floor(now / DAY_MS) * DAY_MS - (days - 1) * DAY_MS;
 }
 
-export type TurnMetricRow = {
+type TurnMetricRow = {
   created_at: number;
   status: "completed" | "failed";
   answer_type: string | null;
@@ -47,7 +47,7 @@ function median(values: number[]): number | null {
 }
 
 /** Nearest-rank percentile: the smallest sample with at least p of the samples at or below it. */
-export function percentile(values: number[], p: number): number | null {
+function percentile(values: number[], p: number): number | null {
   if (values.length === 0) {
     return null;
   }

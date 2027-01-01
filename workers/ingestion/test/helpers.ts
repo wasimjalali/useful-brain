@@ -7,7 +7,7 @@ import { seedCorpusDocuments, type SeedDocumentInput } from "../../../src/lib/st
 
 export const db = () => env.CORPUS_DB as unknown as SqlExecutor;
 
-export async function deflateRaw(data: Uint8Array): Promise<Uint8Array> {
+async function deflateRaw(data: Uint8Array): Promise<Uint8Array> {
   const stream = new Blob([data as BlobPart]).stream().pipeThrough(new CompressionStream("deflate-raw"));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
@@ -87,7 +87,7 @@ export async function docxBytes(paragraphs: Parameters<typeof documentXml>[0]): 
   ]);
 }
 
-export const FAKE_DIMENSIONS = 1024;
+const FAKE_DIMENSIONS = 1024;
 
 /** Deterministic embeddings, re-ranking and picture reading. Counts every document text it is asked to embed. */
 export function fakeAi() {

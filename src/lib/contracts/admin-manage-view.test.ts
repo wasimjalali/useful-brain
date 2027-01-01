@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import manifest from "../../../content/brightwell/manifest.json";
 import brightwellSeed from "../eval/brightwell-seed-documents.json";
-import northwindSeed from "../eval/northwind-seed-documents.json";
+import { northwindSeedDocuments } from "../eval/northwind-seed";
 
 import { groupsFor, readersFor, UPLOAD_DEPARTMENTS, UPLOAD_ROLES } from "./admin-manage-view";
 import { ACCESS_DEPARTMENTS, DOCUMENT_READER_ROLES } from "./people";
@@ -81,7 +81,7 @@ describe("reader chips", () => {
 describe("seed readers", () => {
   const seeds = [
     ...manifest.documents.map((d) => ({ id: d.document_id, roles: d.allowed_roles, departments: d.allowed_departments })),
-    ...[...brightwellSeed, ...northwindSeed].map((d) => ({
+    ...[...brightwellSeed, ...northwindSeedDocuments()].map((d) => ({
       id: d.documentId,
       roles: d.allowedRoles,
       departments: d.allowedDepartments,

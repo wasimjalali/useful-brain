@@ -4,7 +4,7 @@ import { useState, type ComponentProps, type ReactNode } from "react";
 
 import { Button } from "@/ui/button";
 import { DIALOG_PANEL } from "@/ui/dialog";
-import { CitationLinkProvider } from "@/components/chat/evidence";
+import { CitationLinkProvider } from "@/components/chat/evidence/citation-link";
 import { RecordAnswerText } from "@/components/chat/record-answer-text";
 import { EMPTY_LIVE_TURN } from "@/components/chat/live-turn";
 import { DocumentReader } from "@/components/chat/evidence/document-reader";

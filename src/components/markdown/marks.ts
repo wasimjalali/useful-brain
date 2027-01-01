@@ -175,7 +175,6 @@ function settle(text: string, atoms: Spans, pos: number): number {
 const RUNS = "*_~";
 const SPACE = " \t";
 const isRun = (text: string, i: number) => i >= 0 && i < text.length && RUNS.includes(text[i]) && !escaped(text, i);
-const inside = (atoms: readonly Span[], i: number) => atoms.some(([start, end]) => start < i && i < end);
 const WHITESPACE = /\s/;
 const PUNCTUATION = /[\p{P}\p{S}]/u;
 const LETTER = "a";

@@ -2,7 +2,7 @@
 
 export const CAP_MS = 60_000;
 export const LAST_MS = 50_000;
-export const NO_SOUND_MS = 4_000;
+const NO_SOUND_MS = 4_000;
 /** A recording that started by itself turns the microphone off again when nobody speaks by here. */
 export const NOBODY_MS = 8_000;
 export const ALMOST_MS = 600;

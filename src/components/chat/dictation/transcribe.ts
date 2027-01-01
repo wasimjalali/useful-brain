@@ -11,7 +11,7 @@ export interface OrtTensor {
 export interface OrtSession {
   run(feeds: Record<string, OrtTensor>): Promise<Record<string, OrtTensor>>;
 }
-export type MakeTensor = (
+type MakeTensor = (
   type: "float32" | "int64" | "bool",
   data: Float32Array | BigInt64Array | Uint8Array,
   dims: number[],
@@ -31,7 +31,7 @@ export interface SpeechModel {
 const PROMPT = [13764, 7, 4, 5, 222, 62];
 const END = 3;
 /** The longest clip the model takes in one go. */
-export const MAX_CLIP_SECONDS = 35;
+const MAX_CLIP_SECONDS = 35;
 const MASKED = -1e4;
 const LAYERS = 4;
 /** Fast speech is about 6 tokens a second. A clip that passes this is stuck repeating itself. */

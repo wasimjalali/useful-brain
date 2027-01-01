@@ -18,7 +18,7 @@ import { promoteGeneration, type AdminChange, type SqlExecutor } from "./corpus-
 import { claimDiscard, draftRevisionSql } from "./drafts";
 import { GenerationTransitionError } from "./generations";
 
-export const MAX_DRIVE_FOLDERS = 20;
+const MAX_DRIVE_FOLDERS = 20;
 /** How often a folder is checked for changes. */
 export const DRIVE_CHECK_EVERY_MS = 60 * 60 * 1000;
 /** How long a Drive sync's draft waits for a person before it gives way, the first time. */

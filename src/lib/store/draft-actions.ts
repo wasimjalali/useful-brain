@@ -15,7 +15,7 @@ import { CHECK_RUNS_SINCE, DRAFT_TAKES_CHANGES, reopenStatements, RERUNNABLE_FAI
  * it. Nothing here touches the active generation.
  */
 
-export type DraftActionKind = "remove" | "readers" | "recheck";
+type DraftActionKind = "remove" | "readers" | "recheck";
 
 export type DraftActionRow = {
   id: string;

@@ -29,7 +29,7 @@ function lastActiveLabel(lastActive: number | null, now: number): string {
 }
 
 /** A read role as people read it; an id outside the vocabulary shows as stored. */
-export function readRoleName(role: string): string {
+function readRoleName(role: string): string {
   return isReadRole(role) ? READ_ROLE_NAMES[role] : role;
 }
 

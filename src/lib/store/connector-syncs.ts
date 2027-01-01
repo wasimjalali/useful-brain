@@ -1,7 +1,6 @@
 /**
  * The connector sync ledger (`connector_syncs`, corpus migration 0007) and the
- * guarded writes a sync makes into its own draft. Plan:
- * docs/plans/2026-12-10-github-connector.md §3 and §5.
+ * guarded writes a sync makes into its own draft.
  *
  * Every write that a discard, the reaper or a finalize could race carries its
  * guard in the same statement or the same `db.batch`: a sync links to a draft
@@ -441,7 +440,7 @@ export async function failSync(
 }
 
 /**
- * The reaper (plan §5): fails every queued or running sync past its
+ * The reaper: fails every queued or running sync past its
  * `deadline_at` with `TIMED_OUT`, and its draft when it had linked one. An
  * instance that died without recording a status can then no longer hold the
  * connector's one-live-sync index or a draft's finalize. Returns the ids it
@@ -521,7 +520,7 @@ async function replay(db: SqlExecutor, idempotencyKey: string, now: number): Pro
 }
 
 /**
- * Brain's sync request (plan §3 step 1). A replay of the same idempotency key
+ * Brain's sync request. A replay of the same idempotency key
  * returns the row it made. Otherwise one INSERT ... SELECT copies the
  * connector's repository, branch, prefix and readers onto a `queued` row, and
  * only while the connector is connected with a token and no draft is open.

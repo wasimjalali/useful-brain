@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 /** The AI SDK's tool approval states that the app's approvals go through. */
 export type ConfirmationState = "approval-requested" | "approval-responded" | "output-available" | "output-denied";
 
-export type ConfirmationApproval = { id: string; approved?: boolean } | undefined;
+type ConfirmationApproval = { id: string; approved?: boolean } | undefined;
 
 interface ConfirmationContextValue {
   approval: ConfirmationApproval;

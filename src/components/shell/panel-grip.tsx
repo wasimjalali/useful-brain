@@ -6,12 +6,12 @@ export const PANEL_MIN = 380;
 export const PANEL_MAX = 900;
 export const PANEL_DEFAULT = 560;
 /** One arrow key press moves the split this far. */
-export const PANEL_STEP = 24;
+const PANEL_STEP = 24;
 
 /** The page beside the panel keeps at least this much, so the chat or Library column stays readable. */
-export const PAGE_MIN = 400;
+const PAGE_MIN = 400;
 /** What sits beside the docked panel besides the page: the grip (10px) and the panel's right margin (10px, shell.css). */
-export const PANEL_GUTTERS = 20;
+const PANEL_GUTTERS = 20;
 
 /**
  * The widest the panel may be in a window this wide: 900px, never more than 62% beside the rail, and never so wide

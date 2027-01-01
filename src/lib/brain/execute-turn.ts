@@ -99,7 +99,7 @@ type ConversationLockStub = {
 };
 
 /** The agent loop's model, and the pass that reads a person's own file. */
-export type TurnRuntime = AgentRuntime & { quoteFile?: FileQuotePass };
+type TurnRuntime = AgentRuntime & { quoteFile?: FileQuotePass };
 
 export type ExecuteTurnInput = {
   operations: OperationsDatabase;

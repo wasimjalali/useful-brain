@@ -30,7 +30,7 @@ export const DRAFT_CHECKS_PER_DAY = 10;
  * is checked at a time and takes minutes, so this is a full day of loading a library without a break, and still ends a
  * loop that never stops by itself.
  */
-export const INSTALL_CHECKS_PER_DAY = 100;
+const INSTALL_CHECKS_PER_DAY = 100;
 
 export function draftChecksPerDay(runtimeEnv: RuntimeEnv): number {
   return runtimeEnv === "production" ? INSTALL_CHECKS_PER_DAY : DRAFT_CHECKS_PER_DAY;

@@ -12,7 +12,7 @@ export type RecentAnswers = {
   today?: number;
 };
 
-export type ProblemView = {
+type ProblemView = {
   id: string;
   name: string;
   detail: string;

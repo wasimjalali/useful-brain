@@ -78,7 +78,7 @@ describe("demo sign-in", () => {
   // Staging and preview leave DEMO_MODE unset (src/lib/cf/wrangler-config.test.ts holds that).
   it.each([
     ["DEMO_MODE=false", "false"],
-    ["DEMO_MODE unset, as on staging and preview", undefined],
+    ["DEMO_MODE unset, as on staging", undefined],
   ])("is refused outside the demo (%s)", async (_label, demoMode) => {
     const sessionEnv = { ...demoEnv, RUNTIME_ENV: "staging", RESOURCES_PROVISIONED: "true", MODELS: {}, DEMO_MODE: demoMode } as typeof env;
     const response = await call("/auth/demo", undefined, { method: "POST", json: {}, workerEnv: sessionEnv });
@@ -152,7 +152,6 @@ describe("demo read-only guard", () => {
     ["POST", "/admin/documents/doc-1/remove"],
     ["POST", "/admin/documents/doc-1/readers"],
     ["POST", "/admin/generations/g-1/rollback"],
-    ["POST", "/admin/catalog/backfill"],
     ["PATCH", "/admin/people/demo-maya-chen"],
     ["PUT", "/admin/uploads/u-1"],
   ])("refuses %s %s with the demo message", async (method, path) => {

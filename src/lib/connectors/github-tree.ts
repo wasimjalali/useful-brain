@@ -2,7 +2,7 @@ import type { UploadErrorCode } from "../contracts/sources";
 import type { UploadAcl } from "../ingest/upload-validation";
 
 /** Why a listing can't be synced. The sync fails with this code and nothing is fetched or removed. */
-export type ListingFailureCode = "TREE_TRUNCATED" | "LISTING_INVALID" | "SYNC_TOO_LARGE";
+type ListingFailureCode = "TREE_TRUNCATED" | "LISTING_INVALID" | "SYNC_TOO_LARGE";
 
 export type GitHubTreePayload = {
   truncated?: unknown;
@@ -20,7 +20,7 @@ export type SyncLimits = {
   maxPathBytes: number;
 };
 
-export const SYNC_LIMITS: SyncLimits = {
+const SYNC_LIMITS: SyncLimits = {
   maxFiles: 500,
   maxBytes: 25 * 1024 * 1024,
   maxFileBytes: 1024 * 1024,
@@ -49,7 +49,7 @@ export type CatalogEntry = {
   acl: UploadAcl;
 };
 
-export type ChangedFile = {
+type ChangedFile = {
   file: ListedFile;
   previous: CatalogEntry;
   /** The previous version may stay in the draft if this file fails permanently. */

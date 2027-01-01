@@ -31,7 +31,7 @@ export const LOCKED_FLOORS: Record<BrightwellCategory, number> = {
   permission: 10,
 };
 
-export type Evidence = { documentId: string; quote: string };
+type Evidence = { documentId: string; quote: string };
 
 export type BrightwellQuestion = {
   questionId: string;

@@ -8,12 +8,3 @@ export const LEGACY_REDIRECTS = {
   "/evaluations": "/admin/evals",
   "/settings": "/chat?settings=1",
 } as const;
-
-type LegacyPath = keyof typeof LEGACY_REDIRECTS;
-
-export function legacyRedirectTarget(pathname: string): string | null {
-  const trimmed = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
-  return Object.hasOwn(LEGACY_REDIRECTS, trimmed)
-    ? LEGACY_REDIRECTS[trimmed as LegacyPath]
-    : null;
-}

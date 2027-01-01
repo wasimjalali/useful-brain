@@ -77,7 +77,7 @@ import {
 } from "./sync-draft";
 
 /** Files fetched per step, one request at a time. Each can be 25 MB. */
-export const DRIVE_FETCH_PAGE = 5;
+const DRIVE_FETCH_PAGE = 5;
 const INSERT_PAGE = 25;
 /** Rounds of list, fetch and list again before a folder that keeps changing is left for the next check. */
 const MAX_ROUNDS = 3;

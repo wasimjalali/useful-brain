@@ -18,4 +18,4 @@ A fleet merged its PRs into one `fleet/<topic>` branch and offered Wasim one big
 ## What follows
 
 - A merge to `main` already deploys staging and the demo (0020), so there's no separate release step. The release review therefore runs after the last merge and before live QA, and a bad merge is rolled back or reverted.
-- `deploy.yml`, `ops.yml`, `ci.yml`, `pr-gates.yml`, `scripts/deploy-preflight.mjs` and the `preview` Wrangler environment still know `fleet/**` branches. Preview deploys are off, so nothing runs from them. Removing that is a separate change.
+- `deploy.yml`, `ops.yml`, `ci.yml`, `pr-gates.yml`, `scripts/deploy-preflight.mjs` and the `preview` Wrangler environment still know `fleet/**` branches. Preview deploys are off, so nothing runs from them. Removing that is a separate change. (Done on 2027-01-01, #630.)

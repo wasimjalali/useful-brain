@@ -183,7 +183,7 @@ export function AppsSection({
 }
 
 /** Where the link goes, and what connecting means for the documents they open. */
-export function ConnectApp({ way, url, onBack }: { way: Way; url: string; onBack: () => void }) {
+function ConnectApp({ way, url, onBack }: { way: Way; url: string; onBack: () => void }) {
   const { root, heading } = usePanelFocus(false);
   return (
     <section className="ub-set-setup" ref={root}>
