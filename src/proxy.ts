@@ -4,7 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { LINKED_PAGE_HEADER, linkedPage } from "@/lib/auth/return-path";
 import { hostAllowedForRuntime } from "@/lib/cf/loopback-host";
 import { AUTHORIZE_PATH } from "@/lib/contracts/connected-apps";
-import { demoCrawlResponse, demoRobotsTag } from "@/lib/demo/demo-crawl";
+import { crawlResponse, demoRobotsTag } from "@/lib/demo/demo-crawl";
 import { demoSignInRedirect } from "@/lib/demo/demo-sign-in";
 import { modelFileResponse } from "@/lib/dictation/serve-model";
 
@@ -49,9 +49,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     return new NextResponse(modelFile.body, modelFile);
   }
   const demoEnv = env as Parameters<typeof demoSignInRedirect>[1];
-  const demoCrawl = demoCrawlResponse(request, demoEnv);
-  if (demoCrawl) {
-    return new NextResponse(demoCrawl.body, { status: demoCrawl.status, headers: demoCrawl.headers });
+  const crawl = crawlResponse(request, demoEnv);
+  if (crawl) {
+    return new NextResponse(crawl.body, { status: crawl.status, headers: crawl.headers });
   }
   const robotsTag = demoRobotsTag(request.nextUrl.pathname, demoEnv);
   const demoSignIn = await demoSignInRedirect(request, demoEnv);
