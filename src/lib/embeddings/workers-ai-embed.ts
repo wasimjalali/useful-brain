@@ -28,14 +28,23 @@ export function parseEmbeddingVectors(payload: unknown, expectedCount: number): 
       `embedding response returned ${vectors.length} vectors for ${expectedCount} inputs`,
     );
   }
-  for (const vector of vectors) {
-    if (vector.length !== EMBEDDING_DIMENSIONS) {
-      throw new EmbeddingError(
-        `embedding vector length ${vector.length} does not match ${EMBEDDING_DIMENSIONS}`,
-      );
-    }
+  return vectors.map(fitted);
+}
+
+/** A vector at the index's size. The model is made to be cut: the first numbers hold the most, scaled to length 1 again. */
+function fitted(vector: number[]): number[] {
+  if (vector.length === EMBEDDING_DIMENSIONS) {
+    return vector;
   }
-  return vectors;
+  if (vector.length < EMBEDDING_DIMENSIONS) {
+    throw new EmbeddingError(`embedding vector length ${vector.length} is below ${EMBEDDING_DIMENSIONS}`);
+  }
+  const cut = vector.slice(0, EMBEDDING_DIMENSIONS);
+  const length = Math.hypot(...cut);
+  if (length === 0) {
+    throw new EmbeddingError("embedding vector is all zeros");
+  }
+  return cut.map((value) => value / length);
 }
 
 export async function embedWithWorkersAi(

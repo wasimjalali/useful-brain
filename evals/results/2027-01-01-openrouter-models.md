@@ -2,7 +2,7 @@
 
 Issue #630. Every model moves from Workers AI to OpenRouter ([decision 0035](../../docs/decisions/0035-every-model-through-openrouter.md)).
 
-**Result.** DeepSeek V4.1 Flash answers as well on three providers as it did before, and about twice as fast on the two quickest. It also reads pictures better than today's picture model, so one model fewer runs. BGE-M3 is the same model there, so nobody has to index again. Cohere Rerank 5 Fast replaces the re-ranker. All small tests: they rule models out, they don't prove small gains.
+**Result.** DeepSeek V4.1 Flash answers as well on three providers as it did before, and about twice as fast on the two quickest. It also reads pictures better than today's picture model, so one model fewer runs. BGE-M3 is the same model there. Wasim still chose Cohere Embed 5 Fast for search, though it missed the test's own bar. Cohere Rerank 5 Fast replaces the re-ranker. All small tests: they rule models out, they don't prove small gains.
 
 ## Question
 
@@ -46,9 +46,11 @@ All three met the bar. They miss the same two questions, bs014 and bs015. Every 
 | Qwen3 Embedding 8B | 21 | 25 | - | 0.64 s | 1.91 s |
 | Cohere Embed 5 Fast | 22 | 25 | - | 0.20 s | 0.27 s |
 
-**Chosen:** BGE-M3 on both hosts. The vectors are the ones we have, so stored documents stay searchable and nothing is indexed again. Another model had to find 3 more passages in the top 8 to be worth a Re-index. The best found 1 more.
+**By the test, BGE-M3 stays.** Its vectors are the ones we have, so nothing would be indexed again. Another model had to find 3 more passages in the top 8 to be worth that. Cohere Embed 5 Fast found 1 more, 25 against 24, so **it missed the bar**. BGE-M3 missed a bar as well: a p95 of 1.24 and 1.27 s against 1 s.
 
-**BGE-M3 missed its own time bar:** a p95 of 1.24 and 1.27 s against 1 s. It stays all the same, because the other way is indexing every library again.
+**Chosen: Cohere Embed 5 Fast, by Wasim, against the test's bar.** For the better first hits (22 against 18), the speed, and a model that's kept up to date. Before 1.0.0 the change costs one Re-index on staging. Later it would cost one on every install. It's 8 times the price, about a cent for our 988 passages, and has one host.
+
+A passage goes in as `search_document` and a question as `search_query`, each vector cut to 1,024 numbers and scaled to length 1, in the app as in the test.
 
 ## Re-ranker
 
@@ -99,12 +101,13 @@ The app reads with the same prompt, no thinking, temperature 0 and at most 4,096
 - **The floor was picked on the cases it's judged on,** and changed after the run. Today's floor was tuned on 100 other questions.
 - **No picture is a real scan, and no handwriting is real.** A computer drew them all. Crusoe read only 8 pages, 7 different ones.
 - **German is thinly covered:** one letter, 5 re-ranker questions and 10 searches.
+- **Two settings were made for BGE-M3 and not tested with Cohere:** the weight of meaning against words in a search, and the similarity (0.5) from which two passages are checked for disagreeing.
 - **Mistral OCR was only a reference.** It runs as a plugin, which the no-retention rule doesn't cover, so it couldn't win.
 - **Times are one run each,** from GitHub's machines. Today's answer times came from a Mac. The gap is far larger than that should explain, but it isn't a like-for-like measurement.
 - **None of it ran through the app.** The tests have their own small client. The 100 tuning questions through the app come next, then the one locked run decides: 116 or more, 0 leaks.
 
 ## What changed
 
-`src/lib/models/models.ts` names these models, providers and the floor (#664). An existing install needs no Re-index.
+`src/lib/models/models.ts` names these models, providers and the floor (#664). An existing install needs one Re-index for the new search model. Both search models then run the 100 tuning questions through the whole app, to compare.
 
 Raw replies and each step's own table: [2027-01-01-openrouter-models/](2027-01-01-openrouter-models/).

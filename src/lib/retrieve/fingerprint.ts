@@ -17,7 +17,7 @@ export const REAL_STACK_FINGERPRINT = {
   // but promoted keyword junk corpus-wide and destabilized other questions.)
   keywordRescue: 3,
   // Part of the recorded configuration version: runs before and after an
-  // embedder change must stay distinguishable (2026-10-25: Qwen3 -> BGE-M3).
+  // embedder change must stay distinguishable (2026-10-25: Qwen3 -> BGE-M3, 2027-01-01: -> Cohere Embed 5 Fast).
   embedder: EMBEDDING_MODEL,
   keywordCandidates: 6,
   channelOverlapBonus: 0.05,

@@ -8,9 +8,13 @@ export type EmbeddingRequest =
   | { kind: "documents"; texts: string[] }
   | { kind: "query"; text: string };
 
-/** Documents and questions are embedded the same way: the model takes no instruction. */
-export function embeddingPayload(request: EmbeddingRequest): { input: string[] } {
-  return { input: request.kind === "documents" ? request.texts : [request.text] };
+/** Documents and questions each go with their own input type. Mixed up, the search still runs and finds the wrong passages. */
+export function embeddingPayload(request: EmbeddingRequest) {
+  return {
+    input: request.kind === "documents" ? request.texts : [request.text],
+    input_type: MODELS.embedding.inputTypes[request.kind],
+    encoding_format: "float",
+  };
 }
 
 /** Whether vectors made by the model a document index names may be searched and reused with today's. Every guard asks this. */

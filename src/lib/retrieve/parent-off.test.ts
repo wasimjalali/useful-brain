@@ -40,7 +40,7 @@ describe("locked retrieval fingerprint", () => {
     expect(fingerprintId(REAL_STACK_FINGERPRINT)).toContain("floor0.354|top8|tc4");
     // Without a model, words shared with the question are scored, not by the re-ranker.
     expect(fingerprintId(NO_MODELS_FINGERPRINT)).toContain("floor0.035|top8|tc4");
-    expect(fingerprintId(REAL_STACK_FINGERPRINT)).toContain("emb-baai/bge-m3");
+    expect(fingerprintId(REAL_STACK_FINGERPRINT)).toContain("emb-cohere/embed-5-fast");
     expect(fingerprintId(FAKE_PROVIDER_FINGERPRINT)).not.toContain("emb-");
     expect(fingerprintId(FAKE_PROVIDER_FINGERPRINT)).toContain("fts-stopword-or-v1");
     expect(fingerprintId(REAL_STACK_FINGERPRINT)).toContain("fts-stopword-or-v1");

@@ -81,13 +81,13 @@ describe("the Workers AI switch", () => {
   });
 
   it("makes no vectors unless they're known to be the same as OpenRouter's", async () => {
-    const known = vi.spyOn(MODELS.embedding.sameVectorsAs as string[], "includes").mockReturnValue(false);
     await expect(call(MODELS.embedding.id, { input: ["a"] }, {})).rejects.toThrow("isn't known to make the same vectors");
-    known.mockRestore();
   });
 
-  it("turns its vectors round, as they are the same", async () => {
+  it("turns its vectors round where they are", async () => {
+    const known = vi.spyOn(MODELS.embedding.sameVectorsAs as string[], "includes").mockReturnValue(true);
     const { result, sent } = await call(MODELS.embedding.id, { input: ["a", "b"] }, { data: [[1], [2]] });
+    known.mockRestore();
     expect(sent[1]).toEqual({ contexts: [{ text: "a" }, { text: "b" }] });
     expect(result).toEqual({ data: [{ index: 0, embedding: [1] }, { index: 1, embedding: [2] }] });
   });

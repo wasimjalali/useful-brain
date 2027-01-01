@@ -241,6 +241,7 @@ describe("base copy embedding compatibility", () => {
       after = page.nextAfterId;
     }
     expect(ai.embedded.length - before).toBe(active.chunkCount);
+    expect(new Set(ai.inputTypes)).toEqual(new Set(["search_document"]));
     const copied = await env.CORPUS_DB.prepare("SELECT vector_id, content FROM chunks WHERE generation_id = ?")
       .bind(draft.generationId)
       .all<{ vector_id: string; content: string }>();

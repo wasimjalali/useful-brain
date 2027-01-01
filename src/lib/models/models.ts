@@ -16,18 +16,19 @@ export const MODELS = {
     providers: ["friendli", "crusoe/fp8", "together/us"],
   },
   embedding: {
-    id: "baai/bge-m3",
-    name: "BGE-M3",
-    // Both make the same vectors, so either may serve.
-    providers: ["deepinfra/fp32", "parasail"],
-    /** The numbers in a vector. The search index is made for this many. */
+    id: "cohere/embed-5-fast",
+    name: "Cohere Embed 5 Fast",
+    providers: ["cohere"],
+    /** The numbers in a vector. The search index is made for this many, and a longer vector is cut to it. */
     dimensions: 1024,
     metric: "cosine",
+    /** What the model is told it reads. It places a question and the passage that answers it by different rules. */
+    inputTypes: { documents: "search_document", query: "search_query" },
     /**
      * Models stored documents may name whose vectors are the same as this one's, as measured. Their documents stay
-     * searchable; any other model's need a Re-index first. This is BGE-M3 on Workers AI, where it ran before.
+     * searchable; any other model's need a Re-index first.
      */
-    sameVectorsAs: ["@cf/baai/bge-m3"] as readonly string[],
+    sameVectorsAs: [] as readonly string[],
   },
   rerank: {
     id: "cohere/rerank-5-fast",

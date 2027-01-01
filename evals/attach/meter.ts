@@ -14,7 +14,7 @@ export const ATTACH_CAP_USD = 1.5;
 const PRICES: Record<string, { input: number; output: number }> = {
   // It reads pictures too.
   [CHAT_MODEL_ID]: { input: 0.3, output: 1.2 },
-  [EMBEDDING_MODEL]: { input: 0.012, output: 0 },
+  [EMBEDDING_MODEL]: { input: 0.09, output: 0 },
   [RERANKER_MODEL]: { input: 0.03, output: 0 },
 };
 /** What the answer model may write when a call sets no limit itself. Without one, a call has no worst price. */

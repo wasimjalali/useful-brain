@@ -277,7 +277,7 @@ Until the rebuild is promoted, answers search by words alone and find less.
 2. Delete the index, if it still exists: `npx wrangler vectorize delete useful-brain-production-bge-m3`. It asks first.
 3. Create it again with the last two commands of [install.md, step 3](../install.md#3-create-the-empty-resources): the index, then its `acl_group` metadata index, before any document goes in.
 4. [Deploy again](../install.md#deploy-again), so the Workers are bound to the new index.
-5. **Sources**, **Re-index**, wait for the checks, then **Promote draft**. It reads every document's text from D1, so no file is needed. For 1,000 pieces of text the model costs well under a cent.
+5. **Sources**, **Re-index**, wait for the checks, then **Promote draft**. It reads every document's text from D1, so no file is needed. For 1,000 pieces of text the model costs about a cent.
 
 Past generations can't be rolled back to after this, since their entries are gone. The app says so.
 
