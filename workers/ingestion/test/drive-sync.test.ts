@@ -30,9 +30,11 @@ import { claimDiscard, ensureOpenDraft, getOpenDraft } from "../../../src/lib/st
 import { runDriveSyncJob, type DriveSyncHost } from "../src/drive-sync-job";
 import { holdForArrival, holdForReading } from "../src/memory";
 import { DOC_MIME, driveError, FakeDrive, fakeServiceAccountKey, ROOT, serve, TOKEN_CANARY } from "./fake-drive";
-import { ACTIVE_DOCUMENTS, db, docxBytes, fakeAi, fakeVectors, quickFileJobs, resetPipeline, WHOLE_SYNCS } from "./helpers";
+import { ACTIVE_DOCUMENTS, db, docxBytes, fakeAi, fakeVectors, putWorkflowBack, quickFileJobs, resetPipeline, WORKFLOW_TEST_MS } from "./helpers";
 import { imagePdf } from "../../../src/test/pdf-fixtures";
 import { syncedObjectKey } from "../../../src/lib/store/connector-syncs";
+
+vi.setConfig({ testTimeout: WORKFLOW_TEST_MS });
 
 const ENGINEERING = readersToAcl({ kind: "departments", names: ["engineering"] });
 const HR = readersToAcl({ kind: "departments", names: ["hr"] });
@@ -86,6 +88,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  putWorkflowBack();
   vi.restoreAllMocks();
 });
 
@@ -157,7 +160,7 @@ async function synced(): Promise<string> {
 
 const issueCodes = async () => Object.fromEntries((await driveFileIssues(db(), folderId)).map((issue) => [issue.name, issue.code]));
 
-describe("a Drive folder into its own draft", WHOLE_SYNCS, () => {
+describe("a Drive folder into its own draft", () => {
   it("brings in Google Docs and files from every subfolder with the folder's readers and a link to each original", async () => {
     drive.shortcut("1ShortcutToSomewhere", "Pay bands");
     drive.put({ id: "1TeamPhotoVideoFile", name: "Offsite.mov", mimeType: "video/quicktime", parent: ROOT, content: new Uint8Array(4) });
@@ -264,7 +267,7 @@ describe("a Drive folder into its own draft", WHOLE_SYNCS, () => {
   });
 });
 
-describe("an incomplete listing removes nothing", WHOLE_SYNCS, () => {
+describe("an incomplete listing removes nothing", () => {
   const listOf = (id: string) => (url: URL) => url.searchParams.get("q")?.startsWith(`'${id}'`) === true;
   it.each<[string, string, () => void]>([
     ["Drive says its search was incomplete", "LISTING_INCOMPLETE", () => {
@@ -453,7 +456,7 @@ describe("a document of a folder disconnected while its last draft is open", () 
   });
 });
 
-describe("a click just before the last step", WHOLE_SYNCS, () => {
+describe("a click just before the last step", () => {
   it.each<["pause" | "disconnect", string, string, boolean]>([
     ["pause", "PAUSED", "drive-succeed", true],
     ["disconnect", "DISCONNECTED", "drive-succeed", true],
@@ -563,7 +566,7 @@ describe("files that can't come in", () => {
   });
 });
 
-describe("files that may come in next time", WHOLE_SYNCS, () => {
+describe("files that may come in next time", () => {
   it("leaves out one Drive doesn't deliver, brings in the rest and tries it again at the next check", async () => {
     drive.before = (url) => (url.pathname.endsWith("/export") ? driveError(500, "backendError") : null);
     const first = await queue();
@@ -778,7 +781,7 @@ describe("files that may come in next time", WHOLE_SYNCS, () => {
   });
 });
 
-describe("PDFs an older reader read", WHOLE_SYNCS, () => {
+describe("PDFs an older reader read", () => {
   const LEASE = "1LeaseScanDocument";
   /** The test Worker has no vision model, so a page that's only an image can't be read. */
   const UNREADABLE = imagePdf(1);
@@ -1085,7 +1088,7 @@ describe("PDFs an older reader read", WHOLE_SYNCS, () => {
   });
 });
 
-describe("publishing without a click", WHOLE_SYNCS, () => {
+describe("publishing without a click", () => {
   /** A finished sync's draft with every check passed, and publishing on. */
   async function readyDraft(): Promise<string> {
     const folder = (await getDriveFolder(db(), folderId))!;

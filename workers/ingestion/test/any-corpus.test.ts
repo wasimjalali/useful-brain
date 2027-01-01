@@ -29,7 +29,7 @@ import { brightwellSeedDocuments } from "../../../src/lib/eval/brightwell-seed";
 import { listLibrary } from "../../../src/lib/store/library-queries";
 import { buildSourcesView } from "../../../src/lib/store/sources-view";
 import { createUploadBatch, recordUploadedObject } from "../../../src/lib/store/uploads";
-import { ACTIVE_DOCUMENTS, db, fakeAi, fakeVectors, resetPipeline } from "./helpers";
+import { ACTIVE_DOCUMENTS, db, fakeAi, fakeVectors, resetPipeline, WORKFLOW_TEST_MS } from "./helpers";
 
 beforeEach(resetPipeline);
 
@@ -268,7 +268,7 @@ describe("the verdict without the Brightwell questions", () => {
   });
 });
 
-describe("a draft's checks on a company's own install, from upload to live", () => {
+describe("a draft's checks on a company's own install, from upload to live", { timeout: WORKFLOW_TEST_MS }, () => {
   const settings = env as unknown as Record<string, unknown>;
   const runtimeEnv = settings.RUNTIME_ENV;
 

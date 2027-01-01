@@ -25,7 +25,9 @@ import { endSyncNothingChanged, linkSyncToDraft, syncDocumentId, syncFileId } fr
 import { createGithubConnector } from "../../../src/lib/store/connectors";
 import { claimDiscard, ensureOpenDraft } from "../../../src/lib/store/drafts";
 import { seededRandom, type SeededRandom } from "../../../src/test/seeded-random";
-import { ACTIVE_DOCUMENTS, db, fakeAi, quickFileJobs, resetPipeline, WHOLE_SYNCS } from "./helpers";
+import { ACTIVE_DOCUMENTS, db, fakeAi, putWorkflowBack, quickFileJobs, resetPipeline, WORKFLOW_TEST_MS } from "./helpers";
+
+vi.setConfig({ testTimeout: WORKFLOW_TEST_MS });
 
 // A synthetic canary token for the made-up Brightwell repository. The key pair is generated per run, never committed.
 const CANARY = "github_pat_CANARYbrightwellSYNC000000000000000000000000001";
@@ -143,6 +145,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  putWorkflowBack();
   vi.restoreAllMocks();
 });
 
@@ -318,7 +321,7 @@ async function seedBase() {
   return result.generationId;
 }
 
-describe("a sync into its own draft", WHOLE_SYNCS, () => {
+describe("a sync into its own draft", () => {
   it("syncs the regular text files under the prefix with the snapshot ACL and the connector source", async () => {
     await seedBase();
     const id = await queueSync();
@@ -774,7 +777,7 @@ describe("no token outside the four encrypted columns", () => {
   });
 });
 
-describe("ACL over synced documents", WHOLE_SYNCS, () => {
+describe("ACL over synced documents", () => {
   const DEPARTMENTS = ["engineering", "finance", "hr", "legal"];
   const ROLES = ["director", "hr_manager", "manager"];
   const ctx = () => ({ db: db(), ai: null, vectors: null });

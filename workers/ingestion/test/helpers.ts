@@ -238,8 +238,19 @@ export async function resetPipeline(): Promise<void> {
   ]);
 }
 
-/** For tests that run whole syncs: up to 140 workflow steps in one test, each written to disk, which took 6.5 s on a slow CI runner. */
-export const WHOLE_SYNCS = { timeout: 20_000 };
+/**
+ * The limit for tests that run whole syncs or uploads through the real workflow: up to 140 steps in one test, each
+ * written to disk. One sync took 6.5 s on a slow CI runner.
+ */
+export const WORKFLOW_TEST_MS = 20_000;
+
+const workflow = env.INGESTION_WORKFLOW;
+const bindings = env as unknown as Record<string, unknown>;
+
+/** For afterEach: a test that timed out may still hold quickFileJobs, and the next one starts from the real workflow. */
+export function putWorkflowBack(): void {
+  bindings.INGESTION_WORKFLOW = workflow;
+}
 
 /**
  * While it's held, a file job a sync starts runs with no real sleeps and no retry delays, and ends with it.
@@ -247,8 +258,6 @@ export const WHOLE_SYNCS = { timeout: 20_000 };
  * and most files in a folder need no job.
  */
 export function quickFileJobs(): AsyncDisposable {
-  const workflow = env.INGESTION_WORKFLOW;
-  const bindings = env as unknown as Record<string, unknown>;
   const jobs = new AsyncDisposableStack();
   const quick = new Proxy(workflow, {
     get(target, key) {
@@ -270,7 +279,8 @@ export function quickFileJobs(): AsyncDisposable {
   });
   bindings.INGESTION_WORKFLOW = quick;
   jobs.defer(() => {
-    bindings.INGESTION_WORKFLOW = workflow;
+    // One that ends late, after its test timed out, leaves the next test's own stand-in alone.
+    if (bindings.INGESTION_WORKFLOW === quick) putWorkflowBack();
   });
   return jobs;
 }
