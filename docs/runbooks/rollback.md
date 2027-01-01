@@ -13,8 +13,6 @@ Proof: `src/lib/store/generations.test.ts`, `workers/ingestion/test/generations.
 
 ## Application
 
-- Convex remains the live UI through shadow and canary.
-- To leave staging-primary, set release mode back to `shadow` or `canary`.
 - A code bug: prefer a revert PR, which redeploys through the normal CI path.
 - Worker rollback: CI runs it, never a laptop. From the Actions tab, run **Ops** with job `rollback`, the target (from `main` for staging and the demo, from `main` or a version tag for production, from the fleet branch for the preview), the version to go back to and a reason. A later merge to `main` deploys staging and the demo again, so a rollback there holds only until then: merge the revert next. Production stays rolled back until someone deploys it. `version` is a version tag or a commit (each deploy's `--tag` is its commit). The job finds that commit's version of each Worker before it changes one, rolls back web, then Brain, then Ingestion, confirms each is live and checks that `/api/health` names the commit. A Worker that's already there is skipped, so a failed run can be run again. One Worker alone: choose it, with a commit or a Worker version ID. Wrangler lists only the 10 newest versions, so an older one needs its ID from the dashboard. Nothing runs until the repository variable `DEPLOY_ENABLED` is `true` (`docs/ci.md`).
 - Rollback limits ([Cloudflare docs](https://developers.cloudflare.com/workers/configuration/versions-and-deployments/rollbacks/)): only the 100 most recent versions, versions older than 30 days may be gone, no Durable Object class change between the two versions (Brain has one), and bound resources aren't changed. D1 migrations never roll back: a rolled-back Worker runs on the newer, additive schema.
@@ -38,8 +36,7 @@ Proof: `src/lib/store/generations.test.ts`, `workers/ingestion/test/generations.
 ## Data
 
 - Operations D1 conversations, snapshots, agent runs stay; do not truncate as a rollback.
-- Do not delete Convex or Burooj.
 
 ## Stop
 
-Phase 7B (real data, production resources, Convex/Burooj deletion) requires explicit Wasim approval.
+Phase 7B (real data, production resources) requires explicit Wasim approval.

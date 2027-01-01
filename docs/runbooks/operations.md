@@ -309,11 +309,3 @@ A developer's machine has no index: Vectorize has no local version, so search go
 ## Revoking an action connector
 
 The connectors durable tools write through (`support-desk`, `action-sink`, `mcp-tickets`) have a live state row in operations D1 (migrations `0016_connector_states.sql` and `0021_rename_mcp_connector.sql`, which CI applies before each deploy; the `mcp-northwind` row 0016 made is no longer read). An admin revokes or restores one with Brain `POST /admin/connectors/state` and `{ "connectorId": "<id>", "status": "revoked" }` (or `"active"`). For Support desk, the switch Send support tickets in Settings, Features does the same. `GET /config` reads the live state, so Settings shows Support desk as Revoked while it is; a missing row reads as revoked, like every guard. The route only updates an existing row, so a deleted row can't be restored from Settings (Restore fails): apply `0016_connector_states.sql`'s seed for it again. While a connector is revoked, approving one of its actions, or resuming one already approved, rejects the approval, denies the tool call and fails the run. The agent still proposes tickets while Support desk is revoked. Restoring it only affects later approvals.
-
-## Release modes (synthetic)
-
-- `shadow`: Convex remains the live UI. Cloudflare scores in the background.
-- `canary`: Convex remains live. 10% synthetic traffic may exercise Cloudflare.
-- `staging_primary`: Cloudflare staging is the synthetic source of truth. Still no real company data.
-
-Phase 7B production-primary is closed.

@@ -14,7 +14,7 @@ function doc(content: string, documentId = "refund") {
 }
 
 describe("300/30 chunker", () => {
-  it("ships the measured Burooj profile, not the library 500/50 default", () => {
+  it("ships the measured 300/30 profile", () => {
     expect(SHIPPED_MAX_TOKENS).toBe(300);
     expect(SHIPPED_OVERLAP_TOKENS).toBe(30);
     expect(CHUNKING_VERSION).toBe("300-30-v1");
