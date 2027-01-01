@@ -76,7 +76,7 @@ describe("eval-only chat model override on /turns", () => {
       turnRequest({
         question: "What are the final pay rules?",
         requestId: "turn-eval-model-invalid-1",
-        evalModel: "@cf/openai/gpt-oss-120b",
+        evalModel: "openai/gpt-oss-120b",
       }),
       loopbackEnv,
     );
@@ -93,7 +93,7 @@ describe("eval-only chat model override on /turns", () => {
   });
 
   it("accepts an approved candidate in loopback mode", async () => {
-    // The workerd test env has no AI binding, so the turn answers on the
+    // The workerd test env has no model key, so the turn answers on the
     // faux provider; which model actually answered is verified fail-closed
     // by the live eval harness against the response's answerModel.
     const response = await fetchWorker(
@@ -101,7 +101,7 @@ describe("eval-only chat model override on /turns", () => {
         question: "What are the final pay rules?",
         requestId: "turn-eval-model-valid",
         persistConversation: false,
-        evalModel: "@cf/google/gemma-4-26b-a4b-it",
+        evalModel: CHAT_MODEL_ID,
       }),
       loopbackEnv,
     );
@@ -127,7 +127,7 @@ describe("eval-only reasoning effort on /turns", () => {
 
   it.each([
     ["an effort evals don't run", { evalReasoningEffort: "max" }],
-    ["another candidate's model", { evalReasoningEffort: "low", evalModel: "@cf/google/gemma-4-26b-a4b-it" }],
+    ["a model that isn't a candidate", { evalReasoningEffort: "low", evalModel: "openai/gpt-oss-120b" }],
   ])("rejects %s in loopback mode", async (_name, extra) => {
     expect((await fetchWorker(turnRequest(turn("turn-effort-invalid", extra)), loopbackEnv)).status).toBe(400);
   });
@@ -148,8 +148,8 @@ describe("eval-only reasoning effort on /turns", () => {
     const chats: Array<Record<string, unknown>> = [];
     // The model searches once, then writes an uncited draft, which the repair call follows.
     const run = async (_model: string, input: Record<string, unknown>) => {
-      if ("contexts" in input) {
-        return { response: (input.contexts as unknown[]).map((_, id) => ({ id, score: 0.9 })) };
+      if ("documents" in input) {
+        return { results: (input.documents as unknown[]).map((_, index) => ({ index, relevance_score: 0.9 })) };
       }
       chats.push(input);
       const search = { id: "call-1", type: "function", function: { name: "search_knowledge", arguments: '{"query":"leave"}' } };
@@ -158,16 +158,15 @@ describe("eval-only reasoning effort on /turns", () => {
     };
     const response = await fetchWorker(
       turnRequest(turn("turn-effort-sent", { question: "How does leave work at Brightwell?", evalReasoningEffort: "low" })),
-      { ...loopbackEnv, AI: { run } } as unknown as typeof env,
+      { ...loopbackEnv, MODELS: { run } } as unknown as typeof env,
     );
     expect(response.status).toBe(200);
     const loop = chats.filter((input) => "tools" in input);
     const repair = chats.filter((input) => !("tools" in input));
-    expect(loop.map((input) => input.reasoning_effort)).toEqual(["low", "low"]);
+    expect(loop.map((input) => input.reasoning)).toEqual([{ effort: "low" }, { effort: "low" }]);
     expect(repair.length).toBeGreaterThan(0);
     for (const input of repair) {
-      expect(input).not.toHaveProperty("reasoning_effort");
-      expect(input).toMatchObject({ chat_template_kwargs: { enable_thinking: false } });
+      expect(input.reasoning).toEqual({ effort: "none" });
     }
   });
 });

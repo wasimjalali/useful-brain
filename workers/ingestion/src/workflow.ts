@@ -49,6 +49,8 @@ import {
 } from "../../../src/lib/ingest/draft-index";
 import { createWorkersAiConflictModel } from "../../../src/lib/conflicts/workers-ai";
 import type { WorkersAiRunner } from "../../../src/lib/embeddings/workers-ai-embed";
+import { modelRunner } from "../../../src/lib/models/model-backend";
+import { waitingOutLimits } from "../../../src/lib/models/openrouter";
 import { sha256Hex } from "../../../src/lib/ingest/digests";
 import { extractUploadText, type ExtractedUpload } from "../../../src/lib/ingest/extract";
 import { isImageFile, pipeTables } from "../../../src/lib/ingest/pipe-tables";
@@ -299,11 +301,17 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
     return this.env.CORPUS_DB as unknown as SqlExecutor;
   }
 
+  /** What runs the models, or null on a developer's machine without a key. A step that fails runs again by itself. */
+  private models(): WorkersAiRunner | null {
+    const runner = modelRunner(this.env);
+    return runner ? waitingOutLimits(runner) : null;
+  }
+
   private context(): IndexContext {
     const index = this.env.VECTORIZE as unknown as VectorPort | undefined;
     return {
       db: this.db(),
-      ai: (this.env.AI as unknown as IndexContext["ai"]) ?? null,
+      ai: this.models(),
       vectors: index ? indexPort(index) : null,
     };
   }
@@ -356,9 +364,11 @@ export class IngestionWorkflow extends WorkflowEntrypoint<Env, IngestionWorkflow
   }
 
   private conflictHost(): ConflictHost {
+    const models = this.models();
+    if (!models) throw new NonRetryableError("OPENROUTER_API_KEY is missing");
     return {
       db: this.db(),
-      model: createWorkersAiConflictModel(this.env.AI as unknown as WorkersAiRunner),
+      model: createWorkersAiConflictModel(models),
       vectors: (this.env.VECTORIZE as unknown as ConflictHost["vectors"] | undefined) ?? null,
     };
   }

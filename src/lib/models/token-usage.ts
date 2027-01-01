@@ -1,30 +1,33 @@
 import { runUntilAborted } from "./workers-ai-chat";
 
 /**
- * Tokens one answer spent across every chat call of its turn (the agent loop
- * plus citation repair and coverage). Null means the provider did not report
- * that figure for at least one call: a partial sum would undercount, and a 0
- * would claim a call was free.
+ * What one answer spent: its tokens across every chat call of its turn (the
+ * agent loop plus citation repair and coverage), and what all its model calls
+ * cost. Null means a figure wasn't reported for at least one call: a partial
+ * sum would undercount, and a 0 would claim a call was free.
  *
  * - inputTokens: every prompt token, cached ones included.
  * - cachedTokens: the part of inputTokens read from the provider's cache.
  * - outputTokens: every completion token, reasoning included.
  * - reasoningTokens: the part of outputTokens spent thinking.
+ * - costUsd: what OpenRouter took from the credits, its searches included.
  */
 export type TokenUsage = {
   inputTokens: number | null;
   outputTokens: number | null;
   cachedTokens: number | null;
   reasoningTokens: number | null;
+  costUsd: number | null;
 };
 
-const FIELDS = ["inputTokens", "outputTokens", "cachedTokens", "reasoningTokens"] as const;
+const FIELDS = ["inputTokens", "outputTokens", "cachedTokens", "reasoningTokens", "costUsd"] as const;
 
 export const UNKNOWN_USAGE: TokenUsage = {
   inputTokens: null,
   outputTokens: null,
   cachedTokens: null,
   reasoningTokens: null,
+  costUsd: null,
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -35,20 +38,18 @@ function count(value: unknown): number | null {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;
 }
 
-/**
- * The usage of one OpenAI-shaped chat completion, top-level or inside the
- * Workers AI `result` envelope. Figures the response leaves out stay null.
- */
+/** What a reply of any kind says it cost, in US dollars. */
+function costOf(response: unknown): number | null {
+  const cost = isRecord(response) && isRecord(response.usage) ? response.usage.cost : null;
+  return typeof cost === "number" && Number.isFinite(cost) && cost >= 0 ? cost : null;
+}
+
+/** The usage of one chat completion. Figures the response leaves out stay null. */
 export function usageFromChatResponse(response: unknown): TokenUsage {
-  const body = isRecord(response) ? response : {};
-  const usage = isRecord(body.usage)
-    ? body.usage
-    : isRecord(body.result) && isRecord(body.result.usage)
-      ? body.result.usage
-      : null;
-  if (!usage) {
+  if (!isRecord(response) || !isRecord(response.usage)) {
     return UNKNOWN_USAGE;
   }
+  const { usage } = response;
   const prompt = isRecord(usage.prompt_tokens_details) ? usage.prompt_tokens_details : {};
   const completion = isRecord(usage.completion_tokens_details) ? usage.completion_tokens_details : {};
   return {
@@ -56,10 +57,11 @@ export function usageFromChatResponse(response: unknown): TokenUsage {
     outputTokens: count(usage.completion_tokens),
     cachedTokens: count(prompt.cached_tokens),
     reasoningTokens: count(completion.reasoning_tokens),
+    costUsd: costOf(response),
   };
 }
 
-/** Sums the usage of a turn's chat calls. One meter per turn. */
+/** Sums what a turn's model calls used. One meter per turn. */
 export class TokenMeter {
   private calls = 0;
   /** Calls that threw or ran past their deadline, not ones a person stopped. A failed repair or coverage call doesn't fail its turn, so this is the only sign of it. */
@@ -73,7 +75,10 @@ export class TokenMeter {
     outputTokens: 0,
     cachedTokens: 0,
     reasoningTokens: 0,
+    costUsd: 0,
   };
+  /** Who ran the answer's chat calls, each once, the first one first. For the trace, which admins read. */
+  readonly providers = new Set<string>();
   /** Calls someone's Stop ended before they answered: they may have cost tokens, but the provider reported no figure. */
   stoppedCalls = 0;
 
@@ -84,6 +89,13 @@ export class TokenMeter {
       const sum = this.sums[field];
       this.sums[field] = value === null || sum === null ? null : sum + value;
     }
+  }
+
+  /** A search's embedding or re-ranking call: it adds its cost, and isn't one of the answer's chat calls. */
+  recordSearchCall(response: unknown): void {
+    const cost = costOf(response);
+    const sum = this.sums.costUsd;
+    this.sums.costUsd = cost === null || sum === null ? null : sum + cost;
   }
 
   /** Whether the turn called a model at all, even if every call failed or was stopped. */
@@ -123,20 +135,23 @@ export function meteredChatRunner<Options extends { signal?: AbortSignal }>(runn
         throw error;
       }
       meter.record(usageFromChatResponse(response));
+      if (isRecord(response) && typeof response.provider === "string") meter.providers.add(response.provider);
       return response;
     },
   };
 }
 
 /**
- * Counts the service's failures of embedding and rerank calls on the meter. Their usage isn't recorded, and they aren't
- * in `failedCalls`, so what a turn reports and stores is unchanged.
+ * Counts the cost and the service's failures of a search's embedding and rerank calls on the meter. Their tokens aren't
+ * the answer model's and aren't recorded, and they aren't in `failedCalls`.
  */
 export function watchedRunner<Options extends { signal?: AbortSignal }>(runner: ChatRunner<Options>, meter: TokenMeter): ChatRunner<Options> {
   return {
     run: async (model, input, options) => {
       try {
-        return await runner.run(model, input, options);
+        const response = await runner.run(model, input, options);
+        meter.recordSearchCall(response);
+        return response;
       } catch (error) {
         if (!options?.signal?.aborted) meter.serviceFailures += 1;
         throw error;

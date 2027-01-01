@@ -31,7 +31,7 @@ export type RunnerInput = {
   log(line: string): void;
   sleep(ms: number): Promise<void>;
   now(): number;
-  /** The least time between two questions. Workers AI allows 20 requests a minute, and a question makes about 4. */
+  /** The least time between two questions. */
   paceMs: number;
 };
 

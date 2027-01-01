@@ -39,7 +39,7 @@ const VECTOR_GET_LIMIT = 20;
 /** Hits asked for per passage. The index can't leave out a passage's own document, so its own passages come back too. */
 const LOOKUP_TOP_K = 50;
 
-/** Workers AI's limit is per minute and shared by the whole account, so a refused call waits for a later minute. */
+/** A call refused for going over a limit per minute waits for a later minute. */
 const MODEL_STEP = {
   retries: { limit: 10, delay: "20 seconds", backoff: "linear" },
   timeout: "10 minutes",

@@ -1078,7 +1078,7 @@ export async function completeTurn(
              embedding_model = ?, embedding_dimensions = ?, structured_paragraphs_json = ?,
              prompt_version = ?, retrieval_config_version = ?, corpus_generation_id = ?,
              completion_token = ?, latency_ms = ?, passages_retrieved = ?,
-             input_tokens = ?, output_tokens = ?, cached_tokens = ?, reasoning_tokens = ?,
+             input_tokens = ?, output_tokens = ?, cached_tokens = ?, reasoning_tokens = ?, cost_usd = ?,
              updated_at = ?
          WHERE id = ? AND status = 'pending'
            AND conversation_id IN (
@@ -1106,6 +1106,7 @@ export async function completeTurn(
         metricOrNull(input.tokenUsage?.outputTokens ?? undefined),
         metricOrNull(input.tokenUsage?.cachedTokens ?? undefined),
         metricOrNull(input.tokenUsage?.reasoningTokens ?? undefined),
+        input.tokenUsage?.costUsd ?? null,
         input.now,
         assistantMessageId,
         ownerPrincipalId,
@@ -1160,7 +1161,7 @@ export async function failTurn(
   const result = await db
     .prepare(
       `UPDATE messages SET status = 'failed', error_code = ?, answer_model = ?,
-         input_tokens = ?, output_tokens = ?, cached_tokens = ?, reasoning_tokens = ?,
+         input_tokens = ?, output_tokens = ?, cached_tokens = ?, reasoning_tokens = ?, cost_usd = ?,
          updated_at = ?
        WHERE id = ? AND status = 'pending'
          AND conversation_id IN (
@@ -1174,6 +1175,7 @@ export async function failTurn(
       metricOrNull(input.modelRun?.tokenUsage.outputTokens ?? undefined),
       metricOrNull(input.modelRun?.tokenUsage.cachedTokens ?? undefined),
       metricOrNull(input.modelRun?.tokenUsage.reasoningTokens ?? undefined),
+      input.modelRun?.tokenUsage.costUsd ?? null,
       input.now,
       parseBoundedId(input.assistantMessageId, "message id"),
       parseBoundedId(input.ownerPrincipalId, "principal id"),
@@ -1196,7 +1198,7 @@ export async function recordStoppedTurnUsage(
   await db
     .prepare(
       `UPDATE messages SET answer_model = ?,
-         input_tokens = ?, output_tokens = ?, cached_tokens = ?, reasoning_tokens = ?
+         input_tokens = ?, output_tokens = ?, cached_tokens = ?, reasoning_tokens = ?, cost_usd = ?
        WHERE id = ? AND role = 'assistant' AND status = 'failed' AND error_code = 'CANCELLED'
          AND answer_model IS NULL
          AND conversation_id IN (
@@ -1209,6 +1211,7 @@ export async function recordStoppedTurnUsage(
       metricOrNull(tokenUsage.outputTokens ?? undefined),
       metricOrNull(tokenUsage.cachedTokens ?? undefined),
       metricOrNull(tokenUsage.reasoningTokens ?? undefined),
+      tokenUsage.costUsd,
       parseBoundedId(input.assistantMessageId, "message id"),
       parseBoundedId(input.ownerPrincipalId, "principal id"),
     )

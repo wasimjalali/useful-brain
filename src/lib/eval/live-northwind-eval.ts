@@ -455,7 +455,7 @@ export function assertNoFailedCalls(questionId: string, response: GroundedAnswer
     : response.searchFailed && "a search failed";
   if (failed) {
     throw new Error(
-      `${questionId}: ${failed} inside the turn, so it wasn't scored. Workers AI may be rate limiting: wait a minute, then run it again (with --resume where the eval has it)`,
+      `${questionId}: ${failed} inside the turn, so it wasn't scored. The model may be rate limited: wait a minute, then run it again (with --resume where the eval has it)`,
     );
   }
 }
@@ -475,7 +475,7 @@ export type LiveLayerConfig = {
   paths?: ReturnType<typeof outputPaths>;
   /**
    * The model the Brain must answer with. Without `model` no override is sent, so this names the model the Brain's
-   * own backend runs (Gemini when its CHAT_BACKEND is vertex-gateway).
+   * own settings name.
    */
   expectedModel?: string;
   /** Asks the Brain to run the production model at this effort, and scores only turns that did. */

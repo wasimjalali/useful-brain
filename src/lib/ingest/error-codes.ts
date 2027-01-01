@@ -77,7 +77,7 @@ export function errorSummary(error: unknown): string {
   if (codeOf(error)) {
     return error instanceof UploadFailure && error.cause instanceof Error ? `${message} (${errorSummary(error.cause)})` : message;
   }
-  const service = /^(?:(?:D1|SQLITE|VECTOR|VECTORIZE|AI)_[A-Z_]{1,40}(?=\W)|\d{4,5}(?=: ))/.exec(message)?.[0];
+  const service = /^(?:(?:D1|SQLITE|VECTOR|VECTORIZE|AI)_[A-Z_]{1,40}(?=\W)|\d{4,5}(?=: )|openrouter [a-z_]{1,40}(?: \(HTTP \d{3}\))?$)/.exec(message)?.[0];
   const number = /\(code = (\d{4,5})\)/.exec(message)?.[1];
   const known = KNOWN_ERRORS.filter((text) => message.toLowerCase().includes(text));
   return [nameOf(error), service, number, ...known, ...framesOf(error)].filter(Boolean).join(" ");

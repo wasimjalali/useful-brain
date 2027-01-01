@@ -16,12 +16,12 @@ import evalWorker, { type AttachEvalEnv } from "../eval/attach";
 const ledger = env.CORPUS_DB as unknown as Ledger;
 const NET_45 = "Standard vendor terms are net 45.";
 const NET_15 = "Invoices are payable net 15 from the invoice date.";
+/** What the provider charged for one made-up reply. */
+const CHAT_USD = 0.000273;
 const chat = (content: string, more: object = {}) => ({
   choices: [{ finish_reason: "stop", message: { content, ...more } }],
-  usage: { prompt_tokens: 1_000, completion_tokens: 100, prompt_tokens_details: { cached_tokens: 500 } },
+  usage: { prompt_tokens: 1_000, completion_tokens: 100, prompt_tokens_details: { cached_tokens: 500 }, cost: CHAT_USD },
 });
-/** 500 fresh, 500 cached and 100 written tokens. */
-const CHAT_USD = (500 * 0.3 + 500 * 0.006 + 100 * 1.2) / 1e6;
 const messages = [{ role: "user", content: "hello" }];
 
 beforeEach(async () => {
@@ -84,13 +84,13 @@ describe("the money stop", () => {
   it("prices every model the eval calls at no less than it can cost, and calls no other", async () => {
     const usd = (model: string, input: Record<string, unknown>) => worstPrice(model, input).usd * 1e6;
     expect(usd(CHAT_MODEL_ID, { messages, max_completion_tokens: 100 })).toBeGreaterThanOrEqual(5 * 0.3 + 100 * 1.2);
-    expect(usd(EMBEDDING_MODEL, { contexts: [{ text: "é".repeat(500) }] })).toBeGreaterThanOrEqual(1_000 * 0.012);
-    expect(usd(RERANKER_MODEL, { query: "q".repeat(100), contexts: Array(20).fill({ text: "t" }) })).toBeGreaterThanOrEqual(20 * 100 * 0.003);
-    const picture = { messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: "data:..." } }] }], max_tokens: 4_096 };
+    expect(usd(EMBEDDING_MODEL, { input: ["é".repeat(500)] })).toBeGreaterThanOrEqual(1_000 * 0.012);
+    expect(usd(RERANKER_MODEL, { query: "q".repeat(100), documents: Array(20).fill("t") })).toBeGreaterThanOrEqual(20 * 100 * 0.003);
+    const picture = { messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: "data:..." } }] }], max_completion_tokens: 4_096 };
     expect(usd(VISION_MODEL, picture)).toBeGreaterThanOrEqual(5_000 * 0.351 + 4_096 * 0.555);
 
     const other = answers();
-    await expect(meteredAi(other, ledger).run("@cf/some/other-model", { messages })).rejects.toThrow("no price for @cf/some/other-model");
+    await expect(meteredAi(other, ledger).run("some/other-model", { messages })).rejects.toThrow("no price for some/other-model");
     expect([other.sent.length, (await ledgerState(ledger)).lastCall]).toEqual([0, 0]);
   });
 
@@ -122,9 +122,9 @@ describe("a run", () => {
       paid.push(name);
       if (isDown) throw new Error("down");
       if (name === EMBEDDING_MODEL) {
-        return { data: (input.contexts as unknown[]).map((_, n) => Array.from({ length: EMBEDDING_DIMENSIONS }, (_unused, index) => (index === n % 7 ? 1 : 0.01))) };
+        return { data: (input.input as string[]).map((_, n) => ({ index: n, embedding: Array.from({ length: EMBEDDING_DIMENSIONS }, (_unused, index) => (index === n % 7 ? 1 : 0.01)) })) };
       }
-      if (name === RERANKER_MODEL) return { response: (input.contexts as unknown[]).map((_, id) => ({ id, score: 0.9 })) };
+      if (name === RERANKER_MODEL) return { results: (input.documents as unknown[]).map((_, index) => ({ index, relevance_score: 0.9 })) };
       const sent = input.messages as Array<{ role: string; content: string }>;
       if (sent[0].content.startsWith("You find what a file says")) {
         filePass.push(sent);
@@ -141,10 +141,8 @@ describe("a run", () => {
     IDENTITY_MODE: "loopback",
     LOOPBACK_RUNTIME: "true",
     LOOPBACK_SUBJECT: "dev@localhost",
-    CHAT_BACKEND: "workers-ai",
-    AI: undefined,
     LEDGER: env.CORPUS_DB,
-    PAID_AI: model,
+    PAID: model,
   } as unknown as AttachEvalEnv;
 
   async function send(path: string, init?: RequestInit): Promise<Response> {

@@ -13,39 +13,15 @@ describe("WorkersAiReranker", () => {
     expect(await reranker.rerank("refund window", [])).toEqual([]);
   });
 
-  it("sends the BGE model id and returns scores in passage order", async () => {
+  it("sends the question with the passages and returns scores in passage order", async () => {
     const reranker = new WorkersAiReranker({
       run: async (model, input) => {
         expect(model).toBe(RERANKER_MODEL);
-        expect(input.query).toBe("refund window");
-        return {
-          success: true,
-          result: {
-            response: [
-              { id: 1, score: 0.2 },
-              { id: 0, score: 0.9 },
-            ],
-          },
-        };
+        expect(input).toEqual({ query: "refund window", documents: ["first", "second"] });
+        return { results: [{ index: 1, relevance_score: 0.9 }, { index: 0, relevance_score: 0.2 }] };
       },
     });
-    expect(await reranker.rerank("refund window", ["first", "second"])).toEqual([0.9, 0.2]);
-  });
-
-  it("accepts the direct Workers AI binding response", async () => {
-    const reranker = new WorkersAiReranker({
-      run: async () => ({
-        response: [
-          { id: 1, score: 0.02 },
-          { id: 0, score: 0.98 },
-        ],
-      }),
-    });
-
-    expect(await reranker.rerank("refund window", ["refund policy", "parental leave"])).toEqual([
-      0.98,
-      0.02,
-    ]);
+    expect(await reranker.rerank("refund window", ["first", "second"])).toEqual([0.2, 0.9]);
   });
 
   it("forwards the abort signal into the ai.run options", async () => {
@@ -54,7 +30,7 @@ describe("WorkersAiReranker", () => {
     const reranker = new WorkersAiReranker({
       run: async (_model, _input, options) => {
         seen.push(options);
-        return { response: [{ id: 0, score: 0.9 }] };
+        return { results: [{ index: 0, relevance_score: 0.9 }] };
       },
     });
 
@@ -79,7 +55,7 @@ describe("WorkersAiReranker", () => {
     const reranker = new WorkersAiReranker({
       run: async () => {
         controller.abort();
-        return { response: [{ id: 0, score: 0.9 }] };
+        return { results: [{ index: 0, relevance_score: 0.9 }] };
       },
     });
 

@@ -6,6 +6,7 @@ import {
 } from "@earendil-works/pi-ai";
 
 import { StartupConfigError } from "../cf/startup";
+import { MODELS } from "../models/models";
 import { SEARCH_KNOWLEDGE_TOOL } from "./host-grounding";
 
 /**
@@ -34,12 +35,8 @@ export function firstSearchVersion(mode: FirstSearchMode): string {
   return mode === "host" ? "|first-search-host" : "";
 }
 
-/**
- * The rerank score a document needs to count toward isThinFirstSearch. A constant of its own, not the relevance floor:
- * a lower floor returns more weak hits, and they don't make a thin search look full. A higher floor returns fewer
- * documents, so more searches are thin.
- */
-export const FIRST_SEARCH_MIN_SCORE = 0.05;
+/** The rerank score a document needs to count toward isThinFirstSearch. */
+export const FIRST_SEARCH_MIN_SCORE: number = MODELS.rerank.firstSearchMinScore;
 
 /**
  * Whether the host's search found too little to answer from: no document at FIRST_SEARCH_MIN_SCORE, or only one for a
@@ -68,22 +65,13 @@ export class FirstSearchConfigError extends StartupConfigError {
   }
 }
 
-/**
- * Read FIRST_SEARCH from Brain's env, failing loud on an unknown value. Host
- * mode was measured on Workers AI only: Gemini on the gateway checks a
- * thought signature on every function call in its history, which a call the
- * host wrote does not carry, so that pairing is refused instead of tried.
- */
-export function resolveFirstSearch(env: { FIRST_SEARCH?: string; CHAT_BACKEND?: string }): FirstSearchMode {
+/** Read FIRST_SEARCH from Brain's env, failing loud on an unknown value. */
+export function resolveFirstSearch(env: { FIRST_SEARCH?: string }): FirstSearchMode {
   const raw = env.FIRST_SEARCH ?? DEFAULT_FIRST_SEARCH;
   if (!(FIRST_SEARCH_MODES as readonly string[]).includes(raw)) {
     throw new FirstSearchConfigError(`FIRST_SEARCH must be one of ${FIRST_SEARCH_MODES.join(", ")}`);
   }
-  const mode = raw as FirstSearchMode;
-  if (mode === "host" && env.CHAT_BACKEND === "vertex-gateway") {
-    throw new FirstSearchConfigError("FIRST_SEARCH=host runs only on Workers AI; set FIRST_SEARCH=model");
-  }
-  return mode;
+  return raw as FirstSearchMode;
 }
 
 /**

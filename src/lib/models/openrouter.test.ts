@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MODELS } from "./models";
-import { createOpenRouterRunner, OpenRouterError } from "./openrouter";
+import { MODELS, routeOf } from "./models";
+import { createOpenRouterRunner, OpenRouterError, waitingOutLimits } from "./openrouter";
 import { withStreamedChat } from "./streamed-chat";
 import { usageFromChatResponse } from "./token-usage";
 import { parseWorkersAiChatMessage } from "./workers-ai-chat";
@@ -52,14 +52,14 @@ describe("a request to OpenRouter", () => {
     await runner.run(model.id, request);
     expect(sent).toHaveLength(1);
     expect(sent[0].url).toBe(`https://openrouter.ai/api/v1${path}`);
-    expect(sent[0].body).toMatchObject({ ...request, model: model.id, provider: { only: model.providers, zdr: true, data_collection: "deny" } });
+    expect(sent[0].body).toMatchObject({ ...request, model: model.id, provider: { ...routeOf(model.id), only: model.providers, zdr: true, data_collection: "deny" } });
   });
 
   it("lets a caller narrow the providers, and never lift the privacy rules", async () => {
     const { sent, runner } = openRouter(answered);
     await runner.run(MODELS.answer.id, { ...CHAT, provider: { only: ["deepinfra/fp8"], zdr: false, data_collection: "allow" } });
     await runner.run("somebody/else", CHAT);
-    expect(sent[0].body.provider).toEqual({ only: ["deepinfra/fp8"], zdr: true, data_collection: "deny" });
+    expect(sent[0].body.provider).toEqual({ ...routeOf(MODELS.answer.id), only: ["deepinfra/fp8"], zdr: true, data_collection: "deny" });
     expect(sent[1].body.provider).toEqual({ zdr: true, data_collection: "deny" });
   });
 
@@ -170,9 +170,11 @@ describe("a streamed answer", () => {
   };
 
   it("arrives piece by piece, past the comments that keep it open, and ends with its usage", async () => {
-    const { sent, seen, reply } = stream(`: OPENROUTER PROCESSING\n\n${delta({ content: "16 " })}: OPENROUTER PROCESSING\n\n${delta({ content: "weeks." })}${end("stop")}`);
+    const first = event({ provider: "DeepInfra", choices: [{ index: 0, delta: { role: "assistant", content: "" }, finish_reason: null }] });
+    const { sent, seen, reply } = stream(`${first}: OPENROUTER PROCESSING\n\n${delta({ content: "16 " })}: OPENROUTER PROCESSING\n\n${delta({ content: "weeks." })}${end("stop")}`);
     const body = await reply;
     expect(sent[0].body.stream).toBe(true);
+    expect(body).toMatchObject({ provider: "DeepInfra" });
     expect(seen).toEqual(["16 ", "weeks."]);
     expect(parseWorkersAiChatMessage(body, "m")).toMatchObject({ content: [{ type: "text", text: "16 weeks." }], stopReason: "stop" });
     expect(usageFromChatResponse(body)).toMatchObject({ inputTokens: 900, outputTokens: 40, cachedTokens: 200, reasoningTokens: 25 });
@@ -212,5 +214,21 @@ describe("a streamed answer", () => {
   it("fails with its status when it never starts", async () => {
     const { runner } = openRouter(() => json({ error: { code: 402, message: "Insufficient credits" } }, 402));
     await expect(withStreamedChat(runner).run(MODELS.answer.id, CHAT, { onText: () => undefined })).rejects.toMatchObject({ code: "credits_used_up" });
+  });
+});
+
+describe("waitingOutLimits", () => {
+  const waits = async (error: unknown) => {
+    const waited: number[] = [];
+    const runner = waitingOutLimits({ run: async () => Promise.reject(error) }, async (ms) => void waited.push(ms));
+    await expect(runner.run("m", {})).rejects.toBe(error);
+    return waited;
+  };
+
+  it("fails only once OpenRouter takes calls again, and never waits longer than a minute", async () => {
+    expect(await waits(new OpenRouterError("rate_limited", 429, 12))).toEqual([12_000]);
+    expect(await waits(new OpenRouterError("rate_limited", 429, 600))).toEqual([]);
+    expect(await waits(new OpenRouterError("key_refused", 401))).toEqual([]);
+    expect(await waits(new Error("down"))).toEqual([]);
   });
 });

@@ -31,7 +31,7 @@ const NEARLY = QUESTIONS_PER_COMPANY * 0.9;
 
 /** Rows as mapHealth names them, `<service>-<detail>`. */
 const NO_LIVE_INDEX = "vector_index-no_active_generation";
-const UNUSED_YET = new Set([NO_LIVE_INDEX, "workers_ai-no_calls_yet", "ai_gateway-no_calls_yet"]);
+const UNUSED_YET = new Set([NO_LIVE_INDEX, "openrouter-no_calls_yet"]);
 
 export function mapRecentAnswers({ daily, questionsToday }: Pick<OverviewResponse, "daily" | "questionsToday">): RecentAnswers {
   const days = daily.slice(-RECENT_DAYS);

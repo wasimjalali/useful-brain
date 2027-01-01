@@ -127,7 +127,7 @@ describe("upload text extraction", () => {
       async run(_model: string, input: Record<string, unknown>) {
         const [message] = input.messages as Array<{ content: Array<{ image_url?: { url: string } }> }>;
         images.push(message!.content[1]!.image_url!.url);
-        return { response: "Scanned words", usage: { completion_tokens: 2 } };
+        return { choices: [{ finish_reason: "stop", message: { content: "Scanned words" } }] };
       },
     };
     const extracted = await extractUploadText("Scan.pdf", imagePdf(1), ai);

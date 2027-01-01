@@ -344,23 +344,46 @@ describe("GET /health/deep: what it finds", () => {
   });
 
   it("flags a model service whose last three calls all failed", async () => {
-    await aiCalls("workers_ai", ["error", "error"]);
+    await aiCalls("openrouter", ["error", "error"]);
     expect(await ask()).toEqual(healthy);
-    await aiCalls("workers_ai", ["error"], now - 30_000);
-    await aiCalls("ai_gateway", ["error", "error", "error"]);
-    expect(await ask()).toEqual(failing("WORKERS_AI_FAILING", "AI_GATEWAY_FAILING"));
-    await aiCalls("workers_ai", ["ok"], now);
-    await aiCalls("ai_gateway", ["ok"], now);
+    await aiCalls("openrouter", ["error"], now - 30_000);
+    expect(await ask()).toEqual(failing("OPENROUTER_FAILING"));
+    await aiCalls("openrouter", ["ok"], now);
     expect(await ask()).toEqual(healthy);
   });
 
+  it("asks OpenRouter about the key and its credits, and keeps the key out of the answer and the log", async () => {
+    const KEY = "a-made-up-key";
+    const logged = (["log", "error", "warn"] as const).map((method) => vi.spyOn(console, method).mockImplementation(() => undefined));
+    const openRouter = vi.fn(async (url: RequestInfo | URL) =>
+      String(url).endsWith("/key")
+        ? Response.json({ data: { limit: 50, limit_remaining: 2, expires_at: new Date(now + 24 * HOUR).toISOString() } })
+        : new Response(null, { status: 403 }),
+    );
+    vi.stubGlobal("fetch", openRouter);
+    try {
+      const answer = await ask(undefined, { OPENROUTER_API_KEY: KEY });
+      expect(answer).toEqual(failing("OPENROUTER_KEY_ENDING", "OPENROUTER_CREDITS_LOW"));
+      openRouter.mockRejectedValue(new Error(`connection refused for Bearer ${KEY}`));
+      expect(await ask(undefined, { OPENROUTER_API_KEY: KEY })).toEqual(healthy);
+      openRouter.mockClear();
+      expect(await ask(undefined, { OPENROUTER_API_KEY: KEY, MODEL_BACKEND: "workers-ai", AI: { run: async () => ({}) } })).toEqual(healthy);
+      expect((await ask("Bearer wrong", { OPENROUTER_API_KEY: KEY })).status).toBe(404);
+      expect(openRouter).not.toHaveBeenCalled();
+      expect(JSON.stringify([answer, ...logged.map((spy) => spy.mock.calls)])).not.toContain(KEY);
+    } finally {
+      vi.unstubAllGlobals();
+      logged.forEach((spy) => spy.mockRestore());
+    }
+  });
+
   it("doesn't count model failures from hours ago", async () => {
-    await aiCalls("workers_ai", ["error", "error", "error"], LONG_AGO);
+    await aiCalls("openrouter", ["error", "error", "error"], LONG_AGO);
     expect(await ask()).toEqual(healthy);
   });
 
   it("flags three failed questions in a row, when the reranker alone is down and other model calls work", async () => {
-    await aiCalls("workers_ai", ["ok", "error", "ok", "error", "ok", "error"]);
+    await aiCalls("openrouter", ["ok", "error", "ok", "error", "ok", "error"]);
     await questions(["grounded"], ["unavailable", "search_failed"], ["unavailable", "model_error"]);
     expect(await ask()).toEqual(healthy);
     await questions(["unavailable", "wall_time"]);

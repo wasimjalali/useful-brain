@@ -117,7 +117,7 @@ function toolCallReply(name: string, args: Record<string, unknown>, id = "call-1
 }
 
 /**
- * Workers AI stub: by default the first chat call asks for one search and
+ * Model stub: by default the first chat call asks for one search and
  * the second replies with `finalReply`; `chatReplies` replaces that script.
  * Embedding and rerank calls succeed unless told to fail.
  */
@@ -143,18 +143,18 @@ function aiStub(options: {
       chatCalls += 1;
       return script[Math.min(chatCalls, script.length) - 1];
     }
-    if (typeof input.query === "string" && "contexts" in input) {
+    if (typeof input.query === "string" && "documents" in input) {
       options.onRerank?.();
       if (options.rerankFails) {
         throw new Error("internal error; reference = 6h7skgod0dt04a0cdq6holq4");
       }
-      return { response: [{ id: 0, score: 0.95 }] };
+      return { results: [{ index: 0, relevance_score: 0.95 }] };
     }
-    if ("contexts" in input) {
+    if ("input" in input) {
       if (options.embeddingFails) {
         throw new Error("internal error; reference = vvq7gr6iva7kmnjkv45q2svp");
       }
-      return { response: [Array.from({ length: 1024 }, () => 0.1)], shape: [1, 1024], pooling: "cls" };
+      return { data: [{ index: 0, embedding: Array.from({ length: 1024 }, () => 0.1) }] };
     }
     if (options.extractionTruncated) {
       // Reasoning used the whole completion budget: no content at all.

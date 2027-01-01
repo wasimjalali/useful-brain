@@ -273,13 +273,13 @@ describe("a draft's checks on a company's own install, from upload to live", () 
   const runtimeEnv = settings.RUNTIME_ENV;
 
   beforeEach(async () => {
-    Object.assign(settings, { RUNTIME_ENV: "production", AI: fakeAi(), VECTORIZE: searchable(fakeVectors()) });
+    Object.assign(settings, { RUNTIME_ENV: "production", MODELS: fakeAi(), VECTORIZE: searchable(fakeVectors()) });
     // A new database: nothing was ever live, and no row says what is.
     await sql("DELETE FROM corpus_state");
   });
   afterEach(() => {
     settings.RUNTIME_ENV = runtimeEnv;
-    delete settings.AI;
+    delete settings.MODELS;
     delete settings.VECTORIZE;
   });
 
@@ -384,7 +384,7 @@ describe("a draft's checks on a company's own install, from upload to live", () 
   it("fails a draft it couldn't search, and passes the same draft on a re-run once it can", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const ai = fakeAi();
-    settings.AI = {
+    settings.MODELS = {
       run: async (model: string, input: Record<string, unknown>) => {
         if (typeof input.query === "string") throw new Error("3040: capacity exceeded");
         return ai.run(model, input);
@@ -395,7 +395,7 @@ describe("a draft's checks on a company's own install, from upload to live", () 
     expect(log.mock.calls.flat().join(" ")).toContain("draft check failed search");
     log.mockRestore();
     // The model is back, and nothing in the draft changed.
-    settings.AI = ai;
+    settings.MODELS = ai;
     const again = await requestRecheck(db(), {
       generationId: id,
       by: { adminPrincipalId: "admin-test", requestId: `rq-${crypto.randomUUID()}` },
@@ -412,7 +412,7 @@ describe("a draft's checks on a company's own install, from upload to live", () 
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const ai = fakeAi();
     let refused = 0;
-    settings.AI = {
+    settings.MODELS = {
       run: async (model: string, input: Record<string, unknown>) => {
         // Longer than one round's own tries.
         if (typeof input.query === "string" && refused < 6) {
@@ -445,7 +445,7 @@ describe("a draft's checks on a company's own install, from upload to live", () 
   it("stops checking a draft that was discarded while it waited to try again", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     let asked = 0;
-    settings.AI = {
+    settings.MODELS = {
       run: async (model: string, input: Record<string, unknown>) => {
         if (typeof input.query !== "string") return fakeAi().run(model, input);
         asked += 1;

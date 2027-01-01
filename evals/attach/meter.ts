@@ -9,14 +9,14 @@ import { RERANKER_MODEL } from "../../src/lib/retrieve/rerank";
 export const ATTACH_CAP_USD = 1.5;
 
 /**
- * Workers AI list prices in dollars per million tokens, read on 2026-12-31 from
- * https://developers.cloudflare.com/workers-ai/platform/pricing/
+ * Dollars per million tokens, above what the dearest of each model's providers asks (openrouter.ai, read on
+ * 2027-01-01). They only bound a call before it's sent: what it really cost is in its reply.
  */
-const PRICES: Record<string, { input: number; cached?: number; output: number }> = {
-  [CHAT_MODEL_ID]: { input: 0.3, cached: 0.006, output: 1.2 },
+const PRICES: Record<string, { input: number; output: number }> = {
+  [CHAT_MODEL_ID]: { input: 0.3, output: 1.2 },
   [VISION_MODEL]: { input: 0.351, output: 0.555 },
   [EMBEDDING_MODEL]: { input: 0.012, output: 0 },
-  [RERANKER_MODEL]: { input: 0.003, output: 0 },
+  [RERANKER_MODEL]: { input: 0.03, output: 0 },
 };
 /** What the answer model may write when a call sets no limit itself. Without one, a call has no worst price. */
 export const MAX_OUTPUT_TOKENS = 16_384;
@@ -56,24 +56,14 @@ export function worstPrice(model: string, input: Record<string, unknown>): { inp
   let pictures = 0;
   const text = JSON.stringify(input, (key, value: unknown) => (key === "image_url" ? ((pictures += 1), null) : value));
   // The reranker reads the query again beside every passage.
-  const repeated = model === RERANKER_MODEL ? bytes(String(input.query)) * (input.contexts as unknown[]).length : 0;
+  const repeated = model === RERANKER_MODEL ? bytes(String(input.query)) * (input.documents as unknown[]).length : 0;
   const inputTokens = bytes(text) + pictures * PICTURE_TOKENS + repeated + TEMPLATE_TOKENS;
-  const limit = input.max_completion_tokens ?? input.max_tokens;
+  const limit = input.max_completion_tokens;
   const sent = price.output > 0 && limit === undefined ? { ...input, max_completion_tokens: MAX_OUTPUT_TOKENS } : input;
   const outputTokens = price.output > 0 ? Number(limit ?? MAX_OUTPUT_TOKENS) : 0;
   const usd = (inputTokens * price.input + outputTokens * price.output) / 1e6;
   if (!(usd > 0 && Number.isFinite(usd))) throw new Error(`no worst price for this ${model} call`);
   return { input: sent, usd };
-}
-
-/** What a call really cost, or null when its reply doesn't say. */
-function realPrice(model: string, response: unknown) {
-  const price = PRICES[model];
-  const { inputTokens, outputTokens, cachedTokens } = usageFromChatResponse(response);
-  if (price.output === 0 || inputTokens === null || outputTokens === null) return null;
-  const cached = price.cached === undefined ? 0 : (cachedTokens ?? 0);
-  const usd = ((inputTokens - cached) * price.input + cached * (price.cached ?? 0) + outputTokens * price.output) / 1e6;
-  return { inputTokens, outputTokens, usd };
 }
 
 type ChatReply = { choices?: Array<{ message?: { content?: unknown; tool_calls?: Array<{ function?: { arguments?: unknown } }> } }> };
@@ -116,7 +106,7 @@ export async function callsAfter(ledger: Ledger, id: number): Promise<MeteredCal
 }
 
 /**
- * Workers AI behind a hard stop. A call's worst price is booked before it's sent, in the statement that also checks the
+ * OpenRouter behind a hard stop. A call's worst price is booked before it's sent, in the statement that also checks the
  * cap, so calls side by side can't pass it together. The booking is lowered to the real price once the reply names it.
  * A call that fails, or whose reply never comes, stays booked at its worst price: it may have been billed. The ledger is
  * a database on disk, so a run that's started again goes on from what the earlier ones booked.
@@ -134,11 +124,11 @@ export function meteredAi(ai: Ai, ledger: Ledger, onRefused: () => void = () => 
         throw new CapReached(`the $${ATTACH_CAP_USD.toFixed(2)} cap is reached`);
       }
       const response = await ai.run(model, worst.input, options);
-      const real = realPrice(model, response);
+      const { costUsd, inputTokens, outputTokens } = usageFromChatResponse(response);
       const { searches, quotes } = saidIn(response);
       await ledger
         .prepare(`UPDATE eval_calls SET usd = COALESCE(?, usd), input_tokens = ?, output_tokens = ?, searches = ?, quotes = ? WHERE id = ?`)
-        .bind(real?.usd ?? null, real?.inputTokens ?? null, real?.outputTokens ?? null, JSON.stringify(searches), quotes && JSON.stringify(quotes), id)
+        .bind(costUsd, inputTokens, outputTokens, JSON.stringify(searches), quotes && JSON.stringify(quotes), id)
         .run();
       return response;
     },

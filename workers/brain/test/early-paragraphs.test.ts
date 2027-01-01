@@ -9,7 +9,7 @@ import { aborted } from "./aborted";
 import { MAYA, call, seedChatCorpus } from "./chat-helpers";
 import { seedPersonas, seedPrincipals, type PersonaId } from "./seed";
 
-// Decision 0015 on a stored turn: a fake Workers AI binding streams the answer as the real one does.
+// Decision 0015 on a stored turn: a fake model streams the answer as the real one does.
 
 let cookies: Record<PersonaId, string>;
 let passage: { sentence: string; label: string; second: string; secondLabel: string };
@@ -53,14 +53,14 @@ function deps(requestId: string, earlyParagraphs: ExecuteTurnInput["earlyParagra
 
 type Reply = { call?: string; text?: string; breakOff?: boolean; before?: (signal?: AbortSignal) => Promise<void> };
 
-/** A Workers AI binding: chat replies in order, streamed when asked to; no vectors; a reranker that keeps everything. */
+/** A model runner: chat replies in order, streamed when asked to; no vectors; a reranker that keeps everything. */
 function binding(replies: Reply[], onEvidence?: (text: string) => void): WorkersAiRunner {
   let next = 0;
   return {
     run: async (_model, input, options) => {
       const messages = input.messages as Array<{ role: string; content?: string }> | undefined;
       if (!messages) {
-        if (Array.isArray(input.contexts)) return { response: input.contexts.map((_, id) => ({ id, score: 0.9 })) };
+        if (Array.isArray(input.documents)) return { results: input.documents.map((_, index) => ({ index, relevance_score: 0.9 })) };
         throw new Error("no embeddings here");
       }
       const evidence = messages.filter((message) => message.role === "tool").at(-1)?.content;

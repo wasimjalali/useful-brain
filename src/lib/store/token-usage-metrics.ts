@@ -16,10 +16,11 @@ export type TokenUsageRow = {
   output_tokens: number | null;
   cached_tokens: number | null;
   reasoning_tokens: number | null;
+  cost_usd: number | null;
 };
 
 function empty(): TokenTotals {
-  return { answers: 0, inputTokens: 0, outputTokens: 0, cachedTokens: 0, reasoningTokens: 0 };
+  return { answers: 0, inputTokens: 0, outputTokens: 0, cachedTokens: 0, reasoningTokens: 0, costUsd: 0 };
 }
 
 function add(totals: TokenTotals, row: TokenUsageRow): void {
@@ -28,6 +29,7 @@ function add(totals: TokenTotals, row: TokenUsageRow): void {
   totals.outputTokens += row.output_tokens ?? 0;
   totals.cachedTokens += row.cached_tokens ?? 0;
   totals.reasoningTokens += row.reasoning_tokens ?? 0;
+  totals.costUsd += row.cost_usd ?? 0;
 }
 
 /** Pure: rows are this week's completed answers and failed or stopped turns that called a model. An answer counts once it reported input and output. */
@@ -76,7 +78,8 @@ export async function loadTokenUsage(
     .prepare(
       `SELECT m.created_at AS created_at, m.answer_model AS answer_model,
               m.input_tokens AS input_tokens, m.output_tokens AS output_tokens,
-              m.cached_tokens AS cached_tokens, m.reasoning_tokens AS reasoning_tokens
+              m.cached_tokens AS cached_tokens, m.reasoning_tokens AS reasoning_tokens,
+              m.cost_usd AS cost_usd
        FROM messages m
        WHERE m.role = 'assistant'
          AND (m.status = 'completed' OR (m.status = 'failed' AND m.answer_model IS NOT NULL))

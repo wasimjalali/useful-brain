@@ -59,13 +59,11 @@ import {
   createWorkersAiCitationRepair,
   createWorkersAiCoveragePass,
 } from "../models/workers-ai-citation-repair";
-import { CHAT_MODEL_ID, type ReasoningEffort } from "../models/selection";
+import { CHAT_MODEL_ID, CHAT_MODEL_PROVIDER, type ReasoningEffort } from "../models/selection";
 import { createFileQuotePass, type FileQuotePass } from "../models/workers-ai-file-quotes";
 import type { EarlyParagraphsMode } from "../agent/early-paragraphs";
 import { firstSearchVersion, type FirstSearchMode } from "../agent/first-search";
-import type { ChatBackendConfig } from "../models/chat-backend";
 import { TokenMeter, watchedRunner } from "../models/token-usage";
-import { VERTEX_GATEWAY_READING } from "../models/vertex-gateway-chat-model";
 import type { GroundedAnswerResponse } from "../rag/grounded-answer";
 import { CloudflareKnowledgePipeline, type CorpusSql, type VectorizeIndex } from "../retrieve/cloudflare-pipeline";
 import { REAL_STACK_FINGERPRINT, fingerprintId } from "../retrieve/fingerprint";
@@ -137,8 +135,6 @@ export type ExecuteTurnInput = {
    * Brain route like the overrides above.
    */
   evalFirstSearch?: FirstSearchMode;
-  /** Where the answer model runs (Brain's CHAT_BACKEND). Unset is Workers AI. */
-  chatBackend?: ChatBackendConfig;
   /**
    * Who makes the first search of a conversation's first question (Brain's
    * FIRST_SEARCH). Unset is the model. "host" applies only to a stored turn
@@ -153,7 +149,7 @@ export type ExecuteTurnInput = {
    */
   earlyParagraphs?: EarlyParagraphsMode;
   /**
-   * Injection seam for tests: replaces the live Workers AI chat runtime. Never
+   * Injection seam for tests: replaces the live chat runtime. Never
    * set from a request.
    */
   runtime?: TurnRuntime;
@@ -257,7 +253,7 @@ async function executeTurnFull(
       input.scopeDocumentId,
     );
   }
-  // Every Workers AI call of the turn (chat, embedding, rerank) records its
+  // Every model call of the turn (chat, embedding, rerank) records its
   // outcome as a throttled health event.
   const ai = input.ai ? withAiHealth(input.operations, withStreamedChat(input.ai)) : undefined;
   // Passages in the first search of the run: what "reading" reports and what
@@ -271,8 +267,9 @@ async function executeTurnFull(
       ? (documentIds) => loadCatalogTitles(corpusForTitles, generationIdValue, documentIds)
       : undefined,
   );
-  // Only a caller that asked for the count has the search's embedding and rerank calls watched.
-  const basePipeline = knowledgePipelineFor(input, generationIdValue, ai && input.meter ? watchedRunner(ai, input.meter) : ai);
+  // Every model call of the turn reports here what it used and cost; stored with the answer.
+  const tokenMeter = input.meter ?? new TokenMeter();
+  const basePipeline = knowledgePipelineFor(input, generationIdValue, ai && watchedRunner(ai, tokenMeter));
   const searches: SearchRecord[] = [];
   // Searches of one model message run at the same time; they are recorded in
   // the message's call order, so the trace, the passage count and the live
@@ -326,11 +323,9 @@ async function executeTurnFull(
       return (await search).result;
     },
   };
-  // Every chat call of the turn reports its tokens here; stored with the answer.
-  const tokenMeter = input.meter ?? new TokenMeter();
   const baseRuntime =
     input.runtime ??
-    liveRuntime(ai, input, tokenMeter, input.operations, input.earlyParagraphs === "on" && input.chatFileId === undefined);
+    liveRuntime(ai, input, tokenMeter, input.earlyParagraphs === "on" && input.chatFileId === undefined);
   /** What was shown early and when, for an eval's timing. */
   const shownEarly: NonNullable<GroundedAnswerResponse["earlyParagraphs"]> = [];
   const onParagraph =
@@ -780,6 +775,7 @@ async function executeTurnFull(
           sharedDocuments: await sharedDocumentsRead,
           searches,
           result,
+          providers: tokenMeter.providers,
           citationCount: new Set(stored.structuredAnswer.paragraphs.flatMap((p) => p.citations)).size,
           approvalRecorded,
           usedFile: file !== undefined,
@@ -1104,27 +1100,23 @@ function emptyPipeline(): ScopableSearch {
 
 /**
  * The turn's chat runtime. The agent loop, citation repair and coverage share
- * one model and one runner, so a turn never mixes models. An eval override
- * always runs its Workers AI candidate.
+ * one model and one runner, so a turn never mixes models.
  */
 export function liveRuntime(
   ai: WorkersAiRunner | undefined,
   choice: AnswerModelChoice = {},
   meter?: TokenMeter,
-  /** When given, every AI Gateway call records its outcome as an ai_gateway health event. */
-  operations?: OperationsDatabase,
   /** Stream the agent loop's text. `ai` must read `onText` (`withStreamedChat`). */
   streamText = false,
 ): TurnRuntime | undefined {
   if (!ai) {
     return undefined;
   }
-  const { model, runner, onVertex } = answerModel({ ...choice, ai, meter, operations });
+  const { model, runner } = answerModel({ ...choice, ai, meter });
   return {
     model,
     stream: createWorkersAiChatStream(
       runner,
-      onVertex ? VERTEX_GATEWAY_READING : undefined,
       streamText,
       answerReasoningEffort(choice),
     ),
@@ -1147,7 +1139,7 @@ function historyToAgentMessages(history: StoredHistoryTurn[], modelId: string): 
       role: "assistant",
       content: [{ type: "text", text: turn.answer }],
       api: "openai-completions",
-      provider: "cloudflare-workers-ai",
+      provider: CHAT_MODEL_PROVIDER,
       model: modelId,
       usage: {
         input: 0,
@@ -1329,6 +1321,7 @@ async function recordTurnSideData(
     sharedDocuments: number | null;
     searches: SearchRecord[];
     result: RunForSideData;
+    providers: Iterable<string>;
     citationCount: number;
     approvalRecorded: boolean;
     usedFile: boolean;
@@ -1350,6 +1343,7 @@ async function recordTurnSideData(
         searches: turn.searches,
         relevanceFloor: REAL_STACK_FINGERPRINT.relevanceFloor,
         model: turn.result.model,
+        providers: turn.providers,
         citationCount: turn.citationCount,
         toolProposals,
         usedFile: turn.usedFile,

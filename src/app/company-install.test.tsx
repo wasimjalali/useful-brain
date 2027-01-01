@@ -133,7 +133,7 @@ const answers = (isAdmin: boolean): Record<string, unknown> => ({
     services: [
       { service: "corpus_db", status: "ok", detail: "ok" },
       { service: "vector_index", status: "warning", detail: "no_active_generation" },
-      { service: "workers_ai", status: "warning", detail: "no_calls_yet" },
+      { service: "openrouter", status: "warning", detail: "no_calls_yet" },
     ],
   },
   "/admin/to-fix/summary": { questions: 0, documents: 0, conflicts: 0 },

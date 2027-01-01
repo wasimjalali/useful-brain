@@ -22,7 +22,7 @@ describe("locked retrieval fingerprint", () => {
       keywordCandidates: 6,
       keywordRescue: 3,
       rerankCandidates: 20,
-      reranker: "@cf/baai/bge-reranker-base",
+      reranker: "cohere/rerank-5-fast",
       relevanceFloor: 0.035,
       topK: 8,
       tableContinuation: 4,
@@ -38,7 +38,7 @@ describe("locked retrieval fingerprint", () => {
     expect(fingerprintId(REAL_STACK_FINGERPRINT)).toContain("0.70/0.30");
     expect(fingerprintId(REAL_STACK_FINGERPRINT)).toContain("kr3");
     expect(fingerprintId(REAL_STACK_FINGERPRINT)).toContain("floor0.035|top8|tc4");
-    expect(fingerprintId(REAL_STACK_FINGERPRINT)).toContain("emb-@cf/baai/bge-m3");
+    expect(fingerprintId(REAL_STACK_FINGERPRINT)).toContain("emb-baai/bge-m3");
     expect(fingerprintId(FAKE_PROVIDER_FINGERPRINT)).not.toContain("emb-");
     expect(fingerprintId(FAKE_PROVIDER_FINGERPRINT)).toContain("fts-stopword-or-v1");
     expect(fingerprintId(REAL_STACK_FINGERPRINT)).toContain("fts-stopword-or-v1");

@@ -6,7 +6,7 @@ import type { OverviewTokenUsage } from "@/lib/contracts/admin-metrics";
 
 import { TokenUsage } from "./token-usage";
 
-const zero = { answers: 0, inputTokens: 0, outputTokens: 0, cachedTokens: 0, reasoningTokens: 0 };
+const zero = { answers: 0, inputTokens: 0, outputTokens: 0, cachedTokens: 0, reasoningTokens: 0, costUsd: 0 };
 const days = ["06", "07", "08", "09", "10", "11", "12"].map((d) => ({ day: `2026-12-${d}`, ...zero }));
 
 const usage = (overrides: Partial<OverviewTokenUsage>): OverviewTokenUsage => ({
@@ -44,6 +44,20 @@ describe("mapTokenUsage", () => {
     expect(mapTokenUsage(usage({ byModel: [{ model: "m", ...zero, answers: 1 }], unreported: 2 }))?.note).toBe(
       "2 answers have no recorded usage.",
     );
+  });
+});
+
+describe("mapTokenUsage with costs", () => {
+  it("ends each row with what it cost, and leaves that out where no answer named one", () => {
+    const model = (id: string, costUsd: number) => ({ model: id, ...zero, answers: 1, inputTokens: 1000, outputTokens: 10, costUsd });
+    const view = mapTokenUsage(usage({ byModel: [model("a", 3.456), model("b", 0.0021), model("c", 0)] }));
+    expect(view?.rows.slice(0, 3).map((row) => row.detail)).toEqual(["1K in · 10 out · $3.46", "1K in · 10 out · under $0.01", "1K in · 10 out"]);
+  });
+
+  it("adds the costs of two ids with one name", () => {
+    const row = { ...zero, answers: 1, inputTokens: 1000, outputTokens: 10, costUsd: 0.5 };
+    const view = mapTokenUsage(usage({ byModel: [{ model: "deepseek/deepseek-v4.1-flash-1214", ...row }, { model: "@cf/deepseek-ai/deepseek-v4.1-flash-1214", ...row }] }));
+    expect(view?.rows[0]).toMatchObject({ name: "DeepSeek V4.1 Flash", detail: "2K in · 20 out · $1.00" });
   });
 });
 

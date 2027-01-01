@@ -225,13 +225,13 @@ describe("FIRST_SEARCH on a stored turn", () => {
   });
 });
 
-/** Workers AI that reranks and answers, recording the messages of every chat call. */
-function workersAi() {
+/** Models that rerank and answers, recording the messages of every chat call. */
+function fakeModels() {
   const chats: Array<Array<{ role: string }>> = [];
   const requests: unknown[] = [];
   const run = async (_model: string, input: Record<string, unknown>) => {
-    if (typeof input.query === "string" && "contexts" in input) {
-      return { response: (input.contexts as unknown[]).map((_, id) => ({ id, score: 0.9 })) };
+    if (typeof input.query === "string" && "documents" in input) {
+      return { results: (input.documents as unknown[]).map((_, index) => ({ index, relevance_score: 0.9 })) };
     }
     if ("messages" in input) {
       const messages = input.messages as Array<{ role: string }>;
@@ -254,7 +254,7 @@ function workersAi() {
       }
       return { choices: [{ finish_reason: "stop", message: { content: "The handbook covers leave." } }] };
     }
-    throw new Error("unexpected Workers AI call");
+    throw new Error("unexpected model call");
   };
   return {
     run,
@@ -268,14 +268,14 @@ function workersAi() {
   };
 }
 
-/** One /turns request on its own Workers AI, so each turn's chat calls are its own. */
+/** One /turns request on its own models, so each turn's chat calls are its own. */
 async function ask(
   extraEnv: Record<string, unknown>,
   json: Record<string, unknown>,
   headers: Record<string, string> = {},
   status = 200,
 ) {
-  const ai = workersAi();
+  const ai = fakeModels();
   const ctx = createExecutionContext();
   const response = await worker.fetch(
     new Request("https://brain.internal/turns", {
@@ -283,7 +283,7 @@ async function ask(
       headers: { "content-type": "application/json", ...headers },
       body: JSON.stringify(json),
     }),
-    { ...sessionEnv, ...extraEnv, AI: { run: ai.run } } as unknown as typeof env,
+    { ...sessionEnv, ...extraEnv, MODELS: { run: ai.run } } as unknown as typeof env,
     ctx,
   );
   await waitOnExecutionContext(ctx);

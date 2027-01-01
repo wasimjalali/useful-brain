@@ -17,7 +17,7 @@ let asked: number;
 const vision: WorkersAiRunner = {
   async run() {
     asked += 1;
-    return { response: `Scan ${SECRET}`, usage: { completion_tokens: 3 } };
+    return { choices: [{ finish_reason: "stop", message: { content: `Scan ${SECRET}` } }] };
   },
 };
 
@@ -90,7 +90,7 @@ describe("reading a chat's file", () => {
   });
 
   it("says a picture is too full when the model's reply was cut off", async () => {
-    const cut: WorkersAiRunner = { run: async () => ({ response: "partial", usage: { completion_tokens: 4_096 } }) };
+    const cut: WorkersAiRunner = { run: async () => ({ choices: [{ finish_reason: "length", message: { content: "partial" } }] }) };
     expect(await read("png", PNG, { ai: cut })).toEqual({ ok: false, code: "PICTURE_TOO_FULL" });
     expect(await read("pdf", imagePdf(1), { ai: cut })).toEqual({ ok: false, code: "PICTURE_TOO_FULL" });
   });
@@ -147,7 +147,7 @@ describe("reading a chat's file", () => {
     let begin = () => {};
     const begun = new Promise<void>((resolve) => (begin = resolve));
     const ai: WorkersAiRunner = {
-      run: () => (begin(), new Promise((resolve) => (finish = () => resolve({ response: "First", usage: { completion_tokens: 1 } })))),
+      run: () => (begin(), new Promise((resolve) => (finish = () => resolve({ choices: [{ finish_reason: "stop", message: { content: "First" } }] })))),
     };
     return { ai, begun, finish: () => finish() };
   }

@@ -42,8 +42,8 @@ import { loadTargetDocument, type TargetDocument } from "../../../../src/lib/fix
 import { parseDocumentDates, parseUploadFile, readersToAcl } from "../../../../src/lib/ingest/upload-validation";
 import { withAiHealth } from "../../../../src/lib/models/ai-health-wrap";
 import { answerModel } from "../../../../src/lib/models/answer-model";
-import { resolveChatBackend, type ChatBackendEnv } from "../../../../src/lib/models/chat-backend";
 import { createJsonChat } from "../../../../src/lib/models/json-chat";
+import { modelRunner, type ModelBackendEnv } from "../../../../src/lib/models/model-backend";
 import type { CorpusSql, VectorizeIndex } from "../../../../src/lib/retrieve/cloudflare-pipeline";
 import type { OperationsDatabase } from "../../../../src/lib/store/conversations";
 import { activeGenerationId, type SqlExecutor } from "../../../../src/lib/store/corpus-d1";
@@ -68,11 +68,10 @@ import {
 import { limitsHold, refusedBy } from "../../../../src/lib/store/question-counts";
 import { settleFixes } from "./admin-sources";
 
-export type FixesEnv = ChatBackendEnv & {
+export type FixesEnv = ModelBackendEnv & {
   OPERATIONS_DB: unknown;
   CORPUS_DB?: unknown;
   VECTORIZE?: unknown;
-  AI?: unknown;
   SOURCES?: BucketLike;
   DEMO_MODE?: string;
   IDENTITY_MODE?: string;
@@ -195,6 +194,8 @@ function bound<T>(value: T | undefined, name: string): T {
 /** What every route here works with. */
 type Work = {
   env: FixesEnv;
+  /** Null when the admin writes alone. */
+  models: WorkersAiRunner | null;
   operations: OperationsDatabase;
   corpus: SqlExecutor;
   admin: Principal;
@@ -377,6 +378,7 @@ export async function handleAdminFixesRoute(input: {
   requireAdmin(principal);
   const work: Work = {
     env,
+    models: modelRunner(env) ?? null,
     operations: env.OPERATIONS_DB as OperationsDatabase,
     corpus: bound(env.CORPUS_DB, "CORPUS_DB") as SqlExecutor,
     admin: { userId: principal.id, roles: principal.roles, departments: principal.departments },
@@ -442,21 +444,21 @@ async function loadTarget({ corpus, admin }: Work, documentId: string): Promise<
  */
 async function withinLimits<T extends object>(work: Work, write: (work: Work) => Promise<T>): Promise<T & { overLimit?: QuestionLimit }> {
   const overLimit =
-    work.env.AI && limitsHold(work.env)
+    work.models && limitsHold(work.env)
       ? await refusedBy(work.operations, { principalId: work.admin.userId, now: work.log.started })
       : null;
   if (!overLimit) return write(work);
-  return { ...(await write({ ...work, env: { ...work.env, AI: undefined } })), overLimit };
+  return { ...(await write({ ...work, models: null })), overLimit };
 }
 
 /** Search and the answer model, or null with no library or no model: the admin then writes alone. */
-async function writingTools({ env, operations, corpus, admin, signal }: Work) {
+async function writingTools({ env, models, operations, corpus, admin, signal }: Work) {
   const generationId = await activeGenerationId(corpus);
-  if (!generationId || !env.AI) {
+  if (!generationId || !models) {
     return null;
   }
-  const ai = withAiHealth(operations, env.AI as WorkersAiRunner);
-  const { model, runner } = answerModel({ ai, chatBackend: resolveChatBackend(env), operations });
+  const ai = withAiHealth(operations, models);
+  const { model, runner } = answerModel({ ai });
   const library = {
     corpus: corpus as unknown as CorpusSql,
     vectorize: (env.VECTORIZE as VectorizeIndex | undefined) ?? null,

@@ -24,6 +24,7 @@ import { DIALOG_PANEL } from "@/ui/dialog";
 import { mapToFix } from "@/app/(app)/admin/to-fix/mappers";
 import { OverviewView } from "@/components/admin/overview/overview-view";
 import { StatusPanel } from "@/components/admin/overview/status-panel";
+import { MODELS } from "@/lib/models/models";
 import type { AdminChange } from "@/lib/contracts/admin-changes";
 import type { DriveFolderStatus } from "@/lib/contracts/drive-connector";
 import type {
@@ -87,7 +88,7 @@ const HEALTHY: HealthRow[] = [
   { service: "corpus_db", status: "ok", detail: "ok" },
   { service: "vector_index", status: "ok", detail: "synced", generationId: GENERATION },
   { service: "index", status: "ok", detail: "active", at: NOW - 3 * DAY },
-  { service: "workers_ai", status: "ok", detail: "last_call_ok", at: NOW - 2 * 3_600_000 },
+  { service: "openrouter", status: "ok", detail: "last_call_ok", at: NOW - 2 * 3_600_000 },
 ];
 const folder = (lastSync: DriveFolderStatus["lastSync"]): DriveFolderStatus => ({
   id: "hr", name: "HR policies", url: "https://drive.google.com/drive/folders/hr", state: "connected", readers: { kind: "everyone" },
@@ -340,7 +341,7 @@ const STEPS: TurnStep[] = [
   { seq: 1, step: "rewrite", detail: { queryTokens: 9 }, durationMs: null },
   { seq: 2, step: "retrieve", detail: { mode: "hybrid", generation: "g-c305cf57", shared: 148, candidates: 12, searches: 1 }, durationMs: 1320 },
   { seq: 3, step: "rerank", detail: { floor: 0.05, score1: 0.91, score2: 0.74 }, durationMs: null },
-  { seq: 4, step: "generate", detail: { model: "@cf/deepseek-ai/deepseek-v4.1-flash-1214", citations: 1, toolProposals: 1 }, durationMs: 1080 },
+  { seq: 4, step: "generate", detail: { model: MODELS.answer.id, provider: "DeepInfra", citations: 1, toolProposals: 1 }, durationMs: 1080 },
   { seq: 5, step: "tool_call", detail: { tool: "create_ticket" }, durationMs: null },
   { seq: 6, step: "approval", detail: { state: "pending" }, durationMs: null },
   { seq: 7, step: "result", detail: { answerType: "grounded" }, durationMs: null },

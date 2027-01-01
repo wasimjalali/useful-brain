@@ -8,10 +8,10 @@ import {
 } from "./rerank";
 import {
   fitQuery,
-  parseWorkersAiRerankResponse,
   RerankError,
   workersAiRerankRequest,
 } from "./workers-ai-rerank";
+import { parseRerankResponse } from "./workers-ai-reranker";
 import type { ChunkRecord, ScoredChunk } from "./types";
 
 function scored(chunkId: string, rerankScore: number): ScoredChunk {
@@ -45,9 +45,8 @@ describe("rerank", () => {
 
   it("keeps a candidate on the locked floor and drops one below it", () => {
     const floor = REAL_STACK_FINGERPRINT.relevanceFloor;
-    // 0.0409 is what the reranker gave the passage of #431.
-    const kept = applyRelevanceFloor([scored("high", 0.99), scored("late-answer", 0.0409), scored("on", floor), scored("low", floor - 0.001)], floor);
-    expect(kept.map((item) => item.chunk.chunkId)).toEqual(["high", "late-answer", "on"]);
+    const kept = applyRelevanceFloor([scored("high", 0.99), scored("on", floor), scored("low", floor - 0.001)], floor);
+    expect(kept.map((item) => item.chunk.chunkId)).toEqual(["high", "on"]);
   });
 
   it("scores fake overlap in input order", () => {
@@ -64,22 +63,19 @@ describe("rerank", () => {
     expect(request.query.length).toBeGreaterThan(0);
   });
 
-  it("maps Workers AI scores by integer id and fails closed on duplicates or gaps", () => {
-    expect(
-      parseWorkersAiRerankResponse(
-        { success: true, result: { response: [{ id: 1, score: 0.2 }, { id: 0, score: 0.9 }] } },
-        2,
-      ),
-    ).toEqual([0.9, 0.2]);
-    expect(() =>
-      parseWorkersAiRerankResponse(
-        { success: true, result: { response: [{ id: 0, score: 0.1 }, { id: 0, score: 0.2 }] } },
-        2,
-      ),
-    ).toThrow(RerankError);
-    expect(() =>
-      parseWorkersAiRerankResponse({ success: true, result: { response: [{ id: 0, score: Number.NaN }] } }, 1),
-    ).toThrow(/non-finite/);
-    expect(() => parseWorkersAiRerankResponse({ success: false, errors: [{ message: "nope" }] }, 1)).toThrow(/rejected/);
+  it("puts the scores in the passages' order, best first as they come", () => {
+    const results = [{ index: 1, relevance_score: 0.9, document: { text: "b" } }, { index: 0, relevance_score: 0.2 }];
+    expect(parseRerankResponse({ results }, 2)).toEqual([0.2, 0.9]);
+  });
+
+  it.each([
+    ["scores a passage twice", [{ index: 0, relevance_score: 0.1 }, { index: 0, relevance_score: 0.2 }]],
+    ["leaves one out", [{ index: 0, relevance_score: 0.1 }]],
+    ["names one that wasn't sent", [{ index: 0, relevance_score: 0.1 }, { index: 2, relevance_score: 0.2 }]],
+    ["names none", [{ relevance_score: 0.1 }, { index: 1, relevance_score: 0.2 }]],
+    ["has no number for one", [{ index: 0, relevance_score: null }, { index: 1, relevance_score: 0.2 }]],
+    ["isn't there", undefined],
+  ])("fails closed when the reply %s", (_name, results) => {
+    expect(() => parseRerankResponse({ results }, 2)).toThrow(RerankError);
   });
 });

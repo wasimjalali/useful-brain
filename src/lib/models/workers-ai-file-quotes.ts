@@ -23,7 +23,7 @@ export function createFileQuotePass(ai: WorkersAiChatRunner, modelId: string = C
   return async ({ text, question, earlierQuestions, signal }) => {
     signal?.throwIfAborted();
     const response = await runUntilAborted(
-      ai.run(modelId, { messages: fileQuoteMessages(text, question, earlierQuestions), ...extractionDecoding(modelId, MAX_TOKENS) }, { signal }),
+      ai.run(modelId, { messages: fileQuoteMessages(text, question, earlierQuestions), ...extractionDecoding(MAX_TOKENS) }, { signal }),
       signal,
     );
     signal?.throwIfAborted();

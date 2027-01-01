@@ -8,41 +8,29 @@ function vector(fill: number): number[] {
 }
 
 describe("Workers AI embedding parser", () => {
-  it("reads OpenAI-shaped data[].embedding arrays", () => {
-    const parsed = parseEmbeddingVectors(
-      { data: [{ embedding: vector(0.1) }, { embedding: vector(0.2) }] },
-      2,
-    );
-    expect(parsed).toHaveLength(2);
-    expect(parsed[0]).toHaveLength(EMBEDDING_DIMENSIONS);
-    expect(parsed[1][0]).toBe(0.2);
+  it("puts each vector beside the text it was made for, whatever order they come in", () => {
+    const parsed = parseEmbeddingVectors({ data: [{ index: 1, embedding: vector(0.2) }, { index: 0, embedding: vector(0.1) }] }, 2);
+    expect(parsed.map((one) => [one.length, one[0]])).toEqual([[EMBEDDING_DIMENSIONS, 0.1], [EMBEDDING_DIMENSIONS, 0.2]]);
   });
 
-  it("reads result.data nested vectors", () => {
-    const parsed = parseEmbeddingVectors({ result: { data: [vector(0.3)] } }, 1);
-    expect(parsed[0][0]).toBe(0.3);
+  it.each([
+    ["no index", [{ embedding: vector(0.1) }]],
+    ["an index twice", [{ index: 0, embedding: vector(0.1) }, { index: 0, embedding: vector(0.2) }]],
+    ["an index past the last text", [{ index: 1, embedding: vector(0.1) }]],
+  ])("refuses a vector with %s, which could land beside another text", (_name, data) => {
+    expect(() => parseEmbeddingVectors({ data }, data.length)).toThrow(/has the index/);
   });
 
-  it("reads the BGE-M3 response shape", () => {
-    const parsed = parseEmbeddingVectors(
-      { response: [vector(0.4), vector(0.5)], shape: [2, EMBEDDING_DIMENSIONS], pooling: "cls" },
-      2,
-    );
-    expect(parsed).toHaveLength(2);
-    expect(parsed[1][0]).toBe(0.5);
-  });
-
-  it("rejects BGE-M3 scoring-mode output instead of reading it as vectors", () => {
-    expect(() => parseEmbeddingVectors({ response: [{ id: 0, score: 0.9 }] }, 1)).toThrow(
-      "embedding entry 0 is not a vector",
-    );
+  it("refuses a reply with no vectors in it", () => {
+    expect(() => parseEmbeddingVectors({ data: [{ index: 0, score: 0.9 }] }, 1)).toThrow("embedding entry 0 is not a vector");
+    expect(() => parseEmbeddingVectors({ results: [] }, 1)).toThrow("missing data[]");
   });
 
   it("fails closed on the wrong count or width", () => {
-    expect(() => parseEmbeddingVectors({ data: [{ embedding: vector(1) }] }, 2)).toThrow(
+    expect(() => parseEmbeddingVectors({ data: [{ index: 0, embedding: vector(1) }] }, 2)).toThrow(
       /returned 1 vectors for 2/,
     );
-    expect(() => parseEmbeddingVectors({ data: [{ embedding: [1, 2, 3] }] }, 1)).toThrow(
+    expect(() => parseEmbeddingVectors({ data: [{ index: 0, embedding: [1, 2, 3] }] }, 1)).toThrow(
       /does not match 1024/,
     );
   });
@@ -54,7 +42,7 @@ describe("embedWithWorkersAi cancellation", () => {
     const seen: Array<{ signal?: AbortSignal } | undefined> = [];
     const run = vi.fn().mockImplementation(async (_model, _input, options) => {
       seen.push(options);
-      return { data: [vector(0.5)] };
+      return { data: [{ index: 0, embedding: vector(0.5) }] };
     });
 
     await expect(
@@ -78,7 +66,7 @@ describe("embedWithWorkersAi cancellation", () => {
     const controller = new AbortController();
     const run = vi.fn().mockImplementation(async () => {
       controller.abort();
-      return { data: [vector(0.5)] };
+      return { data: [{ index: 0, embedding: vector(0.5) }] };
     });
 
     await expect(

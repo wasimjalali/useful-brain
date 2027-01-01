@@ -446,11 +446,10 @@ describe("a failure while a draft is watched", () => {
 });
 
 describe("EARLY_PARAGRAPHS", () => {
-  it("is off unless set, and refuses anything it doesn't know or wasn't measured on", () => {
+  it("is off unless set, and refuses anything it doesn't know", () => {
     expect(resolveEarlyParagraphs({})).toBe("off");
-    expect(resolveEarlyParagraphs({ EARLY_PARAGRAPHS: "on", CHAT_BACKEND: "workers-ai" })).toBe("on");
-    expect(resolveEarlyParagraphs({ EARLY_PARAGRAPHS: "off", CHAT_BACKEND: "vertex-gateway" })).toBe("off");
+    expect(resolveEarlyParagraphs({ EARLY_PARAGRAPHS: "on" })).toBe("on");
+    expect(resolveEarlyParagraphs({ EARLY_PARAGRAPHS: "off" })).toBe("off");
     expect(() => resolveEarlyParagraphs({ EARLY_PARAGRAPHS: "true" })).toThrow(EarlyParagraphsConfigError);
-    expect(() => resolveEarlyParagraphs({ EARLY_PARAGRAPHS: "on", CHAT_BACKEND: "vertex-gateway" })).toThrow(/runs only on Workers AI/);
   });
 });

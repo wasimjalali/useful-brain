@@ -72,7 +72,7 @@ The app opens on `http://127.0.0.1:8787`, signed in as an admin. Before the firs
 
 ## How it's built
 
-Next.js, React and TypeScript on Cloudflare Workers, with D1, Vectorize, R2, Queues, Workflows, Durable Objects and Workers AI. Keyword and vector search run together, filtered by what the person may read before anything reaches a model. Code, not the model, checks that every cited sentence is really in the source. The picture and the details are in [docs/architecture.md](docs/architecture.md).
+Next.js, React and TypeScript on Cloudflare Workers, with D1, Vectorize, R2, Queues, Workflows and Durable Objects. The models run through [OpenRouter](https://openrouter.ai), only at providers that keep nothing. Keyword and vector search run together, filtered by what the person may read before anything reaches a model. Code, not the model, checks that every cited sentence is really in the source. The picture and the details are in [docs/architecture.md](docs/architecture.md).
 
 To change something, start with [AGENTS.md](AGENTS.md). Planned work is in the [Roadmap issue](https://github.com/wasimjalali/useful-brain/issues/87), and open fixes are `backlog` issues.
 

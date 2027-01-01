@@ -104,17 +104,12 @@ import { getGithubConnector } from "../../../src/lib/store/connectors";
 import { listDriveFolders } from "../../../src/lib/store/drive-folders";
 import { connectorStatus } from "../../../src/lib/store/connector-states";
 import { activeGenerationId, getGeneration, promoteGeneration, type SqlExecutor } from "../../../src/lib/store/corpus-d1";
-import type { WorkersAiRunner } from "../../../src/lib/embeddings/workers-ai-embed";
 import type { CorpusSql, VectorizeIndex } from "../../../src/lib/retrieve/cloudflare-pipeline";
 import { countReadableActiveDocuments } from "../../../src/lib/acl/access";
 import { backfillDocumentCatalog } from "../../../src/lib/store/document-catalog";
 import { answerConfigVersion } from "../../../src/lib/models/answer-model";
-import { chatModelFor, SELECTED_MODELS } from "../../../src/lib/models/selection";
-import {
-  ChatBackendConfigError,
-  resolveChatBackend,
-  type ChatBackendEnv,
-} from "../../../src/lib/models/chat-backend";
+import { ModelConfigError, modelRunner, type ModelBackendEnv } from "../../../src/lib/models/model-backend";
+import { MODELS } from "../../../src/lib/models/models";
 import { REAL_STACK_FINGERPRINT } from "../../../src/lib/retrieve/fingerprint";
 import { ConversationRunLock } from "./conversation-lock";
 import { latestUnseenOutcomeAt } from "../../../src/lib/store/document-requests";
@@ -149,7 +144,7 @@ import {
 
 export { ConversationRunLock, ApprovalWorkflow };
 
-export type BrainEnv = ChatBackendEnv & Pick<ConnectedAppsEnv, "PUBLIC_ORIGIN" | "OAUTH_KV"> & {
+export type BrainEnv = ModelBackendEnv & Pick<ConnectedAppsEnv, "PUBLIC_ORIGIN" | "OAUTH_KV"> & {
   /** Who makes the first search of a conversation's first question: model (unset) or host. */
   FIRST_SEARCH?: string;
   /** Whether the asker sees each paragraph once it is checked: off or on. */
@@ -201,7 +196,6 @@ export type BrainEnv = ChatBackendEnv & Pick<ConnectedAppsEnv, "PUBLIC_ORIGIN" |
   APPROVAL_RESUME_QUEUE?: Queue<{ runId: string; idempotencyKey: string } | EvalRunMessage>;
   CORPUS_DB?: OperationsDatabase;
   VECTORIZE?: VectorizeIndex;
-  AI?: WorkersAiRunner;
 };
 
 let accessVerifier: AccessJwtVerifier | undefined;
@@ -281,8 +275,7 @@ function turnDeps(env: BrainEnv, principal: DirectoryRecord) {
     operations: env.OPERATIONS_DB as OperationsDatabase,
     corpus: env.CORPUS_DB as CorpusSql | undefined,
     vectorize: env.VECTORIZE,
-    ai: env.AI,
-    chatBackend: resolveChatBackend(env),
+    ai: modelRunner(env),
     // The demo's scripted runtime makes its own searches.
     firstSearch: isDemoMode(env) ? "model" : resolveFirstSearch(env),
     earlyParagraphs: isDemoMode(env) ? "off" : resolveEarlyParagraphs(env),
@@ -372,8 +365,8 @@ const brainWorker = {
     try {
       const { identityMode } = assertWorkerStartup(env);
       assertDemoConfiguration(env);
-      // A chat backend that can't run fails every request, health included.
-      const chatBackend = resolveChatBackend(env);
+      // A Worker that can't reach its models fails every request, health included.
+      modelRunner(env);
       // So does an unknown FIRST_SEARCH or EARLY_PARAGRAPHS.
       resolveFirstSearch(env);
       resolveEarlyParagraphs(env);
@@ -670,15 +663,15 @@ const brainWorker = {
             models: demo
               ? { answer: DEMO_MODEL_ID, embedding: "none", reranker: "none" }
               : {
-                  answer: chatModelFor(chatBackend.backend).id,
-                  embedding: SELECTED_MODELS.embedding.id,
-                  reranker: SELECTED_MODELS.rerank.id,
+                  answer: MODELS.answer.id,
+                  embedding: MODELS.embedding.id,
+                  reranker: MODELS.rerank.id,
                 },
             retrieval: {
               mode: env.VECTORIZE ? "hybrid" : "keyword",
               passages: REAL_STACK_FINGERPRINT.topK,
               rerankFloor: REAL_STACK_FINGERPRINT.relevanceFloor,
-              configVersion: answerConfigVersion({ chatBackend }),
+              configVersion: answerConfigVersion(),
             },
             activeGenerationId: activeId,
             connectors,
@@ -1023,7 +1016,7 @@ const brainWorker = {
         let evalFirstSearch;
         try {
           evalModelOverride = parseEvalModelOverride(identityMode, body.evalModel);
-          const answerModelId = evalModelOverride ?? chatModelFor(chatBackend.backend).id;
+          const answerModelId = evalModelOverride ?? MODELS.answer.id;
           evalReasoningEffort = parseEvalReasoningEffort(
             identityMode,
             body.evalReasoningEffort,
@@ -1233,7 +1226,7 @@ const brainWorker = {
         const seeded = await seedCorpusDocuments({
           db: env.CORPUS_DB as SqlExecutor,
           documents,
-          ai: env.AI,
+          ai: modelRunner(env),
           vectorize: env.VECTORIZE,
         });
         writeOperationalLog({
@@ -1268,7 +1261,7 @@ const brainWorker = {
         const reindexed = await seedCorpusDocuments({
           db: env.CORPUS_DB as SqlExecutor,
           documents,
-          ai: env.AI,
+          ai: modelRunner(env),
           vectorize: env.VECTORIZE,
         });
         writeOperationalLog({
@@ -1406,9 +1399,9 @@ const brainWorker = {
           ? new WorkerForbiddenError()
           : error;
       const publicError = toPublicWorkerError(mapped, requestId);
-      if (error instanceof ChatBackendConfigError) {
-        // Names the missing or invalid settings, never their values.
-        console.error(JSON.stringify({ event: "chat_backend_misconfigured", requestId, detail: error.message }));
+      if (error instanceof ModelConfigError) {
+        // Names the missing or invalid setting, never its value.
+        console.error(JSON.stringify({ event: "models_misconfigured", requestId, detail: error.message }));
       }
       if (error instanceof FirstSearchConfigError) {
         console.error(JSON.stringify({ event: "first_search_misconfigured", requestId, detail: error.message }));
@@ -1451,9 +1444,7 @@ const brainWorker = {
             turn: {
               corpus: env.CORPUS_DB as CorpusSql | undefined,
               vectorize: env.VECTORIZE,
-              ai: env.AI,
-              // Eval steps answer on the same backend as live turns.
-              chatBackend: resolveChatBackend(env),
+              ai: modelRunner(env),
               firstSearch: resolveFirstSearch(env),
               earlyParagraphs: resolveEarlyParagraphs(env),
               lockFor: (conversationId: string) => env.CONVERSATION.getByName(conversationId),

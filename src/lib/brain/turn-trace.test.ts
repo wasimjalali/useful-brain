@@ -12,13 +12,14 @@ function search(startedAt: number, endedAt: number): SearchRecord {
   };
 }
 
-function stepsOf(searches: SearchRecord[]) {
+function stepsOf(searches: SearchRecord[], providers: string[] = []) {
   return buildTurnSteps({
     generationId: "g",
     sharedDocuments: 1,
     searches,
     relevanceFloor: 0,
     model: "model",
+    providers,
     citationCount: 0,
     toolProposals: [],
     question: "parental leave",
@@ -44,5 +45,15 @@ describe("the rerank step", () => {
       trace: { finalChunkIds: ["a__b__000", "c__d__001"], rerankScores: { a__b__000: 0.91234, c__d__001: 0.4 } } as unknown as SearchRecord["trace"],
     };
     expect(stepsOf([found]).find(({ step }) => step === "rerank")?.detail).toEqual({ floor: 0, score1: 0.912, score2: 0.4 });
+  });
+});
+
+describe("the generate step", () => {
+  const providerOf = (names: string[]) => stepsOf([], names).find(({ step }) => step === "generate")?.detail.provider;
+
+  it("says who ran the model, each provider once in the order they came in", () => {
+    expect(providerOf(["DeepInfra"])).toBe("DeepInfra");
+    expect(providerOf(["Inferact vLLM", "Together"])).toBe("Inferact-vLLM/Together");
+    expect(providerOf([])).toBeUndefined();
   });
 });

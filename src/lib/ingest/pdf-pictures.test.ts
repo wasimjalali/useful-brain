@@ -110,7 +110,7 @@ async function read(bytes: Uint8Array, wait = async () => {}): Promise<{ answer:
       callsNow += 1;
       await wait();
       callsNow -= 1;
-      return { response: "READ" };
+      return { choices: [{ finish_reason: "stop", message: { content: "READ" } }] };
     },
   };
   const answer = await extractUploadText("scan.pdf", bytes, ai).then(({ text }) => text, (error: unknown) => {
@@ -204,7 +204,7 @@ describe("a page's picture limit", () => {
       const raw = inflateSync(png.subarray(41, 41 + png.readUInt32BE(33)));
       const stride = raw.length / png.readUInt32BE(20);
       const rows = WORD.map((dots, y) => [...dots].map((_, x) => (raw[(y * DOT + DOT / 2) * stride + 1 + 3 * (x * DOT + DOT / 2)]! < 128 ? "#" : ".")).join(""));
-      return { response: rows.join() === WORD.join() ? "PAID" : "" };
+      return { choices: [{ finish_reason: "stop", message: { content: rows.join() === WORD.join() ? "PAID" : "" } }] };
     },
   };
   it.each([

@@ -15,6 +15,7 @@ const REQUIRED = {
   APP_URL: "https://brain.brightwell.example",
   TURNSTILE_SITE_KEY: "0x4MADEUPSITEKEY",
   TURNSTILE_SECRET_KEY: "made-up",
+  HAS_OPENROUTER_API_KEY: "true",
 };
 const STORE = "0123456789abcdef0123456789abcdef";
 const read = (file: string) => JSON.parse(readFileSync(file, "utf8"));
@@ -23,9 +24,9 @@ const committed = () => ({ web: read("wrangler.jsonc"), brain: read("workers/bra
 describe("a company's values", () => {
   it("names every missing one at once", () => {
     const problems = valueProblems({}).join("\n");
-    for (const name of Object.keys(REQUIRED)) expect(problems).toContain(name);
+    for (const name of Object.keys(REQUIRED)) expect(problems).toContain(name.replace(/^HAS_/, ""));
     // GitHub hands over an unset variable as an empty string.
-    expect(valueProblems({ APP_URL: "", TURNSTILE_SITE_KEY: "", TURNSTILE_SECRET_KEY: "", OAUTH_KV_ID: "" })).toHaveLength(3);
+    expect(valueProblems({ APP_URL: "", TURNSTILE_SITE_KEY: "", TURNSTILE_SECRET_KEY: "", HAS_OPENROUTER_API_KEY: "false", OAUTH_KV_ID: "" })).toHaveLength(4);
   });
 
   it("needs only the required ones", () => {

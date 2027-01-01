@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { withStreamedChat } from "./streamed-chat";
 import { usageFromChatResponse } from "./token-usage";
 import { createWorkersAiChatStream, parseWorkersAiChatMessage } from "./workers-ai-chat";
-import { workersAiChatModel } from "./workers-ai-chat-model";
+import { chatModel } from "./selection";
 
 const chunk = (delta: unknown, finish: string | null = null) => ({ choices: [{ index: 0, delta, finish_reason: finish }] });
 
@@ -134,7 +134,7 @@ describe("withStreamedChat", () => {
 describe("a streamed chat model", () => {
   const events = async (streamText: boolean) => {
     const { ai, calls } = runner(streamText ? body([chunk({ content: "Leave " }), chunk({ content: "lasts." }, "stop")]) : { choices: [{ finish_reason: "stop", message: { content: "Leave lasts." } }] });
-    const stream = createWorkersAiChatStream(ai, undefined, streamText)(workersAiChatModel("m"), { messages: [] });
+    const stream = createWorkersAiChatStream(ai, streamText)(chatModel("m"), { messages: [] });
     const kinds: string[] = [];
     for await (const event of stream) kinds.push(event.type === "text_delta" ? event.delta : event.type);
     return { kinds, message: await stream.result(), calls };

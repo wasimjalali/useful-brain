@@ -154,8 +154,7 @@ const SERVICE_NAME: Record<HealthService, string> = {
   corpus_db: "Document storage",
   vector_index: "Search index",
   index: "Live documents",
-  workers_ai: "Workers AI",
-  ai_gateway: "AI Gateway (Gemini)",
+  openrouter: "AI models",
 };
 
 /** Where a problem with a service can be looked into. The rest have no screen of their own. */
@@ -179,6 +178,10 @@ const DETAIL_COPY: Record<HealthDetailCode, string> = {
   last_call_failed: "Last call failed",
   timeout: "Last call timed out",
   rate_limited: "Rate limited",
+  key_refused: "OpenRouter refused the key",
+  credits_used_up: "OpenRouter credits are used up",
+  request_refused: "OpenRouter refused the last call",
+  no_provider: "No approved provider was free",
   active: "Updated",
   draft_failed: "A newer draft failed",
   draft_in_progress: "Building a draft",

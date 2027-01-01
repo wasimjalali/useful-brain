@@ -533,7 +533,7 @@ function unmatchedWords(candidates: SearchCandidate[], suspects: SuspectWord[]):
  * Documents by their body text (chunks_fts), title and headings (document_catalog_fts), any word matching as a word
  * prefix. One row per document with its best passage, cut to a snippet and whole. The ACL predicate is in every SQL statement:
  * a chunk or catalog row of a document the caller can't read never leaves the database, so neither does its text.
- * Keyword only: no Vectorize and no Workers AI, so typing costs no model calls. `unmatched` are the
+ * Keyword only: no Vectorize and no embedding, so typing costs no model calls. `unmatched` are the
  * `suspects` (words that may be typos) no matched document holds, for `correctQuery`.
  */
 export async function searchDocuments(

@@ -382,7 +382,7 @@ describe("a draft that fails under its sync", () => {
     const vectors = fakeVectors();
     const down = async () => Promise.reject(new Error("Vectorize is down"));
     const settings = env as unknown as Record<string, unknown>;
-    Object.assign(settings, { AI: fakeAi(), VECTORIZE: { ...vectors.port, upsert: down, getByIds: down } });
+    Object.assign(settings, { MODELS: fakeAi(), VECTORIZE: { ...vectors.port, upsert: down, getByIds: down } });
     const create = env.INGESTION_WORKFLOW.create.bind(env.INGESTION_WORKFLOW);
     await using jobs = new AsyncDisposableStack();
     const spy = vi.spyOn(env.INGESTION_WORKFLOW, "create").mockImplementation(async (options) => {
@@ -409,7 +409,7 @@ describe("a draft that fails under its sync", () => {
       expect(await failingSince()).toBe(since);
     } finally {
       spy.mockRestore();
-      delete settings.AI;
+      delete settings.MODELS;
       delete settings.VECTORIZE;
     }
   });
@@ -811,9 +811,10 @@ describe("PDFs an older reader read", () => {
     await liveLease({ body: "Only the cover sheet." });
     await checkRuns(6);
     try {
-      settings.RUNTIME_ENV = "production";
+      Object.assign(settings, { RUNTIME_ENV: "production", MODELS: fakeAi() });
       expect(await run(await queue())).toBe("succeeded");
     } finally {
+      delete settings.MODELS;
       settings.RUNTIME_ENV = runtimeEnv;
     }
   });

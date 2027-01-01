@@ -1918,11 +1918,12 @@ describe("re-running a draft's checks", () => {
     // A company's own install has more in a day.
     const settings = sessionEnv as unknown as Record<string, unknown>;
     const { RUNTIME_ENV, RESOURCES_PROVISIONED } = settings;
-    Object.assign(settings, { RUNTIME_ENV: "production", RESOURCES_PROVISIONED: "true" });
+    Object.assign(settings, { RUNTIME_ENV: "production", RESOURCES_PROVISIONED: "true", MODELS: {} });
     try {
       expect((await recheck(id)).status).toBe(200);
     } finally {
       Object.assign(settings, { RUNTIME_ENV, RESOURCES_PROVISIONED });
+      delete settings.MODELS;
     }
   });
 });

@@ -5,6 +5,7 @@ import { EvalRuns } from "@/components/admin/evals/eval-runs";
 import { FullCheck } from "@/components/admin/evals/full-check";
 import { RunReport } from "@/components/admin/evals/run-report";
 import { RunStatus } from "@/components/admin/evals/run-status";
+import { MODELS } from "@/lib/models/models";
 import type { EvalCaseOutcome, EvalRunListItem } from "@/lib/contracts/admin-metrics";
 import { Panel, PANEL_TITLE } from "@/ui/panel";
 
@@ -30,7 +31,7 @@ function run(day: number, passed: number, over: Partial<EvalRunListItem> = {}): 
     expectedSources: 88,
     expectedCited: passed - 11,
     medianLatencyMs: 3200 - day * 40,
-    answerModel: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+    answerModel: MODELS.answer.id,
     corpusGenerationId: "g-c305cf57-1111-4222-8333-444455556666",
     promptVersion: "grounded-answer.v15",
     retrievalConfigVersion: "real-stack-v2",

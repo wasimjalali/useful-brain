@@ -24,7 +24,7 @@ export function createJsonChat(ai: WorkersAiChatRunner, modelId: string): JsonCh
             { role: "system", content: system },
             { role: "user", content: user },
           ],
-          ...extractionDecoding(modelId, maxTokens),
+          ...extractionDecoding(maxTokens),
         },
         { signal },
       ),

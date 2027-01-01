@@ -1,16 +1,28 @@
+/** How one provider is picked from a model's list. The others stay the fallback. */
+export type ProviderPick =
+  /** The one that writes fastest, or starts soonest, as OpenRouter measures them now. */
+  | "throughput"
+  | "latency"
+  /** The list's own order, the first that answers. */
+  | "listed";
+
 /**
  * Every model the app runs, in one place: its id at OpenRouter, the name people see and the providers that may run it.
  * Changing one here is all it takes. A new embedding model also needs a Reindex, which the app asks for by itself.
  *
  * `providers` is the whole list a request may go to, tried in turn when one is down. None of them free is an error, never
- * another provider. Each keeps nothing of a request (OpenRouter's zero-retention list, 1 January 2027), and the answer
- * model's run it at fp8, so an answer doesn't depend on who served it.
+ * another provider. Each keeps nothing of a request (OpenRouter's zero-retention list, 1 January 2027). Only normal
+ * versions, never a fast tier or spot. A name alone also covers its provider's other versions: a fast tier is left out of
+ * every request (`openrouter.ts`), a spot version isn't, so name a version where a provider has one.
+ * `pick` left out is OpenRouter's own mix, which favours price.
  */
 export const MODELS = {
   answer: {
     id: "deepseek/deepseek-v4.1-flash-1214",
     name: "DeepSeek V4.1 Flash",
-    providers: ["deepinfra/fp8", "parasail/fp8", "coreweave/fp8", "cohere/fp8"],
+    // The fastest normal versions on 1 January 2027. Friendli and Together don't say at which precision they run it.
+    providers: ["friendli", "crusoe/fp8", "together/us"],
+    pick: "throughput",
   },
   embedding: {
     id: "baai/bge-m3",
@@ -32,6 +44,11 @@ export const MODELS = {
     providers: ["cohere"],
     /** A passage scored below this is left out. Scores of two re-rankers can't be compared, so a new one needs its own floor. */
     floor: 0.035,
+    /**
+     * The score a document needs for the host's first search not to count as thin (`agent/first-search.ts`). Its own
+     * number, as a lower floor lets in weak passages that don't make a thin search full.
+     */
+    firstSearchMinScore: 0.05,
   },
   /** Reads pictures and scanned pages. */
   pictures: {
@@ -41,7 +58,15 @@ export const MODELS = {
   },
 } as const;
 
-/** The providers a model may run on, or undefined for one that isn't ours: an eval's candidate. */
-export function providersOf(model: string): readonly string[] | undefined {
-  return Object.values(MODELS).find(({ id }) => id === model)?.providers;
+type Route = { id: string; providers: readonly string[]; pick?: ProviderPick };
+
+/** Who may run a model and who goes first, in OpenRouter's words. Empty for one that isn't ours: an eval's candidate. */
+export function routeOf(model: string): Record<string, unknown> {
+  const route = (Object.values(MODELS) as Route[]).find(({ id }) => id === model);
+  if (!route) return {};
+  const { providers, pick } = route;
+  return {
+    only: providers,
+    ...(pick === "listed" ? { order: providers } : pick ? { sort: pick } : {}),
+  };
 }

@@ -1,7 +1,7 @@
 import type { WorkersAiRunner, WorkersAiRunOptions } from "../embeddings/workers-ai-embed";
-import { providersOf } from "./models";
+import { routeOf } from "./models";
 
-const BASE_URL = "https://openrouter.ai/api/v1";
+export const OPENROUTER_URL = "https://openrouter.ai/api/v1";
 /** The longest any call may take. Callers with someone waiting pass a shorter deadline in their signal. */
 const CALL_TIMEOUT_MS = 120_000;
 
@@ -82,14 +82,13 @@ function pathOf(input: Record<string, unknown>): string {
 
 /** The request, with who may see it. A caller can narrow the providers and never widen what they may keep. */
 function requestBody(model: string, input: Record<string, unknown>): Record<string, unknown> {
-  const only = providersOf(model);
-  const provider = { ...(only ? { only } : {}), ...(isRecord(input.provider) ? input.provider : {}), zdr: true, data_collection: "deny" };
+  const provider = { ...routeOf(model), ...(isRecord(input.provider) ? input.provider : {}), zdr: true, data_collection: "deny" };
   if (!("messages" in input)) return { ...input, model, provider };
   return {
     ...input,
     model,
     provider,
-    // A provider's cheaper, slower queue answers to the same name.
+    // A provider's fast tier, and its cheaper, slower queue, answer to the same name.
     service_tier: "default",
     // Nothing reads the model's thinking, so it isn't sent back to us.
     ...(isRecord(input.reasoning) ? { reasoning: { ...input.reasoning, exclude: true } } : {}),
@@ -126,7 +125,7 @@ export function createOpenRouterRunner(input: { apiKey: string; fetch?: typeof f
       const timeout = AbortSignal.timeout(CALL_TIMEOUT_MS);
       const signal = options?.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
       try {
-        const response = await (input.fetch ?? fetch)(`${BASE_URL}${pathOf(request)}`, {
+        const response = await (input.fetch ?? fetch)(`${OPENROUTER_URL}${pathOf(request)}`, {
           method: "POST",
           headers: { authorization: `Bearer ${input.apiKey}`, "content-type": "application/json" },
           body: JSON.stringify(requestBody(model, request)),
@@ -152,6 +151,31 @@ export function createOpenRouterRunner(input: { apiKey: string; fetch?: typeof f
         const end = endOf(error, options?.signal, timeout);
         logFailedCall(end, model);
         throw end;
+      }
+    },
+  };
+}
+
+/** The longest wait OpenRouter may ask for that a step sits out. */
+const LONGEST_WAIT_SECONDS = 60;
+
+/**
+ * For work that runs again by itself when a call fails, such as a Workflow step: a call that was told when to come back
+ * fails only then, so the next try isn't refused too. Never where someone is waiting.
+ */
+export function waitingOutLimits(
+  runner: WorkersAiRunner,
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+): WorkersAiRunner {
+  return {
+    run: async (model, input, options) => {
+      try {
+        return await runner.run(model, input, options);
+      } catch (error) {
+        if (error instanceof OpenRouterError && error.retryAfterSeconds !== null && error.retryAfterSeconds <= LONGEST_WAIT_SECONDS) {
+          await sleep(error.retryAfterSeconds * 1000);
+        }
+        throw error;
       }
     },
   };

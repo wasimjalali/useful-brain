@@ -48,6 +48,7 @@ async function readStreamedChat(
   let content = "";
   let finishReason: string | undefined;
   let usage: unknown;
+  let provider: unknown;
   let ended = false;
   let readToEnd = false;
 
@@ -66,6 +67,7 @@ async function readStreamedChat(
       throw failed;
     }
     if (chunk.usage) usage = chunk.usage;
+    provider ??= chunk.provider;
     const choice = chunk.choices?.[0];
     if (!choice) return;
     if (typeof choice.finish_reason === "string") finishReason = choice.finish_reason;
@@ -115,11 +117,13 @@ async function readStreamedChat(
       },
     ],
     ...(usage ? { usage } : {}),
+    ...(provider ? { provider } : {}),
   };
 }
 
 type Chunk = {
   usage?: unknown;
+  provider?: unknown;
   choices?: Array<{ finish_reason?: unknown; delta?: { content?: unknown; tool_calls?: unknown } }>;
 };
 

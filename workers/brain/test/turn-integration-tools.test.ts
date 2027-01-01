@@ -403,10 +403,10 @@ describe("turn steps", () => {
 
 describe("best candidate department", () => {
   const rerankStub = {
-    run: async (model: string, payload: Record<string, unknown>) => {
-      if (model.includes("reranker")) {
-        const contexts = (payload.contexts as unknown[]).length;
-        return { response: Array.from({ length: contexts }, (_, id) => ({ id, score: 0.01 })) };
+    run: async (_model: string, payload: Record<string, unknown>) => {
+      if ("documents" in payload) {
+        const documents = (payload.documents as unknown[]).length;
+        return { results: Array.from({ length: documents }, (_, index) => ({ index, relevance_score: 0.01 })) };
       }
       return { data: [] };
     },
@@ -504,7 +504,7 @@ describe("AI health", () => {
     expect(await events()).toEqual(["ok", "error", "ok"]);
   });
 
-  it("does not record a caller-initiated abort as a Workers AI error, but still records a real timeout", async () => {
+  it("does not record a caller-initiated abort as a model error, but still records a real timeout", async () => {
     await env.OPERATIONS_DB.prepare(`DELETE FROM service_health_events`).run();
     const db = env.OPERATIONS_DB as OperationsDatabase;
     const stop = new AbortController();
@@ -545,9 +545,9 @@ describe("AI health", () => {
 });
 
 const rerankStub2 = {
-  run: async (model: string, payload: Record<string, unknown>) => {
-    if (model.includes("reranker")) {
-      return { response: (payload.contexts as unknown[]).map((_, id) => ({ id, score: 0.9 })) };
+  run: async (_model: string, payload: Record<string, unknown>) => {
+    if ("documents" in payload) {
+      return { results: (payload.documents as unknown[]).map((_, index) => ({ index, relevance_score: 0.9 })) };
     }
     return { data: [] };
   },
@@ -559,8 +559,8 @@ describe("scheduled pruning", () => {
     await db.prepare(`DELETE FROM service_health_events`).run();
     const now = Date.now();
     await db.batch([
-      db.prepare(`INSERT INTO service_health_events (service, status, code, at) VALUES ('workers_ai','ok','last_call_ok',?)`).bind(now - 25 * 3600_000),
-      db.prepare(`INSERT INTO service_health_events (service, status, code, at) VALUES ('workers_ai','ok','last_call_ok',?)`).bind(now - 23 * 3600_000),
+      db.prepare(`INSERT INTO service_health_events (service, status, code, at) VALUES ('openrouter','ok','last_call_ok',?)`).bind(now - 25 * 3600_000),
+      db.prepare(`INSERT INTO service_health_events (service, status, code, at) VALUES ('openrouter','ok','last_call_ok',?)`).bind(now - 23 * 3600_000),
     ]);
     const ctx = createExecutionContext();
     await worker.scheduled({}, env);

@@ -173,11 +173,11 @@ describe("turn cancellation boundaries", () => {
           ],
         };
       }
-      // The rerank call ({query, contexts}) inside retrieval: cancellation
+      // The rerank call ({query, documents}) inside retrieval: cancellation
       // lands mid-request and the late scores are discarded instead of fused.
       state.cancelled = true;
       await aborted(options.signal);
-      return { response: [{ id: 0, score: 0.95 }] };
+      return { results: [{ index: 0, relevance_score: 0.95 }] };
     });
 
     await expect(
@@ -254,8 +254,8 @@ describe("turn cancellation boundaries", () => {
           ],
         };
       }
-      if ("contexts" in input) {
-        return { response: [{ id: 0, score: 0.95 }] };
+      if ("documents" in input) {
+        return { results: [{ index: 0, relevance_score: 0.95 }] };
       }
       // The citation-repair call ({messages}, no tools): cancellation lands
       // while it is in flight and the late repaired text must not be adopted
@@ -343,8 +343,8 @@ describe("turn cancellation boundaries", () => {
           ],
         };
       }
-      // The rerank call ({query, contexts}).
-      return { response: [{ id: 0, score: 0.95 }] };
+      // The rerank call ({query, documents}).
+      return { results: [{ index: 0, relevance_score: 0.95 }] };
     });
 
     await expect(

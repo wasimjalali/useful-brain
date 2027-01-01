@@ -26,6 +26,7 @@ import { NoEvidence } from "@/components/chat/answer/no-evidence";
 import { YourRequests } from "@/components/library/your-requests";
 import { GroupsTable } from "@/components/admin/people/groups-table";
 import { InviteDialog } from "@/components/admin/people/invite-dialog";
+import { MODELS } from "@/lib/models/models";
 import type { ClosestDocument } from "@/lib/contracts/chat";
 import type { OwnRequest } from "@/lib/contracts/document-requests";
 import type { PeopleRowActions } from "@/components/admin/people/people-table";
@@ -191,14 +192,14 @@ const ADMIN_ACCOUNT: SettingsAccount = {
 };
 
 const MODEL_CONFIG: SettingsModelConfig = {
-  answerModel: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
-  embeddingModel: "@cf/baai/bge-m3",
-  rerankerModel: "@cf/baai/bge-reranker-base",
+  answerModel: MODELS.answer.id,
+  embeddingModel: MODELS.embedding.id,
+  rerankerModel: MODELS.rerank.id,
   retrieval: "Hybrid, keyword and vector",
   passagesPerAnswer: 8,
   rerankFloor: 0.035,
   activeGeneration: "g-c305cf57",
-  configVersion: "real-stack|300/30|0.70/0.30|emb-@cf/baai/bge-m3|kw6|kr3|cb0.05|rr20|@cf/baai/bge-reranker-base|floor0.035|top8|tc4|fts-stopword-or-v1",
+  configVersion: "real-stack|300/30|0.70/0.30|emb-baai/bge-m3|kw6|kr3|cb0.05|rr20|cohere/rerank-5-fast|floor0.035|top8|tc4|fts-stopword-or-v1",
 };
 
 // The rows mapAdminSettings can produce. None is `connectable`, as in the demo: a connectable one reads its own state

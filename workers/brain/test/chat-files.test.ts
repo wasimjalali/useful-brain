@@ -39,7 +39,7 @@ const sessionEnv = {
   DRIVE_ACCESS,
   SOURCES: untouchable("R2"),
   VECTORIZE: untouchable("Vectorize"),
-  AI: untouchable("Workers AI"),
+  MODELS: untouchable("the models"),
   INGEST_QUEUE: untouchable("the queue"),
 } as unknown as typeof env;
 
@@ -538,10 +538,10 @@ describe("who can reach a file", () => {
       }
     }
     expect(holders).toEqual(["chat_files"]);
-    // R2, Vectorize, Workers AI and the queue throw when touched (sessionEnv).
+    // R2, Vectorize, the models and the queue throw when touched (sessionEnv).
     expect(printed.length).toBeGreaterThan(0);
     expect(printed.join("\n")).not.toMatch(leaked);
-    const plain = { ...sessionEnv, VECTORIZE: undefined, AI: undefined } as unknown as typeof env;
+    const plain = { ...sessionEnv, VECTORIZE: undefined, MODELS: undefined } as unknown as typeof env;
     for (const [path, who] of [
       ["/search?q=zanzibarquartz", "member-maya"],
       ["/library", "member-maya"],

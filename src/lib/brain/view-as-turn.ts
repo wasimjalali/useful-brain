@@ -17,7 +17,6 @@ export type ViewAsTurnInput = Pick<
   | "corpus"
   | "vectorize"
   | "ai"
-  | "chatBackend"
   | "lockFor"
   | "eventsFor"
   | "question"
@@ -63,7 +62,6 @@ export async function runViewAsTurn(
       corpus: input.corpus,
       vectorize: input.vectorize,
       ai: input.ai,
-      chatBackend: input.chatBackend,
       lockFor: input.lockFor,
       eventsFor: input.eventsFor,
       runtime: input.runtime,

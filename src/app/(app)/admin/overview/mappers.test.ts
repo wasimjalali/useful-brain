@@ -130,7 +130,7 @@ describe("mapHealth", () => {
   it("maps closed codes to copy", () => {
     const rows = health([
       row({ service: "vector_index", detail: "synced", generationId: "g-c305cf57" }),
-      row({ service: "workers_ai", detail: "no_calls_yet" }),
+      row({ service: "openrouter", detail: "no_calls_yet" }),
       row({ service: "corpus_db", status: "error", detail: "last_call_failed" }),
       row({ service: "corpus_db", detail: "ok" }),
       row({ service: "vector_index", status: "warning", detail: "drift" }),
@@ -145,7 +145,7 @@ describe("mapHealth", () => {
     expect(rows[2]).toMatchObject({ name: "Document storage", status: "error", detail: "Last call failed" });
     expect(rows[3]).toMatchObject({ name: "Document storage", detail: "Healthy" });
     expect(rows[4].detail).toBe("Out of sync");
-    expect(health([row({ service: "workers_ai", detail: "last_call_ok", at: now - 2 * 3_600_000 })])[0].detail).toBe("Worked 2 hours ago");
+    expect(health([row({ service: "openrouter", detail: "last_call_ok", at: now - 2 * 3_600_000 })])[0].detail).toBe("Worked 2 hours ago");
     expect(rows[5].detail).toBe("Last audit over 14 days ago");
     expect(rows[6]).toMatchObject({ name: "Live documents", detail: "Building a draft", href: "/admin/sources" });
     expect(rows.slice(7).map((r) => r.detail)).toEqual([

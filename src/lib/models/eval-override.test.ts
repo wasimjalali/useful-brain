@@ -9,9 +9,9 @@ import {
   parseEvalFirstSearch,
   parseEvalReasoningEffort,
 } from "./eval-override";
-import { GLM_5_3_FLASH_ID, glm53FlashModel } from "./glm-5-3-flash";
-import { CHAT_MODEL_ID, EVAL_REASONING_EFFORTS, VERTEX_CHAT_MODEL_ID } from "./selection";
-import { workersAiChatModel } from "./workers-ai-chat-model";
+import { chatModel, CHAT_MODEL_ID, EVAL_REASONING_EFFORTS } from "./selection";
+
+const OTHER_MODEL = "z-ai/glm-5.3-flash";
 
 describe("eval model override", () => {
   it("returns undefined when the field is absent", () => {
@@ -35,7 +35,7 @@ describe("eval model override", () => {
   });
 
   it("rejects unapproved or malformed model ids", () => {
-    expect(() => parseEvalModelOverride("loopback", "@cf/openai/gpt-oss-120b")).toThrow(
+    expect(() => parseEvalModelOverride("loopback", OTHER_MODEL)).toThrow(
       EvalModelOverrideInvalid,
     );
     expect(() => parseEvalModelOverride("loopback", 42)).toThrow(EvalModelOverrideInvalid);
@@ -44,12 +44,9 @@ describe("eval model override", () => {
     );
   });
 
-  it("builds the production descriptor for the production id, GLM unchanged, and rebrands other candidates", () => {
-    expect(evalChatModel(CHAT_MODEL_ID)).toEqual(workersAiChatModel(CHAT_MODEL_ID));
-    expect(evalChatModel(GLM_5_3_FLASH_ID)).toEqual(glm53FlashModel());
-    const candidate = evalChatModel("@cf/google/gemma-4-26b-a4b-it");
-    expect(candidate.id).toBe("@cf/google/gemma-4-26b-a4b-it");
-    expect(candidate.api).toBe("openai-completions");
+  it("builds the production descriptor for the production id, and refuses a model that isn't on the list", () => {
+    expect(evalChatModel(CHAT_MODEL_ID)).toEqual(chatModel(CHAT_MODEL_ID));
+    expect(() => evalChatModel(OTHER_MODEL)).toThrow(EvalModelOverrideInvalid);
   });
 });
 
@@ -68,20 +65,17 @@ describe("eval reasoning effort override", () => {
     expect(() => parseEvalReasoningEffort(mode, "low", CHAT_MODEL_ID)).toThrow(EvalModelOverrideForbidden);
   });
 
-  it.each([GLM_5_3_FLASH_ID, VERTEX_CHAT_MODEL_ID])(
-    "is refused for %s, which would ignore or reject it and still record it",
-    (model) => {
-      expect(() => parseEvalReasoningEffort("loopback", "none", model)).toThrow(EvalModelOverrideInvalid);
-    },
-  );
+  it("is refused for another model, which would ignore or reject it and still record it", () => {
+    expect(() => parseEvalReasoningEffort("loopback", "none", OTHER_MODEL)).toThrow(EvalModelOverrideInvalid);
+  });
 });
 
 describe("eval first search override", () => {
   it("accepts model and host, in loopback mode, host for the production model only", () => {
     expect(parseEvalFirstSearch("session", undefined, CHAT_MODEL_ID)).toBeUndefined();
     expect(parseEvalFirstSearch("loopback", "host", CHAT_MODEL_ID)).toBe("host");
-    expect(parseEvalFirstSearch("loopback", "model", VERTEX_CHAT_MODEL_ID)).toBe("model");
-    expect(() => parseEvalFirstSearch("loopback", "host", VERTEX_CHAT_MODEL_ID)).toThrow(EvalModelOverrideInvalid);
+    expect(parseEvalFirstSearch("loopback", "model", OTHER_MODEL)).toBe("model");
+    expect(() => parseEvalFirstSearch("loopback", "host", OTHER_MODEL)).toThrow(EvalModelOverrideInvalid);
     expect(() => parseEvalFirstSearch("loopback", "Host", CHAT_MODEL_ID)).toThrow(EvalModelOverrideInvalid);
   });
 

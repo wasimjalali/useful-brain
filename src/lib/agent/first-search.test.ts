@@ -166,16 +166,9 @@ describe("FIRST_SEARCH", () => {
   it("defaults to model, accepts host and fails loud on anything else", () => {
     expect(resolveFirstSearch({})).toBe("model");
     expect(resolveFirstSearch({ FIRST_SEARCH: "model" })).toBe("model");
-    expect(resolveFirstSearch({ FIRST_SEARCH: "host", CHAT_BACKEND: "workers-ai" })).toBe("host");
+    expect(resolveFirstSearch({ FIRST_SEARCH: "host" })).toBe("host");
     expect(() => resolveFirstSearch({ FIRST_SEARCH: "Host" })).toThrow(FirstSearchConfigError);
     expect(() => resolveFirstSearch({ FIRST_SEARCH: "" })).toThrow(FirstSearchConfigError);
-  });
-
-  it("refuses host mode on the Gemini gateway, which it was never measured on", () => {
-    expect(() => resolveFirstSearch({ FIRST_SEARCH: "host", CHAT_BACKEND: "vertex-gateway" })).toThrow(
-      /FIRST_SEARCH=host runs only on Workers AI/,
-    );
-    expect(resolveFirstSearch({ FIRST_SEARCH: "model", CHAT_BACKEND: "vertex-gateway" })).toBe("model");
   });
 });
 

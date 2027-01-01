@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { EMBEDDING_MODEL } from "../embeddings/instructions";
 import type { SqlExecutor } from "./corpus-d1";
 import {
   latestReadyOrActiveGenerationId,
@@ -47,7 +48,7 @@ describe("corpus seed merge", () => {
     expect(merged.find((document) => document.documentId === "bw_b")?.body).toBe("B2");
   });
 
-  it("does not call Workers AI when Vectorize upsert is unavailable", async () => {
+  it("calls no model when Vectorize upsert is unavailable", async () => {
     const states = new Map<string, string>();
     const db = {
       prepare(sql: string) {
@@ -76,7 +77,7 @@ describe("corpus seed merge", () => {
               return { id, state: states.get(id) ?? "draft" };
             }
             if (sql.includes("SELECT embedding_model FROM corpus_generations")) {
-              return { embedding_model: "@cf/baai/bge-m3" };
+              return { embedding_model: EMBEDDING_MODEL };
             }
             return null;
           },
@@ -96,7 +97,7 @@ describe("corpus seed merge", () => {
       documents: [publicDoc("bw_a", "# Hello\n\nWorld.")],
       ai: {
         run: async () => {
-          throw new Error("Workers AI should not run without Vectorize");
+          throw new Error("no model should run without Vectorize");
         },
       },
       now: 1,
@@ -134,7 +135,7 @@ describe("corpus seed merge", () => {
               return { id, state: states.get(id) ?? "draft" };
             }
             if (sql.includes("SELECT embedding_model FROM corpus_generations")) {
-              return { embedding_model: "@cf/baai/bge-m3" };
+              return { embedding_model: EMBEDDING_MODEL };
             }
             return null;
           },

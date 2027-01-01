@@ -1,6 +1,7 @@
+import { MODELS } from "../models/models";
 import type { ScoredChunk } from "./types";
 
-export const RERANKER_MODEL = "@cf/baai/bge-reranker-base";
+export const RERANKER_MODEL = MODELS.rerank.id;
 
 const TOKEN_RE = /[a-z0-9_]+/gi;
 

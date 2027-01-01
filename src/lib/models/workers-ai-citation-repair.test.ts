@@ -20,8 +20,7 @@ import {
   passageAboutQuestion,
 } from "./workers-ai-citation-repair";
 import { createWorkersAiChatStream } from "./workers-ai-chat";
-import { GLM_5_3_FLASH_ID, glm53FlashModel } from "./glm-5-3-flash";
-import { CHAT_MODEL_ID } from "./selection";
+import { chatModel, CHAT_MODEL_ID } from "./selection";
 
 const evidence: CitedRetrievalResult[] = [
   {
@@ -56,7 +55,7 @@ describe("Workers AI citation repair", () => {
         },
       ],
     });
-    const repair = createWorkersAiCitationRepair({ run }, GLM_5_3_FLASH_ID);
+    const repair = createWorkersAiCitationRepair({ run }, "z-ai/glm-5.3-flash");
 
     await expect(
       repair({
@@ -65,49 +64,31 @@ describe("Workers AI citation repair", () => {
       }),
     ).resolves.toBe("P1 tickets have a first-response target of 1 hour. [1]");
     expect(run).toHaveBeenCalledWith(
-      GLM_5_3_FLASH_ID,
+      "z-ai/glm-5.3-flash",
       expect.objectContaining({
         stream: false,
         temperature: 0,
         seed: 7,
-        max_completion_tokens: 4096,
-        reasoning_effort: "low",
+        max_completion_tokens: 1024,
+        reasoning: { effort: "none" },
       }),
       { signal: undefined },
     );
-    expect(run.mock.calls[0]?.[1]).not.toHaveProperty("chat_template_kwargs");
   });
 
-  // Extraction decoding failures measured 2026-10-08 on the live worker:
-  // 1. GLM-5.3 Flash ignores chat_template_kwargs.enable_thinking (its
-  //    schema: "Reasoning cannot be disabled") and reasons at max effort;
-  // 2. max-effort reasoning fills a 1,024-token cap, finish_reason
-  //    "length", empty content, so coverage and repair return nothing;
-  // 3. the fix must not send reasoning_effort to models that have a
-  //    working thinking toggle or no reasoning schema at all.
-  it("uses the lowest documented reasoning effort for models that cannot disable reasoning", async () => {
-    const run = vi.fn().mockResolvedValue({
-      choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ quotes: [] }) } }],
-    });
-    const cover = createWorkersAiCoveragePass({ run }, "@cf/zai-org/glm-5.3");
-    await cover({ question: "What is the P1 response target?", draft: "None. [1]", evidence });
-    expect(run.mock.calls[0]?.[1]).toMatchObject({ reasoning_effort: "low", max_completion_tokens: 4096 });
-    expect(run.mock.calls[0]?.[1]).not.toHaveProperty("chat_template_kwargs");
-  });
-
-  it("sends the production chat model the thinking toggle and the 1,024-token cap, as the eval measured", async () => {
+  it("runs the production model with thinking off and the 1,024-token cap, as the eval measured", async () => {
     const run = vi.fn().mockResolvedValue({
       choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ quotes: [] }) } }],
     });
     const cover = createWorkersAiCoveragePass({ run });
     await cover({ question: "What is the P1 response target?", draft: "None. [1]", evidence });
-    expect(run.mock.calls[0]?.[0]).toBe("@cf/deepseek-ai/deepseek-v4.1-flash-1214");
+    expect(run.mock.calls[0]?.[0]).toBe(CHAT_MODEL_ID);
     expect(run.mock.calls[0]?.[1]).toEqual({
       stream: false,
       temperature: 0,
       seed: 7,
       max_completion_tokens: 1024,
-      chat_template_kwargs: { enable_thinking: false },
+      reasoning: { effort: "none" },
       messages: expect.any(Array),
     });
   });
@@ -147,30 +128,6 @@ describe("Workers AI citation repair", () => {
     // A candidate for the model to judge, never an assertion of the same rule.
     expect(user).toContain("Only if its Text states the same rule for the same topic");
     expect(user).not.toContain("so it states the same rule");
-  });
-
-  it("keeps the thinking toggle and the 1,024 cap for models that honor it", async () => {
-    const run = vi.fn().mockResolvedValue({
-      choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ quotes: [] }) } }],
-    });
-    await createWorkersAiCoveragePass({ run }, "@cf/google/gemma-4-26b-a4b-it")({
-      question: "What is the P1 response target?",
-      draft: "None. [1]",
-      evidence,
-    });
-    await createWorkersAiCoveragePass({ run }, "@cf/meta/llama-4-scout-17b-16e-instruct")({
-      question: "What is the P1 response target?",
-      draft: "None. [1]",
-      evidence,
-    });
-    expect(run.mock.calls[0]?.[1]).toMatchObject({
-      max_completion_tokens: 1024,
-      chat_template_kwargs: { enable_thinking: false },
-    });
-    expect(run.mock.calls[0]?.[1]).not.toHaveProperty("reasoning_effort");
-    expect(run.mock.calls[1]?.[1]).toMatchObject({ max_completion_tokens: 1024 });
-    expect(run.mock.calls[1]?.[1]).not.toHaveProperty("reasoning_effort");
-    expect(run.mock.calls[1]?.[1]).not.toHaveProperty("chat_template_kwargs");
   });
 
   it("forwards the abort signal into the ai.run options", async () => {
@@ -352,7 +309,7 @@ describe("Workers AI citation repair", () => {
       conversationId: "c-hung-provider",
       abort,
       runtime: {
-        model: glm53FlashModel(),
+        model: chatModel(CHAT_MODEL_ID),
         stream: createWorkersAiChatStream({ run }),
       },
     });
@@ -947,18 +904,6 @@ describe("truncated extraction", () => {
     expect(extractionCache.size).toBe(0);
     await expect(
       createWorkersAiCoveragePass({ run: vi.fn().mockResolvedValue(exampleThenCut) })({
-        question: "What is the P1 response target?",
-        draft: "Something else. [1]",
-        evidence,
-      }),
-    ).rejects.toBeInstanceOf(ExtractionTruncatedError);
-    warn.mockRestore();
-  });
-
-  it("detects truncation inside a result.choices envelope", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    await expect(
-      createWorkersAiCoveragePass({ run: vi.fn().mockResolvedValue({ result: truncated }) })({
         question: "What is the P1 response target?",
         draft: "Something else. [1]",
         evidence,

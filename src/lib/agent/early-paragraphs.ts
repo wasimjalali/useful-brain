@@ -30,14 +30,11 @@ export class EarlyParagraphsConfigError extends StartupConfigError {
   }
 }
 
-/** Reads EARLY_PARAGRAPHS from Brain's env, failing loud on an unknown value. It was measured on Workers AI only. */
-export function resolveEarlyParagraphs(env: { EARLY_PARAGRAPHS?: string; CHAT_BACKEND?: string }): EarlyParagraphsMode {
+/** Reads EARLY_PARAGRAPHS from Brain's env, failing loud on an unknown value. */
+export function resolveEarlyParagraphs(env: { EARLY_PARAGRAPHS?: string }): EarlyParagraphsMode {
   const raw = env.EARLY_PARAGRAPHS ?? DEFAULT_EARLY_PARAGRAPHS;
   if (!(EARLY_PARAGRAPHS_MODES as readonly string[]).includes(raw)) {
     throw new EarlyParagraphsConfigError(`EARLY_PARAGRAPHS must be one of ${EARLY_PARAGRAPHS_MODES.join(", ")}`);
-  }
-  if (raw === "on" && env.CHAT_BACKEND === "vertex-gateway") {
-    throw new EarlyParagraphsConfigError("EARLY_PARAGRAPHS=on runs only on Workers AI; set EARLY_PARAGRAPHS=off");
   }
   return raw as EarlyParagraphsMode;
 }
