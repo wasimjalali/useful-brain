@@ -37,3 +37,8 @@ export function timeAgo(at: number, now: number): string {
   const days = Math.floor(hours / 24);
   return `${days} ${days === 1 ? "day" : "days"} ago`;
 }
+
+/** "1 chunk", "2 chunks": for words that take an s. */
+export function plural(count: number, word: string): string {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}

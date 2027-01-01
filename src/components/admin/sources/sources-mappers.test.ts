@@ -112,10 +112,16 @@ describe("mapSources", () => {
     });
   });
 
+  it("counts a building draft of one piece in the singular", () => {
+    const building = draft({ state: "building", documents: 1, embeddedChunks: 0, totalChunks: 1, failedFiles: 0 });
+    expect(mapSources(response({ draft: building })).draft).toMatchObject({ summary: "Embedding 0 of 1 chunk · 1 document" });
+  });
+
   it.each([
     ["only a deletion", { documents: 0, totalChunks: 0, removed: 1 }, "1 deleted"],
     ["only new readers", { documents: 0, totalChunks: 0, changed: 2 }, "2 with new readers or dates"],
     ["a file and a deletion", { documents: 1, totalChunks: 4, removed: 1 }, "1 document, 4 chunks · 1 deleted"],
+    ["one piece", { documents: 1, totalChunks: 1 }, "1 document, 1 chunk"],
     ["nothing", { documents: 0, totalChunks: 0 }, "0 documents, 0 chunks"],
   ])("says what a draft with %s changes", (_label, over, summary) => {
     expect(mapSources(response({ draft: draft({ state: "checking", failedFiles: 0, ...over }) })).draft).toMatchObject({ summary });
