@@ -103,7 +103,7 @@ function validateUploadFiles(
 type AttachmentState = "uploading" | "processing" | "error" | "done";
 
 /** The row's base Attachment state: its bytes on the way, then the pipeline's stages, then done or failed. */
-export function attachmentState(file: UploadFileView): AttachmentState {
+function attachmentState(file: UploadFileView): AttachmentState {
   if (file.stage === "failed") return "error";
   if (file.stage === "ready") return "done";
   return file.uploading ? "uploading" : "processing";

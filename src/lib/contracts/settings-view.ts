@@ -4,7 +4,7 @@ import type { BrainConfig, BrainConfigConnector } from "@/lib/contracts/brain-co
 export type SettingsSection = "look" | "account" | "apps" | "names" | "documents" | "features" | "keep-chats" | "version";
 
 /** The connectors with a view of their own in Settings, Documents. */
-export const CONNECTOR_PANELS = ["github", "google-drive"] as const;
+const CONNECTOR_PANELS = ["github", "google-drive"] as const;
 export type ConnectorPanel = (typeof CONNECTOR_PANELS)[number];
 
 export function isConnectorPanel(value: string | null | undefined): value is ConnectorPanel {

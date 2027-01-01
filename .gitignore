@@ -1,9 +1,8 @@
 .DS_Store
 
-# Local secrets. Keep example files committed, but never commit real values.
+# Local secrets, never committed.
 .env
 .env.*
-!.env.example
 
 node_modules/
 .next/
@@ -15,8 +14,6 @@ tsconfig.tsbuildinfo
 npm-debug.log*
 
 .playwright-mcp/
-/audit-*.png
-/verify-*.png
 
 .open-next/
 # Copied from node_modules by the build (scripts/copy-dictation-runtime.mjs).
@@ -25,7 +22,6 @@ npm-debug.log*
 .dev.vars*
 workers/**/worker-configuration.d.ts
 worker-startup.cpuprofile
-**/worker-startup.cpuprofile
 
 # Personal AI-tooling config (not needed by users)
 .codex/

@@ -35,7 +35,7 @@ const INDEX_NAME = /^[A-Za-z0-9_-]{1,64}$/;
 /** Statuses where a cursor request cannot be told apart from an expired cursor. */
 const CURSOR_REJECTED = new Set([400, 404, 410]);
 
-export type RestVectorInventoryConfig = {
+type RestVectorInventoryConfig = {
   accountId: string;
   indexName: string;
   apiToken: string;

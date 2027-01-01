@@ -1,7 +1,6 @@
 import { UploadFailure } from "./error-codes";
 import { decodeEntities, entryBytes, inflatedChunks, readZipEntries, ZIP_TIME_BUDGET_MS } from "./zip";
 
-export { ZIP_MAX_ENTRIES as DOCX_MAX_ENTRIES } from "./zip";
 export const MAX_EXTRACTED_TEXT_BYTES = 1_000_000;
 const MAX_PENDING_XML_CHARS = 4 * 1024 * 1024;
 const DOCUMENT_ENTRY = "word/document.xml";

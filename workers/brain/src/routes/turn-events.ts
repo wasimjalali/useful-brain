@@ -6,7 +6,7 @@ import { MAX_TURN_EVENTS, turnChannelName } from "../../../../src/lib/cf/turn-ev
 import { WorkerValidationError } from "../../../../src/lib/cf/worker-errors";
 
 /** The slice of the Brain env this route reads. */
-export type TurnEventsEnv = {
+type TurnEventsEnv = {
   CONVERSATION: { getByName(name: string): { fetch(request: Request): Promise<Response> } };
 };
 

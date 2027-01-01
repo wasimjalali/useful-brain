@@ -1,6 +1,6 @@
 # 0005: Deploy from CI, never from a laptop
 
-Date: 2026-12-10. Status: accepted. Decided by Wasim (issue #83).
+Date: 2026-12-10. Status: accepted. Decided by Wasim (issue #83). The preview path, never turned on, was removed on 2027-01-01 (#630).
 
 ## Context
 
@@ -17,7 +17,7 @@ Every deploy runs from GitHub Actions. Nobody runs `wrangler deploy` from a lapt
 - **Demo:** a manual job, gated by a GitHub Environment with a required reviewer. (Changed by [0020](0020-demo-follows-main.md): it deploys on every merge, with no reviewer.)
 - **Credentials:** a Cloudflare API token scoped to this account's Workers, D1, R2, Queues and Vectorize, stored as a GitHub Environment secret with branch rules, never as a repository secret and never on a laptop.
 
-The plan, with the workflow, rollback and the live steps, is [plans/2026-12-10-e2e-and-ship.md](../plans/2026-12-10-e2e-and-ship.md).
+The plan, with the workflow, rollback and the live steps, is [2026-12-10-e2e-and-ship.md](https://github.com/wasimjalali/useful-brain/blob/c3c4efe17a6dd8f85cd34addeb69640fd1b62d2a/docs/plans/2026-12-10-e2e-and-ship.md) (in git history).
 
 **Cheaper option, not chosen:** let fleet branches deploy to staging and `main` deploy only the demo. No new resources, but staging would stop matching `main` while a fleet is open.
 

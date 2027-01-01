@@ -948,7 +948,7 @@ describe("reconciliation", () => {
     expect(n!.n).toBe(0);
   });
 
-  describe("with a full Vectorize inventory (D20)", () => {
+  describe("with a full Vectorize inventory", () => {
     function listing(store: Map<string, unknown>): VectorInventory {
       return { listAll: async () => ({ ids: [...store.keys()], totalCount: store.size }) };
     }

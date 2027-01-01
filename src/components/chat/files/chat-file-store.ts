@@ -8,7 +8,7 @@ import { createId } from "@/lib/rag/chat-history";
 
 /** What a notice offers: the same file again, another look at the chat, or sign-in. */
 export type NoticeAction = "again" | "recheck" | "sign_in";
-export type Notice = { text: string; action: NoticeAction | null };
+type Notice = { text: string; action: NoticeAction | null };
 
 export type ChatFileView = {
   /** `checking`: whether the chat has a file isn't known yet. `failed`: Brain couldn't read it, or it was never sent. */

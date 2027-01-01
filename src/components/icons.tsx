@@ -1,4 +1,4 @@
-// Lucide icons (lucide-static 0.460.0, ISC), ported from docs/history/design/handoff-2026-10-08/ub-icon.js.
+// Lucide icons (lucide-static 0.460.0, ISC).
 import type { ReactNode, SVGProps } from "react";
 
 type IconProps = SVGProps<SVGSVGElement>;
@@ -414,23 +414,6 @@ export function CircleXIcon(props: IconProps) {
       <circle cx="12" cy="12" r="10" />
       <path d="m15 9-6 6" />
       <path d="m9 9 6 6" />
-    </Icon>
-  );
-}
-
-export function CpuIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <rect width="16" height="16" x="4" y="4" rx="2" />
-      <rect width="6" height="6" x="9" y="9" rx="1" />
-      <path d="M15 2v2" />
-      <path d="M15 20v2" />
-      <path d="M2 15h2" />
-      <path d="M2 9h2" />
-      <path d="M20 15h2" />
-      <path d="M20 9h2" />
-      <path d="M9 2v2" />
-      <path d="M9 20v2" />
     </Icon>
   );
 }

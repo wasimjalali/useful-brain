@@ -1,6 +1,5 @@
 /**
- * Draft checks for documents a connector sync wrote (plan
- * docs/plans/2026-12-10-github-connector.md §4 ACL and §5 Removal).
+ * Draft checks for documents a connector sync wrote.
  *
  * Every document of a synced source in the draft must carry exactly the ACL
  * snapshot on the draft's sync row: the files the sync wrote, the unchanged

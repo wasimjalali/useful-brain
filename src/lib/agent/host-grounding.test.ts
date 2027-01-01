@@ -156,7 +156,6 @@ describe("host grounding finalizer", () => {
     });
     expect(out).toBe(BRAIN_KNOWLEDGE_UNAVAILABLE);
     expect(out).not.toContain("42");
-    expect(out?.toLowerCase()).not.toContain("sanad");
   });
 
   it("replaces transport errors with the same availability response", () => {

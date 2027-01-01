@@ -15,7 +15,7 @@ const DRAFT_SCAN_TRIES = 3;
 export const SCAN_STALE_MS = 2 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export type ConflictScanStatus = "running" | "done" | "failed";
+type ConflictScanStatus = "running" | "done" | "failed";
 
 type ScanRow = {
   id: string;

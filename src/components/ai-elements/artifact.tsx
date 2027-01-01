@@ -65,12 +65,6 @@ export const ArtifactTitle = ({ className, asChild = false, ...props }: Artifact
   return <Comp className={cn("font-medium text-foreground text-sm", className)} {...props} />;
 };
 
-export type ArtifactDescriptionProps = HTMLAttributes<HTMLParagraphElement>;
-
-export const ArtifactDescription = ({ className, ...props }: ArtifactDescriptionProps) => (
-  <p className={cn("text-muted-foreground text-sm", className)} {...props} />
-);
-
 export type ArtifactActionsProps = HTMLAttributes<HTMLDivElement>;
 
 export const ArtifactActions = ({ className, ...props }: ArtifactActionsProps) => (

@@ -1,9 +1,9 @@
-# Manual operations jobs (plan docs/plans/2026-12-10-e2e-and-ship.md §3 and §5; mechanics in docs/ci.md). They
+# Manual operations jobs (mechanics in docs/ci.md). They
 # replace the hand steps in docs/runbooks/demo.md and docs/runbooks/rollback.md.
 #   rollback   put a target's Workers back on the version of an earlier tag or commit, or one Worker on a version ID
 #   demo-data  rebuild the Brightwell corpus and its 148 synthetic people (staging or demo)
-# Run staging and demo jobs from main, production's rollback from main or a version tag, and preview jobs from its fleet
-# branch: the Environments' branch rules say the same.
+# Run staging and demo jobs from main, and production's rollback from main or a version tag: the Environments' branch
+# rules say the same.
 #
 # OFF until the repository variable DEPLOY_ENABLED is 'true', with the same gate as deploy.yml: `gate` names no
 # environment and sets `target` only when deploys are on; the jobs that name an environment take its name from
@@ -23,7 +23,7 @@ on:
       target:
         description: Environment (demo-data is staging or demo)
         type: choice
-        options: [staging, preview, demo, production]
+        options: [staging, demo, production]
         required: true
       worker:
         description: 'rollback: all Workers, or only one'
@@ -72,10 +72,9 @@ jobs:
         run: |
           fail() { echo "::error::$1"; exit 1; }
           case "$TARGET:$REF" in
-            staging:refs/heads/main | demo:refs/heads/main | preview:refs/heads/fleet/*) ;;
+            staging:refs/heads/main | demo:refs/heads/main) ;;
             production:refs/heads/main | production:refs/tags/v*) ;;
             production:*) fail "Run production jobs from main or a version tag, such as v1.0.0." ;;
-            preview:*) fail "Run preview jobs from the fleet branch that's deployed there." ;;
             *) fail "Run $TARGET jobs from main." ;;
           esac
           if [ "$JOB" = demo-data ]; then
@@ -119,8 +118,6 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - run: npm ci
-        env:
-          RCLONE_EXECUTABLE: /usr/bin/true
       # deploy.yml tags each version with its commit, so every Worker's version is found by that and never by its place in
       # a list: a deploy that ran twice, or stopped partway, leaves the Workers' lists out of step. All are found before
       # one is changed.
@@ -223,8 +220,6 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - run: npm ci
-        env:
-          RCLONE_EXECUTABLE: /usr/bin/true
       - name: Preflight (both databases exist, neither ahead of this commit)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

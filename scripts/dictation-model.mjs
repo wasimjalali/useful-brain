@@ -161,7 +161,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { CLOUDFLARE_ACCOUNT_ID: accountId, CLOUDFLARE_API_TOKEN: token } = process.env;
   const target = process.argv[2];
   if (!target || !accountId || !token) {
-    console.error("usage: CLOUDFLARE_ACCOUNT_ID=<account> CLOUDFLARE_API_TOKEN=<token> node scripts/dictation-model.mjs <preview|staging|production>");
+    console.error("usage: CLOUDFLARE_ACCOUNT_ID=<account> CLOUDFLARE_API_TOKEN=<token> node scripts/dictation-model.mjs <staging|production>");
     process.exit(2);
   }
   try {

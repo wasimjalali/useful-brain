@@ -151,7 +151,7 @@ export type EvalCaseView = {
 };
 
 /** One figure of a run, and what it was in the run before when that's known. */
-export type EvalFigureView = { value: string; note: string | null };
+type EvalFigureView = { value: string; note: string | null };
 
 export type EvalRunDetailView = {
   id: string;

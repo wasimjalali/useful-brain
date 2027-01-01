@@ -84,7 +84,6 @@
   --app-shadow-stage: 0 1px 0 rgb(23 23 23 / 0.03), 0 18px 40px -24px rgb(23 23 23 / 0.18);
   --app-shadow-picked: 0 0 0 1px var(--app-edge), 0 1px 2px rgb(23 23 23 / 0.07);
   --app-shadow-raise: 0 1px 0 rgb(23 23 23 / 0.04), 0 22px 44px -22px rgb(23 23 23 / 0.22);
-  --app-shadow-rail: inset 0 1px 0 rgb(255 255 255 / 0.78), inset 0 -1px 0 rgb(23 23 23 / 0.03);
 
   /* radius and motion: the same in both themes */
   --app-radius-card: 14px;        /* cards, evidence cards, fields */
@@ -166,7 +165,6 @@
   --app-shadow-stage: 0 1px 0 rgb(0 0 0 / 0.2), 0 18px 40px -24px rgb(0 0 0 / 0.6);
   --app-shadow-picked: 0 0 0 1px var(--app-edge), 0 1px 2px rgb(0 0 0 / 0.4);
   --app-shadow-raise: 0 1px 0 rgb(0 0 0 / 0.3), 0 22px 44px -22px rgb(0 0 0 / 0.6);
-  --app-shadow-rail: none;
 }
 
 /* The app tokens' classes. Register each name in src/lib/merge-config.ts too, so cn() keeps it. */
@@ -176,7 +174,6 @@
   --color-hover: var(--app-hover);
   --radius-card: var(--app-radius-card);
   --radius-stage: var(--app-radius-stage);
-  --shadow-stage: var(--app-shadow-stage);
   --shadow-picked: var(--app-shadow-picked);
   /* The src/ui wrappers' edges and focus rings. The ring is a 2px gap in the ground behind (--app-ring-gap) and 2px
      of ink, the same as the base layer's :focus-visible; these mix it with a control's own edge. */

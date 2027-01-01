@@ -3,7 +3,7 @@ import { SUPPORT_DESK_CONNECTOR_ID } from "../contracts/brain-config";
 type RiskClass = "read" | "reversible_write" | "external_write" | "high_risk";
 
 /** A non-read tool whose effect stays inside Useful Brain and needs no connector state. */
-export const INTERNAL_CONNECTOR = "internal";
+const INTERNAL_CONNECTOR = "internal";
 
 export type ToolPolicy = {
   name: string;

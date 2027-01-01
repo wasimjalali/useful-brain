@@ -7,7 +7,7 @@ export type HeaderReader = { get(name: string): string | null };
 export const RATE_LIMIT_BODY_BYTES = 4096;
 export const MAX_RATE_LIMIT_WAITS = 3;
 /** Kept spare below a fetch page before the client sleeps until the reset. */
-export const THROTTLE_MARGIN = 20;
+const THROTTLE_MARGIN = 20;
 /** A secondary limit with no `retry-after` and no reset waits this long. */
 const DEFAULT_WAIT_MS = 60_000;
 const RATE_LIMIT_MESSAGE = /rate limit/i;

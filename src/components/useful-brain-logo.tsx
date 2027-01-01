@@ -34,18 +34,6 @@ export function UsefulBrainMark({
   );
 }
 
-export function UsefulBrainAvatar({ className }: { className?: string }) {
-  return (
-    <span
-      className={["grid size-8 shrink-0 place-items-center rounded-xl bg-primary", className]
-        .filter(Boolean)
-        .join(" ")}
-    >
-      <UsefulBrainMark tone="dark" className="h-auto w-[21px]" />
-    </span>
-  );
-}
-
 /**
  * Official lockup: mark + serif wordmark. Compact is the mark only. `name` is the workspace's product name.
  * The 0.13em drop centers the capitals on the mark: in a 1em line box Newsreader's cap middle sits above the box

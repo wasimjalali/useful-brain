@@ -1,6 +1,6 @@
 import type { LibraryMatchesResponse, SearchResponse } from "@/lib/contracts/library";
 
-export const SEARCH_UNAVAILABLE = "Search is unavailable right now.";
+const SEARCH_UNAVAILABLE = "Search is unavailable right now.";
 export const SEARCH_SIGNED_OUT = "Your session has ended. Sign in again to search.";
 
 /** Rejects with an Error whose message is ready to show, or with the AbortError of `signal` when the caller dropped it. */

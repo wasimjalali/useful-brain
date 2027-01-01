@@ -4,13 +4,10 @@ import {
   AclTooWide,
   MAX_FILTER_TERMS,
   aclFilterFor,
-  aclShapeFor,
   canAccessChunk,
   chunkMatchesFilter,
   enumerateAllowedAclGroups,
   groupMatchesFilter,
-  serializeAclGroupFilter,
-  assertSerializedFilterSize,
   withoutPrivate,
 } from "./access";
 import { aclGroupKey } from "./acl-group";
@@ -90,20 +87,7 @@ describe("ACL predicate equivalence", () => {
     ).toThrow(AclTooWide);
   });
 
-  it("rejects an empty or unknown ACL scope instead of projecting it as public", async () => {
-    for (const accessScope of ["", "unknown"]) {
-      await expect(
-        aclShapeFor({
-          accessScope,
-          allowedRoles: [],
-          allowedDepartments: [],
-          ownerUserId: "",
-        }),
-      ).rejects.toThrow(/access scope/);
-    }
-  });
-
-  it("enumerates only allowed acl_group keys and refuses a 2048-byte filter", async () => {
+  it("enumerates only allowed acl_group keys", async () => {
     const acl = aclFilterFor({ userId: "eng_ic", roles: ["standard"], departments: ["engineering"] });
     const keys = await enumerateAllowedAclGroups(acl, [
       { accessScope: "public", allowedRoles: [], allowedDepartments: [], ownerUserId: "" },
@@ -111,10 +95,6 @@ describe("ACL predicate equivalence", () => {
       { accessScope: "department", allowedRoles: [], allowedDepartments: ["engineering"], ownerUserId: "" },
     ]);
     expect(keys).toHaveLength(2);
-    const serialized = serializeAclGroupFilter(keys);
-    expect(serialized).toMatch(/acl_group/);
-    expect(() => assertSerializedFilterSize(serialized)).not.toThrow();
-    expect(() => assertSerializedFilterSize("x".repeat(2048))).toThrow(/2048/);
   });
 });
 

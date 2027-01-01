@@ -8,7 +8,7 @@ import type { CandidatePair, ConflictDocument, ConflictModel, ConflictSide, Mode
 const MAX_DIFFERENCE = 79;
 
 /** Why a pair isn't a conflict. All but "model" are host checks that overrule the model's yes. */
-export type ClearReason = "model" | "misquoted" | "no_shared_situation" | "equal_claims" | "both_possible";
+type ClearReason = "model" | "misquoted" | "no_shared_situation" | "equal_claims" | "both_possible";
 
 export type PairCheck =
   | {

@@ -10,7 +10,6 @@ import type { ConversationAnswerType } from "../store/conversations";
 import type { TurnStepName } from "./admin-metrics";
 import type { Conversation, ChatTurn } from "../rag/chat-history";
 
-export type { TurnFailureCode, TurnProgress } from "../cf/turn-progress";
 export type { ConversationAnswerType };
 
 export const FEEDBACK_VALUES = ["up", "down"] as const;
@@ -37,7 +36,7 @@ export type Suggestion = { text: string; department: string };
 export type SuggestionsResponse = { suggestions: Suggestion[] };
 
 /** A hand-set principal. Brain honours it in loopback identity mode only and ignores it in session mode. */
-export type AssumedPrincipalTuple = { userId: string; roles: string[]; departments: string[] };
+type AssumedPrincipalTuple = { userId: string; roles: string[]; departments: string[] };
 
 /**
  * POST /turns body as the app sends it. `retryOfMessageId` is the id of the

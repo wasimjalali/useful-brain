@@ -90,7 +90,7 @@ function bw(
 
 export const CHAT_CORPUS_TOTAL = CORPUS_DOCUMENTS.length + BW_DOCUMENTS.length;
 
-/** Seeds the Phase 1 corpus plus Brightwell-id documents, keyword-only, and promotes it. */
+/** Seeds the small test corpus plus Brightwell-id documents, keyword-only, and promotes it. */
 export async function seedChatCorpus(): Promise<{ generationId: string }> {
   const result = await seedCorpusDocuments({
     db: env.CORPUS_DB,

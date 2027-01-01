@@ -1,7 +1,7 @@
 import type { EngineFault } from "./engine";
 
 /** Whether the browser or the runtime ran out of memory. Each names it in its own words, so this reads the words. */
-export function outOfMemory(error: unknown): boolean {
+function outOfMemory(error: unknown): boolean {
   return /out of memory|allocat|bad_alloc|memory access out of bounds/i.test(
     error instanceof Error ? `${error.name} ${error.message}` : String(error),
   );

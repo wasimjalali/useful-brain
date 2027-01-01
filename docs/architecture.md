@@ -31,7 +31,7 @@ Storage and services:
 - **Operations D1**: principals, sessions, invites, conversations with evidence snapshots, agent runs, approvals, tickets, evals, audit.
 - **Vectorize**: a rebuildable projection of corpus chunks, filtered by generation and `acl_group`.
 - **R2**: uploaded source files and, under `dictation-model/`, the speech model the browser downloads for dictation (decision 0025). **Queues and Workflows**: ingestion and approval resume.
-- **OpenRouter** (decision 0035): every model call, from Brain and Ingestion, with one client (`src/lib/models/openrouter.ts`). `src/lib/models/models.ts` holds each model, its name, its providers and the re-ranker's floor. Every request allows only providers that keep nothing. Evidence: `evals/`; older choices: [model-selection-report.md](model-selection-report.md).
+- **OpenRouter** (decision 0035): every model call, from Brain and Ingestion, with one client (`src/lib/models/openrouter.ts`). `src/lib/models/models.ts` holds each model, its name, its providers and the re-ranker's floor. Every request allows only providers that keep nothing. Evidence: `evals/`.
 - **KV** (`OAUTH_KV`, bound on staging, and on a company's install that sets it up): sign-in codes, hashed tokens and app registrations for connected apps. It never decides access: D1 does, on every request.
 - **Pi Agent Core** (`@earendil-works/pi-agent-core`): owns the model and tool loop. Cloudflare services give it durability.
 
@@ -41,7 +41,7 @@ Migrations: `migrations/corpus/` and `migrations/operations/`, forward-only, one
 
 - **Loopback** (`IDENTITY_MODE=loopback`, `LOOPBACK_RUNTIME=true`): the local operator on 127.0.0.1. Never on a public URL.
 - **Session** (`IDENTITY_MODE=session`): email and password, HttpOnly cookie, rows in operations D1. Staging uses it, with no Cloudflare Access in front: the web Worker guards sign-in, invite accept and password reset links with Turnstile and a per-IP limit (decision 0012). There is no public signup: accounts come only from admin-issued, single-use invites, and the first admin's from a link the operator makes with Wrangler (`npm run admin:link`).
-- **Access JWT**: optional ported code, not a launch requirement.
+- **Access JWT**: optional, not a launch requirement.
 - **Demo** (`--env demo`, `DEMO_MODE=true`): each visitor gets their own demo admin, the shared data is read-only, and no model or vector index is bound. Runbook: [runbooks/demo.md](runbooks/demo.md).
 
 ## Request path for a question
@@ -77,9 +77,8 @@ Uploads stream to R2 and land in one open draft generation. The draft passes rec
 Pre-approved for this repo. Anything else is a dependency change (Lane 4, `REVIEW.md`).
 
 - Root production: `@earendil-works/pi-agent-core@0.84.3`, `@earendil-works/pi-ai@0.84.3` (minimum provider imports only) and `typebox@1.3.7`.
-- Root development: `@cloudflare/vitest-plugin@1.1.0` and `esbuild@0.28.2` (the OpenNext build and `seed:demo` use it without declaring it). Use `wrangler types`. Don't install `@cloudflare/workers-types` or `@cloudflare/vitest-pool-workers`.
+- Root development: `@cloudflare/vitest-plugin@1.1.0`, `esbuild@0.28.2` (the OpenNext build, `seed:demo` and `admin:link`), `jiti@2.7.0` (runs the corpus scripts and the evals) and `@modelcontextprotocol/sdk@1.32.2` (the client the connected-apps tests call `/mcp` with). Use `wrangler types`. Don't install `@cloudflare/workers-types` or `@cloudflare/vitest-pool-workers`.
 - UI suite (development only, decision 0004): `@playwright/test@1.65.1` and `@axe-core/playwright@4.14.1`. The CI image tag (`mcr.microsoft.com/playwright:v1.65.1-noble`) matches `@playwright/test`; bump them together.
-- Connectors: `@modelcontextprotocol/sdk@1.32.2`.
 - Connected apps (decision 0023): `@cloudflare/workers-oauth-provider@1.5.0`.
 - Markdown (decision 0011): `streamdown@2.8.2` and `remark-breaks@4.0.0`, set up as the in-house agent runs them.
 - Dictation (decision 0025): `onnxruntime-web@1.31.1`, the CPU WebAssembly build only. The build copies its two files to `/dictation/<version>/`; the WebGPU ones are over the 25 MiB a static asset may be.
@@ -90,4 +89,4 @@ Not allowed: Convex, Microsoft Foundry, LangChain, LangGraph, CrewAI, Cloudflare
 
 ## Phase history
 
-Phases 0 to 7A are done (records in [history/](history/README.md)). Phase 7B (production with real company data and a production resource set) needs Wasim's explicit approval and is tracked in issue #86.
+Phases 0 to 7A are done. Phase 7B (production with real company data and a production resource set) needs Wasim's explicit approval and is tracked in issue #86.

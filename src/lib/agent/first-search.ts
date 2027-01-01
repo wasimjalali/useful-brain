@@ -22,7 +22,7 @@ export const FIRST_SEARCH_MODES = ["model", "host"] as const;
 export type FirstSearchMode = (typeof FIRST_SEARCH_MODES)[number];
 
 /** An unset FIRST_SEARCH. */
-export const DEFAULT_FIRST_SEARCH: FirstSearchMode = "model";
+const DEFAULT_FIRST_SEARCH: FirstSearchMode = "model";
 
 /** The id of the host's search call; the model reads its result under it. */
 export const HOST_FIRST_SEARCH_CALL_ID = "host-first-search";

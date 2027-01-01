@@ -11,7 +11,7 @@ const MAX_COLUMNS = 16_384;
 const MAX_ROWS = 1_048_576;
 
 /** A row's filled cells as [column index, text], in column order. Empty cells are left out. */
-export type Row = Array<[number, string]>;
+type Row = Array<[number, string]>;
 
 function corrupt(): never {
   throw new UploadFailure("CORRUPT_FILE");
@@ -20,7 +20,7 @@ function corrupt(): never {
 const utf8 = new TextEncoder();
 
 /** UTF-8 bytes of text written so far, across every sheet; past the limit the file fails at once. */
-export class TextBudget {
+class TextBudget {
   private used = 0;
   constructor(private readonly limit: number) {}
   /** Charges one piece of text (plus a separator) and returns it; throws once the total passes the limit. */
@@ -39,7 +39,7 @@ export class TextBudget {
  * or more filled cells (a title) stay plain lines, and so does a header with no rows under it; a
  * blank header becomes "Column C".
  */
-export function recordsText(rows: Row[], budget: TextBudget): string {
+function recordsText(rows: Row[], budget: TextBudget): string {
   const firstWide = rows.findIndex((row) => row.length >= 2);
   const headerAt = rows.slice(firstWide + 1).some((row) => row.length > 0) ? firstWide : -1;
   const lines: string[] = [];

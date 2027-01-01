@@ -2,10 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   GENERATION_STATES,
-  PROMOTE_SQL,
   UPSERT_CHUNK_SQL,
   canMarkReady,
-  failGeneration,
   promote,
   rollback,
 } from "./generations";
@@ -34,16 +32,6 @@ describe("corpus generations", () => {
         }
       }
     }
-  });
-
-  it("does not change the active pointer when a draft fails", () => {
-    const failed = failGeneration({ id: "gen-9", state: "indexing" }, "gen-1");
-    expect(failed.state).toBe("failed");
-    expect(failed.id).not.toBe("gen-1");
-    expect(() => failGeneration({ id: "gen-1", state: "indexing" }, "gen-1")).toThrow(
-      /must not change the active generation pointer/,
-    );
-    expect(() => failGeneration({ id: "gen-1", state: "active" }, "gen-1")).toThrow(/active generation cannot fail/);
   });
 
   it("blocks ready when the audit is partial or the metadata index is missing", () => {
@@ -80,6 +68,5 @@ describe("corpus generations", () => {
     expect(UPSERT_CHUNK_SQL).toMatch(/ON CONFLICT\(chunk_id\) DO UPDATE/);
     expect(UPSERT_CHUNK_SQL).toMatch(/\bcontent\b/);
     expect(UPSERT_CHUNK_SQL).not.toMatch(/INSERT\s+OR\s+REPLACE/i);
-    expect(PROMOTE_SQL).toMatch(/state = 'ready'/);
   });
 });

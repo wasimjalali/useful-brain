@@ -1,13 +1,13 @@
 # How CI runs
 
-CI holds only the must-haves. Two workflows run on pull requests into `main` (and still `fleet/**`, which no new work uses, decision 0021); on a push to `main`, `deploy.yml` calls `ci.yml`, so CI runs once per merge whether deploys are on or not. A PR stacked on another feature branch gets CI once it's retargeted. A new push cancels the PR's older run (runs are grouped by PR number); runs on `main` always finish.
+CI holds only the must-haves. Two workflows run on pull requests into `main`; on a push to `main`, `deploy.yml` calls `ci.yml`, so CI runs once per merge whether deploys are on or not. A PR stacked on another feature branch gets CI once it's retargeted. A new push cancels the PR's older run (runs are grouped by PR number); runs on `main` always finish.
 
 ## `ci.yml`
 
 | Job | Runs |
 |---|---|
 | `check` | `npx tsc --noEmit`, `npm run typecheck:workers`, `npm run lint`, `npm test` (Vitest in jsdom, then the Brain and Ingestion workerd suites). Then the docs steps: byte budgets on `AGENTS.md`, `REVIEW.md` and `VERIFY.md`; `node scripts/check-feature-map.mjs FEATURE_MAP.md` (every E2E spec named); `node --test scripts/check-feature-map-test.mjs`; `node --test scripts/deploy-preflight-test.mjs` (the preflight, and the deploy gate for our repo and a copy) |
-| `build` | `npm run build` (it ends with `scripts/check-first-load.mjs`, which fails when a chat page's first-load scripts or fonts pass their budget, and `scripts/check-asset-size.mjs`, which fails on a static file over the 25 MiB Cloudflare takes), `wrangler deploy --dry-run` for Brain and Ingestion in `development`, `staging`, `preview` and `production` (filled with made-up values, as a deploy fills it), then the dependency audit: it reads `npm audit --omit=dev --json` and fails on any high or critical advisory. Only a missing report (the registry's audit endpoint down) degrades to a warning, after 3 tries |
+| `build` | `npm run build` (it ends with `scripts/check-first-load.mjs`, which fails when a chat page's first-load scripts or fonts pass their budget, and `scripts/check-asset-size.mjs`, which fails on a static file over the 25 MiB Cloudflare takes), `wrangler deploy --dry-run` for Brain and Ingestion in `development`, `staging` and `production` (filled with made-up values, as a deploy fills it), then the dependency audit: it reads `npm audit --omit=dev --json` and fails on any high or critical advisory. Only a missing report (the registry's audit endpoint down) degrades to a warning, after 3 tries |
 | `e2e` | the UI suite (`npm run test:e2e`, `playwright.config.ts`) in the Playwright image that matches the pinned `@playwright/test`: it builds the app, boots the model-free demo stack on 127.0.0.1 (`scripts/e2e-stack.sh`), then runs every spec in `e2e/`: each screen in light and dark at 1440px against the committed Linux baselines with an axe check on each, and the member and admin flows. Uploads `e2e-report` (the HTML report) and `e2e-screenshots` (every screen's image, plus expected, actual and diff for a failure) |
 | `ci` | the roll-up: green only when `check`, `build` and `e2e` all passed. A failed, skipped or cancelled job makes it red |
 
@@ -27,11 +27,10 @@ Dynamic text (dates, weekdays, relative times, durations, clock times and ids) i
 
 ## `deploy.yml`
 
-Every deploy runs here (decision 0005), never from a laptop. Plan: `docs/plans/2026-12-10-e2e-and-ship.md` §2.
+Every deploy runs here (decision 0005), never from a laptop.
 
 | Trigger | Target | GitHub Environment |
 |---|---|---|
-| Push to `fleet/**` | `preview` | `preview` (deployment branches `fleet/*`) |
 | Push to `main`, only in `wasimjalali/useful-brain` | `staging`, then `demo` | `staging` and `demo` (deployment branches `main`) |
 | Manual run from `main`, target `demo` | `demo` | `demo`: the same demo deploy by hand, to retry it |
 | Manual run from `main` or a `v*` tag, target `production` | `production` | `production`: a company's own install (below) |
@@ -42,9 +41,9 @@ Every deploy runs here (decision 0005), never from a laptop. Plan: `docs/plans/2
 
 **A push never deploys production** (decision 0030), in any repository.
 
-**Off until the repository variable `DEPLOY_ENABLED` is `true`.** The preview also needs `PREVIEW_DEPLOY_ENABLED` set to `true`, so fleet pushes skip it cleanly until its resources exist. Naming an Environment that doesn't exist makes GitHub create it with no protection rules, so the order matters:
+**Off until the repository variable `DEPLOY_ENABLED` is `true`.** Naming an Environment that doesn't exist makes GitHub create it with no protection rules, so the order matters:
 
-1. `gate` runs first and names no Environment. It maps the event, the chosen target and the repository to `target` (staging, preview or production) and `demo`, and sets those outputs only when `DEPLOY_ENABLED` is `true`; otherwise a push leaves a notice and succeeds, and a manual run fails.
+1. `gate` runs first and names no Environment. It maps the event, the chosen target and the repository to `target` (staging or production) and `demo`, and sets those outputs only when `DEPLOY_ENABLED` is `true`; otherwise a push leaves a notice and succeeds, and a manual run fails.
 2. `run-ci` calls `ci.yml` when deploys are on, and on every push to `main` either way.
 3. `deploy` takes its Environment name from `needs.gate.outputs.target` and runs only when that's set and CI passed. `deploy-demo` runs the same steps (a YAML anchor) on `demo`, and on a push only after `deploy` passed. While the gate is off both are skipped and there's no Environment name to resolve, so no Environment is created and no secret is read.
 
@@ -52,11 +51,11 @@ Every deploy runs here (decision 0005), never from a laptop. Plan: `docs/plans/2
 
 Worker secrets come only from Environment secrets, through `wrangler deploy --secrets-file` (written to `$RUNNER_TEMP`, removed after). It's additive: a secret the Environment doesn't hold stays as it is on the Worker. Brain and Ingestion get `OPENROUTER_API_KEY` from the target's own Environment (decision 0035), never the demo. A target without one stops in the first step. Only the "Worker secrets" step is handed the key; the checks before it get `true` or `false`. Ingestion also gets `VECTORIZE_API_TOKEN` with `CLOUDFLARE_ACCOUNT_ID` when the token is set, and `CONNECTOR_TOKEN_PRIVATE_KEY` and `GOOGLE_DRIVE_SERVICE_ACCOUNT_KEY` when they're set (never on the demo). Web gets `TURNSTILE_SECRET_KEY` outside the demo; staging and production fail without it (decision 0012). Cloudflare credentials are set per step, never for `npm ci`.
 
-**Concurrency:** one run at a time per branch (`deploy-run-<ref>`), so commits normally deploy in push order, plus one group per target on the deploy jobs (`deploy-preview`, `deploy-staging`, `deploy-demo`, `deploy-production`), shared with `ops.yml`. Production runs have their own line (`deploy-run-production`), so one waiting for its reviewers doesn't hold up the pushes to `main`. Both have `cancel-in-progress: false` and `queue: max`: deploys never overlap, a running one is never cut off mid-migration, and later runs queue instead of replacing a pending one. actionlint 1.7.12 doesn't know `queue` yet; run it with `-ignore 'unexpected key "queue" for "concurrency"'`.
+**Concurrency:** one run at a time per branch (`deploy-run-<ref>`), so commits normally deploy in push order, plus one group per target on the deploy jobs (`deploy-staging`, `deploy-demo`, `deploy-production`), shared with `ops.yml`. Production runs have their own line (`deploy-run-production`), so one waiting for its reviewers doesn't hold up the pushes to `main`. Both have `cancel-in-progress: false` and `queue: max`: deploys never overlap, a running one is never cut off mid-migration, and later runs queue instead of replacing a pending one. actionlint 1.7.12 doesn't know `queue` yet; run it with `-ignore 'unexpected key "queue" for "concurrency"'`.
 
-**Turning it on** (each a Lane 4 step for Wasim, in order): create the preview resources (`runbooks/preview.md`); create the Cloudflare token(s) from the plan §2; create the `preview`, `staging` and `demo` Environments with the branch rules above and admin bypass off; add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` to each, the preview's Worker secrets to `preview`, and the `APP_URL` variable to each (the preview has no public URL: it runs real models, so before turning it on give it its own token, a hostname and the sign-in guard like staging's: a Turnstile widget for that host, `AUTH_IP_LIMIT` and `LINK_IP_LIMIT`); then set `DEPLOY_ENABLED` to `true` (and `PREVIEW_DEPLOY_ENABLED` to `true` once the preview resources exist) and re-run the latest `main` Deploy run. Staging's `APP_URL` is `https://brain-staging.usefulbuild.com`; its token also needs Workers Routes Edit and Zone Read on that zone for the custom domain.
+**Turning it on** (each a Lane 4 step for Wasim, in order): create the Cloudflare token(s) with the permissions in [install.md](install.md#5-the-cloudflare-token); create the `staging` and `demo` Environments with the branch rules above and admin bypass off; add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` and the `APP_URL` variable to each; then set `DEPLOY_ENABLED` to `true` and re-run the latest `main` Deploy run. Staging's `APP_URL` is `https://brain-staging.usefulbuild.com`; its token also needs Workers Routes Edit and Zone Read on that zone for the custom domain.
 
-**Today (decision 0005, 2026-12-12 amendment):** `DEPLOY_ENABLED` is on, preview deploys stay off and no `preview` Environment exists, so fleet branches never read a Cloudflare token. No new fleet branches are made (decision 0021), so the preview path in `deploy.yml` and `ops.yml` is unused until it's removed. `staging` (from `main`) holds the deploy token plus `OPENROUTER_API_KEY`, `VECTORIZE_API_TOKEN` and `TURNSTILE_SECRET_KEY`. `demo` deploys from `main` with admin bypass off and no reviewer since decision 0020. A ruleset refuses force pushes to `fleet/**`. No `production` Environment exists here yet.
+**Today (decision 0005, 2026-12-12 amendment):** `DEPLOY_ENABLED` is on, and there are no preview deploys. `staging` (from `main`) holds the deploy token plus `OPENROUTER_API_KEY`, `VECTORIZE_API_TOKEN` and `TURNSTILE_SECRET_KEY`. `demo` deploys from `main` with admin bypass off and no reviewer since decision 0020. No `production` Environment exists here yet.
 
 ## A company's own install
 
@@ -72,7 +71,7 @@ The steps, resources, token permissions and every value are in [install.md](inst
 
 ## `ops.yml`
 
-Manual jobs (`workflow_dispatch`) behind the same `DEPLOY_ENABLED` gate and the same structure: `gate` checks the inputs and the branch (staging and demo from `main`, production from `main` or a `v*` tag, preview from a `fleet/` branch) and sets `target` only when deploys are on; the job that names an Environment takes its name from `target`. Each run joins the target's deploy queue.
+Manual jobs (`workflow_dispatch`) behind the same `DEPLOY_ENABLED` gate and the same structure: `gate` checks the inputs and the branch (staging and demo from `main`, production from `main` or a `v*` tag) and sets `target` only when deploys are on; the job that names an Environment takes its name from `target`. Each run joins the target's deploy queue.
 
 | Job | Does |
 |---|---|
@@ -100,7 +99,6 @@ One job, `pr-gates`, on pull requests only:
 - Every action is pinned to a commit SHA with its tag in a comment. Every checkout sets `persist-credentials: false`.
 - Node comes from `.nvmrc` (22, matching `engines`), and npm 10 comes with it.
 - Write the lockfile with npm 10: `npx npm@10.9.9 install --package-lock-only --ignore-scripts` (the version in `packageManager`). npm 11 can leave out entries npm 10 needs, and then `npm ci` fails here. On another npm, `engines` makes an install print an `EBADENGINE` warning and carry on. Nothing on a laptop blocks a bad lockfile, CI's `npm ci` does.
-- `npm ci` sets `RCLONE_EXECUTABLE` so the `rclone.js` postinstall doesn't download a binary.
 - A guide's byte budget is its size when it was adopted. It grows only through a rules PR that raises the number in `ci.yml`.
 
 ## Local hooks

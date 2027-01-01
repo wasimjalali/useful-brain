@@ -1,6 +1,6 @@
 # 0001: Adopt the agent foundation
 
-Date: 2026-12-10. Status: accepted.
+Date: 2026-12-10. Status: accepted. The plans and history it names left the tree before 1.0.0 and stay in git.
 
 ## Context
 

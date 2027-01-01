@@ -21,7 +21,7 @@ export type FollowTurnOptions = Timers & {
 
 /** Reconnect waits grow from the first to the last, doubling. */
 export const FEED_WAIT_MIN_MS = 500;
-export const FEED_WAIT_MAX_MS = 10_000;
+const FEED_WAIT_MAX_MS = 10_000;
 /** The server pings every 15 s; this long with no message at all means the link died without a close. */
 export const FEED_SILENCE_MS = 35_000;
 /** Drops in a row (no message between them) before the feed gives up and falls back. */

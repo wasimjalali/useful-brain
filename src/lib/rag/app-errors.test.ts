@@ -62,12 +62,12 @@ describe("public application errors", () => {
   });
 
   it("maps backend authorization markers to safe recovery copy", () => {
-    expect(toPublicAppError(new Error("ConvexError: AUTH_REQUIRED"))).toEqual({
+    expect(toPublicAppError(new Error("Brain: AUTH_REQUIRED"))).toEqual({
       code: "AUTH_REQUIRED",
       message: "Sign in to continue.",
       retryable: false,
     });
-    expect(toPublicAppError(new Error("ConvexError: FORBIDDEN"))).toEqual({
+    expect(toPublicAppError(new Error("Brain: FORBIDDEN"))).toEqual({
       code: "FORBIDDEN",
       message: "You do not have permission to perform this action.",
       retryable: false,

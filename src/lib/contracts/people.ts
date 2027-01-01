@@ -13,7 +13,7 @@ export const ACCESS_DEPARTMENTS = [
   "support",
 ] as const;
 
-/** Read roles a person can hold. `admin` is deliberately absent: it grants no read rights and isn't granted by invite (D11). */
+/** Read roles a person can hold. `admin` is deliberately absent: it grants no read rights and isn't granted by invite. */
 export const ACCESS_ROLES = [
   "standard",
   "manager",

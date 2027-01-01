@@ -1,15 +1,13 @@
-# Deploys Useful Brain from CI (decision 0005, plan docs/plans/2026-12-10-e2e-and-ship.md §2; mechanics in docs/ci.md).
-#   push to fleet/**          -> preview  (GitHub Environment `preview`)
+# Deploys Useful Brain from CI (decision 0005; mechanics in docs/ci.md).
 #   push to main              -> staging, then the public demo (GitHub Environments `staging` and `demo`)
 #   manual run, `production`  -> production, a company's own install, from main or a version tag (decision 0030)
 #   manual run, `demo`        -> demo     (the same demo deploy by hand from main, to retry it)
 # Staging and the demo are this project's own, so they deploy only from wasimjalali/useful-brain. A push never deploys
 # production, in any repository.
 #
-# OFF until the repository variable DEPLOY_ENABLED is 'true'; the preview also needs PREVIEW_DEPLOY_ENABLED to be
-# 'true'. The gate is the first job and names no environment. It only sets `target` and `demo` when deploys are on;
-# `deploy` takes its environment name from `target`, and `deploy-demo` runs only when `demo` is set. While the gate is off, both are
-# skipped and never get an environment name, so GitHub can't create an unprotected Environment or reach a
+# OFF until the repository variable DEPLOY_ENABLED is 'true'. The gate is the first job and names no environment. It
+# only sets `target` and `demo` when deploys are on; `deploy` takes its environment name from `target`, and
+# `deploy-demo` runs only when `demo` is set. While the gate is off, both are skipped and never get an environment name, so GitHub can't create an unprotected Environment or reach a
 # secret. Push runs on main still call CI, which replaces ci.yml's old push trigger.
 #
 # Hygiene as in ci.yml: no Actions cache, actions pinned to commit SHAs, no persisted git credentials. Cloudflare
@@ -19,7 +17,7 @@ name: Deploy
 
 on:
   push:
-    branches: [main, 'fleet/**']
+    branches: [main]
   workflow_dispatch:
     inputs:
       target:
@@ -52,7 +50,6 @@ jobs:
       - id: gate
         env:
           ENABLED: ${{ vars.DEPLOY_ENABLED }}
-          PREVIEW_ENABLED: ${{ vars.PREVIEW_DEPLOY_ENABLED }}
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
           REPOSITORY: ${{ github.repository }}
@@ -64,7 +61,6 @@ jobs:
             workflow_dispatch:demo:refs/heads/main) target='' demo=true ;;
             workflow_dispatch:demo:*) echo "::error::Run the demo deploy from main."; exit 1 ;;
             push::refs/heads/main) target=staging demo=true ;;
-            push::refs/heads/fleet/*) target=preview demo=false ;;
             *) echo "::error::No deploy target for $EVENT on $REF."; exit 1 ;;
           esac
           # Staging and the demo are this project's own sites, so only its repository deploys them.
@@ -73,10 +69,7 @@ jobs:
             target='' demo=false
             echo "::notice::A push deploys nothing here. To deploy your own install, run this workflow by hand and choose production (docs/ci.md)."
           fi
-          # The preview has its own switch: its resources (docs/runbooks/preview.md) may not exist yet.
-          if [ "$ENABLED" = "true" ] && [ "$target" = preview ] && [ "$PREVIEW_ENABLED" != "true" ]; then
-            echo "::notice::Preview deploys are off: the repository variable PREVIEW_DEPLOY_ENABLED isn't 'true' (create the preview resources first, docs/runbooks/preview.md)."
-          elif [ "$ENABLED" = "true" ]; then
+          if [ "$ENABLED" = "true" ]; then
             { echo "target=$target"; echo "demo=$demo"; echo "ci=true"; } >> "$GITHUB_OUTPUT"
             echo "Deploying: target '$target', demo $demo."
           elif [ "$EVENT" = workflow_dispatch ]; then
@@ -95,7 +88,7 @@ jobs:
       contents: read
     uses: ./.github/workflows/ci.yml
 
-  # Staging, the preview or production.
+  # Staging or production.
   deploy:
     needs: [gate, run-ci]
     # Implicit success(): a failed or skipped CI run skips the deploy.
@@ -126,7 +119,7 @@ jobs:
           [ "$HAS_ACCOUNT" = true ] || { echo "::error::The $TARGET Environment has no CLOUDFLARE_ACCOUNT_ID secret."; fail=1; }
           [ -n "$APP_URL" ] || { echo "::error::The $TARGET Environment has no APP_URL variable (the web Worker's URL)."; fail=1; }
           # Each target has a key of its own. The demo runs no model, and production's is checked with the company's values.
-          case "$TARGET" in staging | preview)
+          case "$TARGET" in staging)
             [ "$HAS_MODEL_KEY" = true ] || { echo "::error::The $TARGET Environment has no OPENROUTER_API_KEY secret (docs/install.md)."; fail=1; } ;;
           esac
           exit "$fail"
@@ -150,8 +143,6 @@ jobs:
           HAS_OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY != '' }} # never the key itself
         run: node scripts/production-config.mjs
       - run: npm ci
-        env:
-          RCLONE_EXECUTABLE: /usr/bin/true
       # Built once; the build reads no per-environment values. Brain and Ingestion bundle at deploy.
       - run: npx opennextjs-cloudflare build
       - name: Preflight (every bound resource exists, no database ahead of this commit)

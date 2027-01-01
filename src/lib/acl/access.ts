@@ -1,7 +1,6 @@
 import { ADMIN_ROLE } from "../auth/admin";
 import { aclGroupKey, ownerOf, type AccessScope, type AclShape } from "./acl-group";
 import { MAX_CANDIDATE_LIMIT, type ChunkRecord } from "../retrieve/types";
-import { VECTORIZE_FILTER_MAX_BYTES } from "../store/vectorize-projection";
 
 export const MAX_FILTER_TERMS = 40;
 
@@ -131,19 +130,6 @@ export function filterChunks(
   return { allowed, removals };
 }
 
-export async function aclShapeFor(chunk: AccessControlled): Promise<AclShape> {
-  const accessScope = String(chunk.accessScope);
-  if (!(["public", "department", "role", "private"] as string[]).includes(accessScope)) {
-    throw new Error("chunk access scope is missing or invalid");
-  }
-  return {
-    accessScope: accessScope as AccessScope,
-    allowedRoles: [...chunk.allowedRoles].sort(),
-    allowedDepartments: [...chunk.allowedDepartments].sort(),
-    ownerUserId: ownerFromControlled(chunk),
-  };
-}
-
 export async function enumerateAllowedAclGroups(
   acl: AclFilter,
   shapes: AclShape[],
@@ -166,17 +152,6 @@ export async function enumerateAllowedAclGroups(
     }
   }
   return keys.sort();
-}
-
-export function serializeAclGroupFilter(keys: string[]): string {
-  return JSON.stringify({ acl_group: { $in: keys } });
-}
-
-export function assertSerializedFilterSize(serialized: string): void {
-  const bytes = new TextEncoder().encode(serialized).byteLength;
-  if (bytes >= VECTORIZE_FILTER_MAX_BYTES) {
-    throw new AclTooWide(`serialized Vectorize filter is ${bytes} bytes; refuse at ${VECTORIZE_FILTER_MAX_BYTES}`);
-  }
 }
 
 export function aclSqlAndParams(acl: AclFilter, alias = "c"): { sql: string; params: string[] } {
