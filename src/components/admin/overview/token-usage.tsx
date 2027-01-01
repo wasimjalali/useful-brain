@@ -7,9 +7,10 @@ export function TokenUsage({ usage }: { usage: TokenUsageView }) {
       <SectionHeader right="This week" title="Usage" />
       <ul className="m-0 list-none p-0">
         {usage.rows.map((row) => (
-          <li className="flex h-10 items-center justify-between gap-3 border-b border-border" key={row.id}>
-            <span className="min-w-0 truncate text-sm leading-5 text-foreground-3">{row.name}</span>
-            <span className="font-mono text-xs leading-4 whitespace-nowrap text-foreground">{row.detail}</span>
+          // In a narrow column the figures go under the name, so neither is cut.
+          <li className="flex min-h-10 flex-wrap items-center justify-between gap-x-3 border-b border-border py-2" key={row.id}>
+            <span className="min-w-0 text-sm leading-5 text-foreground-3">{row.name}</span>
+            <span className="ml-auto font-mono text-xs leading-4 whitespace-nowrap text-foreground">{row.detail}</span>
           </li>
         ))}
       </ul>

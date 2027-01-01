@@ -142,7 +142,7 @@ export function OverviewSamples() {
             { id: "m", name: "DeepSeek V4.1 Flash", detail: "1.2M in · 41.2K out · $0.29" },
             { id: "today", name: "Today", detail: "18.4K in · 950 out · under $0.01" },
           ],
-          note: "1 answer has no recorded usage.",
+          note: "1 answer has no recorded usage. Costs are for answers only. OpenRouter shows the whole bill.",
         })}
         toFix={ok(mapToFixSummary({ questions: 6, documents: 3, conflicts: 0 }))}
       />
