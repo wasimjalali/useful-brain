@@ -52,6 +52,9 @@ describe("mapTokenUsage with costs", () => {
     const model = (id: string, costUsd: number) => ({ model: id, ...zero, answers: 1, inputTokens: 1000, outputTokens: 10, costUsd });
     const view = mapTokenUsage(usage({ byModel: [model("a", 3.456), model("b", 0.0021), model("c", 0)] }));
     expect(view?.rows.slice(0, 3).map((row) => row.detail)).toEqual(["1K in · 10 out · $3.46", "1K in · 10 out · under $0.01", "1K in · 10 out"]);
+    expect(view?.note).toBe("Costs are for answers only. OpenRouter shows the whole bill.");
+    expect(mapTokenUsage(usage({ byModel: [model("c", 0)], unreported: 2 }))?.note).toBe("2 answers have no recorded usage.");
+    expect(mapTokenUsage(usage({ byModel: [model("a", 1)], unreported: 1 }))?.note).toBe("1 answer has no recorded usage. Costs are for answers only. OpenRouter shows the whole bill.");
   });
 
   it("adds the costs of two ids with one name", () => {

@@ -92,6 +92,7 @@ const FILE_FAILURE_KIND: Record<UploadErrorCode, "permanent" | "transient"> = {
   CORRUPT_FILE: "permanent",
   TIMED_OUT: "transient",
   INDEX_UNAVAILABLE: "transient",
+  MODELS_UNAVAILABLE: "transient",
   DRAFT_CLOSED: "transient",
   NOT_RECEIVED: "transient",
   READ_FAILED: "transient",

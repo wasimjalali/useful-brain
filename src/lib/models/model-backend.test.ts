@@ -79,4 +79,12 @@ describe("the Workers AI switch", () => {
     expect(MODELS.embedding.sameVectorsAs).not.toContain("@cf/baai/bge-m3");
     await expect(call(MODELS.embedding.id, { input: ["a"] }, {})).rejects.toThrow("isn't known to make the same vectors");
   });
+
+  it("turns its vectors round once they are", async () => {
+    const known = vi.spyOn(MODELS.embedding.sameVectorsAs as string[], "includes").mockReturnValue(true);
+    const { result, sent } = await call(MODELS.embedding.id, { input: ["a", "b"] }, { data: [[1], [2]] });
+    known.mockRestore();
+    expect(sent[1]).toEqual({ contexts: [{ text: "a" }, { text: "b" }] });
+    expect(result).toEqual({ data: [{ index: 0, embedding: [1] }, { index: 1, embedding: [2] }] });
+  });
 });

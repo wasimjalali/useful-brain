@@ -32,7 +32,10 @@ export function createWorkersAiRunner(ai: WorkersAiRunner): WorkersAiRunner {
         if (!MODELS.embedding.sameVectorsAs.includes(CF_EMBEDDING)) {
           throw new Error(`${CF_EMBEDDING} isn't known to make the same vectors as ${model}`);
         }
-        return ai.run(CF_EMBEDDING, { contexts: (input.input as string[]).map((text) => ({ text })) }, options);
+        const reply = (await ai.run(CF_EMBEDDING, { contexts: (input.input as string[]).map((text) => ({ text })) }, options)) as {
+          data?: number[][];
+        } | null;
+        return { data: reply?.data?.map((embedding, index) => ({ index, embedding })) };
       }
       const { reasoning, ...rest } = input as { reasoning?: { effort?: string } };
       const effort = reasoning?.effort;

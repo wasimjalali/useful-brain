@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkersAiRunner } from "../../../src/lib/embeddings/workers-ai-embed";
 import type { ChatFileType } from "../../../src/lib/contracts/chat-files";
 import type { FileTextPort } from "../../../src/lib/ingest/chat-file";
+import { OpenRouterError } from "../../../src/lib/models/openrouter";
 import { imagePdf } from "../../../src/test/pdf-fixtures";
 import { seededRandom } from "../../../src/test/seeded-random";
 import { readFileText } from "../src/file-text";
@@ -112,6 +113,8 @@ describe("reading a chat's file", () => {
     }
     const broken: WorkersAiRunner = { run: async () => Promise.reject(new Error(`3030: ${SECRET}`)) };
     expect(await read("png", PNG, { ai: broken })).toEqual({ ok: false, code: "READ_FAILED" });
+    const unpaid: WorkersAiRunner = { run: async () => Promise.reject(new OpenRouterError("credits_used_up", 402)) };
+    expect(await read("png", PNG, { ai: unpaid })).toEqual({ ok: false, code: "MODELS_UNAVAILABLE" });
     expect(printed.join("\n")).toContain("chat file failed");
     expect(printed.join("\n")).not.toContain(SECRET);
   });

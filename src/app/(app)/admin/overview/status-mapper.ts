@@ -45,6 +45,7 @@ export function mapRecentAnswers({ daily, questionsToday }: Pick<OverviewRespons
 const TONE = { idle: "faint", warning: "warning", error: "danger" } as const;
 const WORST_FIRST = ["danger", "warning", "faint"];
 
+/** So a detail starts with an ordinary word, never with a name. */
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 /**

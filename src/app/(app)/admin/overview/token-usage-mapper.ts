@@ -34,6 +34,11 @@ export function mapTokenUsage(usage: OverviewTokenUsage | undefined, questionsTo
       byName.set(name, { ...model, id: model.model });
     }
   }
+  const notes = [
+    ...(usage.unreported > 0 ? [`${usage.unreported} ${usage.unreported === 1 ? "answer has" : "answers have"} no recorded usage.`] : []),
+    // Indexing, reading scans, drafts in To fix and the check for documents that disagree aren't answers.
+    ...(usage.byModel.some(({ costUsd }) => costUsd > 0) ? ["Costs are for answers only. OpenRouter shows the whole bill."] : []),
+  ];
   return {
     rows: [
       ...[...byName]
@@ -42,8 +47,6 @@ export function mapTokenUsage(usage: OverviewTokenUsage | undefined, questionsTo
       { id: "today", name: "Today", detail: spent(today) },
       ...questions,
     ],
-    ...(usage.unreported > 0
-      ? { note: `${usage.unreported} ${usage.unreported === 1 ? "answer has" : "answers have"} no recorded usage.` }
-      : {}),
+    ...(notes.length > 0 ? { note: notes.join(" ") } : {}),
   };
 }

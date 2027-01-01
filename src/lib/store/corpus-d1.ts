@@ -59,6 +59,11 @@ export async function ensureDraftGeneration(
   return { generationId: row.id, state: row.state };
 }
 
+/** Whether a generation's vectors came from today's embedding model, or one that makes the same ones. */
+export async function generationHasCurrentVectors(db: SqlExecutor, generationId: string): Promise<boolean> {
+  return makesCurrentVectors(await generationEmbeddingModel(db, generationId));
+}
+
 async function generationEmbeddingModel(
   db: SqlExecutor,
   generationId: string,

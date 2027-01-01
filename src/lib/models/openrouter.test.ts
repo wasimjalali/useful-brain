@@ -55,6 +55,15 @@ describe("a request to OpenRouter", () => {
     expect(sent[0].body).toMatchObject({ ...request, model: model.id, provider: { ...routeOf(model.id), only: model.providers, zdr: true, data_collection: "deny" } });
   });
 
+  it("turns every plugin off in a chat call, also when a caller asks for one", async () => {
+    const off = ["web", "file-parser", "response-healing", "context-compression", "armor"].map((id) => ({ id, enabled: false }));
+    const { sent, runner } = openRouter(answered);
+    for (const model of [MODELS.answer.id, MODELS.pictures.id, "somebody/else"]) {
+      await runner.run(model, { ...CHAT, plugins: [{ id: "web" }] });
+    }
+    for (const { body } of sent) expect(body.plugins).toEqual(off);
+  });
+
   it("never reaches a spot or fast version of a provider it allows", async () => {
     const { sent, runner } = openRouter(answered);
     await runner.run(MODELS.answer.id, CHAT);
@@ -73,7 +82,7 @@ describe("a request to OpenRouter", () => {
     const { sent, runner } = openRouter(answered);
     await runner.run(MODELS.answer.id, { ...CHAT, reasoning: { effort: "high" } });
     expect([...sent[0].headers]).toEqual([["authorization", `Bearer ${KEY}`], ["content-type", "application/json"]]);
-    expect(Object.keys(sent[0].body).sort()).toEqual(["messages", "model", "provider", "reasoning", "service_tier"]);
+    expect(Object.keys(sent[0].body).sort()).toEqual(["messages", "model", "plugins", "provider", "reasoning", "service_tier"]);
     expect(sent[0].body).toMatchObject({ reasoning: { effort: "high", exclude: true }, service_tier: "default" });
     expect(sent[0].init.redirect).toBe("manual");
   });

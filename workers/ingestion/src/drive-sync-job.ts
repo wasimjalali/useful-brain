@@ -114,7 +114,7 @@ const STOPS_SYNC = new Set(["SYNC_CLOSED", "PAUSED", "DISCONNECTED", "TIMED_OUT"
 
 /**
  * What a file's index job ends with when that file, not the sync, may be the trouble. INDEX_UNAVAILABLE (search is
- * down) and DRAFT_CLOSED are about the whole sync.
+ * down), MODELS_UNAVAILABLE and DRAFT_CLOSED are about the whole sync.
  */
 const SKIPPABLE = new Set(["TIMED_OUT", "READ_FAILED", "NOT_RECEIVED", "INTERNAL"]);
 

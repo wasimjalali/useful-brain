@@ -47,7 +47,9 @@ The first version. It answers questions from a company's own documents, and a co
 - At most 200 questions a person and 2,000 for the company each day, so costs can't run away.
 - The version shows at the bottom of Settings.
 
-**To do by hand:** nothing, it's the first version. Follow the install guide.
+**To do by hand:** nothing on a new install. Follow the install guide.
+
+If you already ran the app from `main` before this version, the search model changed. Discard the open draft in Sources, add `OPENROUTER_API_KEY` ([install.md](install.md#4-turnstile-and-the-key-for-the-ai-models), step 4), deploy, then **Re-index** and **Promote draft** in Sources ([updating.md](updating.md#update), parts 3 to 5).
 
 **Going back:** there's no earlier version to go back to.
 

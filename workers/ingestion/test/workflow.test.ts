@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "../src";
 import { holdForArrival } from "../src/memory";
 import { IndexFailure } from "../../../src/lib/ingest/error-codes";
+import { OpenRouterError } from "../../../src/lib/models/openrouter";
 import { readersToAcl } from "../../../src/lib/ingest/upload-validation";
 import { activeGenerationId, rollbackGeneration } from "../../../src/lib/store/corpus-d1";
 import { ensureDraftGeneration } from "../../../src/lib/store/corpus-d1";
@@ -235,6 +236,31 @@ describe("upload pipeline", () => {
     expect((await stageOf(s.batch.files[0].id))?.stage).toBe("ready");
   });
 
+  it("lets a chat's file in while it waits to ask a busy model again", async () => {
+    const settings = env as unknown as Record<string, unknown>;
+    let asked = false;
+    settings.MODELS = {
+      run: async () => {
+        asked = true;
+        // Only this once: what follows, the draft's checks too, does without a model.
+        delete settings.MODELS;
+        throw new OpenRouterError("rate_limited", 429, 2);
+      },
+    };
+    try {
+      const s = await setup([{ name: "scan.png", bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) }]);
+      await runWorkflow(s.draft.generationId);
+      const run = runWorkflow(s.batch.files[0].id, (m) => m.disableRetryDelays());
+      while (!asked) await scheduler.wait(50);
+      const leave = await holdForArrival(1, { waitMs: 1_000, holdMs: 60_000 });
+      leave?.();
+      expect(leave).not.toBeNull();
+      await run;
+    } finally {
+      delete settings.MODELS;
+    }
+  }, 20_000);
+
   it("a missing R2 object fails the file instead of hanging it", async () => {
     const s = await setup([{ name: "ghost.md", bytes: enc("# G\n\nx") }]);
     await env.SOURCES.delete(`uploads/${s.draft.generationId}/${s.batch.batchId}/${s.batch.files[0].id}`);
@@ -453,6 +479,9 @@ describe("why a file failed", () => {
     ["reading", null, new Error("3040: capacity exceeded"), "READ_FAILED", "READ_FAILED: Error 3040"],
     ["storing what was read", "index-document", new Error("D1_ERROR: storage reset"), "INTERNAL", "Error D1_ERROR"],
     ["embedding, in the index", "embed-0", new IndexFailure(new Error("VECTOR_UPSERT_ERROR (code = 40041): slow down")), "INDEX_UNAVAILABLE", "VECTOR_UPSERT_ERROR 40041"],
+    ["reading, when no model answers", null, new OpenRouterError("credits_used_up", 402), "MODELS_UNAVAILABLE", "openrouter credits_used_up (HTTP 402)"],
+    ["embedding, when no model answers", "embed-0", new OpenRouterError("key_refused", 401), "MODELS_UNAVAILABLE", "openrouter key_refused (HTTP 401)"],
+    ["reading, by a model's broken reply", null, new OpenRouterError("last_call_failed", null), "READ_FAILED", "openrouter last_call_failed"],
     ["embedding, outside the index", "embed-0", new TypeError("the model stopped"), "INTERNAL", "TypeError"],
   ])("a failure in %s has its own code, and the log says which error it was", async (_, step, error, code, logged) => {
     const failed = await failedAt(step, error);

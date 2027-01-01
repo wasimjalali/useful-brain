@@ -58,7 +58,7 @@ const LOOK_MS = 10_000;
 const POLL_MS = 2000;
 
 /** The ones another try can fix. */
-const PASSING: ReadonlySet<ChatFileReason> = new Set(["READ_FAILED", "INTERNAL", "TIMED_OUT", "NOT_RECEIVED", "BUSY", "STILL_READING"]);
+const PASSING: ReadonlySet<ChatFileReason> = new Set(["READ_FAILED", "MODELS_UNAVAILABLE", "INTERNAL", "TIMED_OUT", "NOT_RECEIVED", "BUSY", "STILL_READING"]);
 /** Said once the file was sent, but before it was read. */
 const NOT_TAKEN: ReadonlySet<ChatFileReason> = new Set(["BUSY", "STILL_READING", "DAILY_LIMIT"]);
 const CONNECTION_LOST: Notice = { text: "The connection was lost before this file was read. Check it, then try again.", action: "again" };

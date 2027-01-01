@@ -80,6 +80,9 @@ function pathOf(input: Record<string, unknown>): string {
   return "documents" in input ? "/rerank" : "/embeddings";
 }
 
+/** The plugins a request can turn off by name (https://openrouter.ai/docs/guides/features/plugins). The app uses none. */
+const NO_PLUGINS = ["web", "file-parser", "response-healing", "context-compression", "armor"].map((id) => ({ id, enabled: false }));
+
 /** The request, with who may see it. A caller can narrow the providers and never widen what they may keep. */
 function requestBody(model: string, input: Record<string, unknown>): Record<string, unknown> {
   const provider = { ...routeOf(model), ...(isRecord(input.provider) ? input.provider : {}), zdr: true, data_collection: "deny" };
@@ -90,6 +93,7 @@ function requestBody(model: string, input: Record<string, unknown>): Record<stri
     provider,
     // A provider's fast tier, and its cheaper, slower queue, answer to the same name.
     service_tier: "default",
+    plugins: NO_PLUGINS,
     // Nothing reads the model's thinking, so it isn't sent back to us.
     ...(isRecord(input.reasoning) ? { reasoning: { ...input.reasoning, exclude: true } } : {}),
   };
@@ -158,23 +162,27 @@ export function createOpenRouterRunner(input: { apiKey: string; fetch?: typeof f
 
 /** The longest wait OpenRouter may ask for that a step sits out. */
 const LONGEST_WAIT_SECONDS = 60;
+type Sleep = (ms: number) => Promise<void>;
+const pause: Sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Waits as long as a refused call was told to. Any other error returns at once. */
+export async function waitOutLimit(error: unknown, sleep: Sleep = pause): Promise<void> {
+  if (error instanceof OpenRouterError && error.retryAfterSeconds !== null && error.retryAfterSeconds <= LONGEST_WAIT_SECONDS) {
+    await sleep(error.retryAfterSeconds * 1000);
+  }
+}
 
 /**
  * For work that runs again by itself when a call fails, such as a Workflow step: a call that was told when to come back
  * fails only then, so the next try isn't refused too. Never where someone is waiting.
  */
-export function waitingOutLimits(
-  runner: WorkersAiRunner,
-  sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-): WorkersAiRunner {
+export function waitingOutLimits(runner: WorkersAiRunner, sleep?: Sleep): WorkersAiRunner {
   return {
     run: async (model, input, options) => {
       try {
         return await runner.run(model, input, options);
       } catch (error) {
-        if (error instanceof OpenRouterError && error.retryAfterSeconds !== null && error.retryAfterSeconds <= LONGEST_WAIT_SECONDS) {
-          await sleep(error.retryAfterSeconds * 1000);
-        }
+        await waitOutLimit(error, sleep);
         throw error;
       }
     },

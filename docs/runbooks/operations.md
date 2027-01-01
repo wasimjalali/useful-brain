@@ -137,9 +137,9 @@ To change the token, repeat steps 1 and 3. To stop, delete the variable `HEALTH_
 | `OPENROUTER_FAILING` | The last 3 calls to the models failed, all within 3 hours | Ask a question. If it fails, Admin, Overview says why in the row AI models. "No approved provider was free": every provider on the model's list is down or refused, see [OpenRouter's status](https://status.openrouter.ai) and the guardrail on the key. It clears with the next call that works |
 | `OPENROUTER_KEY_REFUSED` | OpenRouter doesn't know the key: it was deleted or turned off, or its end date has passed. Nothing is answered | Make a new key ([install.md](../install.md#4-turnstile-and-the-key-for-the-ai-models), step 4, with the guardrail), set it as `OPENROUTER_API_KEY` in the GitHub Environment and deploy |
 | `OPENROUTER_KEY_ENDING` | The key's end date is less than 14 days away. The app stops answering on that day | The same, before that day |
-| `OPENROUTER_CREDITS_USED_UP` | The account's credits, the key's limit or a budget on it is used up. Nothing is answered | Buy credits, or raise the limit, on openrouter.ai. No deploy needed |
-| `OPENROUTER_CREDITS_LOW` | Less than $5 is left, or less than a tenth of a limit under $50 | The same, before it runs out. The account's own balance is only seen with a key an admin of that account made |
-| `VECTORIZE_FAILING` | The last 3 questions within 3 hours searched by keyword only: the search index or the embedding model failed | As above. Answers still come, but they find less |
+| `OPENROUTER_CREDITS_USED_UP` | The key's limit, a budget on it or, where the key may read it, the account's balance is used up. Otherwise empty credits show as `OPENROUTER_FAILING`. Nothing is answered | Buy credits, or raise the limit, on openrouter.ai. No deploy needed |
+| `OPENROUTER_CREDITS_LOW` | Little is left of the key's own limit, or of a budget on the key: less than a tenth, or less than $5 when the limit is $50 or more. **With no limit and no budget this never fires**, unless the key may also read the account's balance (by OpenRouter's docs only one that an owner or admin made): then also below $5 there | Raise the limit, or buy credits, before it runs out. So give every key a limit, and turn on Auto Top-Up for the credits |
+| `VECTORIZE_FAILING` | The last 3 questions within 3 hours searched by keyword only: the search index or the embedding model failed, or the live documents were indexed with another embedding model | Was the embedding model just changed? Sources, **Re-index**, then **Promote**. Otherwise as above. Answers still come, but they find less |
 
 The question, model and search codes read what people's own questions recorded, so they say nothing while nobody asks.
 
@@ -280,7 +280,7 @@ Without the key, every Brain and Ingestion request fails (health included) and t
 
 **A slow answer.** Admin, Activity shows who served it, in the trace's Write answer step. Take a provider that stays slow out of its list in `models.ts`.
 
-**Back to Workers AI, for now.** Until staging has answered through OpenRouter, one setting switches it back: set the variable `MODEL_BACKEND` to `workers-ai` in the environment (`gh variable set MODEL_BACKEND --env staging --body workers-ai`) and run its latest deploy again. Delete the variable and deploy again to return. Searches then run on keywords only, until an eval has shown that both make the same vectors (`sameVectorsAs` in `models.ts`), and answers still record OpenRouter's model names. This goes, with the `ai` bindings, in the PR right after.
+**Back to Workers AI, for now.** Until staging has answered through OpenRouter, one setting switches it back: set the variable `MODEL_BACKEND` to `workers-ai` in the environment (`gh variable set MODEL_BACKEND --env staging --body workers-ai`) and run its latest deploy again. Delete the variable and deploy again to return. Until an eval has shown that both make the same vectors (`sameVectorsAs` in `models.ts`), searches then run on keywords only, and **uploads, syncs and Re-index fail**: leave them until you've switched on again. Answers still record OpenRouter's model names. This goes, with the `ai` bindings, in the PR right after.
 
 ## Moving an environment to a new embedding model or index
 

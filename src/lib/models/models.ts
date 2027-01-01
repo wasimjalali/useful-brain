@@ -8,7 +8,7 @@ export type ProviderPick =
 
 /**
  * Every model the app runs, in one place: its id at OpenRouter, the name people see and the providers that may run it.
- * Changing one here is all it takes. A new embedding model also needs a Reindex, which the app asks for by itself.
+ * Changing one here is all it takes. A new embedding model also needs a Re-index that someone promotes (docs/updating.md).
  *
  * `providers` is the whole list a request may go to, tried in turn when one is down. None of them free is an error, never
  * another provider. Each keeps nothing of a request (OpenRouter's zero-retention list, 1 January 2027). Only normal

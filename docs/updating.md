@@ -18,7 +18,8 @@ Pick a quiet moment. Nothing updates by itself.
    ```
 
    It shows the same 12 characters twice, for the web Worker and for Brain.
-3. In your copy, take the new version and deploy it (here `v1.1.0`):
+3. **Only when the notes say the search model changed:** in **Sources**, promote or discard the open draft first. One from before the update can't go live after it.
+4. In your copy, take the new version and deploy it (here `v1.1.0`):
 
    ```bash
    git switch main
@@ -28,6 +29,8 @@ Pick a quiet moment. Nothing updates by itself.
    git push origin main v1.1.0
    gh workflow run deploy.yml --ref v1.1.0 -f target=production
    ```
+
+5. **Then, again only when the search model changed:** in **Sources** choose **Re-index**, wait for the checks, then **Promote draft**. Until then the app still answers, but it searches by words only and finds less. You can't roll back to a library version from before it in Sources.
 
 **It worked when** the **Deploy** run is green and Settings shows the new version. Ask one question to be sure.
 

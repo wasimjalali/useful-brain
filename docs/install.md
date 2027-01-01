@@ -16,7 +16,7 @@ The examples use the address `https://brain.example.com`, the GitHub owner `acme
 | What | Price | Notes |
 |---|---|---|
 | Cloudflare Workers Paid | [$5 a month](https://developers.cloudflare.com/workers/platform/pricing/) | Needed. A free database stops at 500 MB |
-| Answers | about $0.0022 each | What the answer model cost in [our last test](../evals/system-evals/2026-12-31-whole-multi-part.md) of 120 questions, on made-up documents, at what the dearest of today's three providers asks. 100 questions a day is about $7 a month. The daily limit of 2,000 is about $4.40 a day. **Overview** shows what yours really cost |
+| Answers | about $0.0022 each | What the answer model cost in [our last test](../evals/system-evals/2026-12-31-whole-multi-part.md) of 120 questions, on made-up documents, at what the dearest of today's three providers asks. 100 questions a day is about $7 a month. The daily limit of 2,000 is about $4.40 a day. **Overview** shows what your answers really cost. Indexing, scans and checks are only on OpenRouter's own bill |
 | OpenRouter, where the AI models run | [5.5% of each card payment, at least $0.80](https://openrouter.ai/docs/faq#pricing-and-fees) | You buy credits up front. It adds nothing to the models' own prices |
 | Reading documents | cents | Indexing 91 documents costs well under a cent. Scans and pictures cost more, since a model reads each one |
 | Storage | usually nothing extra | Workers Paid includes [5 GB of database](https://developers.cloudflare.com/d1/platform/pricing/), and the [first 10 GB of files](https://developers.cloudflare.com/r2/pricing/) are free. See how large a library can get, below |
@@ -146,9 +146,9 @@ CI=true npx wrangler vectorize create-metadata-index useful-brain-production-bge
 
 **OpenRouter** runs the AI models, at companies that promise to keep nothing ([data-handling.md](data-handling.md#what-goes-to-the-ai-models)).
 
-1. Sign in at [openrouter.ai](https://openrouter.ai) and buy credits under [**Credits**](https://openrouter.ai/settings/credits). $20 is plenty to start with. When they run out the app stops answering, so turn on **Auto Top-Up** there or watch for the alert (step 12).
-2. Under [**API Keys**](https://openrouter.ai/settings/keys), make a key only for this app. Give it a monthly **limit**, such as $20: nothing can spend more than that. Choose **no end date**. With one, the app stops answering on that day, so put it in your calendar. The alerts warn you 14 days before.
-3. Leave the page with the key open for step 7. It's shown once.
+1. Sign in at [openrouter.ai](https://openrouter.ai) and buy credits under [**Credits**](https://openrouter.ai/settings/credits). $20 is plenty to start with. When they run out the app stops answering, so turn on **Auto Top-Up** there.
+2. Under [**API Keys**](https://openrouter.ai/settings/keys), make a key only for this app. **Give it a limit**, such as $20 that resets each month. Nothing can spend more than that, and the alert for low credits (step 12) goes by it. Choose **no end date**. With one, the app stops answering on that day, so put it in your calendar. The alerts warn you 14 days before.
+3. **Save the key in your password manager now,** before you open another page. It's shown once, and you paste it in step 7.
 4. Put a **guardrail** on the key. The app asks for companies that keep nothing in every request. The guardrail makes OpenRouter refuse anything else, whatever the app asks. It holds for this key alone, so what your company does elsewhere on OpenRouter stays as it is.
    - Open [**Guardrails**](https://openrouter.ai/settings/guardrails), **New guardrail**, and pick the type **Model & provider access**.
    - Set **Zero Data Retention** to **All models**.
@@ -156,9 +156,11 @@ CI=true npx wrangler vectorize create-metadata-index useful-brain-production-bge
    - **Continue**, then **Confirm & Save**.
    - On the tab **API keys** choose **Add**, tick your key, then **Add 1 API key**.
    - **Create guardrail**.
-5. Leave [input and output logging](https://openrouter.ai/workspaces/default/observability) off, as it is on a new account. It would store every question and answer at OpenRouter.
+5. Leave these as they are on a new account:
+   - In the workspace's [**Observability**](https://openrouter.ai/workspaces/default/observability): **Input & output logging** off, as it would store every question and answer at OpenRouter. Under **Traces**, add no destination, as it would send them on to another tool.
+   - In the workspace's **Tools**, tab [**Plugins**](https://openrouter.ai/settings/plugins): **Response Healing** and **Pareto Router** off. **Web Search** and **PDF Inputs** have no switch there: don't change what's behind **Configure**, above all not **Prevent overrides**. The app turns plugins off in every request, and that setting would beat it.
 
-**It worked when** the guardrail's page says **API keys 1**. At 0 it does nothing. It doesn't cover OpenRouter's plugins, such as web search. The app never uses one.
+**It worked when** the guardrail's page says **API keys 1**. At 0 it does nothing.
 
 ## 5. The Cloudflare token
 
@@ -331,7 +333,7 @@ Before you load everything, ask 20 real questions you know the answers to. No au
 
 **Not run yet** for `production`. Staging uses it.
 
-A workflow looks at the app every 30 minutes, and GitHub emails you when it's down, stuck, nearly full, low on OpenRouter credits or has a draft that's been waiting for you. In a private copy it uses about $9 a month of GitHub's included usage.
+A workflow looks at the app every 30 minutes, and GitHub emails you when it's down, stuck or nearly full, when your OpenRouter key runs low or nears its end date, or when a draft has been waiting for you. In a private copy it uses about $9 a month of GitHub's included usage.
 
 You set its token in step 7, and the first deploy gave it to the app. Paste the app's address into the prompt, then turn it on:
 
@@ -346,6 +348,8 @@ gh workflow run health.yml
 GitHub sends the emails to whoever turned the workflow on last, which is now you.
 
 **It worked when** the run named **Health** is green and its log says `production: healthy`. That proves the check, not the email. How to prove the email, and what each code means: [operations.md](runbooks/operations.md#health-alerts).
+
+**When the OpenRouter alert comes.** It comes once less than a tenth of the key's limit is left, or less than $5 on a limit of $50 or more. That needs a limit on the key (step 4). OpenRouter tells an ordinary key nothing about the account's credits, so credits that run out before the limit does raise no early alert. Auto Top-Up covers that. Once they're gone, the alert says that the model calls fail.
 
 **In a public copy the alerts stop after 60 days without activity in the repo, and nothing tells you.** GitHub [turns the schedule off](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule). Put a reminder in your calendar for every 50 days, and run these two again:
 
