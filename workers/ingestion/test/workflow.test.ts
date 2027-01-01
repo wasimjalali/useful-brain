@@ -30,7 +30,9 @@ import {
   getUploadFile,
   recordUploadedObject,
 } from "../../../src/lib/store/uploads";
-import { ACTIVE_DOCUMENTS, buildZip, db, docxBytes, resetPipeline, seedActive } from "./helpers";
+import { ACTIVE_DOCUMENTS, buildZip, db, docxBytes, resetPipeline, seedActive, WORKFLOW_TEST_MS } from "./helpers";
+
+vi.setConfig({ testTimeout: WORKFLOW_TEST_MS });
 
 beforeEach(resetPipeline);
 
@@ -259,7 +261,7 @@ describe("upload pipeline", () => {
     } finally {
       delete settings.MODELS;
     }
-  }, 20_000);
+  });
 
   it("a missing R2 object fails the file instead of hanging it", async () => {
     const s = await setup([{ name: "ghost.md", bytes: enc("# G\n\nx") }]);

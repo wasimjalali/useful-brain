@@ -29,7 +29,7 @@ import { brightwellSeedDocuments } from "../../../src/lib/eval/brightwell-seed";
 import { listLibrary } from "../../../src/lib/store/library-queries";
 import { buildSourcesView } from "../../../src/lib/store/sources-view";
 import { createUploadBatch, recordUploadedObject } from "../../../src/lib/store/uploads";
-import { ACTIVE_DOCUMENTS, db, fakeAi, fakeVectors, resetPipeline } from "./helpers";
+import { ACTIVE_DOCUMENTS, db, fakeAi, fakeVectors, resetPipeline, WORKFLOW_TEST_MS } from "./helpers";
 
 beforeEach(resetPipeline);
 
@@ -120,7 +120,8 @@ describe("who may read every chunk of a draft", () => {
     expect(await wholeDraftAclCheck(db(), id, pageSize)).toEqual({ leaks: 0, parityErrors: 0, chunks: held!.n });
   });
 
-  it("finds nothing wrong with our own corpus, every kind of reader included", async () => {
+  // Writes, checks and searches all 91 documents, over 900 chunks: 4,986 ms on a slow CI runner.
+  it("finds nothing wrong with our own corpus, every kind of reader included", { timeout: 20_000 }, async () => {
     const id = await draftWith([], brightwellSeedDocuments());
     const result = await wholeDraftAclCheck(db(), id);
     expect(result).toMatchObject({ leaks: 0, parityErrors: 0 });
@@ -268,7 +269,7 @@ describe("the verdict without the Brightwell questions", () => {
   });
 });
 
-describe("a draft's checks on a company's own install, from upload to live", () => {
+describe("a draft's checks on a company's own install, from upload to live", { timeout: WORKFLOW_TEST_MS }, () => {
   const settings = env as unknown as Record<string, unknown>;
   const runtimeEnv = settings.RUNTIME_ENV;
 

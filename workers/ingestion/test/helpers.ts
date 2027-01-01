@@ -1,3 +1,4 @@
+import { introspectWorkflowInstance } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 
 import type { VectorPort, VectorRecord } from "../../../src/lib/ingest/draft-index";
@@ -235,4 +236,51 @@ export async function resetPipeline(): Promise<void> {
     env.CORPUS_DB.prepare("DELETE FROM drafts"),
     env.CORPUS_DB.prepare("DELETE FROM draft_actions"),
   ]);
+}
+
+/**
+ * The limit for tests that run whole syncs or uploads through the real workflow: up to 140 steps in one test, each
+ * written to disk. One sync took 6.5 s on a slow CI runner.
+ */
+export const WORKFLOW_TEST_MS = 20_000;
+
+const workflow = env.INGESTION_WORKFLOW;
+const bindings = env as unknown as Record<string, unknown>;
+
+/** For afterEach: a test that timed out may still hold quickFileJobs, and the next one starts from the real workflow. */
+export function putWorkflowBack(): void {
+  bindings.INGESTION_WORKFLOW = workflow;
+}
+
+/**
+ * While it's held, a file job a sync starts runs with no real sleeps and no retry delays, and ends with it.
+ * Each job is set up as the sync creates it: setting one up starts an instance with its own database on disk,
+ * and most files in a folder need no job.
+ */
+export function quickFileJobs(): AsyncDisposable {
+  const jobs = new AsyncDisposableStack();
+  const quick = new Proxy(workflow, {
+    get(target, key) {
+      if (key === "create") {
+        return async (options: Parameters<typeof workflow.create>[0]) => {
+          if (options?.id?.startsWith("sf-")) {
+            const job = jobs.use(await introspectWorkflowInstance(workflow, options.id));
+            await job.modify(async (m) => {
+              await m.disableSleeps();
+              await m.disableRetryDelays();
+            });
+          }
+          return target.create(options);
+        };
+      }
+      const value = Reflect.get(target, key);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  bindings.INGESTION_WORKFLOW = quick;
+  jobs.defer(() => {
+    // One that ends late, after its test timed out, leaves the next test's own stand-in alone.
+    if (bindings.INGESTION_WORKFLOW === quick) putWorkflowBack();
+  });
+  return jobs;
 }

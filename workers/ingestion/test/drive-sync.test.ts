@@ -5,10 +5,10 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { MAX_REREAD_TRIES } from "../../../src/lib/connectors/drive-listing";
 import { driveSyncErrorMessage } from "../../../src/lib/contracts/drive-connector";
 import { reserveCheckRun } from "../../../src/lib/ingest/draft-checks";
+import { extractUploadText } from "../../../src/lib/ingest/extract";
 import { PDF_READER } from "../../../src/lib/ingest/pdf-reader";
 import { syncedSourceAclCheck } from "../../../src/lib/ingest/synced-source-checks";
 import { readersToAcl, type UploadAcl } from "../../../src/lib/ingest/upload-validation";
-import { syncFileId } from "../../../src/lib/store/connector-syncs";
 import { activeGenerationId, ensureDraftGeneration, promoteGeneration, rollbackGeneration, type AdminChange } from "../../../src/lib/store/corpus-d1";
 import { seedCorpusDocuments } from "../../../src/lib/store/corpus-seed";
 import {
@@ -30,9 +30,11 @@ import { claimDiscard, ensureOpenDraft, getOpenDraft } from "../../../src/lib/st
 import { runDriveSyncJob, type DriveSyncHost } from "../src/drive-sync-job";
 import { holdForArrival, holdForReading } from "../src/memory";
 import { DOC_MIME, driveError, FakeDrive, fakeServiceAccountKey, ROOT, serve, TOKEN_CANARY } from "./fake-drive";
-import { ACTIVE_DOCUMENTS, db, docxBytes, fakeAi, fakeVectors, resetPipeline } from "./helpers";
+import { ACTIVE_DOCUMENTS, db, docxBytes, fakeAi, fakeVectors, putWorkflowBack, quickFileJobs, resetPipeline, WORKFLOW_TEST_MS } from "./helpers";
 import { imagePdf } from "../../../src/test/pdf-fixtures";
 import { syncedObjectKey } from "../../../src/lib/store/connector-syncs";
+
+vi.setConfig({ testTimeout: WORKFLOW_TEST_MS });
 
 const ENGINEERING = readersToAcl({ kind: "departments", names: ["engineering"] });
 const HR = readersToAcl({ kind: "departments", names: ["hr"] });
@@ -49,8 +51,9 @@ const consoleLines: string[] = [];
 
 beforeAll(async () => {
   key = await fakeServiceAccountKey();
-  // The PDF library takes seconds to load on a busy machine: here, not on the first PDF test's clock.
-  await import("unpdf");
+  // The PDF reader takes seconds to load on a busy machine, and a sync without real sleeps looks for its file about a
+  // thousand times meanwhile. One small PDF loads all of it here, not on the first PDF test's clock.
+  await extractUploadText("first.pdf", imagePdf(1, { caption: "First page." }), null);
 });
 
 beforeEach(async () => {
@@ -85,6 +88,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  putWorkflowBack();
   vi.restoreAllMocks();
 });
 
@@ -99,14 +103,7 @@ type Modify = Parameters<Instance["modify"]>[0];
 
 /** Runs one sync to its end, with the file jobs it starts, no real sleeps and no retry delays. */
 async function run(syncId: string, modify?: Modify) {
-  await using jobs = new AsyncDisposableStack();
-  for (const id of [...drive.items.keys(), LEAVE, DEPLOYS]) {
-    const job = jobs.use(await introspectWorkflowInstance(env.INGESTION_WORKFLOW, await syncFileId(syncId, id)));
-    await job.modify(async (m) => {
-      await m.disableSleeps();
-      await m.disableRetryDelays();
-    });
-  }
+  await using _jobs = quickFileJobs();
   await using instance = await introspectWorkflowInstance(env.INGESTION_WORKFLOW, syncId);
   await instance.modify(async (m) => {
     await m.disableSleeps();
@@ -936,7 +933,7 @@ describe("PDFs an older reader read", () => {
         expect(row?.status ?? "running").not.toBe("running");
         return row!;
       },
-      { timeout: 4_000 },
+      { timeout: 15_000 },
     );
     expect(checks.acl_leaks).toBe(0);
     await passChecks(generationId!);
@@ -969,7 +966,7 @@ describe("PDFs an older reader read", () => {
       const turn = await holdForReading({ waitMs: 0, holdMs: 1_000 });
       turn?.();
       expect(turn).toBeNull();
-    }, { timeout: 4_000, interval: 20 });
+    }, { timeout: 15_000, interval: 20 });
     expect(isDone).toBe(false);
     release();
     expect(await sync).toBe("no_changes");
