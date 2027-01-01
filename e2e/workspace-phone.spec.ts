@@ -17,9 +17,10 @@ async function openMenu(page: Page) {
 
 /** Nothing a person reads or taps is past the screen's edge, where the shell would cut it without a scrollbar. */
 async function expectNothingCut(page: Page) {
+  // Settings' strip of sections scrolls sideways; its own test reaches every one of them.
   const past = await page.evaluate(() =>
     [...document.querySelectorAll("button, a, input, textarea, h1, h2, h3, p, table, [data-slot=item]")]
-      .filter((el) => el.checkVisibility() && !el.closest(".sr-only, [data-md-table]"))
+      .filter((el) => el.checkVisibility() && !el.closest(".sr-only, [data-md-table], .ub-set-nav"))
       .filter((el) => {
         const { left, right, width } = el.getBoundingClientRect();
         return width > 0 && (left < 0 || right > window.innerWidth + 0.5);
@@ -212,36 +213,53 @@ test("Settings: it opens from the account menu, whose items are big enough for a
   await expect(menu(page)).toHaveCount(0);
   const settings = page.getByRole("dialog", { name: "Settings" });
   const nav = settings.getByRole("navigation", { name: "Settings sections" });
-  for (const name of ["General", "Account", "Workspace", "Connectors", "Model and retrieval"]) {
-    const tab = nav.getByRole("button", { name });
-    await tab.tap();
-    await expect(settings.getByRole("heading", { name, exact: true })).toBeVisible();
-    await expect(settings.locator('[data-slot="item"]').first()).toBeVisible();
-    await expect(settings.getByText("Loading settings")).toHaveCount(0);
-    expect((await tab.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    await expect(settings.getByText(/^Useful Brain \d+\.\d+\.\d+$/)).toBeInViewport({ ratio: 1 });
-    // The sections sit over the content, which has the window's whole width.
-    const body = settings.locator("[data-settings-body]");
-    expect((await body.boundingBox())!.width).toBe((await settings.boundingBox())!.width);
-    // No row's title or note is squeezed to a few letters or cut.
-    const squeezed = await settings.locator('[data-slot="item-content"], [data-slot="item-description"]').evaluateAll((parts) =>
-      parts
-        .filter((el) => el.clientWidth < 120 || el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight + 1)
-        .map((el) => el.textContent),
-    );
-    expect(squeezed, name).toEqual([]);
-    await look(page, `settings-${name.split(" ")[0].toLowerCase()}`);
-  }
-  // The narrowest phones: the theme switch and the sections still fit.
-  await page.setViewportSize({ width: 320, height: 568 });
-  await nav.getByRole("button", { name: "General" }).tap();
-  const theme = settings.getByRole("radiogroup", { name: "Theme" });
+  const body = settings.locator("[data-settings-body]");
   const right = async (part: Locator) => {
     const box = (await part.boundingBox())!;
     return box.x + box.width;
   };
-  expect(await right(theme)).toBeLessThanOrEqual(await right(settings.locator('[data-slot="item"]').first()));
-  for (const section of await nav.getByRole("button").all()) expect(await right(section)).toBeLessThanOrEqual(await right(settings));
+  const strip = (await nav.boundingBox())!;
+  // An item crosses the fade at the strip's end, so it's plain that there's more.
+  const crossing = await nav.getByRole("button").evaluateAll(
+    (items, end) => items.filter((item) => item.getBoundingClientRect().left < end && item.getBoundingClientRect().right > end - 32).length,
+    strip.x + strip.width,
+  );
+  expect(crossing).toBeGreaterThan(0);
+  for (const name of ["Look", "Account", "Your apps", "Names", "Documents", "Features", "Keep chats", "Version"]) {
+    const tab = nav.getByRole("button", { name });
+    await tab.tap();
+    await expect(settings.getByRole("heading", { name, exact: true })).toBeVisible();
+    await expect(settings.getByText("Loading settings")).toHaveCount(0);
+    expect((await tab.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    // The strip brings the open section into sight, clear of the fade.
+    await expect.poll(() => right(tab)).toBeLessThanOrEqual(strip.x + strip.width - 31);
+    expect((await tab.boundingBox())!.x).toBeGreaterThanOrEqual(strip.x);
+    // The strip sits over the section, which has the window's whole width and never scrolls sideways.
+    expect((await body.boundingBox())!.width).toBe((await settings.boundingBox())!.width);
+    expect(await body.evaluate((element) => element.scrollWidth <= element.clientWidth), name).toBe(true);
+    // No row's text is squeezed to a few letters.
+    const squeezed = await body.locator(".ub-set-row > div").evaluateAll((parts) =>
+      parts.filter((part) => part.clientWidth < 120).map((part) => part.textContent),
+    );
+    expect(squeezed, name).toEqual([]);
+    // A finger can hit every control. The picture of a theme is its radio, and a small control's touch area is its ::after.
+    for (const control of await body.getByRole("button").or(body.getByRole("radio")).or(body.getByRole("switch")).all()) {
+      const height = await control.evaluate((element) => {
+        const { content, position, height: reach } = getComputedStyle(element, "::after");
+        const drawn = element.getBoundingClientRect().height;
+        return content !== "none" && position === "absolute" ? Math.max(drawn, parseFloat(reach)) : drawn;
+      });
+      expect(height, `${name}: ${await control.innerText()}`).toBeGreaterThanOrEqual(44);
+    }
+    await look(page, `settings-${name.toLowerCase().replace(" ", "-")}`);
+  }
+  // The narrowest phones: the themes and the times to keep chats still fit.
+  await page.setViewportSize({ width: 320, height: 568 });
+  for (const [name, choice] of [["Look", "Theme"], ["Keep chats", null]] as const) {
+    await nav.getByRole("button", { name }).tap();
+    if (choice) expect(await right(settings.getByRole("radiogroup", { name: choice }))).toBeLessThanOrEqual(await right(settings));
+    expect(await body.evaluate((element) => element.scrollWidth <= element.clientWidth), name).toBe(true);
+  }
   await look(page, "settings-narrow");
   await page.setViewportSize({ width: 390, height: 844 });
 

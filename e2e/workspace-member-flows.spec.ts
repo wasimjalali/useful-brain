@@ -788,46 +788,40 @@ test("Cmd+K finds a chat by its question, and Enter opens it", async ({ page }) 
   await expect(page.getByRole("log").getByText(NOT_ENOUGH_EVIDENCE)).toBeVisible();
 });
 
-test("Settings keeps one size for every section, and only its body scrolls on a short window", async ({ page }) => {
+test("Settings keeps one size for every section, and only the section scrolls on a short window", async ({ page }) => {
   await page.goto("/chat?settings=1");
   const settings = page.getByRole("dialog", { name: "Settings" });
   const nav = settings.getByRole("navigation", { name: "Settings sections" });
   await expect(settings).toBeVisible();
+  const body = settings.locator("[data-settings-body]");
+  const scrolls = () => body.evaluate((element) => element.scrollHeight > element.clientHeight);
   // The demo visitor is an admin, so every section is there.
-  const sections = ["General", "Account", "Workspace", "Connectors", "Model and retrieval"];
   const boxes = [];
-  for (const name of sections) {
+  for (const name of ["Look", "Account", "Your apps", "Names", "Documents", "Features", "Keep chats", "Version"]) {
     await nav.getByRole("button", { name }).click();
     await expect(settings.getByRole("heading", { name, exact: true })).toBeVisible();
-    // An admin section draws its rows once its data is in; until then there's nothing to measure.
+    // An admin's section draws its controls once its data is in; until then there's nothing to measure.
     await expect(settings.getByText("Loading settings")).toHaveCount(0);
-    await expect(settings.getByText(/^Useful Brain \d+\.\d+\.\d+$/)).toBeInViewport({ ratio: 1 });
-    // An admin's General is the theme alone, so it has no second row.
-    const following = settings.locator('[data-slot="item"] + [data-slot="item"]');
-    if (name !== "General") await expect(following.first()).toBeVisible();
     boxes.push(await settings.boundingBox());
-    // Rows in one group touch: a stray gap above a divider makes the row before it look taller.
-    const gaps = await following.evaluateAll((rows) =>
-      rows.map((row) => Math.round(row.getBoundingClientRect().top - row.previousElementSibling!.getBoundingClientRect().bottom)),
-    );
-    for (const gap of gaps) expect(gap, name).toBe(0);
-    // Every row note reads in full: a one-line note that needs two is cut off with "...".
-    const clipped = await settings.locator('[data-slot="item-description"]').evaluateAll((notes) =>
-      notes
-        .filter((note) => note.scrollWidth > note.clientWidth || note.scrollHeight > note.clientHeight)
-        .map((note) => note.textContent),
-    );
-    expect(clipped, name).toEqual([]);
+    // The picture and its controls fit the window as it opens.
+    expect(await scrolls(), name).toBe(false);
   }
   for (const box of boxes) expect(box).toEqual(boxes[0]);
 
+  // The highlight has slid under the open section.
+  await nav.getByRole("button", { name: "Features" }).click();
+  const row = (await nav.getByRole("button", { name: "Features" }).boundingBox())!;
+  const highlight = () =>
+    nav.locator(".ub-set-items").evaluate((list) => {
+      const { transform } = getComputedStyle(list, "::before");
+      return list.getBoundingClientRect().top + new DOMMatrix(transform).m42;
+    });
+  await expect.poll(highlight).toBeCloseTo(row.y, 0);
+
   await page.setViewportSize({ width: 1280, height: 520 });
-  await nav.getByRole("button", { name: "Model and retrieval" }).click();
-  await expect(settings.getByText("Rerank floor")).toBeVisible();
   const close = settings.getByRole("button", { name: "Close settings" });
   const before = { close: await close.boundingBox(), nav: await nav.boundingBox() };
-  const body = settings.locator("[data-settings-body]");
-  expect(await body.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+  expect(await scrolls()).toBe(true);
   await body.evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
   await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
   expect({ close: await close.boundingBox(), nav: await nav.boundingBox() }).toEqual(before);
@@ -879,7 +873,7 @@ test("the account menu opens over its row, keeps open while a theme is picked, a
   await expect(page.getByRole("tab", { name: "Your requests" })).toHaveAttribute("aria-selected", "true");
 });
 
-test("the theme switch picks light, dark or the device's theme, and the choice survives a reload", async ({ page }) => {
+test("Look picks light, dark or the device's theme, and the choice survives a reload", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/chat?settings=1");
   const settings = page.getByRole("dialog", { name: "Settings" });
@@ -888,31 +882,24 @@ test("the theme switch picks light, dark or the device's theme, and the choice s
   const root = page.locator("html");
 
   await theme.getByRole("radio", { name: "Dark" }).click();
-  await expect(theme.getByRole("radio", { name: "Dark" })).toHaveAttribute("aria-checked", "true");
+  await expect(theme.getByRole("radio", { name: "Dark" })).toBeChecked();
   await expect(root).toHaveClass(/\bdark\b/);
-  await expect(settings.getByText("Always dark.")).toBeVisible();
-  const note = settings.getByText("Always dark.");
-  expect(
-    await note.evaluate((element) => element.scrollWidth <= element.clientWidth && element.scrollHeight <= element.clientHeight),
-  ).toBe(true);
 
   // The choice is stored: the next page loads dark too.
   await page.goto("/library");
   await expect(root).toHaveClass(/\bdark\b/);
 
   await page.goto("/chat?settings=1");
-  await theme.getByRole("radio", { name: "System" }).click();
+  await theme.getByRole("radio", { name: "Same as device" }).click();
   await expect(root).not.toHaveClass(/\bdark\b/);
-  await expect(settings.getByText("Follows your device (light now).")).toBeVisible();
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(root).toHaveClass(/\bdark\b/);
-  await expect(settings.getByText("Follows your device (dark now).")).toBeVisible();
 
   await theme.getByRole("radio", { name: "Light" }).click();
   await expect(root).not.toHaveClass(/\bdark\b/);
   await page.reload();
   await expect(root).not.toHaveClass(/\bdark\b/);
-  await expect(theme.getByRole("radio", { name: "Light" })).toHaveAttribute("aria-checked", "true");
+  await expect(theme.getByRole("radio", { name: "Light" })).toBeChecked();
 });
 
 test("the chat's title stays its heading at 1100px wide, below the evidence stage breakpoint", async ({ page }) => {

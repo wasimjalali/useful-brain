@@ -32,7 +32,7 @@ Find what went wrong. The first three don't need a restore:
 
 | What went wrong | What to do |
 |---|---|
-| A draft went live that shouldn't have, with wrong readers or documents deleted | **Sources**, **Past generations**, **Roll back** to the one before. The last 10 are kept. Readers that came from a Drive folder or GitHub: correct them in **Settings**, **Connectors** first |
+| A draft went live that shouldn't have, with wrong readers or documents deleted | **Sources**, **Past generations**, **Roll back** to the one before. The last 10 are kept. Readers that came from a Drive folder or GitHub: correct them in **Settings**, **Documents** first |
 | Someone was removed, or has the wrong role or departments | **People:** **Re-enable**, **Make admin** or **Edit access** |
 | Someone was erased by mistake | Invite them again. Only to get their chats back: **operations**, and in step 8 **Re-enable** them instead of erasing them again, and make them a reset link |
 | A wrong **Keep chats for** deleted chats or document requests | **operations**, to a minute before the rule changed, and set the right one in step 8 |
@@ -247,7 +247,7 @@ gh workflow run deploy.yml --ref "${VERSION:?}" -f target=production
 1. Go through the list of step 5. Delete each `deleted since`. For `more readers since` and `other readers since`, read the old text and then set the readers. One that came from GitHub or Drive has no buttons: the next sync puts it right (part 2). The first change opens a fresh draft, copied from what's live now. When it's ready, **Promote draft**. If the list only has `fewer readers since`, use **Re-index** and promote that: until then, search finds those documents by their words only.
 
    **More than 10 versions went live since `MINUTE`?** Count the promotions in `~/useful-brain-restore/changes.json`. Then the one that's live again lost its search entries, and search finds less. The draft you promote here makes them again. With nothing to change, use **Re-index** and promote that. **Download original** can fail for documents that were replaced or deleted since: upload the file again.
-2. In **Settings**, **Connectors**, look at each Drive folder's readers, then **Resume**. The next sync takes out what was deleted in Drive since.
+2. In **Settings**, **Documents**, look at each Drive folder's readers, then **Resume**. The next sync takes out what was deleted in Drive since.
 3. `~/useful-brain-restore/changes.json` lists what admins changed since that minute. Changes they still want have to be done again, and so do uploads, also those in the discarded draft.
 4. Don't roll back in Sources to a version from before the restore: those have the old readers and the deleted documents.
 

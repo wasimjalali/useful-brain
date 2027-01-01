@@ -80,7 +80,7 @@ const NO_QUESTIONS: OverviewTotals = {
 const zeros = <K extends string>(keys: readonly K[]) => Object.fromEntries(keys.map((key) => [key, 0])) as Record<K, number>;
 
 const CONFIG: BrainConfig = {
-  models: { answer: "@cf/deepseek-ai/deepseek-v4.1-flash-1214", embedding: "@cf/baai/bge-m3", reranker: "@cf/baai/bge-reranker-base" },
+  models: { answer: "deepseek/deepseek-v4.1-flash-1214", embedding: "baai/bge-m3", reranker: "cohere/rerank-5-fast" },
   retrieval: { mode: "hybrid", passages: 8, rerankFloor: 0.05, configVersion: "real-stack" },
   activeGenerationId: null,
   connectors: [
@@ -108,7 +108,7 @@ const answers = (isAdmin: boolean): Record<string, unknown> => ({
   "/workspace": DEFAULT_WORKSPACE_BRANDING,
   "/auth/invite/check": { open: true },
   "/auth/reset/check": { open: true, email: "kim@acme.test" },
-  "/connected-apps": { access: null },
+  "/connected-apps": { access: null, questions: { asked: 0, limit: 200 } },
   "/connected-apps/consent": {
     accountId: "u1",
     account: "kim@acme.test",
@@ -244,8 +244,8 @@ describe("a company's own install on its first day", () => {
       fireEvent.click(section);
       expect(wordsOfOurs(document.body.innerHTML), section.textContent ?? "").toEqual([]);
     }
-    fireEvent.click(within(dialog).getByRole("button", { name: "Connectors" }));
-    expect(await within(dialog).findByText("GitHub isn't set up yet. The operator needs to add its key.")).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Documents" }));
+    expect(await within(dialog).findAllByText("Not set up yet")).toHaveLength(2);
     cleanup();
 
     await open("/admin/sources", () => SourcesPage(search({})));

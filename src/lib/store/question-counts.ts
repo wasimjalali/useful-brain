@@ -86,6 +86,15 @@ export async function requireQuestion(db: OperationsDatabase, asked: Asked): Pro
   if (limit) throw new QuestionLimitError(limit);
 }
 
+/** What a person has used of their own limit today. */
+export async function personQuestionsToday(db: OperationsDatabase, principalId: string, now: number): Promise<number> {
+  const row = await db
+    .prepare(`SELECT questions FROM question_counts WHERE day = ? AND principal_id = ?`)
+    .bind(dayOf(now), principalId)
+    .first<{ questions: number }>();
+  return row?.questions ?? 0;
+}
+
 /** The whole company's questions today, evals included. */
 export async function companyQuestionsToday(db: OperationsDatabase, now: number): Promise<number> {
   const row = await db.prepare(`SELECT (${COMPANY_TOTAL}) AS used`).bind(dayOf(now)).first<{ used: number }>();

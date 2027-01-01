@@ -86,24 +86,17 @@ const SCREENS: Screen[] = [
       await page.mouse.move(0, 0);
     },
   },
-  {
-    name: "settings",
+  ...["Look", "Account", "Your apps", "Names", "Documents", "Features", "Keep chats", "Version"].map((section) => ({
+    name: `settings-${section.toLowerCase().replace(" ", "-")}`,
     path: "/chat?settings=1",
-    ready: async (page) => {
+    ready: async (page: Page) => {
       const settings = page.getByRole("dialog", { name: "Settings" });
-      await expect(settings).toBeVisible();
+      await settings.getByRole("button", { name: section }).click();
+      await expect(settings.getByRole("heading", { name: section, exact: true })).toBeVisible();
       await expect(settings.getByText("Loading settings")).toHaveCount(0);
+      await page.mouse.move(0, 0);
     },
-  },
-  {
-    name: "settings-workspace",
-    path: "/chat?settings=1",
-    ready: async (page) => {
-      const settings = page.getByRole("dialog", { name: "Settings" });
-      await settings.getByRole("button", { name: "Workspace" }).click();
-      await expect(settings.getByText("Features", { exact: true })).toBeVisible();
-    },
-  },
+  })),
   { name: "admin-overview", path: "/admin/overview", ready: (page) => heading(page, "Overview") },
   { name: "admin-to-fix", path: "/admin/to-fix", ready: (page) => heading(page, "To fix") },
   { name: "admin-sources", path: "/admin/sources", ready: (page) => heading(page, "Sources") },

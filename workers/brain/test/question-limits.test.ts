@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import worker from "../src";
 import { advanceEvalRun, type EvalRunMessage } from "../../../src/lib/brain/eval-run";
+import type { ConnectedAppsResponse } from "../../../src/lib/contracts/connected-apps";
 import type { EvalRunStartResponse, OverviewResponse } from "../../../src/lib/contracts/admin-metrics";
 import { QUESTIONS_PER_COMPANY, QUESTIONS_PER_PERSON } from "../../../src/lib/contracts/question-limits";
 import { createDemoRuntime } from "../../../src/lib/demo/demo-runtime";
@@ -180,6 +181,25 @@ describe("the daily question limits", () => {
     });
     const run = await env.OPERATIONS_DB.prepare(`SELECT status, results_json FROM eval_runs WHERE id = ?`).bind(sent[0].runId).first();
     expect(run).toEqual({ status: "interrupted", results_json: "[]" });
+  });
+
+  it("tell a person in Settings what they asked today: their own questions, not an eval's, another day's or anyone else's", async () => {
+    const today = async (cookie: string, workerEnv = sessionEnv) => {
+      const response = await worker.fetch(
+        new Request("https://brain.internal/connected-apps", { headers: { cookie } }) as never,
+        workerEnv as never,
+        createExecutionContext(),
+      );
+      return ((await response.json()) as ConnectedAppsResponse).questions;
+    };
+    expect(await today(maya)).toEqual({ asked: 0, limit: QUESTIONS_PER_PERSON });
+    await used("member-maya", 90, 0, TODAY - 1);
+    await used("member-jordan", 7, 12);
+    expect((await ask("ql-settings")).status).toBe(200);
+    expect(await today(maya)).toEqual({ asked: 1, limit: QUESTIONS_PER_PERSON });
+    expect(await today(cookies["member-jordan"])).toEqual({ asked: 7, limit: QUESTIONS_PER_PERSON });
+    // The demo has no limit.
+    expect(await today(maya, { ...sessionEnv, DEMO_MODE: "true" } as never)).toBeNull();
   });
 
   it("show an admin today's use, evals included, and drop earlier days", async () => {

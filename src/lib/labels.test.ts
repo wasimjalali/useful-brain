@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { departmentLabel, modelDisplayName, roleLabel, shortGenerationId } from "./labels";
+import { DEMO_MODEL_ID } from "./demo/demo-runtime";
+import { departmentLabel, modelDisplayName, plainModelName, roleLabel, shortGenerationId } from "./labels";
 
 describe("labels", () => {
   it("formats departments", () => {
@@ -34,6 +35,9 @@ describe("modelDisplayName", () => {
     expect(modelDisplayName("@cf/qwen/qwen3-embedding-0.6b")).toBe("Qwen3 Embedding 0.6B");
     expect(modelDisplayName("@cf/baai/bge-reranker-base")).toBe("BGE Reranker Base");
     expect(modelDisplayName("@cf/acme/unknown")).toBe("@cf/acme/unknown");
+    expect(plainModelName("@cf/acme/mystery-large-2")).toBe("Mystery Large 2");
+    expect(plainModelName("google/gemini-3.8-flash")).toBe("Gemini 3.8 Flash");
+    expect(plainModelName(DEMO_MODEL_ID)).toBe("A script, no AI model");
   });
 });
 

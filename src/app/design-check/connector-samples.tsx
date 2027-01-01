@@ -3,10 +3,10 @@
 import type { ReactNode } from "react";
 
 import { DriveLink } from "@/components/drive-link";
-import { ConnectedAppsView } from "@/components/settings/connected-apps";
+import { ConnectorLogo } from "@/components/connector-logo";
 import { ConnectorHeader, FormEnd, NextButton, SummaryLine } from "@/components/settings/connector-parts";
-import { ConnectorList, type ConnectorRow } from "@/components/settings/connectors-section";
-import { driveOverview, folderSummary } from "@/components/settings/drive-status";
+import { DocumentsOverview, driveState, githubState, sourcesOf } from "@/components/settings/documents-section";
+import { folderSummary } from "@/components/settings/drive-status";
 import { DriveConnectSteps, FolderList, FolderView, type DriveDraft, type FolderActions } from "@/components/settings/drive-views";
 import { GithubConnectSteps, GithubView, newGithubDraft, type GithubDraft } from "@/components/settings/github-connector";
 import { githubSummary } from "@/components/settings/github-status";
@@ -153,57 +153,38 @@ const SHARED: SourceOption[] = [
   { value: "https://drive.google.com/drive/folders/eng", title: "Engineering runbooks", note: "Shared by Priya Shah" },
 ];
 
-const APP_ACCESS = {
-  url: "https://brain.brightwell.example/mcp",
-  apps: [
-    { id: "claude", name: "Claude", host: "claude.ai", connectedAt: NOW, lastUsedAt: NOW - 2 * 3_600_000 },
-    { id: "chatgpt", name: "ChatGPT", host: "chatgpt.com", connectedAt: NOW, lastUsedAt: NOW - 26 * 3_600_000 },
-    // Calls itself Claude from somewhere else, so it gets the plug.
-    { id: "other", name: "Claude", host: "localhost", connectedAt: NOW, lastUsedAt: NOW - 72 * 3_600_000 },
-  ],
-};
-
 /** A view at the width the Settings window gives it. */
-function Panel({ name, phone = false, children }: { name: string; phone?: boolean; children: ReactNode }) {
+function Panel({ name, children }: { name: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-2">
       <span className="text-xs text-muted-foreground">{name}</span>
-      <div className={`flex ${phone ? "w-86 px-4" : "w-138 px-6"} max-w-full flex-col gap-4 py-5 ${DIALOG_PANEL}`}>{children}</div>
+      <div className={`flex w-138 max-w-full flex-col gap-4 px-6 py-5 ${DIALOG_PANEL}`}>{children}</div>
     </div>
   );
 }
 
 const CONNECTORS: SettingsConnector[] = [
-  { id: "uploads", name: "Uploads", description: "Add files in Sources · 65 documents", status: "active" },
-  { id: "support-desk", name: "Support desk", description: "Creates tickets, each one needs your approval", status: "connected" },
-  { id: "github", name: "GitHub", description: "Bring in files from a repository. They go live once you promote them in Sources.", status: "connected", connectable: true },
-  {
-    id: "google-drive",
-    name: "Google Drive",
-    description: "Keep documents from shared folders up to date",
-    status: "connected",
-    connectable: true,
-  },
+  { id: "uploads", status: "active" },
+  { id: "github", status: "connected", connectable: true },
+  { id: "google-drive", status: "connected", connectable: true },
 ];
 
-function List({ github, folders }: { github: GithubConnectorStatus | null; folders: DriveFolderStatus[] }) {
-  const overview = driveOverview(folders);
-  const row = (connection: Omit<NonNullable<ConnectorRow["connection"]>, "now"> | null): ConnectorRow => ({
-    connection: connection && { ...connection, now: NOW },
-    busy: false,
-    onNext: noop,
-  });
+/** Documents' picture and rows, for a state its two connectors can be in. */
+function Overview({ name, github, folders }: { name: string; github: GithubConnectorStatus | null; folders: DriveFolderStatus[] }) {
   return (
-    <ConnectorList
-      connectors={CONNECTORS}
-      onOpen={noop}
-      onSetSupportDesk={async () => null}
-      returnTo={null}
-      rows={{
-        github: row(github && { subject: "handbook", summary: githubSummary(github) }),
-        "google-drive": row(overview && { subject: overview.subject, summary: overview.summary, extra: overview.extra }),
-      }}
-    />
+    <div className="flex flex-col gap-2">
+      <span className="text-xs text-muted-foreground">{name}</span>
+      <div className={`ub-set-body w-138 max-w-full ${DIALOG_PANEL}`}>
+        <DocumentsOverview
+          onOpen={noop}
+          sources={sourcesOf(CONNECTORS, { total: 65, uploaded: 50 }, {
+            github: githubState({ connector: github, keyReady: true }, NOW),
+            "google-drive": driveState({ folders, shareAddress: ADDRESS }, NOW),
+          })}
+          total={65}
+        />
+      </div>
+    </div>
   );
 }
 
@@ -213,9 +194,9 @@ function Github({ connector, editing = null }: { connector: GithubConnectorStatu
     <>
       <ConnectorHeader
         action={<NextButton busy={false} next={summary.next} onNext={noop} variant="primary" />}
-        backLabel="Connectors"
+        backLabel="Documents"
         detail={summary.detail}
-        id="github"
+        logo={<ConnectorLogo id="github" />}
         line={<SummaryLine now={NOW} summary={summary} />}
         onBack={noop}
         title="GitHub"
@@ -237,7 +218,7 @@ function Github({ connector, editing = null }: { connector: GithubConnectorStatu
 function GithubConnect({ draft, listing, repositories = [] }: { draft: GithubDraft; listing: SourceListing; repositories?: GithubRepositoryOption[] }) {
   return (
     <>
-      <ConnectorHeader backLabel="Connectors" id="github" onBack={noop} title="GitHub" />
+      <ConnectorHeader backLabel="Documents" logo={<ConnectorLogo id="github" />} onBack={noop} title="GitHub" />
       <GithubConnectSteps draft={draft} listing={listing} onDraft={noop} onRetry={noop} repositories={repositories} />
       <FormEnd disabled={draft.picked === null} submitLabel="Connect and sync" />
     </>
@@ -247,7 +228,7 @@ function GithubConnect({ draft, listing, repositories = [] }: { draft: GithubDra
 function DriveConnect({ draft, options, linkError }: { draft: DriveDraft; options: SourceOption[]; linkError?: string }) {
   return (
     <>
-      <ConnectorHeader backLabel="Connectors" id="google-drive" onBack={noop} title="Google Drive" />
+      <ConnectorHeader backLabel="Documents" logo={<ConnectorLogo id="google-drive" />} onBack={noop} title="Google Drive" />
       <DriveConnectSteps
         draft={draft}
         listing={{ status: "ready", options, more: false }}
@@ -279,7 +260,7 @@ function Folder({ folder }: { folder: DriveFolderStatus }) {
         aside={<DriveLink name={folder.name} url={folder.url} />}
         backLabel="Google Drive"
         detail={summary.detail}
-        id="google-drive"
+        logo={<ConnectorLogo id="google-drive" />}
         line={<SummaryLine now={NOW} summary={summary} />}
         onBack={noop}
         title={folder.name}
@@ -291,40 +272,27 @@ function Folder({ folder }: { folder: DriveFolderStatus }) {
 
 const NO_READERS = { scope: null, groups: [] };
 
-/** The connectors' views, still: the section itself loads from Brain. */
+/** Documents and the views behind its rows, still: the section itself loads from Brain. */
 export function ConnectorSamples() {
   return (
     <>
-      <Panel name="Account, Claude and ChatGPT">
-        <ConnectedAppsView access={APP_ACCESS} now={NOW} onDisconnect={noop} />
-      </Panel>
-      <Panel name="Account, Claude and ChatGPT on a phone" phone>
-        <ConnectedAppsView access={APP_ACCESS} now={NOW} onDisconnect={noop} />
-      </Panel>
-      <Panel name="Connectors, up to date and a draft to promote">
-        <List folders={[PUBLISHED, READY]} github={REPOSITORY} />
-      </Panel>
-      <Panel name="Connectors, a refused token and a first sync">
-        <List
-          folders={[{ ...PUBLISHED, documents: 0, lastChange: null, lastSync: { status: "running", startedAt: AT, finishedAt: null, error: null } }]}
-          github={{ ...REPOSITORY, status: "needs_token" }}
-        />
-      </Panel>
-      <Panel name="Connectors, a failed sync and nothing connected">
-        <List folders={[]} github={{ ...REPOSITORY, failingSince: AT, lastSync: { status: "failed", errorCode: "GITHUB_UNAVAILABLE", finishedAt: AT } }} />
-      </Panel>
-      <Panel name="Connectors, readers changed but not live, and a paused folder">
-        <List
-          folders={[PUBLISHED, { ...PUBLISHED, id: "support", name: "Support macros", state: "paused" }]}
-          github={{ ...REPOSITORY, unsynced: true }}
-        />
-      </Panel>
-      <Panel name="Connectors, a draft with the old settings, and a paused folder with new readers">
-        <List
-          folders={[PUBLISHED, { ...PUBLISHED, id: "support", name: "Support macros", state: "paused", unsynced: true }]}
-          github={{ ...REPOSITORY, draftOpen: true, lastChange: { ...REPOSITORY.lastChange!, outcome: "ready", outdated: true } }}
-        />
-      </Panel>
+      <Overview name="Documents, up to date and a draft to promote" folders={[PUBLISHED, READY]} github={REPOSITORY} />
+      <Overview
+        name="Documents, a refused token and a first sync"
+        folders={[{ ...PUBLISHED, documents: 0, lastChange: null, lastSync: { status: "running", startedAt: AT, finishedAt: null, error: null } }]}
+        github={{ ...REPOSITORY, status: "needs_token" }}
+      />
+      <Overview name="Documents, a failed sync and nothing connected" folders={[]} github={{ ...REPOSITORY, failingSince: AT, lastSync: { status: "failed", errorCode: "GITHUB_UNAVAILABLE", finishedAt: AT } }} />
+      <Overview
+        name="Documents, readers changed but not live, and a paused folder"
+        folders={[PUBLISHED, { ...PUBLISHED, id: "support", name: "Support macros", state: "paused" }]}
+        github={{ ...REPOSITORY, unsynced: true }}
+      />
+      <Overview
+        name="Documents, a draft with the old settings, and a paused folder with new readers"
+        folders={[PUBLISHED, { ...PUBLISHED, id: "support", name: "Support macros", state: "paused", unsynced: true }]}
+        github={{ ...REPOSITORY, draftOpen: true, lastChange: { ...REPOSITORY.lastChange!, outcome: "ready", outdated: true } }}
+      />
       <Panel name="GitHub, connect: before the token">
         <GithubConnect draft={newGithubDraft(null)} listing={{ status: "idle" }} />
       </Panel>
@@ -362,8 +330,8 @@ export function ConnectorSamples() {
               Add a folder
             </Button>
           }
-          backLabel="Connectors"
-          id="google-drive"
+          backLabel="Documents"
+          logo={<ConnectorLogo id="google-drive" />}
           line={<span className="text-xs leading-4 text-foreground-3">4 folders</span>}
           onBack={noop}
           title="Google Drive"

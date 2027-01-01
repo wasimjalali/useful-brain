@@ -11,7 +11,7 @@ export const CONNECTOR_POLL_MS = 5000;
 
 export type ConnectorProblem = { message: string; retry: boolean };
 
-/** One connector's live state, shared by its row in the Connectors list and its panel. */
+/** One connector's live state, shared by its row in Documents and its own view. */
 export type LiveConnector<T, M> = {
   /** Null until the first read answers. */
   data: T | null;

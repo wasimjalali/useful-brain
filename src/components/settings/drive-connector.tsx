@@ -12,6 +12,7 @@ import {
   syncDriveAction,
 } from "@/app/settings-actions";
 import { ProblemAlert } from "@/components/auth/problem-alert";
+import { ConnectorLogo } from "@/components/connector-logo";
 import { DriveLink } from "@/components/drive-link";
 import { ConnectorHeader, ConnectorLoading, NextButton, NotSetUp, SourcesLink, SummaryLine, usePanelFocus } from "@/components/settings/connector-parts";
 import { DriveConnectForm } from "@/components/settings/drive-connect-form";
@@ -37,20 +38,6 @@ const merge = (data: DriveConnectorResponse, { folder }: DriveFolderMutation): D
 
 export function useDrive(enabled: boolean): DriveLive {
   return useConnector({ enabled, load: loadDriveConnectorAction, moving, merge });
-}
-
-/** Syncs folders one after the other. Stops at the first refusal, which `live.problem` then says. */
-export async function syncDriveFolders(live: DriveLive, ids: string[]): Promise<DriveFolderMutation | null> {
-  let last: DriveFolderMutation | null = null;
-  for (const id of ids) {
-    last = await live.sync(id, (idempotencyKey) => syncDriveAction(id, { idempotencyKey }));
-    if (!last) return null;
-  }
-  return last;
-}
-
-export function resumeDriveFolder(live: DriveLive, id: string) {
-  return live.write(() => changeDriveFolderAction(id, "resume"));
 }
 
 type View =
@@ -90,7 +77,7 @@ function useNested(folders: DriveFolderStatus[]): Record<string, string> {
 }
 
 /**
- * Settings, Connectors, Google Drive: the connected folders with their next steps, one folder's settings in place, or
+ * Settings, Documents, Google Drive: the connected folders with their next steps, one folder's settings in place, or
  * the steps to connect one. A single folder opens on its own view.
  */
 export function DriveConnector({ live, onBack }: { live: DriveLive; onBack: () => void }) {
@@ -143,8 +130,8 @@ export function DriveConnector({ live, onBack }: { live: DriveLive; onBack: () =
   }
 
   function next(id: string, step: FolderStep) {
-    if (step === "sync") void change(() => syncDriveFolders(live, [id]));
-    else if (step === "resume") void change(() => resumeDriveFolder(live, id));
+    if (step === "sync") void change(() => live.sync(id, (idempotencyKey) => syncDriveAction(id, { idempotencyKey })));
+    else if (step === "resume") void change(() => live.write(() => changeDriveFolderAction(id, "resume")));
     else if (step === "reconnect") go({ name: "reconnect", id });
   }
 
@@ -184,7 +171,7 @@ export function DriveConnector({ live, onBack }: { live: DriveLive; onBack: () =
 
   return (
     <section className="flex flex-col gap-4" ref={root}>
-      <ConnectorHeader backLabel={shown.name === "list" ? "Connectors" : shown.name === "add" && only ? only.name : "Google Drive"} headingRef={heading} id="google-drive" onBack={back} {...header} />
+      <ConnectorHeader backLabel={shown.name === "list" ? "Documents" : shown.name === "add" && only ? only.name : "Google Drive"} headingRef={heading} logo={<ConnectorLogo id="google-drive" />} onBack={back} {...header} />
       {message && !connecting && shown.name !== "readers" ? (
         <ProblemAlert
           action={

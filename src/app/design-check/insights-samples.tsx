@@ -139,8 +139,8 @@ export function OverviewSamples() {
         system={system(SYNC_FAILED)}
         tokens={ok({
           rows: [
-            { id: "m", name: "DeepSeek V4.1 Flash", detail: "1.2M in · 41.2K out" },
-            { id: "today", name: "Today", detail: "18.4K in · 950 out" },
+            { id: "m", name: "DeepSeek V4.1 Flash", detail: "1.2M in · 41.2K out · $0.29" },
+            { id: "today", name: "Today", detail: "18.4K in · 950 out · under $0.01" },
           ],
           note: "1 answer has no recorded usage.",
         })}

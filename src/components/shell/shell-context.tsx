@@ -14,7 +14,7 @@ import { createPortal } from "react-dom";
 
 import type { WorkspaceIdentity } from "@/app/actions";
 import type { ChatRetention } from "@/lib/contracts/chat-retention";
-import { isConnectorPanel, type ConnectorPanel } from "@/lib/contracts/settings-view";
+import { isConnectorPanel, type ConnectorPanel, type SettingsSection } from "@/lib/contracts/settings-view";
 import type { Conversation } from "@/lib/rag/chat-history";
 
 import type { AboutDocument } from "../chat/drafts";
@@ -36,8 +36,8 @@ export type PanelRegistration = {
   opener?: () => HTMLElement | null;
 };
 
-/** Where Settings can open besides General: `connected-apps` is Account, at the person's own connected apps. */
-export type SettingsPlace = "workspace" | "connected-apps";
+/** Where Settings can open besides Look, its first section. */
+export type SettingsPlace = Extract<SettingsSection, "names" | "apps">;
 
 export type ShellContextValue = {
   identity: WorkspaceIdentity | null;
@@ -90,7 +90,7 @@ export type ShellContextValue = {
   openSearch: () => void;
   /** Opens Search on its Documents tab with `question` already searched for. */
   searchDocuments: (question: string) => void;
-  /** Opens Settings, on General unless told otherwise. */
+  /** Opens Settings, on Look unless told otherwise. */
   openSettings: (place?: SettingsPlace) => void;
   panelHost: HTMLElement | null;
   /** True when the panel is a stage beside the page (from 1200px), false when it's a sheet over it. */
