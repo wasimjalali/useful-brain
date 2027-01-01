@@ -2,7 +2,7 @@
 
 Issue #630. Every model moves from Workers AI to OpenRouter ([decision 0035](../../docs/decisions/0035-every-model-through-openrouter.md)).
 
-**Result.** DeepSeek V4.1 Flash answers as well on three providers as it did before, and about twice as fast on the two quickest. It also reads pictures better than today's picture model, so one model fewer runs. BGE-M3 is the same model there. Wasim still chose Cohere Embed 5 Fast for search, though it missed the test's own bar. Cohere Rerank 5 Fast replaces the re-ranker. All small tests: they rule models out, they don't prove small gains. Through the whole app, both search models got the same 48 of 50 tuning questions, with 0 leaks.
+**Result.** DeepSeek V4.1 Flash answers as well on three providers as it did before, and about twice as fast on the two quickest. It also reads pictures better than today's picture model, so one model fewer runs. BGE-M3 is the same model there. Wasim still chose Cohere Embed 5 Fast for search, though it missed the test's own bar. With it, the search for passages that disagree missed its bar too, over one debatable clash, and keeps its settings. Cohere Rerank 5 Fast replaces the re-ranker. All small tests: they rule models out, they don't prove small gains. Through the whole app, both search models got the same 48 of 50 tuning questions, with 0 leaks.
 
 ## Question
 
@@ -129,7 +129,7 @@ The app looks for contradictions among each passage's 4 closest in other documen
 
 The lost one is Brightwell 5. The two passages are 0.634 alike, well over the floor, but one is now only the other's 6th closest, and the app asks for 4. So no floor brings it back.
 
-**Chosen: nothing changes, 0.5 and 4 neighbours, against the bar.** The detector's write-up calls that clash debatable. All 24 of the tuning set and Brightwell's 5 real ones stay, with fewer pairs to read. Asking for 6 neighbours would make every scan read more for one debatable pair. The lowest known clash sits at 0.551, so 0.5 leaves a little room. The detector's version is now `conflicts-v4`, so the next check reads every pair once more.
+**Chosen: nothing changes, 0.5 and 4 neighbours, against the bar.** The detector's write-up calls that clash debatable. All 24 of the tuning set and Brightwell's 4 real ones stay (two of its 8 rows are the same clash), with fewer pairs to read. Asking for 6 neighbours would make every scan read more for one debatable pair. The lowest known clash sits at 0.551, so 0.5 leaves a little room. The values are the same, but the new model picks other neighbours. So the detector's version is now `conflicts-v4`, and the next check reads every pair afresh.
 
 ## The locked run
 

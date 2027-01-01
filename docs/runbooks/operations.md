@@ -75,10 +75,10 @@ Both runs are lines in Activity's admin changes, made by "Operator script". Anyo
 
 ## Seeding the Brightwell corpus
 
-Seed Brightwell, don't upload it. Everywhere but on a company's own install (`RUNTIME_ENV=production`, decision 0029), the promote guard also scores the Brightwell questions against the seeded `bw_*` document ids and their manifest access rules, while an upload gets an `upl-*` id and the dialog's readers. The rows are built keyword-only with no model; then an admin's Reindex builds the vectors and Promote runs the guard.
+Seed Brightwell, don't upload it. Everywhere but on a company's own install (`RUNTIME_ENV=production`, decision 0029), the promote guard also scores the Brightwell questions against the seeded `bw_*` document ids and their manifest access rules, while an upload gets an `upl-*` id and the dialog's readers. The rows are built keyword-only with no model. Where there's a search index, an admin's Reindex then builds the vectors and Promote runs the guard.
 
 - **Staging:** from the Actions tab, run **Ops** on `main` with job `demo-data` and target `staging` (no reviewer). It replaces the whole staging corpus in one transaction, checks it matches the build and seeds the 148 people with a thrown-away password, as on the demo (`runbooks/demo.md`). Old chats may cite chunks it replaced. Then, as an admin in Sources, **Reindex** (one vector for each of about 990 chunks, about a cent) and **Promote**.
-- **Local:** with the stack stopped, build into a fresh dir and load the rows into the local corpus, then start the stack and Reindex and Promote in Sources:
+- **Local:** with the stack stopped, build into a fresh dir and load the rows into the local corpus, then start the stack. The documents are live at once, with nothing to Reindex or Promote. There's no search index here, so search goes by words and a Reindex builds no vectors. Reading documents works without a key. Answers need the OpenRouter key ([below](#the-models-openrouter)), and so do uploads and Reindex: without it a draft's checks fail, and it can't be promoted.
 
   ```sh
   dir=$(mktemp -d)

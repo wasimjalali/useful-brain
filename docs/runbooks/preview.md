@@ -22,7 +22,7 @@ CI=true npx wrangler queues create useful-brain-ingest-dlq-preview
 CI=true npx wrangler queues create useful-brain-approval-resume-preview
 CI=true npx wrangler queues create useful-brain-approval-resume-dlq-preview
 
-# Vectorize: BGE-M3 (1024, cosine), with the acl_group metadata index before any vector goes in.
+# Vectorize: 1024 dimensions and cosine, as Cohere Embed 5 Fast's vectors are stored, with the acl_group metadata index before any vector goes in.
 CI=true npx wrangler vectorize create useful-brain-preview --dimensions=1024 --metric=cosine
 CI=true npx wrangler vectorize create-metadata-index useful-brain-preview --propertyName=acl_group --type=string
 ```
