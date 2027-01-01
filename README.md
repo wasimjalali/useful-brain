@@ -35,7 +35,7 @@ The pictures show the real app with the documents of Brightwell, a company we ma
 
 ## How well it works
 
-- **117 of 120** test questions right on Brightwell's 91 documents, in our [newest run](evals/results/2027-01-01-openrouter-models.md#the-locked-run) (1 January 2027). It missed 3: it refused one question it could have answered and left a needed fact out of 2 answers. Nobody was shown a document they may not read. One run is one sample: the run before scored 116, which is a tie, not a gain.
+- **117 of 120** test questions right on Brightwell's 91 documents, in our [newest run](evals/results/2027-01-01-openrouter-models.md#the-locked-run) (1 January 2027), with the real AI models and a stand-in for the search index. It missed 3: it refused one question it could have answered and left a needed fact out of 2 answers. Nobody was shown a document they may not read. One run is one sample: the run before scored 116, which is a tie, not a gain.
 - **Not proven yet:** real company documents. Ask your own questions before you rely on it.
 
 Every test, the misses included, is written up in [evals/](evals/README.md).
