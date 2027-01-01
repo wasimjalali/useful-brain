@@ -204,8 +204,13 @@ async function runRetrievalLayer(
 
 const BRAIN_ATTEMPTS = 4;
 
+/** A turn that wasn't scored because something in it was down. Asking it again is right (`--resume`); any other error needs a person. */
+export class TurnNotScored extends Error {}
+/** How a harness ends on one, so that what started it can tell. */
+export const TURN_NOT_SCORED_EXIT = 75;
+
 /** A turn that returned 503 on every attempt. */
-export class BrainTurnUnavailable extends Error {
+export class BrainTurnUnavailable extends TurnNotScored {
   constructor(message: string) {
     super(message);
     this.name = "BrainTurnUnavailable";
@@ -454,7 +459,7 @@ export function assertNoFailedCalls(questionId: string, response: GroundedAnswer
     ? `${response.failedModelCalls} model call(s) failed`
     : response.searchFailed && "a search failed";
   if (failed) {
-    throw new Error(
+    throw new TurnNotScored(
       `${questionId}: ${failed} inside the turn, so it wasn't scored. The model may be rate limited: wait a minute, then run it again (with --resume where the eval has it)`,
     );
   }
@@ -484,6 +489,8 @@ export type LiveLayerConfig = {
   firstSearch?: FirstSearchMode;
   /** The least time between two turn starts. */
   paceMs?: number;
+  /** How many questions are asked at once, one if it isn't given. They share one Brain, so their times are a little longer. */
+  sideBySide?: number;
 };
 
 export async function runLiveLayer(
@@ -534,10 +541,19 @@ export async function runLiveLayer(
   }
   const done = new Set(results.map((result) => result.questionId));
   let lastStartedAt: number | undefined;
-  for (const [index, question] of questions.entries()) {
-    if (done.has(question.questionId)) {
-      continue;
-    }
+  const saveCheckpoint = () =>
+    writeJson(paths.checkpoint, {
+      harnessVersion: HARNESS_VERSION,
+      brainUrl,
+      generationId,
+      model: expectedModel,
+      pipelineVersion,
+      questionSetDigest: digest,
+      scoreUnavailable,
+      results,
+      latenciesMs,
+    } satisfies LiveCheckpoint);
+  const ask = async (index: number, question: EvalQuestion): Promise<void> => {
     await waitForPace(lastStartedAt, config.paceMs ?? 0);
     process.stderr.write(`live ${index + 1}/${questions.length} ${question.questionId}\n`);
     const requestId = `eval-live-${question.questionId}-${Date.now()}`;
@@ -571,18 +587,8 @@ export async function runLiveLayer(
       }
       process.stderr.write(`${error.message}; scored as a failure (--score-unavailable)\n`);
       results.push(unavailableScore(question));
-      writeJson(paths.checkpoint, {
-        harnessVersion: HARNESS_VERSION,
-        brainUrl,
-        generationId,
-        model: expectedModel,
-        pipelineVersion,
-        questionSetDigest: digest,
-        scoreUnavailable,
-        results,
-        latenciesMs,
-      } satisfies LiveCheckpoint);
-      continue;
+      saveCheckpoint();
+      return;
     }
     latenciesMs[question.questionId] = Date.now() - startedAt;
     if (response.assumedPrincipal?.userId !== question.principal.userId) {
@@ -605,19 +611,26 @@ export async function runLiveLayer(
     assertNoFailedCalls(question.questionId, response);
     const given = toEvalAnswer(response);
     results.push({ ...score(question, given), given });
-    writeJson(paths.checkpoint, {
-      harnessVersion: HARNESS_VERSION,
-      brainUrl,
-      generationId,
-      model: expectedModel,
-      pipelineVersion,
-      questionSetDigest: digest,
-      scoreUnavailable,
-      results,
-      latenciesMs,
-    } satisfies LiveCheckpoint);
+    saveCheckpoint();
     await sleep(250);
-  }
+  };
+  const waiting = [...questions.entries()].filter(([, question]) => !done.has(question.questionId));
+  const failures: unknown[] = [];
+  const work = async () => {
+    for (let next = waiting.shift(); next && failures.length === 0; next = waiting.shift()) {
+      try {
+        await ask(...next);
+      } catch (error) {
+        // The turns already running end and are kept: they're paid for.
+        failures.push(error);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: config.sideBySide ?? 1 }, work));
+  // One that needs a person goes before one that only has to be asked again.
+  if (failures.length > 0) throw failures.find((error) => !(error instanceof TurnNotScored)) ?? failures[0];
+  const position = new Map(questions.map((question, index) => [question.questionId, index]));
+  results.sort((left, right) => position.get(left.questionId)! - position.get(right.questionId)!);
   return { generationId, results, latenciesMs, pipelineVersion };
 }
 

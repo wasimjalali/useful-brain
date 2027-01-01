@@ -88,6 +88,13 @@ describe("Brightwell eval arguments and outputs", () => {
     }
   });
 
+  it("asks questions side by side only when told to, and never together with a pace", () => {
+    const parse = (...flags: string[]) => parseBrightwellArgs(["--live", "http://b", ...flags]).sideBySide;
+    expect([parse(), parse("--side-by-side", "4")]).toEqual([1, 4]);
+    for (const wrong of ["0", "9", "1.5", "all"]) expect(() => parse("--side-by-side", wrong)).toThrow(/from 1 to 8/);
+    expect(() => parse("--side-by-side", "2", "--pace", "3")).toThrow(/pick one/);
+  });
+
   it("refuses the locked file as a tuning set, however it's spelled", () => {
     for (const spelling of [path.relative(process.cwd(), BRIGHTWELL_LOCKED_FILE), BRIGHTWELL_LOCKED_FILE.toUpperCase()]) {
       expect(() => parseBrightwellArgs(["--live", "http://b", "--questions", spelling])).toThrow(/tuning sets/);
@@ -286,6 +293,43 @@ describe("the live layer with Brightwell's config", () => {
   it("stops on a turn with a failed search instead of scoring the facts it kept", async () => {
     vi.stubGlobal("fetch", brain(OTHER_MODEL, () => ({ searchFailed: true })));
     await expect(run()).rejects.toThrow(/a search failed inside the turn.*--resume/);
+  });
+
+  describe("side by side", () => {
+    const questions = ["a", "b", "c", "d", "e", "f"].map((questionId) => ({ ...toEvalQuestion(question), questionId }));
+    const idOf = (body: Record<string, unknown>) => String(body.requestId).split("-")[2];
+    /** Holds each turn until every one that may run beside it has started, and lets the last one started end first. */
+    function held(limit: number, turn: (id: string) => object = () => ({})) {
+      const answer = brain(OTHER_MODEL, (body) => turn(idOf(body)));
+      let running = 0;
+      let most = 0;
+      const waiting: Array<() => void> = [];
+      vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+        if (!url.endsWith("/turns")) return answer(url, init);
+        most = Math.max(most, (running += 1));
+        if (running === limit) waiting.splice(0).reverse().forEach((go) => go());
+        else await new Promise<void>((resolve) => waiting.push(resolve));
+        running -= 1;
+        return answer(url, init);
+      });
+      return () => most;
+    }
+
+    it("asks as many at once as it's told and gives the results in the questions' order", async () => {
+      const most = held(3);
+      const live = await run({ sideBySide: 3 }, questions);
+      expect(most()).toBe(3);
+      expect(live.results.map(({ questionId }) => questionId)).toEqual(questions.map(({ questionId }) => questionId));
+      expect(Object.keys(live.latenciesMs).sort()).toEqual(["a", "b", "c", "d", "e", "f"]);
+    });
+
+    it("asks nothing new after a failure, and keeps the answers that were already on their way", async () => {
+      held(3, (id) => (id === "b" ? { failedModelCalls: 1 } : id === "c" ? { answerModel: "another" } : {}));
+      // The wrong model needs a person, so it goes before the failed call that only has to be asked again.
+      await expect(run({ sideBySide: 3 }, questions)).rejects.toThrow(/c: Brain answered with another/);
+      const saved = JSON.parse(readFileSync(paths.checkpoint, "utf8")) as { results: BrightwellAnswerScore[] };
+      expect(saved.results.map(({ questionId }) => questionId)).toEqual(["a"]);
+    });
   });
 
   describe("with a clock", () => {

@@ -1,6 +1,6 @@
 /**
  * Runs one step of the OpenRouter comparison. It's started by .github/workflows/model-evals.yml only: the key never
- * leaves GitHub. Usage: jiti evals/openrouter/run.ts <key or a step> <cap in dollars> [cap for all tests together] [why it is raised]
+ * leaves GitHub. Usage: jiti evals/openrouter/run.ts <key or a step> <cap in dollars> [cap for all tests together] [why it is raised] [what the locked step wants typed]
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -12,8 +12,10 @@ import { picturesStep } from "./pictures";
 import { dollars, type Step } from "./report";
 import { rerankStep } from "./rerank";
 import { ANSWER_PROVIDERS, ANSWER_RESERVE, EMBEDDERS, OCR, READERS, RERANKERS, TOTAL_CAP_USD, type Candidate } from "./shortlist";
+import { STACK_STEPS } from "./stack";
 
-export const STEPS: Record<string, { run: Step; candidates: Candidate[] }> = {
+type Steps = Record<string, { run: Step; candidates: Candidate[]; confirmation?: string }>;
+export const STEPS: Steps = {
   rerank: { run: rerankStep, candidates: RERANKERS },
   embeddings: { run: embeddingsStep, candidates: EMBEDDERS },
   pictures: { run: picturesStep, candidates: [...READERS, OCR.carrier] },
@@ -57,6 +59,10 @@ export async function runStep(input: {
   /** What all tests together may spend, the usual $5 if it isn't given. More needs a reason, which the report repeats. */
   totalUsd?: number;
   reason?: string;
+  /** What a step that may run once wants typed before it starts. */
+  confirmation?: string;
+  /** Instead of the real steps, in a test. */
+  steps?: Steps;
   apiKey: string;
   say: (line: string) => void;
   /** Saves what may be public. Called once, and only after the text was looked through. */
@@ -77,8 +83,10 @@ export async function runStep(input: {
     before = await client.keyStatus();
     say(keyLine(before));
     if (step === "key") return true;
-    const chosen = Object.hasOwn(STEPS, step) ? STEPS[step] : undefined;
+    const steps: Steps = input.steps ?? { ...STEPS, ...STACK_STEPS };
+    const chosen = Object.hasOwn(steps, step) ? steps[step] : undefined;
     if (!chosen) throw new Stopped("there's no such step");
+    if (chosen.confirmation && input.confirmation !== chosen.confirmation) throw new Stopped(`this step runs once, so it has to be confirmed with the words "${chosen.confirmation}"`);
     if (!(capUsd > 0)) throw new Stopped("the cap has to be a number of dollars above 0");
     if (!(totalUsd > 0 && totalUsd <= TOTAL_CAP_USD.most)) throw new Stopped(`the cap for all tests together has to be above 0 and at most ${dollars(TOTAL_CAP_USD.most, 2)}`);
     if (totalUsd > TOTAL_CAP_USD.usual && !reason.trim()) throw new Stopped(`more than ${dollars(TOTAL_CAP_USD.usual, 2)} for all tests together needs a reason`);
@@ -116,7 +124,7 @@ export async function runStep(input: {
 }
 
 async function main(): Promise<void> {
-  const [step = "", cap = "", total = "", reason = ""] = process.argv.slice(2);
+  const [step = "", cap = "", total = "", reason = "", confirmation = ""] = process.argv.slice(2);
   const apiKey = process.env.OPENROUTER_EVAL_KEY;
   // Nothing this process starts gets it.
   delete process.env.OPENROUTER_EVAL_KEY;
@@ -126,6 +134,7 @@ async function main(): Promise<void> {
     capUsd: Number(cap),
     totalUsd: total ? Number(total) : undefined,
     reason,
+    confirmation,
     apiKey,
     say: (line) => console.log(line),
     save: (files) => {

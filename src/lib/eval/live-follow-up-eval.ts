@@ -172,12 +172,15 @@ export function summarizeFollowUps(rows: FollowUpRow[], conversations: Brightwel
 }
 
 export function parseFollowUpArgs(argv: string[]) {
-  const { brainUrl, model, expectModel, effort, firstSearch, paceMs, questionsFile, resume, scoreUnavailable } = parseBrightwellArgs(
+  const { brainUrl, model, expectModel, effort, firstSearch, paceMs, sideBySide, questionsFile, resume, scoreUnavailable } = parseBrightwellArgs(
     argv,
     FOLLOW_UP_LOCKED_FILE,
   );
   if (firstSearch) {
     throw new Error("--first-search is for unsaved turns and follow-up turns are stored: drop it");
+  }
+  if (sideBySide > 1) {
+    throw new Error("a conversation's turns follow each other: drop --side-by-side");
   }
   if (resume || scoreUnavailable) {
     throw new Error("a follow-up run always starts over and stops on an unavailable turn: drop --resume and --score-unavailable");

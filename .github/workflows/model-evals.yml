@@ -1,4 +1,5 @@
-# Compares OpenRouter's models for each job on made-up data: evals/openrouter/README.md (#630).
+# Compares OpenRouter's models for each job on made-up data, and runs the live Brightwell evals on the whole app (the
+# `stack-*` steps): evals/openrouter/README.md (#630). It has no Cloudflare token and can't reach staging or the demo.
 #
 # It pays for calls, so a person starts it, by hand and only from main. Never add another trigger: a pull request's code
 # must not run beside the key. This repo's logs and artifacts are public, so:
@@ -15,9 +16,9 @@ on:
   workflow_dispatch:
     inputs:
       step:
-        description: What to compare. `key` is free and only checks the key
+        description: What to compare. `key` is free and only checks the key. `stack-locked` may run once
         type: choice
-        options: [key, rerank, embeddings, pictures, answers, reserve]
+        options: [key, rerank, embeddings, pictures, answers, reserve, stack-tuning, stack-follow-up, stack-locked]
         default: key
       cap:
         description: The most this run may spend, in dollars
@@ -29,6 +30,10 @@ on:
         default: '5'
       reason:
         description: Why all runs together may spend more than 5 dollars. It's public
+        type: string
+        required: false
+      confirm:
+        description: Only for `stack-locked`. Type "ask the locked 120 once"
         type: string
         required: false
 
@@ -67,7 +72,8 @@ jobs:
           CAP: ${{ inputs.cap }}
           TOTAL: ${{ inputs.total }}
           REASON: ${{ inputs.reason }}
-        run: node_modules/.bin/jiti evals/openrouter/run.ts "$STEP" "$CAP" "$TOTAL" "$REASON"
+          CONFIRM: ${{ inputs.confirm }}
+        run: node_modules/.bin/jiti evals/openrouter/run.ts "$STEP" "$CAP" "$TOTAL" "$REASON" "$CONFIRM"
       # Also after a run that stopped early: what was paid for is kept. run.ts only writes what it has looked through.
       - name: Keep the results
         if: ${{ !cancelled() && inputs.step != 'key' }}

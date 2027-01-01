@@ -12,6 +12,7 @@
  * `--effort high|low|none` runs the production model at that reasoning effort (loopback Brain only) and writes to files
  * of its own. `--first-search model|host` does the same for who makes each question's first search. `--pace <seconds>` is the least time between two turn starts: for a provider
  * that limits calls a minute. A turn with a failed model call stops the run; continue it with `--resume`.
+ * `--side-by-side <n>` asks that many questions at once.
  *
  * Permission questions run as the question's principal and pass only by abstaining without retrieving a forbidden
  * document. Every other category passes on citing a document that states each needed fact and on stating those facts;
@@ -35,6 +36,8 @@ import {
 import { brightwellSeedDocuments } from "./brightwell-seed";
 import {
   EVAL_OUTPUT_DIR,
+  TURN_NOT_SCORED_EXIT,
+  TurnNotScored,
   brainJson,
   canonicalPath,
   harnessProvenance,
@@ -174,6 +177,10 @@ export function parseBrightwellArgs(argv: string[], lockedFile = BRIGHTWELL_LOCK
   const pace = value("--pace");
   const paceMs = pace === undefined ? 0 : Number(pace) * 1000;
   if (pace !== undefined && !(paceMs > 0 && Number.isFinite(paceMs))) throw new Error("--pace needs a number of seconds above 0");
+  const sideBySideFlag = value("--side-by-side");
+  const sideBySide = Number(sideBySideFlag ?? 1);
+  if (!(Number.isInteger(sideBySide) && sideBySide >= 1 && sideBySide <= 8)) throw new Error("--side-by-side needs a number from 1 to 8");
+  if (sideBySide > 1 && paceMs > 0) throw new Error("--pace keeps turns apart and --side-by-side asks them together: pick one");
   const questions = value("--questions");
   const questionsFile = questions ? path.resolve(questions) : undefined;
   if (questionsFile && canonicalPath(questionsFile) === canonicalPath(lockedFile)) {
@@ -186,6 +193,7 @@ export function parseBrightwellArgs(argv: string[], lockedFile = BRIGHTWELL_LOCK
     effort,
     firstSearch,
     paceMs,
+    sideBySide,
     questionsFile,
     resume: argv.includes("--resume"),
     scoreUnavailable: argv.includes("--score-unavailable"),
@@ -273,6 +281,7 @@ export async function runEvalSet(set: EvalSet, argv: string[]): Promise<void> {
       reasoningEffort: args.effort,
       firstSearch: args.firstSearch,
       paceMs: args.paceMs,
+      sideBySide: args.sideBySide,
     },
   );
   await assertBrightwellCorpus(args.brainUrl, seedIds);
@@ -292,6 +301,7 @@ export async function runEvalSet(set: EvalSet, argv: string[]): Promise<void> {
     seedDigest: createHash("sha256").update(JSON.stringify(seed)).digest("hex"),
     questionSetDigest: questionSetDigest(evalQuestions),
     scoreUnavailable: args.scoreUnavailable,
+    sideBySide: args.sideBySide,
     pipelineVersion: live.pipelineVersion ?? null,
     generationId: live.generationId,
     latency: latencySummary(live.latenciesMs, results.length, unavailable),
@@ -309,6 +319,6 @@ if (entry?.endsWith("live-brightwell-eval.ts") || entry?.endsWith("live-brightwe
     process.argv.slice(2),
   ).catch((error) => {
     process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
-    process.exitCode = 1;
+    process.exitCode = error instanceof TurnNotScored ? TURN_NOT_SCORED_EXIT : 1;
   });
 }

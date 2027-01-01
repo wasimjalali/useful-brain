@@ -12,7 +12,7 @@ export const ATTACH_CAP_USD = 1.5;
  * Dollars per million tokens, above what the dearest of each model's providers asks (openrouter.ai, read on
  * 2027-01-01). They only bound a call before it's sent: what it really cost is in its reply.
  */
-const PRICES: Record<string, { input: number; output: number }> = {
+export const PRICES: Record<string, { input: number; output: number }> = {
   [CHAT_MODEL_ID]: { input: 0.3, output: 1.2 },
   [VISION_MODEL]: { input: 0.351, output: 0.555 },
   [EMBEDDING_MODEL]: { input: 0.012, output: 0 },

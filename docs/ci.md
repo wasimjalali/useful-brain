@@ -85,7 +85,7 @@ Every 30 minutes, for each environment the repository variable `HEALTH_CHECKS` n
 
 ## `model-evals.yml`
 
-Compares OpenRouter's models on made-up data ([evals/openrouter](../evals/openrouter/README.md)). It pays for calls, so it only starts by hand, only from `main`, one run at a time. `OPENROUTER_EVAL_KEY` is a repository secret that no other workflow reads; only the free key check and the comparison get it. A run stops at the cap it's given and at $5 for all runs together (up to $10 with a written reason). Logs and artifacts are public, so failures are printed as a status and our own code, and results that hold the key or anything like one are never written.
+Compares OpenRouter's models on made-up data, and runs the live Brightwell evals on the whole app, with no Cloudflare token ([evals/openrouter](../evals/openrouter/README.md)). It pays for calls, so it only starts by hand, only from `main`, one run at a time. `OPENROUTER_EVAL_KEY` is a repository secret that no other workflow reads; only the free key check and the comparison get it. A run stops at the cap it's given and at $5 for all runs together (up to $10 with a written reason). Logs and artifacts are public, so failures are printed as a status and our own code, and results that hold the key or anything like one are never written.
 
 ## `pr-gates.yml`
 
