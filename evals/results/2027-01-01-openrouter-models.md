@@ -2,7 +2,7 @@
 
 Issue #630. Every model moves from Workers AI to OpenRouter ([decision 0035](../../docs/decisions/0035-every-model-through-openrouter.md)).
 
-**Result.** DeepSeek V4.1 Flash answers as well on three providers as it did before, and about twice as fast on the two quickest. It also reads pictures better than today's picture model, so one model fewer runs. BGE-M3 is the same model there. Wasim still chose Cohere Embed 5 Fast for search, though it missed the test's own bar. With it, the search for passages that disagree missed its bar too, over one debatable clash, and keeps its settings. Cohere Rerank 5 Fast replaces the re-ranker. All small tests: they rule models out, they don't prove small gains. Through the whole app, both search models got the same 48 of 50 tuning questions, with 0 leaks.
+**Result.** DeepSeek V4.1 Flash answers as well on three providers as it did before, and about twice as fast on the two quickest. It also reads pictures better than today's picture model, so one model fewer runs. BGE-M3 is the same model there. Wasim still chose Cohere Embed 5 Fast for search, though it missed the test's own bar. With it, the search for passages that disagree missed its bar too, over one debatable clash, and keeps its settings. Cohere Rerank 5 Fast replaces the re-ranker. All small tests: they rule models out, they don't prove small gains. Through the whole app, both search models got the same 48 of 50 tuning questions, with 0 leaks. The one locked run then gave **117 of 120**, with 0 leaks: a tie with the 116 before the move.
 
 ## Question
 
@@ -133,7 +133,28 @@ The lost one is Brightwell 5. The two passages are 0.634 alike, well over the fl
 
 ## The locked run
 
-Still to come. It decides: 116 or more of 120, 0 leaks.
+**117 of 120 is the current score**, with 0 leaks. The bar was 116 or more and 0 leaks, so it passed. It ran once, on GitHub (run 53078614580), on the code that ships (#668, `c3c4efe1`) with Cohere Embed 5 Fast.
+
+| Kind | Before, 31 December | Now |
+| --- | --- | --- |
+| One document | 40 of 40 | 40 of 40 |
+| Two documents | 15 of 16 | 15 of 16 |
+| Look-alikes | 14 of 14 | 14 of 14 |
+| Tables | 9 of 10 | 8 of 10 |
+| Images | 7 of 8 | 8 of 8 |
+| Scans | 6 of 6 | 6 of 6 |
+| Not covered | 11 of 11 | 11 of 11 |
+| Permissions | 14 of 15 | 15 of 15 |
+| **All** | **116 of 120** | **117 of 120** |
+
+**This is a tie, not an improvement.** One run is one run, and one question more or less is within the noise: the last three published runs gave 118, 116 and now 117. What it shows is that the move lost nothing we can see.
+
+- **Refused:** all 26 questions it had to refuse.
+- **Missed:** bw077 (a table) was refused though the documents answer it, as before the move. bw060 (two documents) and bw076 (a table) cite the right documents and leave out a fact the key asks for.
+- **Time for a whole answer:** 1.30 s at p50, 2.83 s at p95, from GitHub's machines with four questions at once. Earlier locked runs came from a Mac, so the times don't compare.
+- **Cost:** $0.1451 by the replies, about $0.0012 a question with its searches.
+
+**Search was exact and in memory, not in Vectorize.** Vectorize finds nearly the same passages, not always all of them, so the live app can differ a little. No call failed, and no question was searched by words only.
 
 ## What this can't say
 
@@ -144,7 +165,7 @@ Still to come. It decides: 116 or more of 120, 0 leaks.
 - **One setting was made for BGE-M3 and not tested with Cohere:** the weight of meaning against words in a search.
 - **Mistral OCR was only a reference.** It runs as a plugin, which the no-retention rule doesn't cover, so it couldn't win.
 - **Times are one run each,** from GitHub's machines. Today's answer times came from a Mac. The gap is far larger than that should explain, but it isn't a like-for-like measurement.
-- **The tests of each job didn't run through the app.** They have their own small client. Only the runs under "Through the whole app" did.
+- **The tests of each job didn't run through the app.** They have their own small client. Only the runs under "Through the whole app" and the locked run did.
 
 ## What changed
 

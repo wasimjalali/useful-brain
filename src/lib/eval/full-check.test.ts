@@ -8,30 +8,15 @@ import { FULL_CHECK, PERMISSION_QUESTIONS } from "./full-check";
 
 const { principals, questions } = loadBrightwellQuestions(BRIGHTWELL_LOCKED_FILE);
 
-type Turn = {
-  id: string;
-  unit: string;
-  attempt: string;
-  kind: string;
-  step?: string;
-  category: string;
-  right: boolean;
-  pipelineVersion: string;
+type Run = {
+  findings: { model: string; pipelineVersion: string };
+  run: { results: { questionId: string; category: string; status: string; citedDocumentIds: string[]; retrievedDocumentIds: string[] }[] };
   calls: { model: string }[];
-  response: {
-    retrieval: { results: { documentId: string; citationLabel: string }[] };
-    structuredAnswer: { paragraphs: { citations: string[] }[] };
-  };
 };
 
-/** The run's locked turns, as its locked-report.py counts them: those of each question's first finished attempt. */
-function lockedTurns(): Turn[] {
-  const file = readFileSync(path.join("evals/results", FULL_CHECK.results, "locked-turns.jsonl.gz"));
-  const lines = gunzipSync(file).toString("utf8").trim().split("\n").map((line) => JSON.parse(line) as Turn);
-  const finished = new Map<string, string>();
-  for (const line of lines) if (line.kind === "finished" && !finished.has(line.unit)) finished.set(line.unit, line.attempt);
-  return lines.filter((line) => line.kind === "asked" && line.step === "locked" && finished.get(line.unit) === line.attempt);
-}
+const { findings, run, calls } = JSON.parse(
+  gunzipSync(readFileSync(path.join("evals/results", FULL_CHECK.results, "locked-results.json.gz"))).toString("utf8"),
+) as Run;
 
 describe("the full check the Evals page shows", () => {
   it("adds up over the locked questions", () => {
@@ -49,31 +34,26 @@ describe("the full check the Evals page shows", () => {
   });
 
   it("is the committed run, number for number", () => {
-    const turns = lockedTurns();
-    expect(new Set(turns.flatMap(({ calls }) => calls.map(({ model }) => model)))).toEqual(new Set([FULL_CHECK.model]));
-    expect(turns.filter(({ pipelineVersion }) => !pipelineVersion.endsWith(`|effort-${FULL_CHECK.effort}`))).toEqual([]);
-    expect([FULL_CHECK.passed, FULL_CHECK.questions]).toEqual([turns.filter(({ right }) => right).length, turns.length]);
-    expect(FULL_CHECK.failedIds).toEqual(turns.filter(({ right }) => !right).map(({ id }) => id));
+    const right = ({ status }: { status: string }) => status === "pass";
+    expect(findings.model).toBe(FULL_CHECK.model);
+    expect(new Set(calls.map(({ model }) => model))).toEqual(new Set([FULL_CHECK.model, "cohere/embed-5-fast", "cohere/rerank-5-fast"]));
+    expect(findings.pipelineVersion.endsWith(`|effort-${FULL_CHECK.effort}`)).toBe(true);
+    expect([FULL_CHECK.passed, FULL_CHECK.questions]).toEqual([run.results.filter(right).length, run.results.length]);
+    expect(FULL_CHECK.failedIds).toEqual(run.results.filter((result) => !right(result)).map(({ questionId }) => questionId));
     const kinds = FULL_CHECK.categories.map(({ id }) => {
-      const asked = turns.filter(({ category }) => category === id);
-      return { id, passed: asked.filter(({ right }) => right).length, total: asked.length };
+      const asked = run.results.filter(({ category }) => category === id);
+      return { id, passed: asked.filter(right).length, total: asked.length };
     });
     expect(FULL_CHECK.categories).toEqual(kinds);
   });
 
   it("asked the whole locked set, and found no one a document they can't read", () => {
-    const turns = lockedTurns();
     const forbidden = new Map(questions.map((question) => [question.questionId, question.forbiddenDocumentIds]));
-    expect(turns.map(({ id }) => id)).toEqual(questions.map((question) => question.questionId));
-    expect(
-      turns.filter(({ id, response }) => {
-        const { results } = response.retrieval;
-        const cited = response.structuredAnswer.paragraphs
-          .flatMap(({ citations }) => citations)
-          .map((label) => results.find(({ citationLabel }) => citationLabel === label)!.documentId);
-        return [...results.map(({ documentId }) => documentId), ...cited].some((documentId) => forbidden.get(id)!.includes(documentId));
-      }),
-    ).toEqual([]);
+    expect(run.results.map(({ questionId }) => questionId)).toEqual(questions.map((question) => question.questionId));
+    const leaks = run.results.filter(({ questionId, citedDocumentIds, retrievedDocumentIds }) =>
+      [...citedDocumentIds, ...retrievedDocumentIds].some((documentId) => forbidden.get(questionId)!.includes(documentId)),
+    );
+    expect(leaks.map(({ questionId }) => questionId)).toEqual([]);
   });
 
   it("counts the permission questions a run from the page leaves out", () => {
