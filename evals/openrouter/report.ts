@@ -6,6 +6,8 @@ export type Step = (input: {
   /** Who is asked. Steps with fixed models read their own list. */
   candidates: Candidate[];
   log: (line: string) => void;
+  /** What was typed to confirm a step that asks for it. */
+  confirmation?: string;
   /** Takes the paid results before anything is worked out from them, so a mistake in the scoring can't lose them. */
   keep: (raw: unknown) => void;
 }) => Promise<{

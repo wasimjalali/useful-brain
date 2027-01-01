@@ -15,6 +15,7 @@ import { atFloor, pickFloor, rankOfRight, type Scored } from "./rerank";
 import { holdsKey, runStep, STEPS } from "./run";
 import { sameMeaning } from "./same";
 import { ANSWER_MODEL, BARS, READERS } from "./shortlist";
+import { LOCKED_CONFIRMATION, LOCKED_WORDS, STACK_STEPS } from "./stack";
 
 // Put together here, so that no text in the repo looks like a key.
 const KEY = ["sk", "or", "v1", "0123456789abcdef0123456789abcdef"].join("-");
@@ -458,20 +459,51 @@ it("wraps a picture in a PDF that shows the same picture", async () => {
   }
 });
 
+it("asks the locked questions only when the words are typed", async () => {
+  const { isWhole, said, paid } = await play("stack-locked", { zdr: [] });
+  expect({ isWhole, paid }).toEqual({ isWhole: false, paid: [] });
+  expect(said).toContain(LOCKED_WORDS);
+});
+
+it.each([["2", "this step runs once"], [undefined, "this step runs once"], ["1", "the locked step started"]])("starts the locked step only on a run's first attempt: %s", async (attempt, why) => {
+  const said: string[] = [];
+  const locked = { ...STACK_STEPS["stack-locked"], candidates: [], run: async () => ({ lines: ["the locked step started"], stopped: null }) };
+  await runStep({
+    step: "stack-locked", steps: { "stack-locked": locked }, confirmation: "ask the locked 120 once", attempt, capUsd: 0.1, apiKey: KEY,
+    say: (line) => said.push(line), save: () => {}, sleep: async () => {},
+    fetch: (async (url: string) => json({ data: url.endsWith("/key") ? { usage: 0 } : [] })) as unknown as typeof fetch,
+  });
+  expect(said.join("\n").includes("the locked step started")).toBe(attempt === "1");
+  expect(said.join("\n")).toContain(why);
+});
+
 describe("the workflow", () => {
   const workflow = readFileSync(path.join(__dirname, "../../.github/workflows/model-evals.yml"), "utf8").replace(/^\s*#.*\n/gm, "");
   it("starts only by hand and only from main, and may only read the code", () => {
     expect(/^on:\n((?: .*\n)+)/m.exec(workflow)![1].match(/^ {2}\w+/gm)).toEqual(["  workflow_dispatch"]);
     expect(workflow).toContain("if: github.ref == 'refs/heads/main' && github.repository == 'wasimjalali/useful-brain'");
-    expect(workflow.match(/^ *permissions:.*\n(?: +.*\n)+/gm)).toEqual(["permissions:\n  contents: read\n"]);
+    expect(workflow.match(/^ *permissions:.*\n(?: +.*\n)+/gm)).toEqual(["permissions:\n  contents: read\n  actions: read # to fetch the answers of a locked run that stopped\n"]);
   });
   it("gives the key to the two steps that ask OpenRouter and to nothing else", () => {
     const steps = workflow.split(/^ {6}- /m);
     const withKey = steps.filter((step) => step.includes("secrets."));
-    expect(withKey.map((step) => /run: (.*)/.exec(step)![1])).toEqual(["node_modules/.bin/jiti evals/openrouter/run.ts key", 'node_modules/.bin/jiti evals/openrouter/run.ts "$STEP" "$CAP" "$TOTAL" "$REASON"']);
+    expect(withKey.map((step) => /run: (.*)/.exec(step)![1])).toEqual(["node_modules/.bin/jiti evals/openrouter/run.ts key", 'node_modules/.bin/jiti evals/openrouter/run.ts "$STEP" "$CAP" "$TOTAL" "$REASON" "$CONFIRM"']);
     expect(workflow.match(/secrets\.\w+/g)).toEqual(["secrets.OPENROUTER_EVAL_KEY", "secrets.OPENROUTER_EVAL_KEY"]);
     expect(steps[0]).not.toContain("env:");
     expect(workflow).not.toMatch(/set -x|printenv|^\s+env$/m);
+  });
+  it("gives GitHub's own token only to the step that fetches a stopped locked run, which takes only this workflow's on main", () => {
+    const steps = workflow.split(/^ {6}- /m).filter((step) => step.includes("github.token"));
+    expect(steps).toHaveLength(1);
+    expect(steps[0]).toMatch(/^name: Fetch the run to continue\n\s+if: inputs\.step == 'stack-locked' && /);
+    expect(steps[0]).toContain('[ "$from" = ".github/workflows/model-evals.yml main workflow_dispatch" ] || ');
+    expect(steps[0].split("run: |")[1]).not.toContain("${{");
+  });
+  it("offers every step there is, and says what the locked one wants typed", () => {
+    expect(/options: \[(.*)\]/.exec(workflow)![1].split(", ").sort()).toEqual(["key", ...Object.keys(STEPS), ...Object.keys(STACK_STEPS)].sort());
+    expect(workflow).toContain(`Type ${LOCKED_WORDS}`);
+    for (const words of ["ask the locked 120 once", "continue the locked run 53065430018"]) expect(words).toMatch(LOCKED_CONFIRMATION);
+    for (const words of ["", "yes", "continue the locked run", "continue the locked run ../1", "ask the locked 120 once more"]) expect(words).not.toMatch(LOCKED_CONFIRMATION);
   });
   it("pins every action to a commit and puts no input into a script", () => {
     for (const use of workflow.match(/uses: .*/g)!) expect(use).toMatch(/@[0-9a-f]{40} # v/);

@@ -11,7 +11,7 @@ export const ATTACH_CAP_USD = 1.5;
  * Dollars per million tokens, above what the dearest of each model's providers asks (openrouter.ai, read on
  * 2027-01-01). They only bound a call before it's sent: what it really cost is in its reply.
  */
-const PRICES: Record<string, { input: number; output: number }> = {
+export const PRICES: Record<string, { input: number; output: number }> = {
   // It reads pictures too.
   [CHAT_MODEL_ID]: { input: 0.3, output: 1.2 },
   [EMBEDDING_MODEL]: { input: 0.012, output: 0 },
@@ -57,7 +57,8 @@ export function worstPrice(model: string, input: Record<string, unknown>): { inp
   // The reranker reads the query again beside every passage.
   const repeated = model === RERANKER_MODEL ? bytes(String(input.query)) * (input.documents as unknown[]).length : 0;
   const inputTokens = bytes(text) + pictures * PICTURE_TOKENS + repeated + TEMPLATE_TOKENS;
-  const limit = input.max_completion_tokens;
+  // The app's client sends OpenRouter the second name.
+  const limit = input.max_completion_tokens ?? input.max_tokens;
   const sent = price.output > 0 && limit === undefined ? { ...input, max_completion_tokens: MAX_OUTPUT_TOKENS } : input;
   const outputTokens = price.output > 0 ? Number(limit ?? MAX_OUTPUT_TOKENS) : 0;
   const usd = (inputTokens * price.input + outputTokens * price.output) / 1e6;

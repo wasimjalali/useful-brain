@@ -105,7 +105,15 @@ export type Client = {
   noRetentionList(): Promise<Array<Record<string, unknown>>>;
   json(call: Call): Promise<Reply<Record<string, unknown>>>;
   chat(call: Omit<Call, "path">): Promise<Reply<Chat>>;
+  /**
+   * The app's own request, sent as it is, and the reply as it comes. `worstUsd` stays booked until `bill` is in. The bill
+   * of a failed call says why, and a call that cost more than its worst price rejects it.
+   */
+  forward(call: { path: Call["path"]; body: Record<string, unknown>; worstUsd: number; signal: AbortSignal }): Promise<{ response: Response; bill: Promise<Bill> }>;
 };
+/** What a reply says it took. */
+type Usage = Pick<Reply<unknown>, "usd" | "provider" | "tier" | "tokens">;
+export type Bill = (Usage & { failed: null }) | { failed: string };
 
 /** One event stream read to its end: text, tool calls split over events, and the last chunk's usage. */
 async function readStream(body: ReadableStream<Uint8Array>, since: () => number): Promise<{ chat: Chat; last: Record<string, unknown> }> {
@@ -165,27 +173,50 @@ export function createClient(input: {
   const now = input.now ?? (() => performance.now());
   const sleep = input.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 
+  const ask = (path: string, body: Record<string, unknown> | null, signed: boolean, signal?: AbortSignal) => {
+    const timeout = AbortSignal.timeout(CALL_TIMEOUT_MS);
+    return send(`${BASE_URL}${path}`, {
+      method: body ? "POST" : "GET",
+      headers: { ...(signed ? { authorization: `Bearer ${input.apiKey}` } : {}), ...(body ? { "content-type": "application/json" } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      // The key and the text go to this address or nowhere.
+      redirect: "manual",
+    });
+  };
+  const refusalOf = (response: Response) => {
+    const seconds = Number(response.headers.get("retry-after") ?? Number.NaN);
+    const waits = Number.isFinite(seconds) && seconds > 0;
+    return new CallFailed(problemOf(response.status, waits), response.status, waits ? seconds * 1_000 : null);
+  };
+  /** The platform's own message can quote the reply or a header, so it stops here. */
+  const failureOf = (error: unknown) =>
+    error instanceof CallFailed ? error : new CallFailed(error instanceof Error && error.name === "TimeoutError" ? "TIMEOUT" : "BROKEN_REPLY", null);
+
   async function request<T>(path: string, body: Record<string, unknown> | null, signed: boolean, read: (response: Response) => Promise<T>): Promise<T> {
     try {
-      const response = await send(`${BASE_URL}${path}`, {
-        method: body ? "POST" : "GET",
-        headers: { ...(signed ? { authorization: `Bearer ${input.apiKey}` } : {}), ...(body ? { "content-type": "application/json" } : {}) },
-        ...(body ? { body: JSON.stringify(body) } : {}),
-        signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
-        // The key and the text go to this address or nowhere.
-        redirect: "manual",
-      });
-      if (!response.ok) {
-        const seconds = Number(response.headers.get("retry-after") ?? Number.NaN);
-        const waits = Number.isFinite(seconds) && seconds > 0;
-        throw new CallFailed(problemOf(response.status, waits), response.status, waits ? seconds * 1_000 : null);
-      }
+      const response = await ask(path, body, signed);
+      if (!response.ok) throw refusalOf(response);
       return await read(response);
     } catch (error) {
-      if (error instanceof CallFailed) throw error;
-      // The platform's own message can quote the reply or a header, so it stops here.
-      throw new CallFailed(error instanceof Error && error.name === "TimeoutError" ? "TIMEOUT" : "BROKEN_REPLY", null);
+      throw failureOf(error);
     }
+  }
+
+  function usageOf(last: Record<string, unknown>): Usage {
+    const usage = isRecord(last.usage) ? last.usage : {};
+    const count = (value: unknown, key: string) => (isRecord(value) && typeof value[key] === "number" ? value[key] : 0);
+    return {
+      usd: typeof usage.cost === "number" ? usage.cost : null,
+      provider: String(last.provider ?? "unnamed"),
+      tier: typeof last.service_tier === "string" ? last.service_tier : null,
+      tokens: {
+        input: count(usage, "prompt_tokens"),
+        cached: count(usage.prompt_tokens_details, "cached_tokens"),
+        output: count(usage, "completion_tokens"),
+        thinking: count(usage.completion_tokens_details, "reasoning_tokens"),
+      },
+    };
   }
 
   /** OpenRouter's no-retention list, once it's read. */
@@ -224,18 +255,9 @@ export function createClient(input: {
         continue;
       }
       const ms = since();
-      const usage = isRecord(reply.last.usage) ? reply.last.usage : {};
-      const usd = typeof usage.cost === "number" ? usage.cost : null;
-      settle(usd);
-      const count = (value: unknown, key: string) => (isRecord(value) && typeof value[key] === "number" ? value[key] : 0);
-      const tokens = {
-        input: count(usage, "prompt_tokens"),
-        cached: count(usage.prompt_tokens_details, "cached_tokens"),
-        output: count(usage, "completion_tokens"),
-        thinking: count(usage.completion_tokens_details, "reasoning_tokens"),
-      };
-      const tier = typeof reply.last.service_tier === "string" ? reply.last.service_tier : null;
-      return { value: reply.value, ms, usd, provider: String(reply.last.provider ?? "unnamed"), tier, tokens, failedTries };
+      const usage = usageOf(reply.last);
+      settle(usage.usd);
+      return { value: reply.value, ms, ...usage, failedTries };
     }
   }
 
@@ -272,6 +294,34 @@ export function createClient(input: {
         const { chat, last } = await readStream(response.body, since);
         return { value: chat, last };
       }),
+    async forward({ path, body, worstUsd: worst, signal }) {
+      const settle = input.meter.book(worst);
+      const fail = (failed: CallFailed): Bill => {
+        settle(failed.isFree ? 0 : null);
+        return { failed: failed.message };
+      };
+      let response: Response;
+      try {
+        response = await ask(path, body, true, signal);
+      } catch (error) {
+        const failed = failureOf(error);
+        fail(failed);
+        throw failed;
+      }
+      if (!response.ok || !response.body) return { response, bill: Promise.resolve(fail(response.ok ? failureOf(null) : refusalOf(response))) };
+      const [theirs, ours] = response.body.tee();
+      const isStream = response.headers.get("content-type")?.includes("text/event-stream");
+      const last = isStream ? readStream(ours, () => 0).then((read) => read.last) : jsonBody(new Response(ours));
+      const bill = last.then(
+        (reply): Bill => {
+          const usage = usageOf(reply);
+          settle(usage.usd);
+          return { ...usage, failed: null };
+        },
+        (error: unknown) => fail(failureOf(error)),
+      );
+      return { response: new Response(theirs, response), bill };
+    },
   };
 }
 
